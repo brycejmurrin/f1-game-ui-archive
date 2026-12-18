@@ -3,6 +3,7 @@
 // f1-game #13732 ledger row 4).
 //
 //   node scripts/capture/plan.mjs --f1-game ../f1-game --changed changed.json [--full]
+//        [--state state/last-capture.json] [--now ISO-TIME]
 //
 // --changed: a JSON array of repo paths, or the detector's result JSON ({ matched_files: [{ filename }] }).
 // Prints { mode: "all" | "some" | "none", screens: [...], reasons: { file: why } }.
@@ -15,9 +16,45 @@
 //   - anything else (index.html, other css, a js/ file no container lists, locales, fonts,
 //     icons, ...) re-shoots everything: it is shared.
 //   - a screen whose root is not a known container is always re-shot.
+//   - safety net (#5 §5 item 5): the first capture after 00:00 Pacific each day is a full
+//     capture whatever changed, so a DOM-ownership mapping gap cannot hide a change for more
+//     than a day. "First" = the last capture in --state (default state/last-capture.json) is
+//     on an earlier Pacific calendar date than --now (default: the current time). A missing
+//     or unreadable state also means full.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
+export const PT_ZONE = "America/Los_Angeles";
+const PT_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: PT_ZONE, year: "numeric", month: "2-digit", day: "2-digit" });
+
+/** Pacific calendar date (YYYY-MM-DD) of an instant (ms or Date); DST is the zone database's job. */
+export function ptDate(t) {
+  return PT_DAY.format(t);
+}
+
+/**
+ * Pacific calendar date of the last capture recorded in state/last-capture.json, or null.
+ * Takes an ISO `captured_at` instant when present, else the date in publish.py's
+ * `captured_at_pt` label ("2026-12-18 12:48 PM PT", already Pacific wall-clock time).
+ */
+export function lastCaptureDate(state) {
+  if (!state || typeof state !== "object") return null;
+  const iso = Date.parse(state.captured_at ?? "");
+  if (Number.isFinite(iso)) return ptDate(iso);
+  const m = /^(\d{4}-\d{2}-\d{2})\b.*\bPT$/.exec(String(state.captured_at_pt ?? "").trim());
+  return m ? m[1] : null;
+}
+
+/** Why this capture must be full under the daily safety net, or null when it need not be. */
+export function dailyFullReason(state, now = Date.now()) {
+  const today = ptDate(now);
+  const last = lastCaptureDate(state);
+  if (!last) return `daily safety net: no readable last capture time in state, full capture (${today} PT)`;
+  if (last < today) return `daily safety net: first capture of ${today} PT (last capture ${last} PT), full capture`;
+  return null;
+}
 
 export function readChanged(text) {
   const j = JSON.parse(text);
@@ -32,10 +69,12 @@ export function readChanged(text) {
  * @param {string[]} changed repo paths
  * @param {{id:string, root:string}[]} screens f1-game SCREENS (root as a CSS selector)
  * @param {{owners: Record<string,string[]>, hudSelectors?: Record<string,number>}} baseline
+ * @param {{full?: boolean, daily?: string|null}} opts daily: dailyFullReason() (forces a full capture)
  */
-export function plan(changed, screens, baseline, { full = false } = {}) {
+export function plan(changed, screens, baseline, { full = false, daily = null } = {}) {
   const all = screens.map((s) => s.id);
   if (full) return { mode: "all", screens: all, reasons: { "*": "full capture requested" } };
+  if (daily) return { mode: "all", screens: all, reasons: { "*": daily } };
   if (!changed.length) return { mode: "none", screens: [], reasons: {} };
   const owners = baseline.owners || {};
   const containerOf = (s) => {
@@ -77,11 +116,15 @@ async function main() {
   const get = (k) => { const i = argv.findIndex((a) => a === k || a.startsWith(k + "=")); if (i < 0) return null; return argv[i].includes("=") ? argv[i].split("=").slice(1).join("=") : argv[i + 1]; };
   const f1 = get("--f1-game");
   const changedPath = get("--changed");
-  if (!f1) { console.error("usage: plan.mjs --f1-game DIR [--changed FILE] [--full]"); process.exit(2); }
+  if (!f1) { console.error("usage: plan.mjs --f1-game DIR [--changed FILE] [--full] [--state FILE] [--now ISO]"); process.exit(2); }
+  const now = get("--now") ? Date.parse(get("--now")) : Date.now();
+  if (!Number.isFinite(now)) { console.error(`--now: not a time: ${get("--now")}`); process.exit(2); }
+  let state = null;
+  try { state = JSON.parse(fs.readFileSync(get("--state") || path.join(ROOT, "state/last-capture.json"), "utf8")); } catch { /* -> full */ }
   const ms = await import(pathToFileURL(path.resolve(f1, "tools/ui/menu-screens.mjs")).href);
   const baseline = JSON.parse(fs.readFileSync(path.resolve(f1, "tests/data/dom-ownership-baseline.json"), "utf8"));
   const changed = changedPath ? readChanged(fs.readFileSync(changedPath, "utf8")) : [];
-  const out = plan(changed, ms.SCREENS.map((s) => ({ id: s.id, root: s.root })), baseline, { full: argv.includes("--full") || !changedPath });
+  const out = plan(changed, ms.SCREENS.map((s) => ({ id: s.id, root: s.root })), baseline, { full: argv.includes("--full") || !changedPath, daily: dailyFullReason(state, now) });
   process.stdout.write(JSON.stringify(out, null, 1) + "\n");
 }
 

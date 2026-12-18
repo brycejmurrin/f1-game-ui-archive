@@ -21,7 +21,9 @@
       "profile": "bryce",
       "form": "desktop",
       "viewport": "archive-bryce-desktop-1280x800"
-    }
+    },
+    { "profile": "default", "form": "portrait", "viewport": "ios-iphone-portrait" },
+    { "profile": "bryce", "form": "portrait", "viewport": "bryce-portrait" }
   ],
   "extra_viewports": [
     {
