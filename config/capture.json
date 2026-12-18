@@ -2,21 +2,63 @@
   "_doc": "In-repo screenshot capture (issue #5). Cells map an archive slot (profile x form) to an f1-game layout-audit viewport. extra_viewports are added to f1-game's VIEWPORTS catalog at capture time by scripts/capture/hook.mjs (f1-game has no bryce desktop cell).",
   "f1_game_repo": "brycejmurrin/f1-game",
   "cells": [
-    { "profile": "default", "form": "landscape", "viewport": "ios-iphone-landscape" },
-    { "profile": "bryce",   "form": "landscape", "viewport": "bryce-standalone" },
-    { "profile": "default", "form": "desktop",   "viewport": "desktop-1280x800" },
-    { "profile": "bryce",   "form": "desktop",   "viewport": "archive-bryce-desktop-1280x800" }
+    {
+      "profile": "default",
+      "form": "landscape",
+      "viewport": "ios-iphone-landscape"
+    },
+    {
+      "profile": "bryce",
+      "form": "landscape",
+      "viewport": "bryce-standalone"
+    },
+    {
+      "profile": "default",
+      "form": "desktop",
+      "viewport": "desktop-1280x800"
+    },
+    {
+      "profile": "bryce",
+      "form": "desktop",
+      "viewport": "archive-bryce-desktop-1280x800"
+    }
   ],
   "extra_viewports": [
     {
       "name": "archive-bryce-desktop-1280x800",
-      "context": { "viewport": { "width": 1280, "height": 800 } },
+      "context": {
+        "viewport": {
+          "width": 1280,
+          "height": 800
+        }
+      },
       "why": "desktop 1280x800 booted on Bryce's live settings export (archive cell)",
-      "mark": { "bryce": "standalone" }
+      "mark": {
+        "bryce": "standalone"
+      }
     }
   ],
   "screens": "all",
-  "unstable": {},
+  "unstable": {
+    "cameratuner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "flybyeditor": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "garage": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "garagewheels": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "hud": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "hudbuttons": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "hudmanual": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "hudpause": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "hudtouch": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "lightingtuner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "lightingtunerfly": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "pause": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "photocontrols": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "photostudio": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "results": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "resultsseason": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "season-setup": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "trackdesigner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection"
+  },
   "jobs": 2,
   "determinism": {
     "fixed_time": "commit",
@@ -25,9 +67,39 @@
     "freeze_animations": true
   },
   "tool_contract": {
-    "files": ["tools/ui/layout-audit.mjs", "tools/ui/menu-screens.mjs", "tools/ui/menu-capture.mjs", "tests/data/dom-ownership-baseline.json"],
-    "flags": ["--gallery", "--screens=", "--viewports=", "--jobs=", "--out=", "--list"],
-    "exports": { "tools/ui/menu-screens.mjs": ["SCREENS", "VIEWPORTS", "seedOwnerProfile"] },
-    "manifest_keys": ["cells"]
+    "files": [
+      "tools/ui/layout-audit.mjs",
+      "tools/ui/menu-screens.mjs",
+      "tools/ui/menu-capture.mjs",
+      "tests/data/dom-ownership-baseline.json"
+    ],
+    "flags": [
+      "--gallery",
+      "--screens=",
+      "--viewports=",
+      "--jobs=",
+      "--out=",
+      "--list"
+    ],
+    "exports": {
+      "tools/ui/menu-screens.mjs": [
+        "SCREENS",
+        "VIEWPORTS",
+        "seedOwnerProfile"
+      ]
+    },
+    "manifest_keys": [
+      "cells"
+    ]
+  },
+  "selftest": {
+    "_doc": "CI self-test (.github/workflows/test.yml capture-selftest): a fixed f1-game SHA, a few screens, shot twice.",
+    "f1_game_sha": "b3bb25537f5af7a052d23e608a78e43bb69da852",
+    "screens": [
+      "title",
+      "settings",
+      "careerhub"
+    ],
+    "max_pct": 0.1
   }
 }
