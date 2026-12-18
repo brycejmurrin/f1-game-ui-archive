@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "site/**"
+      - "scripts/build-compare-site.py"
+      - "scripts/build-archive-index.py"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -27,6 +29,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/configure-pages@v5
+      # Pages publishes at most 1 GB. On the runner's checkout only (git keeps
+      # every snapshot): store each image once by content hash under
+      # site/assets/, keep the newest 40 snapshots (fewer if needed to fit
+      # 900 MiB), then rebuild the index for the snapshots that remain.
+      - name: Pack images by content hash and cap retained snapshots
+        run: |
+          set -euo pipefail
+          python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900 | tee pack-report.json
+          python3 scripts/build-archive-index.py
+          {
+            echo "### Pages artifact"
+            echo '~~~json'
+            cat pack-report.json
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
