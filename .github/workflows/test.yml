@@ -24,3 +24,68 @@ jobs:
       - run: python3 -m py_compile scripts/*.py scripts/capture/*.py
       - name: Config parses
         run: node -e "JSON.parse(require('fs').readFileSync('config/capture.json','utf8'))"
+
+  capture-selftest:
+    name: Capture self-test (real browser, same SHA twice)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Read self-test config
+        id: cfg
+        run: |
+          echo "sha=$(jq -r .selftest.f1_game_sha config/capture.json)" >> "$GITHUB_OUTPUT"
+          echo "screens=$(jq -r '.selftest.screens | join(",")' config/capture.json)" >> "$GITHUB_OUTPUT"
+          echo "max_pct=$(jq -r .selftest.max_pct config/capture.json)" >> "$GITHUB_OUTPUT"
+      - name: Check out f1-game at the pinned SHA
+        run: |
+          git init -q f1-game
+          git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
+          for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "${{ steps.cfg.outputs.sha }}" && break; sleep $((i * 10)); done
+          git -C f1-game checkout -q FETCH_HEAD
+      - uses: actions/cache@v4
+        with:
+          path: f1-game/node_modules
+          key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
+      - name: Install f1-game dependencies and Chromium
+        working-directory: f1-game
+        run: |
+          [ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - run: pip install --quiet pillow numpy
+      - name: Tool contract
+        run: node scripts/capture/capture.mjs --f1-game f1-game --contract-only
+      - name: Capture run A
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out run-a --screens "${{ steps.cfg.outputs.screens }}"
+      - name: Capture run B
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out run-b --screens "${{ steps.cfg.outputs.screens }}"
+      - name: Output tree shape
+        run: |
+          n=$(echo "${{ steps.cfg.outputs.screens }}" | tr ',' '\n' | wc -l)
+          cells=$(jq '.cells | length' config/capture.json)
+          got=$(find run-a/images -name '*.png' | wc -l)
+          echo "expected $((n * cells)) images, got $got"
+          test "$got" -eq $((n * cells))
+          jq -e '.skipped | length == 0' run-a/capture.json
+          python3 -c "from PIL import Image; im = Image.open('run-a/images/default/landscape/title.png'); assert im.size == (2556, 1179), im.size; im = Image.open('run-a/images/default/desktop/title.png'); assert im.size == (1280, 800), im.size"
+      - name: Stability (same SHA twice)
+        run: python3 scripts/capture/stability.py run-a run-b --max-pct "${{ steps.cfg.outputs.max_pct }}" --json stability.json
+      - name: Publish into a scratch copy
+        run: |
+          cp -r . "$RUNNER_TEMP/archive" && cd "$RUNNER_TEMP/archive"
+          python3 scripts/capture/publish.py run-a --f1-game f1-game
+          test -f site/snapshots/*-b3bb25537f/compare/index.html
+          git status --short | head
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capture-selftest
+          path: |
+            stability.json
+            run-a/capture.json
+            run-a/images/default/landscape/title.png
+            run-a/images/bryce/desktop/title.png
+          if-no-files-found: ignore
