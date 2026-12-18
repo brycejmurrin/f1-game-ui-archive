@@ -3,12 +3,12 @@
 
   python3 scripts/capture/publish.py CAPTURE_DIR --f1-game F1_GAME_DIR [--plan plan.json] [--site site]
 
-Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.json,
+Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.{json,mmd,svg,html,png},
 meta.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store),
 updates state/last-capture.json and rebuilds the landing pages. Never deletes anything.
 Prints the snapshot id on stdout.
 """
-import argparse, datetime, json, os, shutil, subprocess, sys
+import argparse, datetime, json, os, subprocess, sys
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -56,8 +56,12 @@ def main():
                     "--mode", "linked", "--linked-dir", comp, "--manifest", manifest,
                     "--asset-store", os.path.join(args.site, "assets"), "--asset-url", "../../../assets/"],
                    check=True, stdout=subprocess.DEVNULL)
-    os.makedirs(os.path.join(snap, "flow-map"))
-    shutil.copy(os.path.join(args.capture, "ui-flow-map.json"), os.path.join(snap, "flow-map", "ui-flow-map.json"))
+    # Same flow-map set as the seed snapshot: ui-flow-map.{json,mmd,svg,html,png} (pure Python, no browser).
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-flow-map.py"), "--base", os.path.join(args.capture, "ui-flow-map.json"),
+                    "--gallery", args.capture, "--out", os.path.join(snap, "flow-map"), "--png"], check=True, stdout=subprocess.DEVNULL)
+    flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "svg", "json", "mmd")
+                  if os.path.isfile(os.path.join(snap, "flow-map", f"ui-flow-map.{ext}"))}
+    flow = json.load(open(os.path.join(snap, "flow-map", "ui-flow-map.json")))
 
     s = json.load(open(manifest)).get("summary", {})
     byvp = s.get("pairsByViewport", {})
@@ -74,7 +78,7 @@ def main():
         "changed_pairs": s.get("changedPairs", 0), "identical_pairs": s.get("identicalPairs", 0),
         "bryce_shaped_pairs": s.get("bryceShapedPairs", 0),
         "total_screenshots": cap["shots"], "skipped_cells": len(cap["skipped"]),
-        "flow_nodes": len(cap["screens"]), "flow_edges": 0,
+        "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
     }
     meta = {
         "snapshot_id": sid, "source_repo": "brycejmurrin/f1-game", "deploy_branch": args.deploy_branch,
@@ -86,8 +90,7 @@ def main():
         "live_url": "https://brycejmurrin.github.io/f1-game/",
         "compare": {"path": "compare/", "title": "Apex UI — Default vs Bryce's Settings", "image_format": "webp",
                     "asset_store": "../../assets/"},
-        # No rendered flow map (html/png) in automated snapshots yet: the landing page shows no map buttons.
-        "flow_map": {"path": "flow-map/", "json": "flow-map/ui-flow-map.json"},
+        "flow_map": {"path": "flow-map/", **flow_files},
         "stats": stats,
         "capture": {
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",

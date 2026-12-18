@@ -28,8 +28,9 @@ site/                         What GitHub Pages serves
     meta.json                 Snapshot metadata
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
-    flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots have the
-                              .json only, so the landing page shows no flow-map buttons for them
+    flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots get the same set
+                              from scripts/build-flow-map.py (pure Python + Pillow, no browser); the
+                              landing page shows each flow-map button when its file exists
 .github/workflows/deploy-pages.yml      Publishes site/ to GitHub Pages on push to main
 .github/workflows/detect-ui-changes.yml Detects UI changes, keeps the rolling ui-change-detected issue,
                                         captures and commits a snapshot to main, dispatches Pages,
