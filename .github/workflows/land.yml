@@ -18,6 +18,10 @@ name: Land
 #     success/skipped/neutral, and at least one exists
 # Then PUT pulls/{n}/merge with merge_method=merge and sha=<the gated head SHA>,
 # so a push after the gate makes the merge fail instead of landing unchecked code.
+#
+# This file holds no `actions: write`: a GITHUB_TOKEN merge triggers no push
+# workflows, so land-deploy.yml (workflow_run on Land, never pull_request_target)
+# starts deploy-pages.yml when merged changes touch the site.
 
 on:
   pull_request_target:
@@ -55,7 +59,6 @@ jobs:
       pull-requests: write  # merge
       checks: read
       statuses: read
-      actions: write        # dispatch deploy-pages.yml: a GITHUB_TOKEN merge triggers no push workflows
     steps:
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         env:
@@ -65,8 +68,6 @@ jobs:
             const { owner, repo } = context.repo;
             const SELF = 'land';                       // this job's check-run name, ignored by the gate
             const OK = new Set(['success', 'skipped', 'neutral']);
-            const DEPLOY_PATHS = [/^site\//, /^scripts\/build-compare-site\.py$/,
-              /^scripts\/build-archive-index\.py$/, /^\.github\/workflows\/deploy-pages\.yml$/];
             const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
             async function getPr(number) {
@@ -115,11 +116,6 @@ jobs:
                 // 405 not mergeable / 409 head moved or already merged: a later event retries.
                 if (e.status === 405 || e.status === 409) { core.info(`#${number}: merge refused (${e.status}): ${e.message}`); return; }
                 throw e;
-              }
-              const files = await github.paginate(github.rest.pulls.listFiles, { owner, repo, pull_number: number, per_page: 100 });
-              if (files.some((f) => DEPLOY_PATHS.some((re) => re.test(f.filename)))) {
-                await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: 'deploy-pages.yml', ref: pr.base.ref });
-                core.info(`#${number}: dispatched deploy-pages.yml on ${pr.base.ref}`);
               }
             }
 
