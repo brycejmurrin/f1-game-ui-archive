@@ -1,0 +1,925 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2004" height="3884" viewBox="0 0 2004 3884" style="background:#0f1116;font-family:-apple-system,Segoe UI,Roboto,sans-serif">
+<text x="30" y="34" fill="#f3f4f6" font-size="22" font-weight="700">Apex 26 UI Flow Map — c8db873a26 (215 nodes, 260 edges)</text>
+<text x="30" y="56" fill="#9ca3af" font-size="13">three WebGL2 (WebGL 2.0 (OpenGL ES 3.0 Chromium) / WebKit WebGL) · Exhaustive live capture across Portrait, Landscape &amp; Desktop</text>
+<rect x="30" y="52" width="240" height="22" rx="6" fill="#f2f2f2" opacity="0.22"/>
+<text x="40" y="67" fill="#f3f4f6" font-size="12" font-weight="700">Main Menus (1)</text>
+<rect x="314" y="52" width="240" height="22" rx="6" fill="#d9c8ff" opacity="0.22"/>
+<text x="324" y="67" fill="#f3f4f6" font-size="12" font-weight="700">Career (12)</text>
+<rect x="598" y="52" width="240" height="22" rx="6" fill="#c6e2ff" opacity="0.22"/>
+<text x="608" y="67" fill="#f3f4f6" font-size="12" font-weight="700">Mode Flows (18)</text>
+<rect x="882" y="52" width="240" height="22" rx="6" fill="#fff0b8" opacity="0.22"/>
+<text x="892" y="67" fill="#f3f4f6" font-size="12" font-weight="700">Settings (23)</text>
+<rect x="1166" y="52" width="240" height="22" rx="6" fill="#c9f2d4" opacity="0.22"/>
+<text x="1176" y="67" fill="#f3f4f6" font-size="12" font-weight="700">Garage &amp; Studio (36)</text>
+<rect x="1450" y="52" width="240" height="22" rx="6" fill="#ffd9c2" opacity="0.22"/>
+<text x="1460" y="67" fill="#f3f4f6" font-size="12" font-weight="700">Data, Learn &amp; Extras (47)</text>
+<rect x="1734" y="52" width="240" height="22" rx="6" fill="#e3e3e3" opacity="0.22"/>
+<text x="1744" y="67" fill="#f3f4f6" font-size="12" font-weight="700">In-Race / Post-Race (78)</text>
+<g fill="none" stroke-opacity="0.32" stroke-width="1.2">
+<path d="M270,99 C292,99 292,99 314,99" stroke="#9ca3af"/>
+<path d="M320,99 Q300,123 320,147" stroke="#9ca3af"/>
+<path d="M320,99 Q300,147 320,195" stroke="#9ca3af"/>
+<path d="M320,99 Q300,171 320,243" stroke="#9ca3af"/>
+<path d="M320,147 Q300,219 320,291" stroke="#9ca3af"/>
+<path d="M320,291 Q300,315 320,339" stroke="#9ca3af"/>
+<path d="M320,291 Q300,339 320,387" stroke="#9ca3af"/>
+<path d="M554,291 C860,291 860,99 1166,99" stroke="#9ca3af"/>
+<path d="M554,291 C576,291 576,579 598,579" stroke="#9ca3af"/>
+<path d="M554,99 C292,99 292,99 30,99" stroke="#f87171"/>
+<path d="M270,99 C434,99 434,99 598,99" stroke="#9ca3af"/>
+<path d="M270,99 C434,99 434,147 598,147" stroke="#9ca3af"/>
+<path d="M270,99 C434,99 434,195 598,195" stroke="#9ca3af"/>
+<path d="M270,99 C434,99 434,243 598,243" stroke="#9ca3af"/>
+<path d="M270,99 C434,99 434,291 598,291" stroke="#9ca3af"/>
+<path d="M270,99 C434,99 434,339 598,339" stroke="#9ca3af"/>
+<path d="M270,99 C434,99 434,339 598,339" stroke="#9ca3af"/>
+<path d="M270,99 C434,99 434,435 598,435" stroke="#9ca3af"/>
+<path d="M604,99 Q584,291 604,483" stroke="#9ca3af"/>
+<path d="M838,99 C434,99 434,99 30,99" stroke="#f87171"/>
+<path d="M604,147 Q584,315 604,483" stroke="#9ca3af"/>
+<path d="M838,147 C434,147 434,99 30,99" stroke="#f87171"/>
+<path d="M604,195 Q584,339 604,483" stroke="#9ca3af"/>
+<path d="M838,195 C434,195 434,99 30,99" stroke="#f87171"/>
+<path d="M604,243 Q584,363 604,483" stroke="#9ca3af"/>
+<path d="M838,243 C434,243 434,99 30,99" stroke="#f87171"/>
+<path d="M604,291 Q584,387 604,483" stroke="#9ca3af"/>
+<path d="M838,291 C434,291 434,99 30,99" stroke="#f87171"/>
+<path d="M604,339 Q584,411 604,483" stroke="#9ca3af"/>
+<path d="M838,339 C434,339 434,99 30,99" stroke="#f87171"/>
+<path d="M604,339 Q584,363 604,387" stroke="#9ca3af"/>
+<path d="M604,387 Q584,363 604,339" stroke="#f87171"/>
+<path d="M604,99 Q584,315 604,531" stroke="#9ca3af"/>
+<path d="M604,147 Q584,339 604,531" stroke="#9ca3af"/>
+<path d="M604,339 Q584,459 604,579" stroke="#9ca3af"/>
+<path d="M604,435 Q584,483 604,531" stroke="#9ca3af"/>
+<path d="M604,531 Q584,579 604,627" stroke="#9ca3af"/>
+<path d="M838,531 C1286,531 1286,99 1734,99" stroke="#9ca3af"/>
+<path d="M604,531 Q584,603 604,675" stroke="#9ca3af"/>
+<path d="M604,579 Q584,627 604,675" stroke="#9ca3af"/>
+<path d="M838,675 C1286,675 1286,99 1734,99" stroke="#9ca3af"/>
+<path d="M604,675 Q584,627 604,579" stroke="#f87171"/>
+<path d="M604,531 Q584,315 604,99" stroke="#f87171"/>
+<path d="M1740,99 Q1720,147 1740,195" stroke="#9ca3af"/>
+<path d="M1740,99 Q1720,171 1740,243" stroke="#9ca3af"/>
+<path d="M1740,243 Q1720,267 1740,291" stroke="#9ca3af"/>
+<path d="M1740,243 Q1720,411 1740,579" stroke="#9ca3af"/>
+<path d="M1974,243 C1002,243 1002,99 30,99" stroke="#f87171"/>
+<path d="M1740,243 Q1720,219 1740,195" stroke="#9ca3af"/>
+<path d="M270,99 C434,99 434,723 598,723" stroke="#9ca3af"/>
+<path d="M604,723 Q584,747 604,771" stroke="#9ca3af"/>
+<path d="M604,723 Q584,771 604,819" stroke="#9ca3af"/>
+<path d="M270,99 C576,99 576,99 882,99" stroke="#9ca3af"/>
+<path d="M270,99 C576,99 576,531 882,531" stroke="#9ca3af"/>
+<path d="M270,99 C576,99 576,435 882,435" stroke="#9ca3af"/>
+<path d="M888,99 Q868,123 888,147" stroke="#9ca3af"/>
+<path d="M888,147 Q868,123 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,147 888,195" stroke="#9ca3af"/>
+<path d="M888,195 Q868,147 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,171 888,243" stroke="#9ca3af"/>
+<path d="M888,243 Q868,171 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,195 888,291" stroke="#9ca3af"/>
+<path d="M888,291 Q868,195 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,219 888,339" stroke="#9ca3af"/>
+<path d="M888,339 Q868,219 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,363 888,627" stroke="#9ca3af"/>
+<path d="M888,627 Q868,363 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,243 888,387" stroke="#9ca3af"/>
+<path d="M888,387 Q868,243 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,267 888,435" stroke="#9ca3af"/>
+<path d="M888,435 Q868,267 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,291 888,483" stroke="#9ca3af"/>
+<path d="M888,483 Q868,291 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,315 888,531" stroke="#9ca3af"/>
+<path d="M888,531 Q868,315 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,339 888,579" stroke="#9ca3af"/>
+<path d="M888,579 Q868,339 888,99" stroke="#f87171"/>
+<path d="M888,99 Q868,435 888,771" stroke="#9ca3af"/>
+<path d="M888,99 Q868,195 888,291" stroke="#9ca3af"/>
+<path d="M888,147 Q868,411 888,675" stroke="#9ca3af"/>
+<path d="M888,387 Q868,555 888,723" stroke="#9ca3af"/>
+<path d="M888,291 Q868,555 888,819" stroke="#9ca3af"/>
+<path d="M888,627 Q868,747 888,867" stroke="#9ca3af"/>
+<path d="M888,99 Q868,507 888,915" stroke="#9ca3af"/>
+<path d="M1122,435 C1144,435 1144,1059 1166,1059" stroke="#9ca3af"/>
+<path d="M1122,99 C576,99 576,99 30,99" stroke="#f87171"/>
+<path d="M270,99 C718,99 718,99 1166,99" stroke="#9ca3af"/>
+<path d="M1172,99 Q1152,123 1172,147" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,147 1172,195" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,171 1172,243" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,195 1172,291" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,219 1172,339" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,243 1172,387" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,267 1172,435" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,291 1172,483" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,315 1172,531" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,339 1172,579" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,363 1172,627" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,387 1172,675" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,411 1172,723" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,435 1172,771" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,459 1172,819" stroke="#9ca3af"/>
+<path d="M1172,99 Q1152,483 1172,867" stroke="#9ca3af"/>
+<path d="M1172,771 Q1152,819 1172,867" stroke="#9ca3af"/>
+<path d="M1172,99 Q1152,555 1172,1011" stroke="#9ca3af"/>
+<path d="M1406,99 C718,99 718,99 30,99" stroke="#f87171"/>
+<path d="M270,99 C718,99 718,915 1166,915" stroke="#9ca3af"/>
+<path d="M1172,915 Q1152,939 1172,963" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,99 1450,99" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,387 1450,387" stroke="#9ca3af"/>
+<path d="M1456,99 Q1436,147 1456,195" stroke="#93c5fd"/>
+<path d="M1456,99 Q1436,171 1456,243" stroke="#93c5fd"/>
+<path d="M1456,99 Q1436,195 1456,291" stroke="#93c5fd"/>
+<path d="M1456,99 Q1436,219 1456,339" stroke="#93c5fd"/>
+<path d="M1456,99 Q1436,243 1456,387" stroke="#93c5fd"/>
+<path d="M270,99 C860,99 860,435 1450,435" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,459 1456,483" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,531 1450,531" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,579 1450,579" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,627 1450,627" stroke="#9ca3af"/>
+<path d="M1740,195 Q1720,267 1740,339" stroke="#9ca3af"/>
+<path d="M1740,291 Q1720,315 1740,339" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,267 1740,195" stroke="#f87171"/>
+<path d="M1740,339 Q1720,363 1740,387" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,387 1740,435" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,411 1740,483" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,435 1740,531" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,243 1740,147" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,459 1740,579" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,507 1740,675" stroke="#9ca3af"/>
+<path d="M1740,675 Q1720,435 1740,195" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,483 1740,627" stroke="#9ca3af"/>
+<path d="M1974,627 C1002,627 1002,99 30,99" stroke="#9ca3af"/>
+<path d="M1740,387 Q1720,555 1740,723" stroke="#9ca3af"/>
+<path d="M1740,723 Q1720,747 1740,771" stroke="#9ca3af"/>
+<path d="M1740,723 Q1720,771 1740,819" stroke="#9ca3af"/>
+<path d="M1740,723 Q1720,795 1740,867" stroke="#9ca3af"/>
+<path d="M1740,195 Q1720,555 1740,915" stroke="#9ca3af"/>
+<path d="M1740,915 Q1720,939 1740,963" stroke="#9ca3af"/>
+<path d="M1740,915 Q1720,507 1740,99" stroke="#9ca3af"/>
+<path d="M1974,915 C1002,915 1002,99 30,99" stroke="#f87171"/>
+<path d="M1740,867 Q1720,939 1740,1011" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,963 1740,1059" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,987 1740,1107" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1011 1740,1155" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1035 1740,1203" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1059 1740,1251" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1083 1740,1299" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1107 1740,1347" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1131 1740,1395" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1155 1740,1443" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1179 1740,1491" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1203 1740,1539" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1227 1740,1587" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1251 1740,1635" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1275 1740,1683" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1299 1740,1731" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1323 1740,1779" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1347 1740,1827" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1371 1740,1875" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1395 1740,1923" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1419 1740,1971" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1443 1740,2019" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1467 1740,2067" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1491 1740,2115" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1515 1740,2163" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1539 1740,2211" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1563 1740,2259" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1587 1740,2307" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1611 1740,2355" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1635 1740,2403" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1659 1740,2451" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1683 1740,2499" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1707 1740,2547" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1731 1740,2595" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1755 1740,2643" stroke="#93c5fd"/>
+<path d="M1740,867 Q1720,1779 1740,2691" stroke="#93c5fd"/>
+<path d="M320,195 Q300,315 320,435" stroke="#9ca3af"/>
+<path d="M320,291 Q300,387 320,483" stroke="#93c5fd"/>
+<path d="M320,291 Q300,411 320,531" stroke="#93c5fd"/>
+<path d="M320,291 Q300,435 320,579" stroke="#93c5fd"/>
+<path d="M320,291 Q300,459 320,627" stroke="#93c5fd"/>
+<path d="M270,99 C860,99 860,675 1450,675" stroke="#9ca3af"/>
+<path d="M1740,771 Q1720,1755 1740,2739" stroke="#9ca3af"/>
+<path d="M1172,1059 Q1152,1083 1172,1107" stroke="#93c5fd"/>
+<path d="M1172,1059 Q1152,1107 1172,1155" stroke="#93c5fd"/>
+<path d="M1172,1059 Q1152,1131 1172,1203" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,675 1172,1251" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,723 1450,723" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,771 1450,771" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,819 1450,819" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,867 1450,867" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,915 1450,915" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,963 1450,963" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,1011 1450,1011" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,1059 1450,1059" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,1107 1450,1107" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,795 1456,1155" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,819 1456,1203" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,843 1456,1251" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,867 1456,1299" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,891 1456,1347" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,915 1456,1395" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,939 1456,1443" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,963 1456,1491" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,987 1456,1539" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,1011 1456,1587" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,1035 1456,1635" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,1059 1456,1683" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,1083 1456,1731" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,1107 1456,1779" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,1131 1456,1827" stroke="#9ca3af"/>
+<path d="M1740,819 Q1720,1803 1740,2787" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,1827 1740,2835" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,1851 1740,2883" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,1875 1740,2931" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,1899 1740,2979" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,1923 1740,3027" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,1947 1740,3075" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,1971 1740,3123" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,1995 1740,3171" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2019 1740,3219" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2043 1740,3267" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2067 1740,3315" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2091 1740,3363" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2115 1740,3411" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2139 1740,3459" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2163 1740,3507" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2187 1740,3555" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2211 1740,3603" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2235 1740,3651" stroke="#93c5fd"/>
+<path d="M1740,819 Q1720,2259 1740,3699" stroke="#93c5fd"/>
+<path d="M1172,771 Q1152,1083 1172,1395" stroke="#9ca3af"/>
+<path d="M1172,1395 Q1152,1419 1172,1443" stroke="#93c5fd"/>
+<path d="M1172,1395 Q1152,1443 1172,1491" stroke="#93c5fd"/>
+<path d="M1172,1395 Q1152,1467 1172,1539" stroke="#93c5fd"/>
+<path d="M1172,1395 Q1152,1491 1172,1587" stroke="#93c5fd"/>
+<path d="M1172,1395 Q1152,1515 1172,1635" stroke="#93c5fd"/>
+<path d="M1172,1395 Q1152,1539 1172,1683" stroke="#93c5fd"/>
+<path d="M1172,1395 Q1152,1563 1172,1731" stroke="#93c5fd"/>
+<path d="M1172,99 Q1152,939 1172,1779" stroke="#9ca3af"/>
+<path d="M270,99 C860,99 860,1875 1450,1875" stroke="#9ca3af"/>
+<path d="M1456,627 Q1436,1275 1456,1923" stroke="#9ca3af"/>
+<path d="M1456,627 Q1436,1299 1456,1971" stroke="#9ca3af"/>
+<path d="M1740,243 Q1720,1995 1740,3747" stroke="#9ca3af"/>
+<path d="M604,387 Q584,627 604,867" stroke="#93c5fd"/>
+<path d="M604,99 Q584,507 604,915" stroke="#93c5fd"/>
+<path d="M888,291 Q868,627 888,963" stroke="#93c5fd"/>
+<path d="M888,291 Q868,651 888,1011" stroke="#93c5fd"/>
+<path d="M888,531 Q868,795 888,1059" stroke="#93c5fd"/>
+<path d="M888,531 Q868,819 888,1107" stroke="#93c5fd"/>
+<path d="M888,99 Q868,627 888,1155" stroke="#9ca3af"/>
+<path d="M1740,339 Q1720,2067 1740,3795" stroke="#9ca3af"/>
+<path d="M1456,435 Q1436,1227 1456,2019" stroke="#9ca3af"/>
+<path d="M1456,579 Q1436,1323 1456,2067" stroke="#93c5fd"/>
+<path d="M1456,579 Q1436,1347 1456,2115" stroke="#93c5fd"/>
+<path d="M1456,579 Q1436,1371 1456,2163" stroke="#93c5fd"/>
+<path d="M1456,579 Q1436,1395 1456,2211" stroke="#93c5fd"/>
+<path d="M1456,579 Q1436,1419 1456,2259" stroke="#93c5fd"/>
+<path d="M1456,579 Q1436,1443 1456,2307" stroke="#93c5fd"/>
+</g><g>
+<rect x="30" y="80" width="240" height="38" rx="7" fill="#f2f2f2" stroke="#e10600" stroke-width="2"/>
+<text x="39" y="96" fill="#111827" font-size="11.5" font-weight="700">Title / Home</text>
+<text x="39" y="110" fill="#374151" font-size="9.5">title · 3vp</text>
+<rect x="314" y="80" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="96" fill="#111827" font-size="11.5" font-weight="700">Career Modes</text>
+<text x="323" y="110" fill="#374151" font-size="9.5">career-modes · 3vp +2</text>
+<rect x="314" y="128" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="144" fill="#111827" font-size="11.5" font-weight="700">New Career (slot setup)</text>
+<text x="323" y="158" fill="#374151" font-size="9.5">career-new · 3vp +2</text>
+<rect x="314" y="176" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="192" fill="#111827" font-size="11.5" font-weight="700">Career Modes — My Team tab</text>
+<text x="323" y="206" fill="#374151" font-size="9.5">career-my-team · 3vp +2</text>
+<rect x="314" y="224" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="240" fill="#111827" font-size="11.5" font-weight="700">How Career Works (guide)</text>
+<text x="323" y="254" fill="#374151" font-size="9.5">career-guide · 3vp +3</text>
+<rect x="314" y="272" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="288" fill="#111827" font-size="11.5" font-weight="700">Career Hub (season in progress)</text>
+<text x="323" y="302" fill="#374151" font-size="9.5">career-hub · 3vp +3</text>
+<rect x="314" y="320" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="336" fill="#111827" font-size="11.5" font-weight="700">Career History</text>
+<text x="323" y="350" fill="#374151" font-size="9.5">career-history · 3vp</text>
+<rect x="314" y="368" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="384" fill="#111827" font-size="11.5" font-weight="700">Career Contract Offers</text>
+<text x="323" y="398" fill="#374151" font-size="9.5">career-offers · 3vp</text>
+<rect x="598" y="80" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#e10600" stroke-width="2"/>
+<text x="607" y="96" fill="#111827" font-size="11.5" font-weight="700">Grand Prix — Circuit Select</text>
+<text x="607" y="110" fill="#374151" font-size="9.5">select-gp · 3vp</text>
+<rect x="598" y="128" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#e10600" stroke-width="2"/>
+<text x="607" y="144" fill="#111827" font-size="11.5" font-weight="700">Time Trial — Circuit Select</text>
+<text x="607" y="158" fill="#374151" font-size="9.5">select-tt · 3vp</text>
+<rect x="598" y="176" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="192" fill="#111827" font-size="11.5" font-weight="700">Daily Time Trial — Circuit Sel…</text>
+<text x="607" y="206" fill="#374151" font-size="9.5">select-daily · 3vp</text>
+<rect x="598" y="224" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="240" fill="#111827" font-size="11.5" font-weight="700">Weekly Cup — Circuit Select</text>
+<text x="607" y="254" fill="#374151" font-size="9.5">select-weekly · 3vp</text>
+<rect x="598" y="272" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="288" fill="#111827" font-size="11.5" font-weight="700">Evening Run — Circuit Select</text>
+<text x="607" y="302" fill="#374151" font-size="9.5">select-evening · 3vp</text>
+<rect x="598" y="320" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="336" fill="#111827" font-size="11.5" font-weight="700">Season — Round 1 / Next Race</text>
+<text x="607" y="350" fill="#374151" font-size="9.5">select-season · 3vp</text>
+<rect x="598" y="368" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="384" fill="#111827" font-size="11.5" font-weight="700">Season Setup</text>
+<text x="607" y="398" fill="#374151" font-size="9.5">season-setup · 3vp +2</text>
+<rect x="598" y="416" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="432" fill="#111827" font-size="11.5" font-weight="700">Practice — Goal Brief</text>
+<text x="607" y="446" fill="#374151" font-size="9.5">practice-brief · 3vp +1</text>
+<rect x="598" y="464" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="480" fill="#111827" font-size="11.5" font-weight="700">Circuit Detail</text>
+<text x="607" y="494" fill="#374151" font-size="9.5">track-detail · 3vp +1</text>
+<rect x="598" y="512" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#e10600" stroke-width="2"/>
+<text x="607" y="528" fill="#111827" font-size="11.5" font-weight="700">GP Race Settings</text>
+<text x="607" y="542" fill="#374151" font-size="9.5">race-settings-gp · 3vp +4</text>
+<rect x="598" y="560" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="576" fill="#111827" font-size="11.5" font-weight="700">Season Race Settings</text>
+<text x="607" y="590" fill="#374151" font-size="9.5">race-settings-season · 3vp +2</text>
+<rect x="598" y="608" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="624" fill="#111827" font-size="11.5" font-weight="700">Choose Duel Rival</text>
+<text x="607" y="638" fill="#374151" font-size="9.5">duel-picker · 3vp +2</text>
+<rect x="598" y="656" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#e10600" stroke-width="2"/>
+<text x="607" y="672" fill="#111827" font-size="11.5" font-weight="700">Estimated Qualifying Order</text>
+<text x="607" y="686" fill="#374151" font-size="9.5">quali · 3vp</text>
+<rect x="1734" y="80" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="96" fill="#111827" font-size="11.5" font-weight="700">Pre-race Loading card</text>
+<text x="1743" y="110" fill="#374151" font-size="9.5">loading · 3vp</text>
+<rect x="598" y="704" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="720" fill="#111827" font-size="11.5" font-weight="700">Race a Friend lobby</text>
+<text x="607" y="734" fill="#374151" font-size="9.5">vs-friend · 3vp</text>
+<rect x="598" y="752" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="768" fill="#111827" font-size="11.5" font-weight="700">Race a Friend — Host</text>
+<text x="607" y="782" fill="#374151" font-size="9.5">vs-host · 3vp +1</text>
+<rect x="598" y="800" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="816" fill="#111827" font-size="11.5" font-weight="700">Race a Friend — Join</text>
+<text x="607" y="830" fill="#374151" font-size="9.5">vs-join · 3vp</text>
+<rect x="882" y="80" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="96" fill="#111827" font-size="11.5" font-weight="700">Settings (index)</text>
+<text x="891" y="110" fill="#374151" font-size="9.5">settings · 3vp +1</text>
+<rect x="882" y="128" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="144" fill="#111827" font-size="11.5" font-weight="700">Settings › Controls</text>
+<text x="891" y="158" fill="#374151" font-size="9.5">settings-controls · 3vp +3</text>
+<rect x="882" y="176" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="192" fill="#111827" font-size="11.5" font-weight="700">Settings › Driving Aids</text>
+<text x="891" y="206" fill="#374151" font-size="9.5">settings-driving · 3vp +3</text>
+<rect x="882" y="224" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="240" fill="#111827" font-size="11.5" font-weight="700">Settings › HUD &amp; Camera</text>
+<text x="891" y="254" fill="#374151" font-size="9.5">settings-display · 3vp +1</text>
+<rect x="882" y="272" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="288" fill="#111827" font-size="11.5" font-weight="700">Settings › Appearance</text>
+<text x="891" y="302" fill="#374151" font-size="9.5">settings-appearance · 3vp +3</text>
+<rect x="882" y="320" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="336" fill="#111827" font-size="11.5" font-weight="700">Settings › Accessibility</text>
+<text x="891" y="350" fill="#374151" font-size="9.5">settings-a11y · 3vp +1</text>
+<rect x="882" y="368" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="384" fill="#111827" font-size="11.5" font-weight="700">Settings › Graphics</text>
+<text x="891" y="398" fill="#374151" font-size="9.5">settings-graphics · 3vp +3</text>
+<rect x="882" y="416" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="432" fill="#111827" font-size="11.5" font-weight="700">Settings › Visual Studio</text>
+<text x="891" y="446" fill="#374151" font-size="9.5">settings-visual · 3vp</text>
+<rect x="882" y="464" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="480" fill="#111827" font-size="11.5" font-weight="700">Settings › Progress</text>
+<text x="891" y="494" fill="#374151" font-size="9.5">settings-progress · 3vp</text>
+<rect x="882" y="512" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="528" fill="#111827" font-size="11.5" font-weight="700">Settings › Saves &amp; Data</text>
+<text x="891" y="542" fill="#374151" font-size="9.5">settings-files · 3vp +2</text>
+<rect x="882" y="560" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="576" fill="#111827" font-size="11.5" font-weight="700">Settings › About &amp; Credits</text>
+<text x="891" y="590" fill="#374151" font-size="9.5">settings-credits · 3vp +1</text>
+<rect x="882" y="608" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="624" fill="#111827" font-size="11.5" font-weight="700">Music &amp; Sound</text>
+<text x="891" y="638" fill="#374151" font-size="9.5">settings-audio · 3vp +5</text>
+<rect x="882" y="656" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="672" fill="#111827" font-size="11.5" font-weight="700">Advanced Input &amp; Handling</text>
+<text x="891" y="686" fill="#374151" font-size="9.5">settings-advanced · 3vp +1</text>
+<rect x="882" y="704" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="720" fill="#111827" font-size="11.5" font-weight="700">Benchmark</text>
+<text x="891" y="734" fill="#374151" font-size="9.5">bench · 3vp</text>
+<rect x="882" y="752" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="768" fill="#111827" font-size="11.5" font-weight="700">Arrange HUD &amp; Controls</text>
+<text x="891" y="782" fill="#374151" font-size="9.5">hud-arrange · 3vp</text>
+<rect x="882" y="800" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="816" fill="#111827" font-size="11.5" font-weight="700">Edit Home Layout (title layout…</text>
+<text x="891" y="830" fill="#374151" font-size="9.5">title-layout-editor · 3vp</text>
+<rect x="882" y="848" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="864" fill="#111827" font-size="11.5" font-weight="700">Spotify player</text>
+<text x="891" y="878" fill="#374151" font-size="9.5">spotify · 3vp</text>
+<rect x="882" y="896" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="912" fill="#111827" font-size="11.5" font-weight="700">Claude Link</text>
+<text x="891" y="926" fill="#374151" font-size="9.5">claude-link · 3vp</text>
+<rect x="1166" y="80" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#e10600" stroke-width="2"/>
+<text x="1175" y="96" fill="#111827" font-size="11.5" font-weight="700">Garage › Team</text>
+<text x="1175" y="110" fill="#374151" font-size="9.5">garage-team · 3vp +2</text>
+<rect x="1166" y="128" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="144" fill="#111827" font-size="11.5" font-weight="700">Garage › Engine</text>
+<text x="1175" y="158" fill="#374151" font-size="9.5">garage-engine · 0vp</text>
+<rect x="1166" y="176" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="192" fill="#111827" font-size="11.5" font-weight="700">Garage › Aero</text>
+<text x="1175" y="206" fill="#374151" font-size="9.5">garage-aero · 3vp +2</text>
+<rect x="1166" y="224" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="240" fill="#111827" font-size="11.5" font-weight="700">Garage › Suspension</text>
+<text x="1175" y="254" fill="#374151" font-size="9.5">garage-suspension · 0vp</text>
+<rect x="1166" y="272" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="288" fill="#111827" font-size="11.5" font-weight="700">Garage › Brakes</text>
+<text x="1175" y="302" fill="#374151" font-size="9.5">garage-brakes · 0vp</text>
+<rect x="1166" y="320" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="336" fill="#111827" font-size="11.5" font-weight="700">Garage › Tyres</text>
+<text x="1175" y="350" fill="#374151" font-size="9.5">garage-tyres · 3vp</text>
+<rect x="1166" y="368" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="384" fill="#111827" font-size="11.5" font-weight="700">Garage › ERS</text>
+<text x="1175" y="398" fill="#374151" font-size="9.5">garage-ers · 0vp</text>
+<rect x="1166" y="416" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="432" fill="#111827" font-size="11.5" font-weight="700">Garage › Gearbox</text>
+<text x="1175" y="446" fill="#374151" font-size="9.5">garage-gearbox · 0vp</text>
+<rect x="1166" y="464" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="480" fill="#111827" font-size="11.5" font-weight="700">Garage › Fuel</text>
+<text x="1175" y="494" fill="#374151" font-size="9.5">garage-fuel · 0vp</text>
+<rect x="1166" y="512" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="528" fill="#111827" font-size="11.5" font-weight="700">Garage › Exhaust</text>
+<text x="1175" y="542" fill="#374151" font-size="9.5">garage-exhaust · 3vp</text>
+<rect x="1166" y="560" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="576" fill="#111827" font-size="11.5" font-weight="700">Garage › Floor</text>
+<text x="1175" y="590" fill="#374151" font-size="9.5">garage-floor · 0vp</text>
+<rect x="1166" y="608" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="624" fill="#111827" font-size="11.5" font-weight="700">Garage › Cockpit</text>
+<text x="1175" y="638" fill="#374151" font-size="9.5">garage-cockpit · 0vp</text>
+<rect x="1166" y="656" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="672" fill="#111827" font-size="11.5" font-weight="700">Garage › Wheels</text>
+<text x="1175" y="686" fill="#374151" font-size="9.5">garage-wheels · 3vp</text>
+<rect x="1166" y="704" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="720" fill="#111827" font-size="11.5" font-weight="700">Garage › Setup</text>
+<text x="1175" y="734" fill="#374151" font-size="9.5">garage-tune · 0vp</text>
+<rect x="1166" y="752" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#e10600" stroke-width="2"/>
+<text x="1175" y="768" fill="#111827" font-size="11.5" font-weight="700">Garage › Livery</text>
+<text x="1175" y="782" fill="#374151" font-size="9.5">garage-livery · 3vp +3</text>
+<rect x="1166" y="800" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="816" fill="#111827" font-size="11.5" font-weight="700">Select Team</text>
+<text x="1175" y="830" fill="#374151" font-size="9.5">team-picker · 3vp +2</text>
+<rect x="1166" y="848" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="864" fill="#111827" font-size="11.5" font-weight="700">Livery Editor (My Team)</text>
+<text x="1175" y="878" fill="#374151" font-size="9.5">livery-editor · 0vp</text>
+<rect x="1166" y="896" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="912" fill="#111827" font-size="11.5" font-weight="700">Photo Studio (car)</text>
+<text x="1175" y="926" fill="#374151" font-size="9.5">photo-studio · 3vp +2</text>
+<rect x="1166" y="944" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="960" fill="#111827" font-size="11.5" font-weight="700">Photo Studio (circuit)</text>
+<text x="1175" y="974" fill="#374151" font-size="9.5">photo-studio-circuit · 3vp</text>
+<rect x="1166" y="992" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1008" fill="#111827" font-size="11.5" font-weight="700">Photo Studio (from Garage)</text>
+<text x="1175" y="1022" fill="#374151" font-size="9.5">photo-studio-garage · 3vp +3</text>
+<rect x="1734" y="128" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="144" fill="#111827" font-size="11.5" font-weight="700">Photo Studio (from Pause › Pho…</text>
+<text x="1743" y="158" fill="#374151" font-size="9.5">photo-studio-race · 3vp</text>
+<rect x="1450" y="80" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="96" fill="#111827" font-size="11.5" font-weight="700">F1 Data Hub</text>
+<text x="1459" y="110" fill="#374151" font-size="9.5">datahub · 3vp +2</text>
+<rect x="1450" y="128" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="144" fill="#111827" font-size="11.5" font-weight="700">Data Hub › Schedule</text>
+<text x="1459" y="158" fill="#374151" font-size="9.5">datahub-schedule · 3vp +2</text>
+<rect x="1450" y="176" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="192" fill="#111827" font-size="11.5" font-weight="700">Data Hub › Standings</text>
+<text x="1459" y="206" fill="#374151" font-size="9.5">datahub-standings · 3vp</text>
+<rect x="1450" y="224" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="240" fill="#111827" font-size="11.5" font-weight="700">Data Hub › Results</text>
+<text x="1459" y="254" fill="#374151" font-size="9.5">datahub-results · 3vp +3</text>
+<rect x="1450" y="272" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="288" fill="#111827" font-size="11.5" font-weight="700">Data Hub › Live</text>
+<text x="1459" y="302" fill="#374151" font-size="9.5">datahub-live · 3vp</text>
+<rect x="1450" y="320" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="336" fill="#111827" font-size="11.5" font-weight="700">Data Hub › Telemetry</text>
+<text x="1459" y="350" fill="#374151" font-size="9.5">datahub-telemetry · 3vp +2</text>
+<rect x="1450" y="368" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="384" fill="#111827" font-size="11.5" font-weight="700">Data Hub › Watch &amp; Drive</text>
+<text x="1459" y="398" fill="#374151" font-size="9.5">datahub-race · 3vp</text>
+<rect x="1450" y="416" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="432" fill="#111827" font-size="11.5" font-weight="700">Learn</text>
+<text x="1459" y="446" fill="#374151" font-size="9.5">learn · 3vp +2</text>
+<rect x="1450" y="464" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="480" fill="#111827" font-size="11.5" font-weight="700">Learn › Aero Lab (lesson)</text>
+<text x="1459" y="494" fill="#374151" font-size="9.5">learn-lab · 3vp</text>
+<rect x="1450" y="512" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="528" fill="#111827" font-size="11.5" font-weight="700">How to Play</text>
+<text x="1459" y="542" fill="#374151" font-size="9.5">how-to-play · 3vp +5</text>
+<rect x="1450" y="560" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="576" fill="#111827" font-size="11.5" font-weight="700">Track Designer</text>
+<text x="1459" y="590" fill="#374151" font-size="9.5">track-designer · 3vp +2</text>
+<rect x="1450" y="608" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="624" fill="#111827" font-size="11.5" font-weight="700">Phone Controller (Use as Contr…</text>
+<text x="1459" y="638" fill="#374151" font-size="9.5">phone-controller · 3vp</text>
+<rect x="1734" y="176" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#e10600" stroke-width="2"/>
+<text x="1743" y="192" fill="#111827" font-size="11.5" font-weight="700">Race (HUD)</text>
+<text x="1743" y="206" fill="#374151" font-size="9.5">race-hud · 3vp</text>
+<rect x="1734" y="224" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#e10600" stroke-width="2"/>
+<text x="1743" y="240" fill="#111827" font-size="11.5" font-weight="700">Rotate to Landscape gate</text>
+<text x="1743" y="254" fill="#374151" font-size="9.5">rotate-gate · 1vp</text>
+<rect x="1734" y="272" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#e10600" stroke-width="2"/>
+<text x="1743" y="288" fill="#111827" font-size="11.5" font-weight="700">Race in Portrait (opt-in)</text>
+<text x="1743" y="302" fill="#374151" font-size="9.5">portrait-race · 1vp</text>
+<rect x="1734" y="320" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#e10600" stroke-width="2"/>
+<text x="1743" y="336" fill="#111827" font-size="11.5" font-weight="700">Pause menu</text>
+<text x="1743" y="350" fill="#374151" font-size="9.5">pause · 3vp +1</text>
+<rect x="1734" y="368" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="384" fill="#111827" font-size="11.5" font-weight="700">Pause › Settings</text>
+<text x="1743" y="398" fill="#374151" font-size="9.5">pause-settings · 3vp</text>
+<rect x="1734" y="416" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="432" fill="#111827" font-size="11.5" font-weight="700">Pause › Pit Strategy</text>
+<text x="1743" y="446" fill="#374151" font-size="9.5">pause-strategy · 3vp</text>
+<rect x="1734" y="464" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="480" fill="#111827" font-size="11.5" font-weight="700">Pause › Session Review</text>
+<text x="1743" y="494" fill="#374151" font-size="9.5">pause-review · 3vp +1</text>
+<rect x="1734" y="512" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="528" fill="#111827" font-size="11.5" font-weight="700">Pause › Practice</text>
+<text x="1743" y="542" fill="#374151" font-size="9.5">pause-practice · 3vp +1</text>
+<rect x="1734" y="560" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="576" fill="#111827" font-size="11.5" font-weight="700">Pause › How to Play / Controls</text>
+<text x="1743" y="590" fill="#374151" font-size="9.5">pause-howto · 3vp</text>
+<rect x="1734" y="608" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#e10600" stroke-width="2"/>
+<text x="1743" y="624" fill="#111827" font-size="11.5" font-weight="700">Quit to Menu — TAP AGAIN</text>
+<text x="1743" y="638" fill="#374151" font-size="9.5">pause-quit-confirm · 3vp</text>
+<rect x="1734" y="656" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#e10600" stroke-width="2"/>
+<text x="1743" y="672" fill="#111827" font-size="11.5" font-weight="700">Restart Race — TAP AGAIN</text>
+<text x="1743" y="686" fill="#374151" font-size="9.5">pause-restart-confirm · 3vp</text>
+<rect x="1734" y="704" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="720" fill="#111827" font-size="11.5" font-weight="700">Pause › Settings › Visual Stud…</text>
+<text x="1743" y="734" fill="#374151" font-size="9.5">pause-visual · 3vp</text>
+<rect x="1734" y="752" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="768" fill="#111827" font-size="11.5" font-weight="700">Flyby Shot Editor</text>
+<text x="1743" y="782" fill="#374151" font-size="9.5">flyby-editor · 3vp</text>
+<rect x="1734" y="800" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="816" fill="#111827" font-size="11.5" font-weight="700">Lighting Tuner</text>
+<text x="1743" y="830" fill="#374151" font-size="9.5">lighting-tuner · 3vp</text>
+<rect x="1734" y="848" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="864" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner</text>
+<text x="1743" y="878" fill="#374151" font-size="9.5">camera-tuner · 3vp</text>
+<rect x="1166" y="1040" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1056" fill="#111827" font-size="11.5" font-weight="700">Garage Enter &amp; Leave (animatio…</text>
+<text x="1175" y="1070" fill="#374151" font-size="9.5">garage-arrival · 3vp</text>
+<rect x="1734" y="896" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="912" fill="#111827" font-size="11.5" font-weight="700">Results</text>
+<text x="1743" y="926" fill="#374151" font-size="9.5">results · 3vp +3</text>
+<rect x="1734" y="944" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="960" fill="#111827" font-size="11.5" font-weight="700">Share Card</text>
+<text x="1743" y="974" fill="#374151" font-size="9.5">share-card · 3vp</text>
+<rect x="1734" y="992" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1008" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Cinematic</text>
+<text x="1743" y="1022" fill="#374151" font-size="9.5">camtune-cinematic · 1vp</text>
+<rect x="1734" y="1040" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1056" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Cockpit</text>
+<text x="1743" y="1070" fill="#374151" font-size="9.5">camtune-cockpit · 1vp</text>
+<rect x="1734" y="1088" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1104" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Cinematic</text>
+<text x="1743" y="1118" fill="#374151" font-size="9.5">camtune-ct-tab-cinematic · 2vp</text>
+<rect x="1734" y="1136" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1152" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Cockpit</text>
+<text x="1743" y="1166" fill="#374151" font-size="9.5">camtune-ct-tab-cockpit · 2vp</text>
+<rect x="1734" y="1184" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1200" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Drift</text>
+<text x="1743" y="1214" fill="#374151" font-size="9.5">camtune-ct-tab-drift · 2vp</text>
+<rect x="1734" y="1232" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1248" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Drone</text>
+<text x="1743" y="1262" fill="#374151" font-size="9.5">camtune-ct-tab-drone · 2vp</text>
+<rect x="1734" y="1280" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1296" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Far</text>
+<text x="1743" y="1310" fill="#374151" font-size="9.5">camtune-ct-tab-far · 2vp</text>
+<rect x="1734" y="1328" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1344" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Heli</text>
+<text x="1743" y="1358" fill="#374151" font-size="9.5">camtune-ct-tab-heli · 2vp</text>
+<rect x="1734" y="1376" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1392" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Helmet</text>
+<text x="1743" y="1406" fill="#374151" font-size="9.5">camtune-ct-tab-helmet · 2vp</text>
+<rect x="1734" y="1424" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1440" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Hood</text>
+<text x="1743" y="1454" fill="#374151" font-size="9.5">camtune-ct-tab-hood · 2vp</text>
+<rect x="1734" y="1472" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1488" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Low</text>
+<text x="1743" y="1502" fill="#374151" font-size="9.5">camtune-ct-tab-low · 2vp</text>
+<rect x="1734" y="1520" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1536" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Overhead</text>
+<text x="1743" y="1550" fill="#374151" font-size="9.5">camtune-ct-tab-overhead · 2vp</text>
+<rect x="1734" y="1568" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1584" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Pitwall</text>
+<text x="1743" y="1598" fill="#374151" font-size="9.5">camtune-ct-tab-pitwall · 2vp</text>
+<rect x="1734" y="1616" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1632" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Rear</text>
+<text x="1743" y="1646" fill="#374151" font-size="9.5">camtune-ct-tab-rear · 2vp</text>
+<rect x="1734" y="1664" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1680" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Reverse</text>
+<text x="1743" y="1694" fill="#374151" font-size="9.5">camtune-ct-tab-reverse · 2vp</text>
+<rect x="1734" y="1712" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1728" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Rival</text>
+<text x="1743" y="1742" fill="#374151" font-size="9.5">camtune-ct-tab-rival · 2vp</text>
+<rect x="1734" y="1760" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1776" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Side</text>
+<text x="1743" y="1790" fill="#374151" font-size="9.5">camtune-ct-tab-side · 2vp</text>
+<rect x="1734" y="1808" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1824" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Tcam</text>
+<text x="1743" y="1838" fill="#374151" font-size="9.5">camtune-ct-tab-tcam · 2vp</text>
+<rect x="1734" y="1856" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1872" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Trackside</text>
+<text x="1743" y="1886" fill="#374151" font-size="9.5">camtune-ct-tab-trackside · 2vp</text>
+<rect x="1734" y="1904" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1920" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Ct Tab Tv</text>
+<text x="1743" y="1934" fill="#374151" font-size="9.5">camtune-ct-tab-tv · 2vp</text>
+<rect x="1734" y="1952" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="1968" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Drift</text>
+<text x="1743" y="1982" fill="#374151" font-size="9.5">camtune-drift · 1vp</text>
+<rect x="1734" y="2000" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2016" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Drone</text>
+<text x="1743" y="2030" fill="#374151" font-size="9.5">camtune-drone · 1vp</text>
+<rect x="1734" y="2048" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2064" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Far</text>
+<text x="1743" y="2078" fill="#374151" font-size="9.5">camtune-far · 1vp</text>
+<rect x="1734" y="2096" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2112" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Heli</text>
+<text x="1743" y="2126" fill="#374151" font-size="9.5">camtune-heli · 1vp</text>
+<rect x="1734" y="2144" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2160" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Helmet</text>
+<text x="1743" y="2174" fill="#374151" font-size="9.5">camtune-helmet · 1vp</text>
+<rect x="1734" y="2192" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2208" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Hood</text>
+<text x="1743" y="2222" fill="#374151" font-size="9.5">camtune-hood · 1vp</text>
+<rect x="1734" y="2240" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2256" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Low</text>
+<text x="1743" y="2270" fill="#374151" font-size="9.5">camtune-low · 1vp</text>
+<rect x="1734" y="2288" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2304" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Overhead</text>
+<text x="1743" y="2318" fill="#374151" font-size="9.5">camtune-overhead · 1vp</text>
+<rect x="1734" y="2336" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2352" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Pit Wall</text>
+<text x="1743" y="2366" fill="#374151" font-size="9.5">camtune-pit-wall · 1vp</text>
+<rect x="1734" y="2384" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2400" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Rear Cam</text>
+<text x="1743" y="2414" fill="#374151" font-size="9.5">camtune-rear-cam · 1vp</text>
+<rect x="1734" y="2432" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2448" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Reverse</text>
+<text x="1743" y="2462" fill="#374151" font-size="9.5">camtune-reverse · 1vp</text>
+<rect x="1734" y="2480" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2496" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Rival Lock</text>
+<text x="1743" y="2510" fill="#374151" font-size="9.5">camtune-rival-lock · 1vp</text>
+<rect x="1734" y="2528" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2544" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · T Cam</text>
+<text x="1743" y="2558" fill="#374151" font-size="9.5">camtune-t-cam · 1vp</text>
+<rect x="1734" y="2576" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2592" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Trackside</text>
+<text x="1743" y="2606" fill="#374151" font-size="9.5">camtune-trackside · 1vp</text>
+<rect x="1734" y="2624" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2640" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Tv</text>
+<text x="1743" y="2654" fill="#374151" font-size="9.5">camtune-tv · 1vp</text>
+<rect x="1734" y="2672" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2688" fill="#111827" font-size="11.5" font-weight="700">Camera Tuner · Tv Side</text>
+<text x="1743" y="2702" fill="#374151" font-size="9.5">camtune-tv-side · 1vp</text>
+<rect x="314" y="416" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="432" fill="#111827" font-size="11.5" font-weight="700">My Team Guide</text>
+<text x="323" y="446" fill="#374151" font-size="9.5">career-guide-myteam · 3vp +2</text>
+<rect x="314" y="464" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="480" fill="#111827" font-size="11.5" font-weight="700">Career Hub · Calendar</text>
+<text x="323" y="494" fill="#374151" font-size="9.5">career-hub-calendar · 3vp +2</text>
+<rect x="314" y="512" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="528" fill="#111827" font-size="11.5" font-weight="700">Career Hub · Development</text>
+<text x="323" y="542" fill="#374151" font-size="9.5">career-hub-development · 3vp +2</text>
+<rect x="314" y="560" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="576" fill="#111827" font-size="11.5" font-weight="700">Career Hub · Record</text>
+<text x="323" y="590" fill="#374151" font-size="9.5">career-hub-record · 3vp +2</text>
+<rect x="314" y="608" width="240" height="38" rx="7" fill="#d9c8ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="323" y="624" fill="#111827" font-size="11.5" font-weight="700">Career Hub · Team Contract</text>
+<text x="323" y="638" fill="#374151" font-size="9.5">career-hub-team-contract · 3vp +2</text>
+<rect x="1450" y="656" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="672" fill="#111827" font-size="11.5" font-weight="700">Cockpit Preview (cockpit-view.…</text>
+<text x="1459" y="686" fill="#374151" font-size="9.5">cockpit-view-page · 3vp</text>
+<rect x="1734" y="2720" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2736" fill="#111827" font-size="11.5" font-weight="700">Free Camera</text>
+<text x="1743" y="2750" fill="#374151" font-size="9.5">freecam · 3vp</text>
+<rect x="1166" y="1088" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1104" fill="#111827" font-size="11.5" font-weight="700">Garage Enter/Leave · Pit Entry</text>
+<text x="1175" y="1118" fill="#374151" font-size="9.5">garage-arrival-pit-entry · 3vp</text>
+<rect x="1166" y="1136" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1152" fill="#111827" font-size="11.5" font-weight="700">Garage Enter/Leave · Pit Exit</text>
+<text x="1175" y="1166" fill="#374151" font-size="9.5">garage-arrival-pit-exit · 3vp</text>
+<rect x="1166" y="1184" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1200" fill="#111827" font-size="11.5" font-weight="700">Garage Enter/Leave · Race End</text>
+<text x="1175" y="1214" fill="#374151" font-size="9.5">garage-arrival-race-end · 3vp</text>
+<rect x="1166" y="1232" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1248" fill="#111827" font-size="11.5" font-weight="700">Garage Camera Panel</text>
+<text x="1175" y="1262" fill="#374151" font-size="9.5">garage-cam-panel · 3vp</text>
+<rect x="1450" y="704" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="720" fill="#111827" font-size="11.5" font-weight="700">Garage Chassis</text>
+<text x="1459" y="734" fill="#374151" font-size="9.5">garage-chassis · 3vp</text>
+<rect x="1450" y="752" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="768" fill="#111827" font-size="11.5" font-weight="700">Garage Detail</text>
+<text x="1459" y="782" fill="#374151" font-size="9.5">garage-detail · 3vp</text>
+<rect x="1450" y="800" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="816" fill="#111827" font-size="11.5" font-weight="700">Garage Halo</text>
+<text x="1459" y="830" fill="#374151" font-size="9.5">garage-halo · 3vp</text>
+<rect x="1450" y="848" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="864" fill="#111827" font-size="11.5" font-weight="700">Garage Helmet</text>
+<text x="1459" y="878" fill="#374151" font-size="9.5">garage-helmet · 3vp</text>
+<rect x="1450" y="896" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="912" fill="#111827" font-size="11.5" font-weight="700">Garage Mirrors</text>
+<text x="1459" y="926" fill="#374151" font-size="9.5">garage-mirrors · 3vp</text>
+<rect x="1450" y="944" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="960" fill="#111827" font-size="11.5" font-weight="700">Garage Nose</text>
+<text x="1459" y="974" fill="#374151" font-size="9.5">garage-nose · 3vp</text>
+<rect x="1450" y="992" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1008" fill="#111827" font-size="11.5" font-weight="700">Garage Setup</text>
+<text x="1459" y="1022" fill="#374151" font-size="9.5">garage-setup · 3vp +2</text>
+<rect x="1450" y="1040" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1056" fill="#111827" font-size="11.5" font-weight="700">Garage Steering</text>
+<text x="1459" y="1070" fill="#374151" font-size="9.5">garage-steering · 3vp</text>
+<rect x="1450" y="1088" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1104" fill="#111827" font-size="11.5" font-weight="700">Garage Wing</text>
+<text x="1459" y="1118" fill="#374151" font-size="9.5">garage-wing · 3vp</text>
+<rect x="1450" y="1136" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1152" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Aero</text>
+<text x="1459" y="1166" fill="#374151" font-size="9.5">learn-aero · 3vp +2</text>
+<rect x="1450" y="1184" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1200" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Brake Blend</text>
+<text x="1459" y="1214" fill="#374151" font-size="9.5">learn-brake-blend · 3vp +2</text>
+<rect x="1450" y="1232" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1248" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Braking</text>
+<text x="1459" y="1262" fill="#374151" font-size="9.5">learn-braking · 3vp +2</text>
+<rect x="1450" y="1280" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1296" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Buttons</text>
+<text x="1459" y="1310" fill="#374151" font-size="9.5">learn-buttons · 3vp +2</text>
+<rect x="1450" y="1328" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1344" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Chassis</text>
+<text x="1459" y="1358" fill="#374151" font-size="9.5">learn-chassis · 3vp +1</text>
+<rect x="1450" y="1376" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1392" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Deployment</text>
+<text x="1459" y="1406" fill="#374151" font-size="9.5">learn-deployment · 3vp +2</text>
+<rect x="1450" y="1424" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1440" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Hybrid</text>
+<text x="1459" y="1454" fill="#374151" font-size="9.5">learn-hybrid · 3vp +2</text>
+<rect x="1450" y="1472" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1488" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Pit Duel</text>
+<text x="1459" y="1502" fill="#374151" font-size="9.5">learn-pit-duel · 3vp +2</text>
+<rect x="1450" y="1520" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1536" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Racing Line</text>
+<text x="1459" y="1550" fill="#374151" font-size="9.5">learn-racing-line · 3vp +1</text>
+<rect x="1450" y="1568" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1584" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Rain</text>
+<text x="1459" y="1598" fill="#374151" font-size="9.5">learn-rain · 3vp +2</text>
+<rect x="1450" y="1616" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1632" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Stint</text>
+<text x="1459" y="1646" fill="#374151" font-size="9.5">learn-stint · 3vp +2</text>
+<rect x="1450" y="1664" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1680" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Suspension</text>
+<text x="1459" y="1694" fill="#374151" font-size="9.5">learn-suspension · 3vp +2</text>
+<rect x="1450" y="1712" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1728" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Telemetry</text>
+<text x="1459" y="1742" fill="#374151" font-size="9.5">learn-telemetry · 3vp +2</text>
+<rect x="1450" y="1760" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1776" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Tyre Heat</text>
+<text x="1459" y="1790" fill="#374151" font-size="9.5">learn-tyre-heat · 3vp +2</text>
+<rect x="1450" y="1808" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1824" fill="#111827" font-size="11.5" font-weight="700">Learn Page · Vsc</text>
+<text x="1459" y="1838" fill="#374151" font-size="9.5">learn-vsc · 3vp +2</text>
+<rect x="1734" y="2768" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2784" fill="#111827" font-size="11.5" font-weight="700">Lighting · Ambient Bounce</text>
+<text x="1743" y="2798" fill="#374151" font-size="9.5">lighting-ambient-bounce · 1vp</text>
+<rect x="1734" y="2816" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2832" fill="#111827" font-size="11.5" font-weight="700">Lighting · Atmosphere</text>
+<text x="1743" y="2846" fill="#374151" font-size="9.5">lighting-atmosphere · 1vp</text>
+<rect x="1734" y="2864" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2880" fill="#111827" font-size="11.5" font-weight="700">Lighting · Car</text>
+<text x="1743" y="2894" fill="#374151" font-size="9.5">lighting-car · 1vp</text>
+<rect x="1734" y="2912" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2928" fill="#111827" font-size="11.5" font-weight="700">Lighting · Fx</text>
+<text x="1743" y="2942" fill="#374151" font-size="9.5">lighting-fx · 1vp</text>
+<rect x="1734" y="2960" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="2976" fill="#111827" font-size="11.5" font-weight="700">Lighting · Image Colour</text>
+<text x="1743" y="2990" fill="#374151" font-size="9.5">lighting-image-colour · 1vp</text>
+<rect x="1734" y="3008" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3024" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lamps</text>
+<text x="1743" y="3038" fill="#374151" font-size="9.5">lighting-lamps · 1vp</text>
+<rect x="1734" y="3056" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3072" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Ambient Boun…</text>
+<text x="1743" y="3086" fill="#374151" font-size="9.5">lighting-lt-tab-ambient-bounce · 2vp</text>
+<rect x="1734" y="3104" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3120" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Atmosphere</text>
+<text x="1743" y="3134" fill="#374151" font-size="9.5">lighting-lt-tab-atmosphere · 2vp</text>
+<rect x="1734" y="3152" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3168" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Car</text>
+<text x="1743" y="3182" fill="#374151" font-size="9.5">lighting-lt-tab-car · 2vp</text>
+<rect x="1734" y="3200" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3216" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Fx</text>
+<text x="1743" y="3230" fill="#374151" font-size="9.5">lighting-lt-tab-fx · 2vp</text>
+<rect x="1734" y="3248" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3264" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Image Colour</text>
+<text x="1743" y="3278" fill="#374151" font-size="9.5">lighting-lt-tab-image-colour · 2vp</text>
+<rect x="1734" y="3296" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3312" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Lamps</text>
+<text x="1743" y="3326" fill="#374151" font-size="9.5">lighting-lt-tab-lamps · 2vp</text>
+<rect x="1734" y="3344" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3360" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Night Glow B…</text>
+<text x="1743" y="3374" fill="#374151" font-size="9.5">lighting-lt-tab-night-glow-bloom · 2vp</text>
+<rect x="1734" y="3392" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3408" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Road Reflect…</text>
+<text x="1743" y="3422" fill="#374151" font-size="9.5">lighting-lt-tab-road-reflections · 2vp</text>
+<rect x="1734" y="3440" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3456" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Shadows</text>
+<text x="1743" y="3470" fill="#374151" font-size="9.5">lighting-lt-tab-shadows · 2vp</text>
+<rect x="1734" y="3488" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3504" fill="#111827" font-size="11.5" font-weight="700">Lighting · Lt Tab Sky Weather</text>
+<text x="1743" y="3518" fill="#374151" font-size="9.5">lighting-lt-tab-sky-weather · 2vp</text>
+<rect x="1734" y="3536" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3552" fill="#111827" font-size="11.5" font-weight="700">Lighting · Night Glow Bloom</text>
+<text x="1743" y="3566" fill="#374151" font-size="9.5">lighting-night-glow-bloom · 1vp</text>
+<rect x="1734" y="3584" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3600" fill="#111827" font-size="11.5" font-weight="700">Lighting · Road Reflections</text>
+<text x="1743" y="3614" fill="#374151" font-size="9.5">lighting-road-reflections · 1vp</text>
+<rect x="1734" y="3632" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3648" fill="#111827" font-size="11.5" font-weight="700">Lighting · Shadows</text>
+<text x="1743" y="3662" fill="#374151" font-size="9.5">lighting-shadows · 1vp</text>
+<rect x="1734" y="3680" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3696" fill="#111827" font-size="11.5" font-weight="700">Lighting · Sky Weather</text>
+<text x="1743" y="3710" fill="#374151" font-size="9.5">lighting-sky-weather · 1vp</text>
+<rect x="1166" y="1280" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1296" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Body</text>
+<text x="1175" y="1310" fill="#374151" font-size="9.5">livery-design-body · 3vp</text>
+<rect x="1166" y="1328" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1344" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Cockpit</text>
+<text x="1175" y="1358" fill="#374151" font-size="9.5">livery-design-cockpit · 3vp</text>
+<rect x="1166" y="1376" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1392" fill="#111827" font-size="11.5" font-weight="700">Livery Design Editor</text>
+<text x="1175" y="1406" fill="#374151" font-size="9.5">livery-design-editor · 3vp</text>
+<rect x="1166" y="1424" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1440" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Engine Cover</text>
+<text x="1175" y="1454" fill="#374151" font-size="9.5">livery-design-engine-cover · 3vp</text>
+<rect x="1166" y="1472" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1488" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Helmet</text>
+<text x="1175" y="1502" fill="#374151" font-size="9.5">livery-design-helmet · 3vp</text>
+<rect x="1166" y="1520" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1536" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Marks Numbers</text>
+<text x="1175" y="1550" fill="#374151" font-size="9.5">livery-design-marks-numbers · 3vp</text>
+<rect x="1166" y="1568" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1584" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Running Gear</text>
+<text x="1175" y="1598" fill="#374151" font-size="9.5">livery-design-running-gear · 3vp</text>
+<rect x="1166" y="1616" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1632" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Tail Fin</text>
+<text x="1175" y="1646" fill="#374151" font-size="9.5">livery-design-tail-fin · 3vp</text>
+<rect x="1166" y="1664" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1680" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Wheels</text>
+<text x="1175" y="1694" fill="#374151" font-size="9.5">livery-design-wheels · 3vp</text>
+<rect x="1166" y="1712" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1728" fill="#111827" font-size="11.5" font-weight="700">Livery Editor · Wings</text>
+<text x="1175" y="1742" fill="#374151" font-size="9.5">livery-design-wings · 3vp</text>
+<rect x="1166" y="1760" width="240" height="38" rx="7" fill="#c9f2d4" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1175" y="1776" fill="#111827" font-size="11.5" font-weight="700">My Team Identity (#customize)</text>
+<text x="1175" y="1790" fill="#374151" font-size="9.5">my-team-customize · 3vp +3</text>
+<rect x="1450" y="1856" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1872" fill="#111827" font-size="11.5" font-weight="700">Broadcast Overlay (overlay.htm…</text>
+<text x="1459" y="1886" fill="#374151" font-size="9.5">overlay-page · 2vp</text>
+<rect x="1450" y="1904" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1920" fill="#111827" font-size="11.5" font-weight="700">Phone Controller · Arrange</text>
+<text x="1459" y="1934" fill="#374151" font-size="9.5">phone-controller-arrange · 3vp</text>
+<rect x="1450" y="1952" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="1968" fill="#111827" font-size="11.5" font-weight="700">Phone Controller · Layout</text>
+<text x="1459" y="1982" fill="#374151" font-size="9.5">phone-controller-layout · 3vp</text>
+<rect x="1734" y="3728" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3744" fill="#111827" font-size="11.5" font-weight="700">Rotate Gate · Controls</text>
+<text x="1743" y="3758" fill="#374151" font-size="9.5">rotate-controls · 1vp</text>
+<rect x="598" y="848" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="864" fill="#111827" font-size="11.5" font-weight="700">Season Setup · Rules</text>
+<text x="607" y="878" fill="#374151" font-size="9.5">season-setup-rules · 1vp</text>
+<rect x="598" y="896" width="240" height="38" rx="7" fill="#c6e2ff" stroke="#2a2f3a" stroke-width="1"/>
+<text x="607" y="912" fill="#111827" font-size="11.5" font-weight="700">Circuit Select · Filters</text>
+<text x="607" y="926" fill="#374151" font-size="9.5">select-filters · 3vp</text>
+<rect x="882" y="944" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="960" fill="#111827" font-size="11.5" font-weight="700">Appearance · Layouts</text>
+<text x="891" y="974" fill="#374151" font-size="9.5">settings-appearance-layouts · 3vp</text>
+<rect x="882" y="992" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="1008" fill="#111827" font-size="11.5" font-weight="700">Appearance · Profiles</text>
+<text x="891" y="1022" fill="#374151" font-size="9.5">settings-appearance-profiles · 3vp</text>
+<rect x="882" y="1040" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="1056" fill="#111827" font-size="11.5" font-weight="700">Saves &amp; Data · Import</text>
+<text x="891" y="1070" fill="#374151" font-size="9.5">settings-files-import · 3vp</text>
+<rect x="882" y="1088" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="1104" fill="#111827" font-size="11.5" font-weight="700">Saves &amp; Data · Restore</text>
+<text x="891" y="1118" fill="#374151" font-size="9.5">settings-files-restore · 3vp</text>
+<rect x="882" y="1136" width="240" height="38" rx="7" fill="#fff0b8" stroke="#2a2f3a" stroke-width="1"/>
+<text x="891" y="1152" fill="#111827" font-size="11.5" font-weight="700">Settings · Search Results</text>
+<text x="891" y="1166" fill="#374151" font-size="9.5">settings-search · 3vp</text>
+<rect x="1734" y="3776" width="240" height="38" rx="7" fill="#e3e3e3" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1743" y="3792" fill="#111827" font-size="11.5" font-weight="700">Championship Standings</text>
+<text x="1743" y="3806" fill="#374151" font-size="9.5">standings · 3vp</text>
+<rect x="1450" y="2000" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="2016" fill="#111827" font-size="11.5" font-weight="700">Vegas Thumb Trainer</text>
+<text x="1459" y="2030" fill="#374151" font-size="9.5">thumb-trainer · 3vp</text>
+<rect x="1450" y="2048" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="2064" fill="#111827" font-size="11.5" font-weight="700">Track Designer · Edit</text>
+<text x="1459" y="2078" fill="#374151" font-size="9.5">track-designer-edit · 3vp</text>
+<rect x="1450" y="2096" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="2112" fill="#111827" font-size="11.5" font-weight="700">Track Designer · Elevation</text>
+<text x="1459" y="2126" fill="#374151" font-size="9.5">track-designer-elevation · 3vp</text>
+<rect x="1450" y="2144" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="2160" fill="#111827" font-size="11.5" font-weight="700">Track Designer · How To</text>
+<text x="1459" y="2174" fill="#374151" font-size="9.5">track-designer-how-to · 3vp</text>
+<rect x="1450" y="2192" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="2208" fill="#111827" font-size="11.5" font-weight="700">Track Designer · My Circuits</text>
+<text x="1459" y="2222" fill="#374151" font-size="9.5">track-designer-my-circuits · 3vp</text>
+<rect x="1450" y="2240" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="2256" fill="#111827" font-size="11.5" font-weight="700">Track Designer · Scenery</text>
+<text x="1459" y="2270" fill="#374151" font-size="9.5">track-designer-scenery · 3vp</text>
+<rect x="1450" y="2288" width="240" height="38" rx="7" fill="#ffd9c2" stroke="#2a2f3a" stroke-width="1"/>
+<text x="1459" y="2304" fill="#111827" font-size="11.5" font-weight="700">Track Designer · Test</text>
+<text x="1459" y="2318" fill="#374151" font-size="9.5">track-designer-test · 3vp</text>
+</g></svg>

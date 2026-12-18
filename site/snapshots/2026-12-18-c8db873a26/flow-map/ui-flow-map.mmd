@@ -1,0 +1,476 @@
+flowchart LR
+  title["Title / Home"]
+  career_modes["Career Modes"]
+  career_new["New Career (slot setup)"]
+  career_my_team["Career Modes — My Team tab"]
+  career_guide["How Career Works (guide)"]
+  career_hub["Career Hub (season in progress)"]
+  career_history["Career History"]
+  career_offers["Career Contract Offers"]
+  select_gp["Grand Prix — Circuit Select"]
+  select_tt["Time Trial — Circuit Select"]
+  select_daily["Daily Time Trial — Circuit Select"]
+  select_weekly["Weekly Cup — Circuit Select"]
+  select_evening["Evening Run — Circuit Select"]
+  select_season["Season — Round 1 / Next Race"]
+  season_setup["Season Setup"]
+  practice_brief["Practice — Goal Brief"]
+  track_detail["Circuit Detail"]
+  race_settings_gp["GP Race Settings"]
+  race_settings_season["Season Race Settings"]
+  duel_picker["Choose Duel Rival"]
+  quali["Estimated Qualifying Order"]
+  loading["Pre-race Loading card"]
+  vs_friend["Race a Friend lobby"]
+  vs_host["Race a Friend — Host"]
+  vs_join["Race a Friend — Join"]
+  settings["Settings (index)"]
+  settings_controls["Settings › Controls"]
+  settings_driving["Settings › Driving Aids"]
+  settings_display["Settings › HUD & Camera"]
+  settings_appearance["Settings › Appearance"]
+  settings_a11y["Settings › Accessibility"]
+  settings_graphics["Settings › Graphics"]
+  settings_visual["Settings › Visual Studio"]
+  settings_progress["Settings › Progress"]
+  settings_files["Settings › Saves & Data"]
+  settings_credits["Settings › About & Credits"]
+  settings_audio["Music & Sound"]
+  settings_advanced["Advanced Input & Handling"]
+  bench["Benchmark"]
+  hud_arrange["Arrange HUD & Controls"]
+  title_layout_editor["Edit Home Layout (title layout editor)"]
+  spotify["Spotify player"]
+  claude_link["Claude Link"]
+  garage_team["Garage › Team"]
+  garage_engine["Garage › Engine"]
+  garage_aero["Garage › Aero"]
+  garage_suspension["Garage › Suspension"]
+  garage_brakes["Garage › Brakes"]
+  garage_tyres["Garage › Tyres"]
+  garage_ers["Garage › ERS"]
+  garage_gearbox["Garage › Gearbox"]
+  garage_fuel["Garage › Fuel"]
+  garage_exhaust["Garage › Exhaust"]
+  garage_floor["Garage › Floor"]
+  garage_cockpit["Garage › Cockpit"]
+  garage_wheels["Garage › Wheels"]
+  garage_tune["Garage › Setup"]
+  garage_livery["Garage › Livery"]
+  team_picker["Select Team"]
+  livery_editor["Livery Editor (My Team)"]
+  photo_studio["Photo Studio (car)"]
+  photo_studio_circuit["Photo Studio (circuit)"]
+  photo_studio_garage["Photo Studio (from Garage)"]
+  photo_studio_race["Photo Studio (from Pause › Photo)"]
+  datahub["F1 Data Hub"]
+  datahub_schedule["Data Hub › Schedule"]
+  datahub_standings["Data Hub › Standings"]
+  datahub_results["Data Hub › Results"]
+  datahub_live["Data Hub › Live"]
+  datahub_telemetry["Data Hub › Telemetry"]
+  datahub_race["Data Hub › Watch & Drive"]
+  learn["Learn"]
+  learn_lab["Learn › Aero Lab (lesson)"]
+  how_to_play["How to Play"]
+  track_designer["Track Designer"]
+  phone_controller["Phone Controller (Use as Controller)"]
+  race_hud["Race (HUD)"]
+  rotate_gate["Rotate to Landscape gate"]
+  portrait_race["Race in Portrait (opt-in)"]
+  pause["Pause menu"]
+  pause_settings["Pause › Settings"]
+  pause_strategy["Pause › Pit Strategy"]
+  pause_review["Pause › Session Review"]
+  pause_practice["Pause › Practice"]
+  pause_howto["Pause › How to Play / Controls"]
+  pause_quit_confirm["Quit to Menu — TAP AGAIN"]
+  pause_restart_confirm["Restart Race — TAP AGAIN"]
+  pause_visual["Pause › Settings › Visual Studio"]
+  flyby_editor["Flyby Shot Editor"]
+  lighting_tuner["Lighting Tuner"]
+  camera_tuner["Camera Tuner"]
+  garage_arrival["Garage Enter & Leave (animation)"]
+  results["Results"]
+  share_card["Share Card"]
+  camtune_cinematic["Camera Tuner · Cinematic"]
+  camtune_cockpit["Camera Tuner · Cockpit"]
+  camtune_ct_tab_cinematic["Camera Tuner · Ct Tab Cinematic"]
+  camtune_ct_tab_cockpit["Camera Tuner · Ct Tab Cockpit"]
+  camtune_ct_tab_drift["Camera Tuner · Ct Tab Drift"]
+  camtune_ct_tab_drone["Camera Tuner · Ct Tab Drone"]
+  camtune_ct_tab_far["Camera Tuner · Ct Tab Far"]
+  camtune_ct_tab_heli["Camera Tuner · Ct Tab Heli"]
+  camtune_ct_tab_helmet["Camera Tuner · Ct Tab Helmet"]
+  camtune_ct_tab_hood["Camera Tuner · Ct Tab Hood"]
+  camtune_ct_tab_low["Camera Tuner · Ct Tab Low"]
+  camtune_ct_tab_overhead["Camera Tuner · Ct Tab Overhead"]
+  camtune_ct_tab_pitwall["Camera Tuner · Ct Tab Pitwall"]
+  camtune_ct_tab_rear["Camera Tuner · Ct Tab Rear"]
+  camtune_ct_tab_reverse["Camera Tuner · Ct Tab Reverse"]
+  camtune_ct_tab_rival["Camera Tuner · Ct Tab Rival"]
+  camtune_ct_tab_side["Camera Tuner · Ct Tab Side"]
+  camtune_ct_tab_tcam["Camera Tuner · Ct Tab Tcam"]
+  camtune_ct_tab_trackside["Camera Tuner · Ct Tab Trackside"]
+  camtune_ct_tab_tv["Camera Tuner · Ct Tab Tv"]
+  camtune_drift["Camera Tuner · Drift"]
+  camtune_drone["Camera Tuner · Drone"]
+  camtune_far["Camera Tuner · Far"]
+  camtune_heli["Camera Tuner · Heli"]
+  camtune_helmet["Camera Tuner · Helmet"]
+  camtune_hood["Camera Tuner · Hood"]
+  camtune_low["Camera Tuner · Low"]
+  camtune_overhead["Camera Tuner · Overhead"]
+  camtune_pit_wall["Camera Tuner · Pit Wall"]
+  camtune_rear_cam["Camera Tuner · Rear Cam"]
+  camtune_reverse["Camera Tuner · Reverse"]
+  camtune_rival_lock["Camera Tuner · Rival Lock"]
+  camtune_t_cam["Camera Tuner · T Cam"]
+  camtune_trackside["Camera Tuner · Trackside"]
+  camtune_tv["Camera Tuner · Tv"]
+  camtune_tv_side["Camera Tuner · Tv Side"]
+  career_guide_myteam["My Team Guide"]
+  career_hub_calendar["Career Hub · Calendar"]
+  career_hub_development["Career Hub · Development"]
+  career_hub_record["Career Hub · Record"]
+  career_hub_team_contract["Career Hub · Team Contract"]
+  cockpit_view_page["Cockpit Preview (cockpit-view.html)"]
+  freecam["Free Camera"]
+  garage_arrival_pit_entry["Garage Enter/Leave · Pit Entry"]
+  garage_arrival_pit_exit["Garage Enter/Leave · Pit Exit"]
+  garage_arrival_race_end["Garage Enter/Leave · Race End"]
+  garage_cam_panel["Garage Camera Panel"]
+  garage_chassis["Garage Chassis"]
+  garage_detail["Garage Detail"]
+  garage_halo["Garage Halo"]
+  garage_helmet["Garage Helmet"]
+  garage_mirrors["Garage Mirrors"]
+  garage_nose["Garage Nose"]
+  garage_setup["Garage Setup"]
+  garage_steering["Garage Steering"]
+  garage_wing["Garage Wing"]
+  learn_aero["Learn Page · Aero"]
+  learn_brake_blend["Learn Page · Brake Blend"]
+  learn_braking["Learn Page · Braking"]
+  learn_buttons["Learn Page · Buttons"]
+  learn_chassis["Learn Page · Chassis"]
+  learn_deployment["Learn Page · Deployment"]
+  learn_hybrid["Learn Page · Hybrid"]
+  learn_pit_duel["Learn Page · Pit Duel"]
+  learn_racing_line["Learn Page · Racing Line"]
+  learn_rain["Learn Page · Rain"]
+  learn_stint["Learn Page · Stint"]
+  learn_suspension["Learn Page · Suspension"]
+  learn_telemetry["Learn Page · Telemetry"]
+  learn_tyre_heat["Learn Page · Tyre Heat"]
+  learn_vsc["Learn Page · Vsc"]
+  lighting_ambient_bounce["Lighting · Ambient Bounce"]
+  lighting_atmosphere["Lighting · Atmosphere"]
+  lighting_car["Lighting · Car"]
+  lighting_fx["Lighting · Fx"]
+  lighting_image_colour["Lighting · Image Colour"]
+  lighting_lamps["Lighting · Lamps"]
+  lighting_lt_tab_ambient_bounce["Lighting · Lt Tab Ambient Bounce"]
+  lighting_lt_tab_atmosphere["Lighting · Lt Tab Atmosphere"]
+  lighting_lt_tab_car["Lighting · Lt Tab Car"]
+  lighting_lt_tab_fx["Lighting · Lt Tab Fx"]
+  lighting_lt_tab_image_colour["Lighting · Lt Tab Image Colour"]
+  lighting_lt_tab_lamps["Lighting · Lt Tab Lamps"]
+  lighting_lt_tab_night_glow_bloom["Lighting · Lt Tab Night Glow Bloom"]
+  lighting_lt_tab_road_reflections["Lighting · Lt Tab Road Reflections"]
+  lighting_lt_tab_shadows["Lighting · Lt Tab Shadows"]
+  lighting_lt_tab_sky_weather["Lighting · Lt Tab Sky Weather"]
+  lighting_night_glow_bloom["Lighting · Night Glow Bloom"]
+  lighting_road_reflections["Lighting · Road Reflections"]
+  lighting_shadows["Lighting · Shadows"]
+  lighting_sky_weather["Lighting · Sky Weather"]
+  livery_design_body["Livery Editor · Body"]
+  livery_design_cockpit["Livery Editor · Cockpit"]
+  livery_design_editor["Livery Design Editor"]
+  livery_design_engine_cover["Livery Editor · Engine Cover"]
+  livery_design_helmet["Livery Editor · Helmet"]
+  livery_design_marks_numbers["Livery Editor · Marks Numbers"]
+  livery_design_running_gear["Livery Editor · Running Gear"]
+  livery_design_tail_fin["Livery Editor · Tail Fin"]
+  livery_design_wheels["Livery Editor · Wheels"]
+  livery_design_wings["Livery Editor · Wings"]
+  my_team_customize["My Team Identity (#customize)"]
+  overlay_page["Broadcast Overlay (overlay.html)"]
+  phone_controller_arrange["Phone Controller · Arrange"]
+  phone_controller_layout["Phone Controller · Layout"]
+  rotate_controls["Rotate Gate · Controls"]
+  season_setup_rules["Season Setup · Rules"]
+  select_filters["Circuit Select · Filters"]
+  settings_appearance_layouts["Appearance · Layouts"]
+  settings_appearance_profiles["Appearance · Profiles"]
+  settings_files_import["Saves & Data · Import"]
+  settings_files_restore["Saves & Data · Restore"]
+  settings_search["Settings · Search Results"]
+  standings["Championship Standings"]
+  thumb_trainer["Vegas Thumb Trainer"]
+  track_designer_edit["Track Designer · Edit"]
+  track_designer_elevation["Track Designer · Elevation"]
+  track_designer_how_to["Track Designer · How To"]
+  track_designer_my_circuits["Track Designer · My Circuits"]
+  track_designer_scenery["Track Designer · Scenery"]
+  track_designer_test["Track Designer · Test"]
+  title -->|"CAREER MODES (#mb-career)"| career_modes
+  career_modes -->|"SLOT 1/2/3 (empty)"| career_new
+  career_modes -->|"MY TEAM tab"| career_my_team
+  career_modes -->|"Contracts, money, upgrades… (#cr"| career_guide
+  career_new -->|"START CAREER (#cr-go)"| career_hub
+  career_hub -->|"history row (#cr-history)"| career_history
+  career_hub -->|"season rollover"| career_offers
+  career_hub -->|"GARAGE (#cr-garage)"| garage_team
+  career_hub -->|"GO RACING (#cr-go)"| race_settings_season
+  career_modes -->|"MAIN MENU (#cr-back)"| title
+  title -->|"RACE (#mb-race)"| select_gp
+  title -->|"TIME TRIAL (#mb-tt)"| select_tt
+  title -->|"DAILY TIME TRIAL (#mb-daily)"| select_daily
+  title -->|"WEEKLY CUP (#mb-weekly)"| select_weekly
+  title -->|"EVENING RUN (#mb-evening)"| select_evening
+  title -->|"SEASON (#mb-season)"| select_season
+  title -->|"CONTINUE"| select_season
+  title -->|"PRACTICE (#mb-practice)"| practice_brief
+  select_gp -->|"CIRCUIT DETAIL ▸ / map (#sel-det"| track_detail
+  select_gp -->|"BACK (#sel-back)"| title
+  select_tt -->|"CIRCUIT DETAIL ▸ / map (#sel-det"| track_detail
+  select_tt -->|"BACK (#sel-back)"| title
+  select_daily -->|"CIRCUIT DETAIL ▸ / map (#sel-det"| track_detail
+  select_daily -->|"BACK (#sel-back)"| title
+  select_weekly -->|"CIRCUIT DETAIL ▸ / map (#sel-det"| track_detail
+  select_weekly -->|"BACK (#sel-back)"| title
+  select_evening -->|"CIRCUIT DETAIL ▸ / map (#sel-det"| track_detail
+  select_evening -->|"BACK (#sel-back)"| title
+  select_season -->|"CIRCUIT DETAIL ▸ / map (#sel-det"| track_detail
+  select_season -->|"BACK (#sel-back)"| title
+  select_season -->|"SEASON SETUP (#sel-customise)"| season_setup
+  season_setup -->|"back"| select_season
+  select_gp -->|"RACE SETUP (#sel-go)"| race_settings_gp
+  select_tt -->|"RACE SETUP (#sel-go)"| race_settings_gp
+  select_season -->|"RACE SETUP (#sel-go)"| race_settings_season
+  practice_brief -->|"continue"| race_settings_gp
+  race_settings_gp -->|"DUEL (#rs-duel-open)"| duel_picker
+  race_settings_gp -->|"START RACE (#rs-go)"| loading
+  race_settings_gp -->|"START QUALIFYING (#rs-go)"| quali
+  race_settings_season -->|"START QUALIFYING (#rs-go)"| quali
+  quali -->|"DRIVE MY LAP (#q-drive) / SIMULA"| loading
+  quali -->|"BACK (#q-back)"| race_settings_season
+  race_settings_gp -->|"BACK (#rs-cancel)"| select_gp
+  loading -->|"load complete"| race_hud
+  loading -->|"load complete"| rotate_gate
+  rotate_gate -->|"RACE IN PORTRAIT (#rotate-race)"| portrait_race
+  rotate_gate -->|"OPEN CONTROLS (#rotate-controls)"| pause_howto
+  rotate_gate -->|"EXIT RACE (#rotate-exit)"| title
+  rotate_gate -->|"rotate phone to landscape"| race_hud
+  title -->|"RACE A FRIEND (#mb-vs)"| vs_friend
+  vs_friend -->|"HOST A RACE (#vs-host)"| vs_host
+  vs_friend -->|"JOIN A FRIEND (#vs-join)"| vs_join
+  title -->|"SETTINGS (#mb-settings)"| settings
+  title -->|"SAVES & DATA (#mb-saves)"| settings_files
+  title -->|"VISUAL STUDIO (#mb-visual)"| settings_visual
+  settings -->|"CONTROLS (#pm-open-controls)"| settings_controls
+  settings_controls -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"DRIVING AIDS (#pm-open-driving)"| settings_driving
+  settings_driving -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"HUD & CAMERA (#pm-open-display)"| settings_display
+  settings_display -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"APPEARANCE (#pm-open-appearance)"| settings_appearance
+  settings_appearance -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"ACCESSIBILITY (#pm-open-a11y)"| settings_a11y
+  settings_a11y -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"MUSIC & SOUND (#pm-audio)"| settings_audio
+  settings_audio -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"GRAPHICS (#pm-open-graphics)"| settings_graphics
+  settings_graphics -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"VISUAL STUDIO (#pm-open-visual)"| settings_visual
+  settings_visual -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"PROGRESS (#pm-open-progress)"| settings_progress
+  settings_progress -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"SAVES & DATA (#pm-open-files)"| settings_files
+  settings_files -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"ABOUT & CREDITS (#pm-open-credit"| settings_credits
+  settings_credits -->|"BACK (#pm-settings-close)"| settings
+  settings -->|"ARRANGE HUD & CONTROLS (#pm-arra"| hud_arrange
+  settings -->|"SCREEN LAYOUTS (#pm-open-screen-"| settings_appearance
+  settings_controls -->|"ADVANCED INPUT & HANDLING (#pm-a"| settings_advanced
+  settings_graphics -->|"BENCHMARK (#pm-bench-open)"| bench
+  settings_appearance -->|"Edit Home layout (#pm-tl-edit)"| title_layout_editor
+  settings_audio -->|"Spotify"| spotify
+  settings -->|"CLAUDE LINK (#pm-claude-link)"| claude_link
+  settings_visual -->|"GARAGE ENTER & LEAVE (#pm-garriv"| garage_arrival
+  settings -->|"BACK (#pm-settings-close)"| title
+  title -->|"GARAGE (#mb-garage)"| garage_team
+  garage_team -->|"ENGINE tab (#cs-tab-engine / #cs"| garage_engine
+  garage_team -->|"AERO tab (#cs-tab-aero / #cs-cat"| garage_aero
+  garage_team -->|"SUSPENSION tab (#cs-tab-suspensi"| garage_suspension
+  garage_team -->|"BRAKES tab (#cs-tab-brakes / #cs"| garage_brakes
+  garage_team -->|"TYRES tab (#cs-tab-tyres / #cs-c"| garage_tyres
+  garage_team -->|"ERS tab (#cs-tab-ers / #cs-categ"| garage_ers
+  garage_team -->|"GEARBOX tab (#cs-tab-gearbox / #"| garage_gearbox
+  garage_team -->|"FUEL tab (#cs-tab-fuel / #cs-cat"| garage_fuel
+  garage_team -->|"EXHAUST tab (#cs-tab-exhaust / #"| garage_exhaust
+  garage_team -->|"FLOOR tab (#cs-tab-floor / #cs-c"| garage_floor
+  garage_team -->|"COCKPIT tab (#cs-tab-cockpit / #"| garage_cockpit
+  garage_team -->|"WHEELS tab (#cs-tab-wheels / #cs"| garage_wheels
+  garage_team -->|"SETUP tab (#cs-tab-tune / #cs-ca"| garage_tune
+  garage_team -->|"LIVERY tab (#cs-tab-livery / #cs"| garage_livery
+  garage_team -->|"team card (#cs-team-card)"| team_picker
+  garage_team -->|"✎ EDIT MY TEAM (#cs-customize)"| livery_editor
+  garage_livery -->|"✎ edit / ＋ Create livery"| livery_editor
+  garage_team -->|"PHOTO (#cs-photo)"| photo_studio_garage
+  garage_team -->|"CLOSE GARAGE"| title
+  title -->|"PHOTO STUDIO (#mb-photo)"| photo_studio
+  photo_studio -->|"SUBJECT = circuit"| photo_studio_circuit
+  title -->|"DATA HUB (#mb-data)"| datahub
+  title -->|"WATCH (#mb-watch)"| datahub_race
+  datahub -->|"STANDINGS tab"| datahub_standings
+  datahub -->|"RESULTS tab"| datahub_results
+  datahub -->|"LIVE tab"| datahub_live
+  datahub -->|"TELEMETRY tab"| datahub_telemetry
+  datahub -->|"WATCH & DRIVE tab"| datahub_race
+  title -->|"LEARN (#mb-learn)"| learn
+  learn -->|"AERO LAB… (#learn-open-aero)"| learn_lab
+  title -->|"HOW TO PLAY (#mb-help)"| how_to_play
+  title -->|"TRACK DESIGNER (#mb-designer)"| track_designer
+  title -->|"USE AS CONTROLLER (#mb-phonepad)"| phone_controller
+  race_hud -->|"Pause (❚❚ / Esc)"| pause
+  portrait_race -->|"Pause"| pause
+  pause -->|"RESUME (#pm-resume)"| race_hud
+  pause -->|"SETTINGS… (#pm-settings)"| pause_settings
+  pause -->|"STRATEGY (#pm-strategy)"| pause_strategy
+  pause -->|"REVIEW (#pm-review)"| pause_review
+  pause -->|"PRACTICE (#pm-practice)"| pause_practice
+  pause -->|"PHOTO (#pm-photo)"| photo_studio_race
+  pause -->|"HOW TO PLAY (#pm-howto)"| pause_howto
+  pause -->|"RESTART RACE (#pm-restart)"| pause_restart_confirm
+  pause_restart_confirm -->|"TAP AGAIN"| race_hud
+  pause -->|"QUIT TO MENU (#pm-quit)"| pause_quit_confirm
+  pause_quit_confirm -->|"TAP AGAIN"| title
+  pause_settings -->|"VISUAL STUDIO (#pm-open-visual)"| pause_visual
+  pause_visual -->|"FLYBY SHOT EDITOR (#pm-flyby)"| flyby_editor
+  pause_visual -->|"LIGHTING TUNER (#pm-lighting)"| lighting_tuner
+  pause_visual -->|"CAMERA TUNER (#pm-camtune)"| camera_tuner
+  race_hud -->|"finish race / chequered flag"| results
+  results -->|"SHARE CARD (#res-race-card)"| share_card
+  results -->|"RACE AGAIN (#res-next)"| loading
+  results -->|"MENU (#res-menu)"| title
+  camera_tuner -->|"Cinematic"| camtune_cinematic
+  camera_tuner -->|"Cockpit"| camtune_cockpit
+  camera_tuner -->|"Ct Tab Cinematic"| camtune_ct_tab_cinematic
+  camera_tuner -->|"Ct Tab Cockpit"| camtune_ct_tab_cockpit
+  camera_tuner -->|"Ct Tab Drift"| camtune_ct_tab_drift
+  camera_tuner -->|"Ct Tab Drone"| camtune_ct_tab_drone
+  camera_tuner -->|"Ct Tab Far"| camtune_ct_tab_far
+  camera_tuner -->|"Ct Tab Heli"| camtune_ct_tab_heli
+  camera_tuner -->|"Ct Tab Helmet"| camtune_ct_tab_helmet
+  camera_tuner -->|"Ct Tab Hood"| camtune_ct_tab_hood
+  camera_tuner -->|"Ct Tab Low"| camtune_ct_tab_low
+  camera_tuner -->|"Ct Tab Overhead"| camtune_ct_tab_overhead
+  camera_tuner -->|"Ct Tab Pitwall"| camtune_ct_tab_pitwall
+  camera_tuner -->|"Ct Tab Rear"| camtune_ct_tab_rear
+  camera_tuner -->|"Ct Tab Reverse"| camtune_ct_tab_reverse
+  camera_tuner -->|"Ct Tab Rival"| camtune_ct_tab_rival
+  camera_tuner -->|"Ct Tab Side"| camtune_ct_tab_side
+  camera_tuner -->|"Ct Tab Tcam"| camtune_ct_tab_tcam
+  camera_tuner -->|"Ct Tab Trackside"| camtune_ct_tab_trackside
+  camera_tuner -->|"Ct Tab Tv"| camtune_ct_tab_tv
+  camera_tuner -->|"Drift"| camtune_drift
+  camera_tuner -->|"Drone"| camtune_drone
+  camera_tuner -->|"Far"| camtune_far
+  camera_tuner -->|"Heli"| camtune_heli
+  camera_tuner -->|"Helmet"| camtune_helmet
+  camera_tuner -->|"Hood"| camtune_hood
+  camera_tuner -->|"Low"| camtune_low
+  camera_tuner -->|"Overhead"| camtune_overhead
+  camera_tuner -->|"Pit Wall"| camtune_pit_wall
+  camera_tuner -->|"Rear Cam"| camtune_rear_cam
+  camera_tuner -->|"Reverse"| camtune_reverse
+  camera_tuner -->|"Rival Lock"| camtune_rival_lock
+  camera_tuner -->|"T Cam"| camtune_t_cam
+  camera_tuner -->|"Trackside"| camtune_trackside
+  camera_tuner -->|"Tv"| camtune_tv
+  camera_tuner -->|"Tv Side"| camtune_tv_side
+  career_my_team -->|"#cr-guide-myteam"| career_guide_myteam
+  career_hub -->|"Calendar"| career_hub_calendar
+  career_hub -->|"Development"| career_hub_development
+  career_hub -->|"Record"| career_hub_record
+  career_hub -->|"Team Contract"| career_hub_team_contract
+  title -->|"cockpit-view.html"| cockpit_view_page
+  flyby_editor -->|"#fb-freecam"| freecam
+  garage_arrival -->|"Pit Entry"| garage_arrival_pit_entry
+  garage_arrival -->|"Pit Exit"| garage_arrival_pit_exit
+  garage_arrival -->|"Race End"| garage_arrival_race_end
+  garage_team -->|"#cs-cam"| garage_cam_panel
+  title -->|"garage-chassis"| garage_chassis
+  title -->|"garage-detail"| garage_detail
+  title -->|"garage-halo"| garage_halo
+  title -->|"garage-helmet"| garage_helmet
+  title -->|"garage-mirrors"| garage_mirrors
+  title -->|"garage-nose"| garage_nose
+  title -->|"garage-setup"| garage_setup
+  title -->|"garage-steering"| garage_steering
+  title -->|"garage-wing"| garage_wing
+  learn -->|"learn/aero/"| learn_aero
+  learn -->|"learn/brake-blend/"| learn_brake_blend
+  learn -->|"learn/braking/"| learn_braking
+  learn -->|"learn/buttons/"| learn_buttons
+  learn -->|"learn/chassis/"| learn_chassis
+  learn -->|"learn/deployment/"| learn_deployment
+  learn -->|"learn/hybrid/"| learn_hybrid
+  learn -->|"learn/pit-duel/"| learn_pit_duel
+  learn -->|"learn/racing-line/"| learn_racing_line
+  learn -->|"learn/rain/"| learn_rain
+  learn -->|"learn/stint/"| learn_stint
+  learn -->|"learn/suspension/"| learn_suspension
+  learn -->|"learn/telemetry/"| learn_telemetry
+  learn -->|"learn/tyre-heat/"| learn_tyre_heat
+  learn -->|"learn/vsc/"| learn_vsc
+  lighting_tuner -->|"Ambient Bounce"| lighting_ambient_bounce
+  lighting_tuner -->|"Atmosphere"| lighting_atmosphere
+  lighting_tuner -->|"Car"| lighting_car
+  lighting_tuner -->|"Fx"| lighting_fx
+  lighting_tuner -->|"Image Colour"| lighting_image_colour
+  lighting_tuner -->|"Lamps"| lighting_lamps
+  lighting_tuner -->|"Lt Tab Ambient Bounce"| lighting_lt_tab_ambient_bounce
+  lighting_tuner -->|"Lt Tab Atmosphere"| lighting_lt_tab_atmosphere
+  lighting_tuner -->|"Lt Tab Car"| lighting_lt_tab_car
+  lighting_tuner -->|"Lt Tab Fx"| lighting_lt_tab_fx
+  lighting_tuner -->|"Lt Tab Image Colour"| lighting_lt_tab_image_colour
+  lighting_tuner -->|"Lt Tab Lamps"| lighting_lt_tab_lamps
+  lighting_tuner -->|"Lt Tab Night Glow Bloom"| lighting_lt_tab_night_glow_bloom
+  lighting_tuner -->|"Lt Tab Road Reflections"| lighting_lt_tab_road_reflections
+  lighting_tuner -->|"Lt Tab Shadows"| lighting_lt_tab_shadows
+  lighting_tuner -->|"Lt Tab Sky Weather"| lighting_lt_tab_sky_weather
+  lighting_tuner -->|"Night Glow Bloom"| lighting_night_glow_bloom
+  lighting_tuner -->|"Road Reflections"| lighting_road_reflections
+  lighting_tuner -->|"Shadows"| lighting_shadows
+  lighting_tuner -->|"Sky Weather"| lighting_sky_weather
+  garage_livery -->|"Create livery"| livery_design_editor
+  livery_design_editor -->|"Engine Cover"| livery_design_engine_cover
+  livery_design_editor -->|"Helmet"| livery_design_helmet
+  livery_design_editor -->|"Marks Numbers"| livery_design_marks_numbers
+  livery_design_editor -->|"Running Gear"| livery_design_running_gear
+  livery_design_editor -->|"Tail Fin"| livery_design_tail_fin
+  livery_design_editor -->|"Wheels"| livery_design_wheels
+  livery_design_editor -->|"Wings"| livery_design_wings
+  garage_team -->|"#cs-customize"| my_team_customize
+  title -->|"overlay.html"| overlay_page
+  phone_controller -->|"Arrange"| phone_controller_arrange
+  phone_controller -->|"Layout"| phone_controller_layout
+  rotate_gate -->|"#rotate-controls"| rotate_controls
+  season_setup -->|"Rules"| season_setup_rules
+  select_gp -->|"Filter chip"| select_filters
+  settings_appearance -->|"Layouts"| settings_appearance_layouts
+  settings_appearance -->|"Profiles"| settings_appearance_profiles
+  settings_files -->|"Import"| settings_files_import
+  settings_files -->|"Restore"| settings_files_restore
+  settings -->|"Find a setting"| settings_search
+  pause -->|"#pm-standings"| standings
+  learn -->|"#learn-open-thumbs"| thumb_trainer
+  track_designer -->|"Edit"| track_designer_edit
+  track_designer -->|"Elevation"| track_designer_elevation
+  track_designer -->|"How To"| track_designer_how_to
+  track_designer -->|"My Circuits"| track_designer_my_circuits
+  track_designer -->|"Scenery"| track_designer_scenery
+  track_designer -->|"Test"| track_designer_test

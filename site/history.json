@@ -1,7 +1,107 @@
 {
-  "count": 1,
-  "latest": "2026-12-18-03d0825dd1",
+  "count": 2,
+  "latest": "2026-12-18-c8db873a26",
   "snapshots": [
+    {
+      "snapshot_id": "2026-12-18-c8db873a26",
+      "source_repo": "brycejmurrin/f1-game",
+      "deploy_branch": "claude/f1-game-project-26h3ng",
+      "sha": "c8db873a26ac3ab46215a3fa38421d12fe08731c",
+      "short_sha": "c8db873a26",
+      "commit_subject": "Merge pull request #13686 from brycejmurrin/train/20261218T1900-13439-13624-13559-13608-13613",
+      "commit_date_utc": "2026-12-18T19:29:50Z",
+      "commit_date_pt": "Fri Dec 18, 2026, 11:29 AM PT",
+      "captured_at_pt": "Fri Dec 18, 2026, 12:48 PM PT",
+      "captured_at_utc": "2026-12-18T20:48:15Z",
+      "date_label": "Dec 18, 2026 PT",
+      "backend": "three WebGL2",
+      "backend_detail": "three WebGL2 (WebGL 2.0 (OpenGL ES 3.0 Chromium) / WebKit WebGL)",
+      "profiles": {
+        "default": "Apex default settings",
+        "bryce": "Bryce's exported settings (dict10, 2026-12-17 backup)"
+      },
+      "live_url": "https://brycejmurrin.github.io/f1-game/",
+      "partial": true,
+      "sha_notes": [
+        "Capture started 11:30 AM PT against live 4580f26c0aa6da30633fd3bde685c525283813aa (recorded by the default/portrait pass).",
+        "GitHub Pages deployed c8db873a26 at 11:32 AM PT. The 11:49 AM PT default/portrait garage backfill and the 11:50 AM PT run covering default/landscape, default/desktop and bryce/portrait both recorded c8db873a26.",
+        "Pages may reload during a pass, so default/portrait can mix 4580f26c0a and c8db873a26 frames. Snapshot is named for c8db873a26, the SHA recorded by the later passes.",
+        "Live f1-game at publish time was b3bb25537f (deployed 11:50 AM PT)."
+      ],
+      "coverage_notes": [
+        "Partial exhaustive snapshot, published on request with the frames captured so far.",
+        "Complete cells: default/portrait (292), default/landscape (294), default/desktop (284).",
+        "Partial cell: bryce/portrait (145 frames; stopped during my-team-customize when the capture was ended on request).",
+        "Not captured: bryce/landscape and bryce/desktop. Deferred to the next automated batch.",
+        "Known wrong screen: loading shows the title screen in every captured cell, because #loading was unhidden without its data-phase, so the card stayed transparent.",
+        "Unreachable in this pass: screen-arranger, photo-frame-editor, datahub-dev-menu and drill-brief (selector/timeout); default/portrait garage-halo, garage-mirrors and garage-steering were not backfilled; default/landscape overlay-page timed out; season-setup WEEKEND RULES not found in landscape/desktop."
+      ],
+      "cells": {
+        "default/portrait": {
+          "frames": 292,
+          "status": "complete"
+        },
+        "default/landscape": {
+          "frames": 294,
+          "status": "complete"
+        },
+        "default/desktop": {
+          "frames": 284,
+          "status": "complete"
+        },
+        "bryce/portrait": {
+          "frames": 145,
+          "status": "partial"
+        },
+        "bryce/landscape": {
+          "frames": 0,
+          "status": "deferred"
+        },
+        "bryce/desktop": {
+          "frames": 0,
+          "status": "deferred"
+        }
+      },
+      "compare": {
+        "path": "compare/",
+        "title": "Apex UI - Default vs Bryce's Settings",
+        "image_format": "webp",
+        "asset_store": "../../assets/"
+      },
+      "flow_map": {
+        "path": "flow-map/",
+        "html": "flow-map/ui-flow-map.html",
+        "png": "flow-map/ui-flow-map.png",
+        "svg": "flow-map/ui-flow-map.svg",
+        "json": "flow-map/ui-flow-map.json",
+        "mmd": "flow-map/ui-flow-map.mmd"
+      },
+      "stats": {
+        "pairs": 140,
+        "portrait_pairs": 140,
+        "landscape_pairs": 0,
+        "desktop_pairs": 0,
+        "changed_pairs": 140,
+        "identical_pairs": 0,
+        "bryce_shaped_pairs": 14,
+        "single_profile_screens": 735,
+        "total_screenshots": 1015,
+        "expanded_states": 102,
+        "scrolled_states": 312,
+        "flow_nodes": 215,
+        "flow_edges": 260
+      },
+      "capture": {
+        "tool": "scripts/capture-live-ui.mjs (live https://brycejmurrin.github.io/f1-game/)",
+        "window_pt": "11:30 AM - 12:48 PM PT"
+      },
+      "paths": {
+        "meta": "snapshots/2026-12-18-c8db873a26/meta.json",
+        "compare": "snapshots/2026-12-18-c8db873a26/compare/",
+        "flow_map_html": "snapshots/2026-12-18-c8db873a26/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-18-c8db873a26/flow-map/ui-flow-map.png"
+      }
+    },
     {
       "snapshot_id": "2026-12-18-03d0825dd1",
       "source_repo": "brycejmurrin/f1-game",

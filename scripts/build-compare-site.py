@@ -160,13 +160,24 @@ def build(args):
     started_vp = {v: any(found[p][v] for p in PROFILES) for v in VPS}
 
     def meta(s, vp):
-        n = nodes.get(s, {})
+        base = s
+        suffix_label = ""
+        sub_ord = 0.0
+        for suf, lbl, o in (("--expanded--mid", " (Expanded · Mid)", 0.45), ("--expanded--bottom", " (Expanded · Bottom)", 0.50), ("--expanded", " (Expanded)", 0.40), ("--mid", " (Mid)", 0.15), ("--bottom", " (Bottom)", 0.25)):
+            if s.endswith(suf):
+                base = s[:-len(suf)]
+                suffix_label = lbl
+                sub_ord = o
+                break
+        n = nodes.get(s) or nodes.get(base) or {}
+        base_label = n.get("label") or base.replace("-", " ").title()
+        base_ord = order.index(s) if s in order else (order.index(base) + sub_ord if base in order else len(order) + extra.index(s))
         return {
             "id": f"{s}__{vp}", "screen": s,
-            "label": n.get("label", s.replace("-", " ").title()),
+            "label": base_label + (suffix_label if s not in nodes else ""),
             "area": n.get("category", "Data, Learn & Extras"),
             "viewport": vp,
-            "order": order.index(s) if s in order else len(order) + extra.index(s),
+            "order": base_ord,
             "bryceShaped": bool(n.get("bryceShaped")),
             "bryceNote": n.get("bryceNotes", "") or "",
         }
