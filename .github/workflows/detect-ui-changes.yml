@@ -4,11 +4,22 @@ on:
   repository_dispatch:
     types: [f1-game-pages-deployed]
   workflow_dispatch:
+    inputs:
+      sha:
+        description: "f1-game SHA to check (default: the live deployed SHA)"
+        required: false
+        default: ""
+      force_capture:
+        description: "Capture even when no UI-affecting file changed"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
   issues: write
 
+# One run at a time. GitHub keeps only the newest pending run per group, so a
+# burst of deploys collapses to its newest SHA.
 concurrency:
   group: detect-ui-changes
   cancel-in-progress: false
@@ -17,6 +28,10 @@ jobs:
   detect:
     name: Compare live f1-game deploy with last archived snapshot
     runs-on: ubuntu-latest
+    outputs:
+      ui_changed: ${{ steps.detect.outputs.ui_changed }}
+      deployed_sha: ${{ steps.detect.outputs.deployed_sha }}
+      short_sha: ${{ steps.detect.outputs.short_sha }}
     steps:
       - uses: actions/checkout@v4
 
@@ -24,7 +39,7 @@ jobs:
         id: detect
         env:
           GITHUB_TOKEN: ${{ github.token }}
-          DETECT_DEPLOYED_SHA: ${{ github.event.client_payload.sha || '' }}
+          DETECT_DEPLOYED_SHA: ${{ github.event.client_payload.sha || inputs.sha || '' }}
         run: node scripts/detect-ui-changes.mjs | tee detect-result.json
 
       - name: Self-test rolling-issue logic
@@ -38,6 +53,11 @@ jobs:
         # opens a new issue only when none is open.
         run: node scripts/detect-ui-changes.mjs --issue detect-result.json
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: detect-result
+          path: detect-result.json
+
       - name: Summary
         run: |
           {
@@ -46,3 +66,114 @@ jobs:
             cat detect-result.json
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  capture:
+    name: Capture UI screenshots at the deployed SHA (#5)
+    needs: detect
+    if: needs.detect.outputs.deployed_sha != '' && (needs.detect.outputs.ui_changed == 'true' || inputs.force_capture)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: write
+      issues: write
+      actions: write
+    env:
+      SHA: ${{ needs.detect.outputs.deployed_sha }}
+      CAPTURE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: detect-result
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check out f1-game at the deployed SHA
+        run: |
+          git init -q f1-game
+          git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
+          for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
+          git -C f1-game checkout -q FETCH_HEAD
+          git -C f1-game log -1 --format='%H %s'
+
+      - name: Cache f1-game node_modules
+        uses: actions/cache@v4
+        with:
+          path: f1-game/node_modules
+          key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
+
+      - name: Install f1-game dependencies and Chromium
+        working-directory: f1-game
+        run: |
+          [ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - name: Install Pillow + numpy (compare-site build)
+        run: pip install --quiet pillow numpy
+
+      - name: Plan (selective re-capture, recorded only)
+        run: node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json | tee plan.json
+
+      - name: Capture
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out capture --sha "$SHA"
+
+      - name: Publish snapshot
+        id: publish
+        run: |
+          sid=$(python3 scripts/capture/publish.py capture --f1-game f1-game --plan plan.json)
+          echo "snapshot_id=$sid" >> "$GITHUB_OUTPUT"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add site state
+          git commit -q -m "Snapshot $sid: in-repo capture of f1-game ${SHA:0:10}" -m "Run: $CAPTURE_RUN_URL"
+          for i in 1 2 3 4; do
+            git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0
+            sleep $((i * 5))
+          done
+          exit 1
+
+      # A push made with GITHUB_TOKEN does not start deploy-pages.yml's push trigger;
+      # workflow_dispatch is the documented exception, so start it explicitly.
+      - name: Redeploy Pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" -f ref=main
+
+      - name: Close the rolling issue with the snapshot link
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SID: ${{ steps.publish.outputs.snapshot_id }}
+        run: |
+          url="https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/$SID/compare/"
+          for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
+            gh api "repos/${{ github.repository }}/issues/$n/comments" -f body="Captured automatically as snapshot \`$SID\` ($url) by $CAPTURE_RUN_URL. Closing; the next UI change opens a new issue." >/dev/null
+            gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed >/dev/null
+          done
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Capture"
+            echo "Snapshot: \`${{ steps.publish.outputs.snapshot_id }}\`"
+            echo '~~~json'
+            cat plan.json 2>/dev/null | head -c 4000
+            echo
+            jq '{sha, shots, seconds, skipped}' capture/capture.json 2>/dev/null
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: capture-${{ needs.detect.outputs.short_sha }}
+          path: |
+            capture/capture.json
+            capture/ui-flow-map.json
+            capture/images/default/landscape/title.png
+          if-no-files-found: ignore

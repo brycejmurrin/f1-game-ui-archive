@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""Turn a capture.mjs output dir into an archive snapshot (issue #5, section 6).
+
+  python3 scripts/capture/publish.py CAPTURE_DIR --f1-game F1_GAME_DIR [--plan plan.json] [--site site]
+
+Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.json,
+meta.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store),
+updates state/last-capture.json and rebuilds the landing pages. Never deletes anything.
+Prints the snapshot id on stdout.
+"""
+import argparse, datetime, json, os, shutil, subprocess, sys
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+PT = ZoneInfo("America/Los_Angeles")
+
+
+def git(d, *a):
+    return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def pt_label(dt):
+    return dt.astimezone(PT).strftime("%a %b %-d, %Y, %-I:%M %p PT")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("capture")
+    ap.add_argument("--f1-game", required=True)
+    ap.add_argument("--plan", default=None)
+    ap.add_argument("--site", default=os.path.join(ROOT, "site"))
+    ap.add_argument("--state", default=os.path.join(ROOT, "state", "last-capture.json"))
+    ap.add_argument("--deploy-branch", default="claude/f1-game-project-26h3ng")
+    args = ap.parse_args()
+
+    cap = json.load(open(os.path.join(args.capture, "capture.json")))
+    sha = cap["sha"]
+    short = sha[:10]
+    subject = git(args.f1_game, "log", "-1", "--format=%s")
+    commit_utc = datetime.datetime.fromtimestamp(int(git(args.f1_game, "log", "-1", "--format=%ct")), datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    sid = f"{now.astimezone(PT):%Y-%m-%d}-{short}"
+    snap = os.path.join(args.site, "snapshots", sid)
+    if os.path.exists(snap):
+        sys.exit(f"snapshot {sid} already exists; not overwriting")
+    comp = os.path.join(snap, "compare")
+    os.makedirs(comp)
+    manifest = os.path.join(args.capture, "compare-manifest.json")
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-compare-site.py"),
+                    "--gallery", args.capture, "--flowmap", os.path.join(args.capture, "ui-flow-map.json"),
+                    "--mode", "linked", "--linked-dir", comp, "--manifest", manifest,
+                    "--asset-store", os.path.join(args.site, "assets"), "--asset-url", "../../../assets/"],
+                   check=True, stdout=subprocess.DEVNULL)
+    os.makedirs(os.path.join(snap, "flow-map"))
+    shutil.copy(os.path.join(args.capture, "ui-flow-map.json"), os.path.join(snap, "flow-map", "ui-flow-map.json"))
+
+    s = json.load(open(manifest)).get("summary", {})
+    byvp = s.get("pairsByViewport", {})
+    plan = json.load(open(args.plan)) if args.plan and os.path.isfile(args.plan) else None
+    stats = {
+        "pairs": s.get("pairs", 0),
+        "portrait_pairs": byvp.get("portrait", 0), "landscape_pairs": byvp.get("landscape", 0), "desktop_pairs": byvp.get("desktop", 0),
+        "changed_pairs": s.get("changedPairs", 0), "identical_pairs": s.get("identicalPairs", 0),
+        "bryce_shaped_pairs": s.get("bryceShapedPairs", 0),
+        "total_screenshots": cap["shots"], "skipped_cells": len(cap["skipped"]),
+        "flow_nodes": len(cap["screens"]), "flow_edges": 0,
+    }
+    meta = {
+        "snapshot_id": sid, "source_repo": "brycejmurrin/f1-game", "deploy_branch": args.deploy_branch,
+        "sha": sha, "short_sha": short, "commit_subject": subject,
+        "commit_date_utc": commit_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "commit_date_pt": pt_label(commit_utc),
+        "captured_at_pt": pt_label(now), "date_label": f"{now.astimezone(PT):%b %-d, %Y} PT",
+        "backend": "three WebGL2", "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
+        "profiles": {"default": "Apex default settings", "bryce": "Bryce's live settings export (f1-game tests/data)"},
+        "live_url": "https://brycejmurrin.github.io/f1-game/",
+        "compare": {"path": "compare/", "title": "Apex UI — Default vs Bryce's Settings", "image_format": "webp",
+                    "asset_store": "../../assets/"},
+        # No rendered flow map in automated snapshots yet: point the landing page links at the screen list.
+        "flow_map": {"path": "flow-map/", "html": "flow-map/ui-flow-map.json", "png": "flow-map/ui-flow-map.json",
+                     "json": "flow-map/ui-flow-map.json"},
+        "stats": stats,
+        "capture": {
+            "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
+            "seconds": cap["seconds"], "cells": cap["cells"], "skipped": cap["skipped"],
+            "determinism": cap.get("determinism"), "plan": plan and {"mode": plan["mode"], "screens": len(plan["screens"])},
+            "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
+        },
+    }
+    with open(os.path.join(snap, "meta.json"), "w") as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    state = {
+        "last_captured_sha": sha, "short_sha": short, "snapshot_id": sid,
+        "captured_at_pt": now.astimezone(PT).strftime("%Y-%m-%d %I:%M %p PT"),
+        "backend": "three WebGL2", "live_url": "https://brycejmurrin.github.io/f1-game/", "stats": stats,
+    }
+    with open(args.state, "w") as f:
+        json.dump(state, f, indent=2)
+        f.write("\n")
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py")], check=True, stdout=subprocess.DEVNULL)
+    print(sid)
+
+
+if __name__ == "__main__":
+    main()
