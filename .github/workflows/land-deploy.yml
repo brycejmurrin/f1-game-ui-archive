@@ -1,0 +1,62 @@
+name: Land deploy
+
+# A merge made by Land's GITHUB_TOKEN triggers no push workflows, so
+# deploy-pages.yml would not run for it. After each Land run, this compares
+# main with the commit of the latest deploy-pages run and dispatches
+# deploy-pages.yml when the difference touches deploy-pages' push `paths`.
+# Kept out of land.yml so the pull_request_target workflow never holds
+# `actions: write`. Reads the API only; no checkout.
+
+on:
+  workflow_run:
+    workflows: [Land]
+    types: [completed]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: land-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion != 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write   # list deploy-pages runs, dispatch deploy-pages.yml
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const { owner, repo } = context.repo;
+            const BRANCH = 'main';
+            const DEPLOY_PATHS = [/^site\//, /^scripts\/build-compare-site\.py$/,
+              /^scripts\/build-archive-index\.py$/, /^\.github\/workflows\/deploy-pages\.yml$/];
+
+            const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: BRANCH });
+            const tip = branch.commit.sha;
+            const { data: runs } = await github.rest.actions.listWorkflowRuns(
+              { owner, repo, workflow_id: 'deploy-pages.yml', branch: BRANCH, per_page: 1 });
+            const last = runs.workflow_runs[0];
+
+            let deploy;
+            if (!last) {
+              deploy = 'no earlier deploy-pages run';
+            } else if (last.head_sha === tip) {
+              core.info(`deploy-pages already ran for ${tip.slice(0, 7)} (${last.html_url})`);
+              return;
+            } else {
+              const { data: cmp } = await github.rest.repos.compareCommitsWithBasehead(
+                { owner, repo, basehead: `${last.head_sha}...${tip}` });
+              const hit = (cmp.files || []).map((f) => f.filename).filter((f) => DEPLOY_PATHS.some((re) => re.test(f)));
+              // compare lists at most 300 files: past that, deploy to be safe.
+              if (hit.length) deploy = `changed since ${last.head_sha.slice(0, 7)}: ${hit.slice(0, 10).join(', ')}`;
+              else if ((cmp.files || []).length >= 300) deploy = 'compare truncated at 300 files';
+              else { core.info(`no deploy paths changed between ${last.head_sha.slice(0, 7)} and ${tip.slice(0, 7)}`); return; }
+            }
+            await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: 'deploy-pages.yml', ref: BRANCH });
+            core.notice(`dispatched deploy-pages.yml on ${BRANCH} at ${tip.slice(0, 7)}: ${deploy}`);
