@@ -11,12 +11,29 @@ Modes:
   linked          index.html + optimized WebP files under web/ (light folder viewer)
   per-viewport    one self-contained .html per viewport (+ manifest)
 
+Content-addressed images (linked mode): --asset-store DIR --asset-url PREFIX writes
+each WebP once as DIR/<sha256>.webp and points img paths at PREFIX<sha256>.webp, so
+screens that did not change between snapshots share one file. For the archive:
+  --asset-store site/assets --asset-url ../../../assets/
+
+Archive maintenance (no Pillow/numpy needed):
+  --pack-site SITE [--keep N] [--budget-mb MB]
+      Moves every snapshot's compare/web/** into SITE/assets/<sha256>.<ext> (stored
+      once), rewrites compare/index.html to point there, keeps only the newest N
+      snapshots (then drops more, oldest first, until SITE fits in MB), and deletes
+      assets no kept snapshot references. Idempotent; edits SITE in place.
+      deploy-pages.yml runs it on the runner's checkout before upload, so git keeps
+      every snapshot and the Pages artifact stays under the 1 GB limit.
+
 Read-only on images/, logs/ and capture.lock. Re-runnable.
 """
-import argparse, base64, datetime, glob, io, json, os, re, sys, time
+import argparse, base64, datetime, glob, hashlib, io, json, os, re, shutil, sys, time
 from concurrent.futures import ThreadPoolExecutor
-from PIL import Image
-import numpy as np
+try:  # only the screenshot build needs these; --pack-site runs without them
+    from PIL import Image
+    import numpy as np
+except ImportError:
+    Image = np = None
 
 GALLERY = "/workspace/apex-ui-shots/2026-12-18-full-ui-gallery"
 FLOWMAP = "/workspace/apex-ui-shots/2026-12-18-ui-flow-map/ui-flow-map.json"
@@ -287,6 +304,119 @@ def render(meta_doc, pairs, singles, linked, only_vp=None):
     return html
 
 
+# ---- content-addressed image store + snapshot retention ----------------------
+
+ASSET_URL_FROM_COMPARE = "../../../assets/"  # site/snapshots/<id>/compare/ -> site/assets/
+WEB_REF_RE = re.compile(r'"(web/[^"]+)"')
+CAS_REF_RE = re.compile(r'assets/([0-9a-f]{64}\.[A-Za-z0-9]+)"')
+
+
+def cas_put(store, data, ext=".webp"):
+    """Store bytes once under store/<sha256><ext>; return the file name."""
+    name = hashlib.sha256(data).hexdigest() + ext
+    path = os.path.join(store, name)
+    if not os.path.exists(path):
+        os.makedirs(store, exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(data)
+        os.replace(tmp, path)
+    return name
+
+
+def tree_size(d):
+    n = b = 0
+    for root, _, files in os.walk(d):
+        for f in files:
+            n += 1
+            b += os.path.getsize(os.path.join(root, f))
+    return n, b
+
+
+def snapshots_newest_first(snap_root):
+    out = []
+    for d in os.listdir(snap_root) if os.path.isdir(snap_root) else []:
+        mp = os.path.join(snap_root, d, "meta.json")
+        if os.path.isfile(mp):
+            with open(mp) as f:
+                m = json.load(f)
+            # dir names start YYYY-MM-DD; commit time orders same-day snapshots
+            out.append(((d[:10], m.get("commit_date_utc", ""), d), d))
+    return [d for _, d in sorted(out, reverse=True)]
+
+
+def pack_snapshot(site, sid):
+    """Move snapshots/<sid>/compare/web/** into site/assets and repoint index.html."""
+    comp = os.path.join(site, "snapshots", sid, "compare")
+    web, idx = os.path.join(comp, "web"), os.path.join(comp, "index.html")
+    if not os.path.isdir(web) or not os.path.isfile(idx):
+        return 0
+    store = os.path.join(site, "assets")
+    mapping = {}
+    for root, _, files in os.walk(web):
+        for f in files:
+            p = os.path.join(root, f)
+            rel = os.path.relpath(p, comp).replace(os.sep, "/")
+            with open(p, "rb") as fh:
+                mapping[rel] = cas_put(store, fh.read(), os.path.splitext(f)[1].lower() or ".bin")
+    with open(idx, encoding="utf-8") as f:
+        html = f.read()
+    missing = sorted({m for m in WEB_REF_RE.findall(html) if m not in mapping})
+    if missing:
+        raise SystemExit(f"pack-site: {idx} references {len(missing)} missing file(s), e.g. {missing[0]}")
+    html = WEB_REF_RE.sub(lambda m: '"' + ASSET_URL_FROM_COMPARE + mapping[m.group(1)] + '"', html)
+    with open(idx + ".tmp", "w", encoding="utf-8") as f:
+        f.write(html)
+    os.replace(idx + ".tmp", idx)
+    shutil.rmtree(web)
+    return len(mapping)
+
+
+def gc_assets(site, kept):
+    store = os.path.join(site, "assets")
+    if not os.path.isdir(store):
+        return 0
+    live = set()
+    for sid in kept:
+        idx = os.path.join(site, "snapshots", sid, "compare", "index.html")
+        if os.path.isfile(idx):
+            with open(idx, encoding="utf-8") as f:
+                live.update(CAS_REF_RE.findall(f.read()))
+    dropped = 0
+    for name in os.listdir(store):
+        if name not in live:
+            os.remove(os.path.join(store, name))
+            dropped += 1
+    return dropped
+
+
+def pack_site(site, keep, budget_mb):
+    keep = max(1, keep)
+    files_before, bytes_before = tree_size(site)
+    snaps = snapshots_newest_first(os.path.join(site, "snapshots"))
+    kept, pruned = snaps[:keep], snaps[keep:]
+    for sid in pruned:
+        shutil.rmtree(os.path.join(site, "snapshots", sid))
+    moved = sum(pack_snapshot(site, sid) for sid in kept)
+    gc = gc_assets(site, kept)
+    budget = budget_mb * 1048576
+    while tree_size(site)[1] > budget and len(kept) > 1:
+        sid = kept.pop()
+        shutil.rmtree(os.path.join(site, "snapshots", sid))
+        pruned.append(sid)
+        gc += gc_assets(site, kept)
+    files_after, bytes_after = tree_size(site)
+    n_assets = len(os.listdir(os.path.join(site, "assets"))) if os.path.isdir(os.path.join(site, "assets")) else 0
+    return {
+        "site": site, "keep": keep, "budgetMiB": budget_mb,
+        "snapshotsKept": kept, "snapshotsPruned": pruned,
+        "imageRefsPacked": moved, "uniqueAssets": n_assets, "assetsCollected": gc,
+        "filesBefore": files_before, "filesAfter": files_after,
+        "bytesBefore": bytes_before, "bytesAfter": bytes_after,
+        "MiBBefore": round(bytes_before / 1048576, 2), "MiBAfter": round(bytes_after / 1048576, 2),
+    }
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--gallery", default=GALLERY)
@@ -303,7 +433,21 @@ def main():
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
     ap.add_argument("--singles-full", action="store_true", help="also embed full-size frames for single-profile screens (default: thumbnails only)")
     ap.add_argument("--draft", action="store_true", help="mark output as draft; default names *-draft.*")
+    ap.add_argument("--asset-store", default=None, help="linked mode: write images once to DIR/<sha256>.webp")
+    ap.add_argument("--asset-url", default="../../../assets/", help="linked mode: img path prefix for --asset-store files")
+    ap.add_argument("--pack-site", default=None, metavar="SITE", help="pack + prune an archive site dir, then exit (see above)")
+    ap.add_argument("--keep", type=int, default=40, help="--pack-site: newest snapshots to keep (default 40)")
+    ap.add_argument("--budget-mb", type=float, default=900, help="--pack-site: max SITE size in MiB (default 900; Pages limit is 1 GB)")
     args = ap.parse_args()
+
+    if args.pack_site:
+        report = pack_site(args.pack_site, args.keep, args.budget_mb)
+        print(json.dumps(report, indent=1))
+        if report["bytesAfter"] > args.budget_mb * 1048576:
+            sys.exit("pack-site: %s still exceeds %s MiB with one snapshot" % (args.pack_site, args.budget_mb))
+        return
+    if Image is None:
+        sys.exit("build needs Pillow and numpy (pip install pillow numpy)")
 
     meta_doc, pairs, singles, missing, t0 = build(args)
     g = args.gallery
@@ -324,11 +468,14 @@ def main():
         for e in pairs + singles:
             for key, b in e["_imgs"].items():
                 prof = key.replace("Thumb", "")
-                rel = f"web/{prof}/{e['viewport']}/{e['screen']}{'.thumb' if key.endswith('Thumb') else ''}.webp"
-                p = os.path.join(ldir, rel)
-                os.makedirs(os.path.dirname(p), exist_ok=True)
-                with open(p, "wb") as f:
-                    f.write(b)
+                if args.asset_store:
+                    rel = args.asset_url + cas_put(args.asset_store, b)
+                else:
+                    rel = f"web/{prof}/{e['viewport']}/{e['screen']}{'.thumb' if key.endswith('Thumb') else ''}.webp"
+                    p = os.path.join(ldir, rel)
+                    os.makedirs(os.path.dirname(p), exist_ok=True)
+                    with open(p, "wb") as f:
+                        f.write(b)
                 e.setdefault("src", {})[key] = rel
         write(os.path.join(ldir, "index.html"), render(meta_doc, pairs, singles, True))
     if "self-contained" in modes:
