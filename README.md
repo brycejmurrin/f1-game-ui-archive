@@ -49,6 +49,19 @@ site/                         What GitHub Pages serves
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the matching `ui-change-detected` issue.
 
+## Capturing screenshots in this repo
+
+Design: issue #5. `scripts/capture/capture.mjs` shoots the UI from an **f1-game checkout at a given SHA** using f1-game's own `tools/ui/layout-audit.mjs --gallery` (its screen catalog and routes are right for that SHA), with `scripts/capture/hook.mjs` preloaded for determinism (reduced motion, clock fixed to the commit time, seeded `Math.random`, zero-length CSS animations) and for archive-only viewports.
+
+```bash
+git clone --depth 1 https://github.com/brycejmurrin/f1-game ../f1-game   # or fetch one SHA
+(cd ../f1-game && npm ci --ignore-scripts && npx playwright install --with-deps chromium)
+node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ [--screens title,settings]
+python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: pixel noise report
+```
+
+Output: `capture/images/<default|bryce>/<landscape|desktop>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. Unit tests: `node --test tests/*.test.mjs`.
+
 ## Landing a PR
 
 No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks on new labels, pushes, each finished `Check` run, every 30 minutes, and on manual dispatch. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `deploy-pages.yml` if `main` changed the Pages site since the last deploy. Land never checks out or runs PR code.

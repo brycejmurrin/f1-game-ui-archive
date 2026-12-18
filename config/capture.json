@@ -1,0 +1,33 @@
+{
+  "_doc": "In-repo screenshot capture (issue #5). Cells map an archive slot (profile x form) to an f1-game layout-audit viewport. extra_viewports are added to f1-game's VIEWPORTS catalog at capture time by scripts/capture/hook.mjs (f1-game has no bryce desktop cell).",
+  "f1_game_repo": "brycejmurrin/f1-game",
+  "cells": [
+    { "profile": "default", "form": "landscape", "viewport": "ios-iphone-landscape" },
+    { "profile": "bryce",   "form": "landscape", "viewport": "bryce-standalone" },
+    { "profile": "default", "form": "desktop",   "viewport": "desktop-1280x800" },
+    { "profile": "bryce",   "form": "desktop",   "viewport": "archive-bryce-desktop-1280x800" }
+  ],
+  "extra_viewports": [
+    {
+      "name": "archive-bryce-desktop-1280x800",
+      "context": { "viewport": { "width": 1280, "height": 800 } },
+      "why": "desktop 1280x800 booted on Bryce's live settings export (archive cell)",
+      "mark": { "bryce": "standalone" }
+    }
+  ],
+  "screens": "all",
+  "unstable": {},
+  "jobs": 2,
+  "determinism": {
+    "fixed_time": "commit",
+    "seed": 26,
+    "reduced_motion": true,
+    "freeze_animations": true
+  },
+  "tool_contract": {
+    "files": ["tools/ui/layout-audit.mjs", "tools/ui/menu-screens.mjs", "tools/ui/menu-capture.mjs", "tests/data/dom-ownership-baseline.json"],
+    "flags": ["--gallery", "--screens=", "--viewports=", "--jobs=", "--out=", "--list"],
+    "exports": { "tools/ui/menu-screens.mjs": ["SCREENS", "VIEWPORTS", "seedOwnerProfile"] },
+    "manifest_keys": ["cells"]
+  }
+}
