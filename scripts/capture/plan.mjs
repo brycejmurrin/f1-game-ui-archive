@@ -1,0 +1,90 @@
+#!/usr/bin/env node
+// plan.mjs — which screens need re-capture for a set of changed f1-game files (issue #5 §5,
+// f1-game #13732 ledger row 4).
+//
+//   node scripts/capture/plan.mjs --f1-game ../f1-game --changed changed.json [--full]
+//
+// --changed: a JSON array of repo paths, or the detector's result JSON ({ matched_files: [{ filename }] }).
+// Prints { mode: "all" | "some" | "none", screens: [...], reasons: { file: why } }.
+//
+// Rules (conservative: when in doubt, shoot everything):
+//   - a js/ file listed under a container in tests/data/dom-ownership-baseline.json `owners`
+//     re-shoots the screens whose SCREENS root is that container;
+//   - a css/ sheet that only carries HUD rules (css/hud.css, or a `hudSelectors` sheet whose
+//     name says hud) re-shoots the HUD screens;
+//   - anything else (index.html, other css, a js/ file no container lists, locales, fonts,
+//     icons, ...) re-shoots everything: it is shared.
+//   - a screen whose root is not a known container is always re-shot.
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+export function readChanged(text) {
+  const j = JSON.parse(text);
+  const names = (a) => a.map((f) => (typeof f === "string" ? f : f.filename)).filter(Boolean);
+  if (Array.isArray(j)) return names(j);
+  // the detector's result JSON: matched_files is [{ filename, status }]
+  for (const k of ["matched_files", "ui_files", "files"]) if (Array.isArray(j[k])) return names(j[k]);
+  throw new Error("--changed: expected a JSON array or the detector result (matched_files)");
+}
+
+/**
+ * @param {string[]} changed repo paths
+ * @param {{id:string, root:string}[]} screens f1-game SCREENS (root as a CSS selector)
+ * @param {{owners: Record<string,string[]>, hudSelectors?: Record<string,number>}} baseline
+ */
+export function plan(changed, screens, baseline, { full = false } = {}) {
+  const all = screens.map((s) => s.id);
+  if (full) return { mode: "all", screens: all, reasons: { "*": "full capture requested" } };
+  if (!changed.length) return { mode: "none", screens: [], reasons: {} };
+  const owners = baseline.owners || {};
+  const containerOf = (s) => {
+    const m = /^#([\w-]+)$/.exec(String(s.root || "").trim());
+    return m && owners[m[1]] ? m[1] : null;
+  };
+  const isHud = (s) => containerOf(s) === "hud" || /^hud/.test(s.id);
+  const byFile = new Map();
+  for (const [container, files] of Object.entries(owners)) {
+    for (const f of files) {
+      if (!byFile.has(f)) byFile.set(f, new Set());
+      byFile.get(f).add(container);
+    }
+  }
+  const pick = new Set(screens.filter((s) => !containerOf(s)).map((s) => s.id));
+  const reasons = {};
+  for (const f of changed) {
+    if (byFile.has(f)) {
+      const cs = byFile.get(f);
+      const hit = screens.filter((s) => cs.has(containerOf(s))).map((s) => s.id);
+      hit.forEach((id) => pick.add(id));
+      reasons[f] = `owns ${[...cs].join(", ")} -> ${hit.length ? hit.join(", ") : "no catalog screen"}`;
+      continue;
+    }
+    if (/^css\/.*hud[^/]*\.css$/.test(f)) {
+      const hit = screens.filter(isHud).map((s) => s.id);
+      hit.forEach((id) => pick.add(id));
+      reasons[f] = `HUD sheet -> ${hit.join(", ")}`;
+      continue;
+    }
+    return { mode: "all", screens: all, reasons: { ...reasons, [f]: "shared file: no single owner" } };
+  }
+  const list = all.filter((id) => pick.has(id));
+  return { mode: list.length === all.length ? "all" : (list.length ? "some" : "none"), screens: list, reasons };
+}
+
+async function main() {
+  const argv = process.argv.slice(2);
+  const get = (k) => { const i = argv.findIndex((a) => a === k || a.startsWith(k + "=")); if (i < 0) return null; return argv[i].includes("=") ? argv[i].split("=").slice(1).join("=") : argv[i + 1]; };
+  const f1 = get("--f1-game");
+  const changedPath = get("--changed");
+  if (!f1) { console.error("usage: plan.mjs --f1-game DIR [--changed FILE] [--full]"); process.exit(2); }
+  const ms = await import(pathToFileURL(path.resolve(f1, "tools/ui/menu-screens.mjs")).href);
+  const baseline = JSON.parse(fs.readFileSync(path.resolve(f1, "tests/data/dom-ownership-baseline.json"), "utf8"));
+  const changed = changedPath ? readChanged(fs.readFileSync(changedPath, "utf8")) : [];
+  const out = plan(changed, ms.SCREENS.map((s) => ({ id: s.id, root: s.root })), baseline, { full: argv.includes("--full") || !changedPath });
+  process.stdout.write(JSON.stringify(out, null, 1) + "\n");
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
+}
