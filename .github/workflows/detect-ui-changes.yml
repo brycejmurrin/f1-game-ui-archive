@@ -40,6 +40,8 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           DETECT_DEPLOYED_SHA: ${{ github.event.client_payload.sha || inputs.sha || '' }}
+        # bash -eo pipefail: a detector crash fails the step instead of passing as tee's exit 0.
+        shell: bash
         run: node scripts/detect-ui-changes.mjs | tee detect-result.json
 
       - name: Self-test rolling-issue logic

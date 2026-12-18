@@ -184,6 +184,12 @@ async function main() {
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
   if (!shots.length) process.exit(5);
+  // A partial gallery is not a snapshot: fail so the workflow neither publishes it, advances
+  // state/last-capture.json nor closes the issue (the next run retries the whole SHA).
+  if (code !== 0 || skipped.length) {
+    console.error(`partial capture (layout-audit exit ${code}, ${skipped.length} cell(s) skipped): not publishing`);
+    process.exit(6);
+  }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -54,9 +54,13 @@ async function gh(urlPath) {
   return res.json();
 }
 
-async function resolveDeployedSha() {
-  if (process.env.DETECT_DEPLOYED_SHA) {
-    return { sha: process.env.DETECT_DEPLOYED_SHA, source: "DETECT_DEPLOYED_SHA override" };
+export async function resolveDeployedSha() {
+  const override = process.env.DETECT_DEPLOYED_SHA;
+  if (override) {
+    // The capture job fetches this exact object and state/last-capture.json compares it verbatim:
+    // a short SHA or a branch name would never equal last_captured_sha and fails `git fetch`.
+    if (!/^[0-9a-f]{40}$/i.test(override)) throw new Error("DETECT_DEPLOYED_SHA must be a full 40-hex commit SHA, got " + JSON.stringify(override));
+    return { sha: override.toLowerCase(), source: "DETECT_DEPLOYED_SHA override" };
   }
   // 1. live shell meta tag
   try {
@@ -95,7 +99,7 @@ async function resolveDeployedSha() {
 }
 
 // gitignore-style glob -> RegExp. Supports **, *, ?, and {a,b,c}.
-function globToRegExp(glob) {
+export function globToRegExp(glob) {
   let re = "";
   for (let i = 0; i < glob.length; i++) {
     const c = glob[i];
@@ -116,7 +120,7 @@ function globToRegExp(glob) {
 
 const includeRes = (cfg.include || []).map(globToRegExp);
 const excludeRes = (cfg.exclude || []).map(globToRegExp);
-function isUiPath(p) {
+export function isUiPath(p) {
   if (excludeRes.some((r) => r.test(p))) return false;
   return includeRes.some((r) => r.test(p));
 }
@@ -382,7 +386,9 @@ function selfTest() {
   console.log("detect-ui-changes self-test: " + n + " checks passed");
 }
 
-const argv = process.argv.slice(2);
+// Imported by tests/: run only as a script.
+const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+const argv = isMain ? process.argv.slice(2) : [];
 let run;
 if (argv.includes("--self-test")) run = async () => selfTest();
 else if (argv.includes("--issue")) {
@@ -392,7 +398,7 @@ else if (argv.includes("--issue")) {
   run = () => upsertIssue(file, argv.includes("--dry-run"), ij);
 } else run = main;
 
-run().catch((e) => {
+if (isMain) run().catch((e) => {
   console.error("detect-ui-changes failed: " + e.message);
   process.exit(1);
 });

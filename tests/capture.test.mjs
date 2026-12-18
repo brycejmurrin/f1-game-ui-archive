@@ -5,7 +5,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs, checkContract, parseScreenList, normalise, areaFor } from "../scripts/capture/capture.mjs";
-import { pageDeterminism } from "../scripts/capture/hook.mjs";
+import { pageDeterminism, patchPlaywright } from "../scripts/capture/hook.mjs";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 test("parseArgs takes both --k v and --k=v", () => {
   const o = parseArgs(["--f1-game", "/x", "--out=/y", "--screens", "title,settings", "--jobs=3"]);
@@ -79,4 +83,89 @@ test("pageDeterminism fixes the clock and seeds Math.random", () => {
     Math.random = saved.random;
     delete globalThis.__archiveDeterminism;
   }
+});
+
+// A Playwright BrowserType stub: records what reaches each Browser/Context. No browser starts.
+function fakePlaywright() {
+  const seen = { initScripts: 0, contextOpts: [] };
+  const browser = () => ({
+    async newContext(opts) {
+      seen.contextOpts.push(opts);
+      return { async addInitScript() { seen.initScripts++; }, async newPage() { return { async close() {} }; }, async close() {} };
+    },
+    async newPage(opts) { return (await this.newContext(opts)).newPage(); },
+    async close() {},
+  });
+  const type = {
+    async launch() { return browser(); },
+    async launchPersistentContext() { return (await browser().newContext({})); },
+    async launchServer() { return { wsEndpoint: () => "ws://127.0.0.1:1/x", async close() {} }; },
+    async connect() { return browser(); },
+  };
+  return { pw: { chromium: type }, seen };
+}
+
+test("patchPlaywright applies determinism on f1-game's launchServer + connect path (harness.mjs launchChromium)", async () => {
+  const { pw, seen } = fakePlaywright();
+  patchPlaywright(pw, { reducedMotion: true, fixedTimeMs: 1, seed: 26, freezeAnimations: true });
+  const owner = await pw.chromium.launchServer({ host: "127.0.0.1" });
+  const browser = await pw.chromium.connect(owner.wsEndpoint(), { timeout: 30000 });
+  await browser.newContext({ viewport: { width: 852, height: 393 } });
+  await browser.newPage();
+  assert.equal(seen.initScripts, 2, "every context made through a connected browser gets the init script");
+  assert.deepEqual(seen.contextOpts.map((o) => o.reducedMotion), ["reduce", "reduce"]);
+  assert.deepEqual(seen.contextOpts[0].viewport, { width: 852, height: 393 }, "caller options survive");
+});
+
+test("patchPlaywright still covers launch()", async () => {
+  const { pw, seen } = fakePlaywright();
+  patchPlaywright(pw, { reducedMotion: false, seed: 1 });
+  await (await pw.chromium.launch()).newContext();
+  assert.equal(seen.initScripts, 1);
+  assert.equal(seen.contextOpts[0].reducedMotion, undefined);
+});
+
+// A stand-in f1-game checkout whose layout-audit writes a manifest and then exits as told.
+function fakeF1Game(exitCode) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fake-f1-"));
+  fs.mkdirSync(path.join(dir, "tools/ui"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "tools/ui/layout-audit.mjs"), `
+import fs from "node:fs"; import path from "node:path";
+const a = process.argv.slice(2);
+if (a.includes("--help")) { console.log("--gallery --screens= --viewports= --jobs= --out= --list"); process.exit(0); }
+if (a.includes("--list")) { console.log("screens: title, garage"); process.exit(0); }
+const out = a.find((x) => x.startsWith("--out=")).slice(6);
+fs.mkdirSync(path.join(out, "shots"), { recursive: true });
+fs.writeFileSync(path.join(out, "shots/t.png"), "png");
+fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify({ build: "b", screens: [{ id: "title", name: "Title" }], cells: [
+  { screen: "title", viewport: "vp", shot: "shots/t.png", skipped: null },
+  ...(${exitCode} ? [{ screen: "garage", viewport: "vp", shot: null, skipped: "Timeout" }] : []),
+] }));
+process.exit(${exitCode});
+`);
+  const cfg = path.join(dir, "capture-config.json");
+  fs.writeFileSync(cfg, JSON.stringify({ cells: [{ profile: "default", form: "landscape", viewport: "vp" }], screens: "all",
+    tool_contract: { files: ["tools/ui/layout-audit.mjs"], flags: ["--gallery"] } }));
+  return { dir, cfg };
+}
+
+function runCapture(f1, cfg, out) {
+  return spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/capture.mjs"), "--f1-game", f1, "--out", out,
+    "--config", cfg, "--no-hook", "--sha", "a".repeat(40)], { encoding: "utf8" });
+}
+
+test("capture fails closed when layout-audit reports a partial gallery (and still records what ran)", () => {
+  const { dir, cfg } = fakeF1Game(1);
+  const out = path.join(dir, "out");
+  const r = runCapture(dir, cfg, out);
+  assert.notEqual(r.status, 0, `a partial capture must not exit 0:\n${r.stderr}`);
+  const cap = JSON.parse(fs.readFileSync(path.join(out, "capture.json"), "utf8"));
+  assert.equal(cap.layout_audit_exit, 1);
+  assert.equal(cap.skipped.length, 1);
+});
+
+test("capture exits 0 on a complete gallery", () => {
+  const { dir, cfg } = fakeF1Game(0);
+  const r = runCapture(dir, cfg, path.join(dir, "out"));
+  assert.equal(r.status, 0, r.stderr);
 });
