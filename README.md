@@ -45,6 +45,19 @@ site/                         What GitHub Pages serves
 5. Run `python3 scripts/build-archive-index.py`, commit and push to `main`; `deploy-pages.yml` republishes Pages.
 6. Close the matching `ui-change-detected` issue.
 
+## Capturing screenshots in this repo
+
+Design: issue #5. `scripts/capture/capture.mjs` shoots the UI from an **f1-game checkout at a given SHA** using f1-game's own `tools/ui/layout-audit.mjs --gallery` (its screen catalog and routes are right for that SHA), with `scripts/capture/hook.mjs` preloaded for determinism (reduced motion, clock fixed to the commit time, seeded `Math.random`, zero-length CSS animations) and for archive-only viewports.
+
+```bash
+git clone --depth 1 https://github.com/brycejmurrin/f1-game ../f1-game   # or fetch one SHA
+(cd ../f1-game && npm ci --ignore-scripts && npx playwright install --with-deps chromium)
+node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ [--screens title,settings]
+python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: pixel noise report
+```
+
+Output: `capture/images/<default|bryce>/<landscape|desktop>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. Unit tests: `node --test tests/*.test.mjs`.
+
 ## Local check
 
 ```bash

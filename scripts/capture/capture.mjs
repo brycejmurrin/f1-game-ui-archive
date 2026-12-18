@@ -1,0 +1,191 @@
+#!/usr/bin/env node
+// capture.mjs — shoot the f1-game UI for the archive from an f1-game checkout (issue #5).
+//
+//   node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/
+//   node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ --screens title,settings
+//   node scripts/capture/capture.mjs --f1-game ../f1-game --contract-only
+//
+// f1-game's own tools/ui/layout-audit.mjs --gallery does the shooting (its screen
+// catalog and open() routes are right for that SHA by definition); scripts/capture/hook.mjs
+// is preloaded into it for determinism and the archive's extra viewports. This script:
+//   1. checks the checkout still offers the tool contract in config/capture.json;
+//   2. runs the gallery for the configured cells (profile x form -> viewport);
+//   3. writes <out>/images/<profile>/<form>/<screen>.png, <out>/ui-flow-map.json (screen
+//      labels/areas for build-compare-site.py) and <out>/capture.json (what ran, what skipped).
+//
+// Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
+//   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
+//   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
+import { spawnSync, spawn } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, "../..");
+
+export function parseArgs(argv) {
+  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    const val = () => { const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : argv[++i]; if (v == null) throw new Error(`${a} needs a value`); return v; };
+    const key = a.replace(/^--/, "").split("=")[0];
+    switch (key) {
+      case "f1-game": o.f1Game = path.resolve(val()); break;
+      case "out": o.out = path.resolve(val()); break;
+      case "screens": o.screens = val(); break;
+      case "config": o.config = path.resolve(val()); break;
+      case "sha": o.sha = val(); break;
+      case "jobs": o.jobs = Number(val()); break;
+      case "forms": o.forms = val().split(","); break;
+      case "profiles": o.profiles = val().split(","); break;
+      case "contract-only": o.contractOnly = true; break;
+      case "no-hook": o.hook = false; break;
+      case "help": o.help = true; break;
+      default: throw new Error(`unknown flag ${a}`);
+    }
+  }
+  return o;
+}
+
+/** Does the checkout still offer what this adapter uses? Returns a list of problems (empty = ok). */
+export function checkContract(f1Game, contract, helpText) {
+  const bad = [];
+  for (const f of contract.files || []) if (!fs.existsSync(path.join(f1Game, f))) bad.push(`missing file ${f}`);
+  for (const flag of contract.flags || []) if (!helpText.includes(flag)) bad.push(`layout-audit --help no longer lists ${flag}`);
+  for (const [file, names] of Object.entries(contract.exports || {})) {
+    const p = path.join(f1Game, file);
+    if (!fs.existsSync(p)) continue;
+    const src = fs.readFileSync(p, "utf8");
+    for (const n of names) if (!new RegExp(`export\\s+(const|let|async\\s+function|function)\\s+${n}\\b`).test(src)) bad.push(`${file} no longer exports ${n}`);
+  }
+  return bad;
+}
+
+/** "screens: a, b, c" line of `layout-audit --list`. */
+export function parseScreenList(listText) {
+  const line = listText.split("\n").find((l) => l.startsWith("screens:"));
+  if (!line) return [];
+  return line.slice("screens:".length).split(",").map((s) => s.trim()).filter(Boolean);
+}
+
+/** Compare-site area for a screen id (labels come from f1-game's catalog; areas are archive-side). */
+export function areaFor(id) {
+  if (/^(title|select|season-setup|loading)$/.test(id)) return "Main Menus";
+  if (/^career/.test(id)) return "Career";
+  if (/^(settings|advanced|audioset|customize|spotify)/.test(id)) return "Settings";
+  if (/^(garage|photo|livery|lightingtuner|cameratuner|flybyeditor)/.test(id)) return "Garage & Studio";
+  if (/^(data|howtoplay|learn|trackdesigner|bench)/.test(id)) return "Data, Learn & Extras";
+  if (/^(hud|pause|results|quali|standings|trackdetail)/.test(id)) return "In-Race / Post-Race";
+  return "Mode Flows";
+}
+
+/** Map layout-audit gallery manifest cells to archive slots. */
+export function normalise(manifest, cells) {
+  const byVp = new Map(cells.map((c) => [c.viewport, c]));
+  const shots = [], skipped = [];
+  for (const c of manifest.cells || []) {
+    const slot = byVp.get(c.viewport);
+    if (!slot) continue;
+    if (c.shot && !c.skipped) shots.push({ screen: c.screen, profile: slot.profile, form: slot.form, src: c.shot });
+    else skipped.push({ screen: c.screen, profile: slot.profile, form: slot.form, reason: String(c.skipped || "no shot") });
+  }
+  return { shots, skipped };
+}
+
+function git(dir, ...args) {
+  const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
+  return r.status === 0 ? r.stdout.trim() : null;
+}
+
+function runNode(cwd, args, env) {
+  return new Promise((resolve) => {
+    const p = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", "inherit", "inherit"] });
+    p.on("exit", (code) => resolve(code ?? 1));
+  });
+}
+
+async function main() {
+  const o = parseArgs(process.argv.slice(2));
+  if (o.help || !o.f1Game) {
+    console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 20).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+    process.exit(o.help ? 0 : 2);
+  }
+  const cfg = JSON.parse(fs.readFileSync(o.config, "utf8"));
+  const audit = path.join(o.f1Game, "tools/ui/layout-audit.mjs");
+  const help = spawnSync(process.execPath, [audit, "--help"], { cwd: o.f1Game, encoding: "utf8" });
+  const bad = checkContract(o.f1Game, cfg.tool_contract || {}, (help.stdout || "") + (help.stderr || ""));
+  if (bad.length) {
+    console.error(`f1-game tool contract changed:\n  - ${bad.join("\n  - ")}`);
+    process.exit(3);
+  }
+  console.error("tool contract ok");
+  if (o.contractOnly) return;
+  if (!o.out) throw new Error("--out is required");
+
+  const sha = o.sha || git(o.f1Game, "rev-parse", "HEAD");
+  const commitTime = Number(git(o.f1Game, "log", "-1", "--format=%ct")) * 1000 || null;
+  const cells = cfg.cells.filter((c) => (!o.forms || o.forms.includes(c.form)) && (!o.profiles || o.profiles.includes(c.profile)));
+  const list = spawnSync(process.execPath, [audit, "--list"], { cwd: o.f1Game, encoding: "utf8" });
+  const catalog = parseScreenList(list.stdout || "");
+  const want = !o.screens || o.screens === "all" ? (cfg.screens === "all" ? catalog : cfg.screens) : o.screens.split(",");
+  const unknown = want.filter((s) => !catalog.includes(s));
+  if (unknown.length) console.error(`not in this SHA's catalog, skipped: ${unknown.join(", ")}`);
+  const screens = want.filter((s) => catalog.includes(s));
+  if (!screens.length) throw new Error("no screens to capture");
+
+  const raw = path.join(o.out, "raw");
+  fs.mkdirSync(raw, { recursive: true });
+  const det = cfg.determinism || {};
+  const hookCfg = {
+    f1Game: o.f1Game,
+    fixedTimeMs: det.fixed_time === "commit" ? commitTime : (typeof det.fixed_time === "number" ? det.fixed_time : null),
+    seed: det.seed ?? null,
+    reducedMotion: !!det.reduced_motion,
+    freezeAnimations: !!det.freeze_animations,
+    extraViewports: cfg.extra_viewports || [],
+  };
+  const env = { ...process.env };
+  if (o.hook) {
+    env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
+    env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${pathToFileURL(path.join(HERE, "hook.mjs")).href}`.trim();
+  } else {
+    // Without the hook, archive-only viewports do not exist in the catalog.
+    const extra = new Set((cfg.extra_viewports || []).map((v) => v.name));
+    cells.splice(0, cells.length, ...cells.filter((c) => !extra.has(c.viewport)));
+  }
+  const t0 = Date.now();
+  const code = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
+    `--viewports=${cells.map((c) => c.viewport).join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${raw}`], env);
+  const seconds = Math.round((Date.now() - t0) / 1000);
+  const mpath = path.join(raw, "manifest.json");
+  if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
+  const manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
+  const { shots, skipped } = normalise(manifest, cells);
+  for (const s of shots) {
+    const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.copyFileSync(path.join(raw, s.src), dst);
+  }
+  const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
+  const flow = {
+    build: manifest.build ?? null,
+    backend: "three WebGL2 (headless Chromium, software GL)",
+    settingsSource: "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
+    nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })),
+    edges: [],
+  };
+  fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flow, null, 1));
+  const summary = {
+    sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, cells,
+    shots: shots.length, skipped, unstable: cfg.unstable || {}, layout_audit_exit: code, seconds,
+    determinism: o.hook ? hookCfg && { ...hookCfg, f1Game: undefined } : null,
+  };
+  fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
+  console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
+  if (!shots.length) process.exit(5);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
+}
