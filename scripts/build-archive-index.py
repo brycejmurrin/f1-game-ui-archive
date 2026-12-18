@@ -31,6 +31,7 @@ def load_snapshots(snap=None):
         sid = meta.get("snapshot_id") or meta_path.parent.name
         meta["_id"] = sid
         meta["_dir"] = meta_path.parent.name
+        meta["_path"] = meta_path.parent
         snaps.append(meta)
     # Newest first, in the same order --pack-site keeps snapshots by (snapshot_order.py).
     snaps.sort(key=lambda m: snapshot_sort_key(m["_dir"], m), reverse=True)
@@ -113,15 +114,35 @@ JS = """
 """
 
 
+def flow_files(m):
+    """{ext: path in the snapshot} for each flow-map rendering the snapshot has.
+
+    On disk (load_snapshots sets _path) a rendering counts when its file exists, named by meta.json's
+    flow_map entry or the default flow-map/ui-flow-map.<ext>, so a backfilled map shows without a meta edit
+    and a meta entry for a missing file never makes a dead button. Without _path, meta.json alone decides.
+    """
+    fm = m.get("flow_map") or {}
+    d = m.get("_path")
+    if d is None:
+        return {k: fm[k] for k in ("html", "png") if fm.get(k)}
+    out = {}
+    for k in ("html", "png"):
+        for rel in (fm.get(k), f"flow-map/ui-flow-map.{k}"):
+            if rel and (Path(d) / rel).is_file():
+                out[k] = rel
+                break
+    return out
+
+
 def flow_link(sid, fm, key, tpl):
-    """A flow-map link only when the snapshot has that rendering (automated snapshots have JSON only)."""
+    """A flow-map link only when the snapshot has that rendering (fm is flow_files())."""
     return tpl.format(f"./snapshots/{e(sid)}/{e(fm[key])}") if fm.get(key) else ""
 
 
 def hero(m):
     sid = m["_dir"]
     st = m.get("stats", {})
-    fm = m.get("flow_map", {})
+    fm = flow_files(m)
     sha = m.get("sha", "")
     short = m.get("short_sha", sha[:10])
     src = m.get("source_repo", "brycejmurrin/f1-game")
@@ -143,7 +164,7 @@ def hero(m):
 def history_item(m, latest=False):
     sid = m["_dir"]
     st = m.get("stats", {})
-    fm = m.get("flow_map", {})
+    fm = flow_files(m)
     sha = m.get("sha", "")
     short = m.get("short_sha", sha[:10])
     src = m.get("source_repo", "brycejmurrin/f1-game")
@@ -223,7 +244,7 @@ def main():
     for m in snaps:
         d = {k: v for k, v in m.items() if not k.startswith("_")}
         sid = m["_dir"]
-        fm = m.get("flow_map", {})
+        fm = flow_files(m)
         d["paths"] = {
             "meta": f"snapshots/{sid}/meta.json",
             "compare": f"snapshots/{sid}/" + m.get("compare", {}).get("path", "compare/"),

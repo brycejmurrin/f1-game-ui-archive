@@ -113,7 +113,7 @@ function publish(c, extra = []) {
     { encoding: "utf8", env: PYENV });
 }
 
-test("publish tolerates an unreadable 'recorded only' plan and writes no flow-map links to the JSON",
+test("publish tolerates an unreadable 'recorded only' plan and ships the full flow-map set",
   { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
   const c = fakeCapture();
   const plan = path.join(c.dir, "plan.json");
@@ -123,12 +123,18 @@ test("publish tolerates an unreadable 'recorded only' plan and writes no flow-ma
   const sid = r.stdout.trim();
   const meta = JSON.parse(fs.readFileSync(path.join(c.site, "snapshots", sid, "meta.json"), "utf8"));
   assert.equal(meta.capture.plan, null);
-  assert.equal(meta.flow_map.html, undefined, "Flow Map button must not open a JSON file");
-  assert.equal(meta.flow_map.png, undefined, "Flow Map PNG button must not open a JSON file");
+  for (const ext of ["html", "png", "svg", "json", "mmd"]) {
+    assert.equal(meta.flow_map[ext], `flow-map/ui-flow-map.${ext}`, `meta.flow_map.${ext}`);
+    assert.ok(fs.statSync(path.join(c.site, "snapshots", sid, meta.flow_map[ext])).size > 0, `ui-flow-map.${ext} written`);
+  }
+  assert.equal(meta.stats.flow_nodes, 1);
+  const flow = JSON.parse(fs.readFileSync(path.join(c.site, "snapshots", sid, "flow-map/ui-flow-map.json"), "utf8"));
+  assert.deepEqual(flow.nodes[0].verifiedLive, ["landscape 852x393"], "verifiedLive from the capture's images");
   assert.equal(JSON.parse(fs.readFileSync(c.state, "utf8")).last_captured_sha, meta.sha);
   const index = fs.readFileSync(path.join(c.site, "index.html"), "utf8");
   assert.match(index, new RegExp(sid), "publish rebuilds the index of the --site it wrote to");
-  assert.doesNotMatch(index, /Flow Map/);
+  assert.match(index, new RegExp(`snapshots/${sid}/flow-map/ui-flow-map\\.html`), "Flow Map button");
+  assert.match(index, new RegExp(`snapshots/${sid}/flow-map/ui-flow-map\\.png`), "Flow Map PNG button");
 });
 
 test("publish refuses a partial capture: no snapshot, state not advanced", () => {
@@ -138,4 +144,64 @@ test("publish refuses a partial capture: no snapshot, state not advanced", () =>
   assert.match(r.stderr, /partial capture/);
   assert.deepEqual(fs.readdirSync(path.join(c.site, "snapshots")), []);
   assert.equal(JSON.parse(fs.readFileSync(c.state, "utf8")).last_captured_sha, "old");
+});
+
+test("landing page shows flow-map buttons exactly when the rendered files exist on disk", () => {
+  const site = tmp("site-flow-");
+  // json-only meta, but the html + png were backfilled next to it
+  writeMeta(site, "2026-12-19-aaaaaaaaaa", { sha: "aa".repeat(20), commit_date_utc: "2026-12-19T02:00:00Z",
+    flow_map: { path: "flow-map/", json: "flow-map/ui-flow-map.json" } });
+  const fmDir = path.join(site, "snapshots/2026-12-19-aaaaaaaaaa/flow-map");
+  fs.mkdirSync(fmDir);
+  for (const f of ["ui-flow-map.json", "ui-flow-map.html", "ui-flow-map.png"]) fs.writeFileSync(path.join(fmDir, f), "x");
+  // meta names an html/png that is not there: no dead buttons
+  writeMeta(site, "2026-12-18-bbbbbbbbbb", { sha: "bb".repeat(20), commit_date_utc: "2026-12-18T02:00:00Z",
+    flow_map: { html: "flow-map/ui-flow-map.html", png: "flow-map/ui-flow-map.png" } });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
+  assert.equal(r.status, 0, r.stderr);
+  const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
+  assert.match(index, /snapshots\/2026-12-19-aaaaaaaaaa\/flow-map\/ui-flow-map\.html/);
+  assert.match(index, /snapshots\/2026-12-19-aaaaaaaaaa\/flow-map\/ui-flow-map\.png/);
+  assert.doesNotMatch(index, /2026-12-18-bbbbbbbbbb\/flow-map/);
+  const hist = JSON.parse(fs.readFileSync(path.join(site, "history.json"), "utf8"));
+  const byId = Object.fromEntries(hist.snapshots.map((s) => [s.snapshot_id, s]));
+  assert.equal(byId["2026-12-19-aaaaaaaaaa"].paths.flow_map_html, "snapshots/2026-12-19-aaaaaaaaaa/flow-map/ui-flow-map.html");
+  assert.equal(byId["2026-12-18-bbbbbbbbbb"].paths.flow_map_png, null);
+  assert.equal(byId["2026-12-19-aaaaaaaaaa"]._path, undefined, "no internal keys in history.json");
+});
+
+test("build-flow-map renders a capture.mjs flow map: every category gets a column, forms from images", () => {
+  const dir = tmp("flow-");
+  const cap = path.join(dir, "capture");
+  for (const [prof, form] of [["default", "landscape"], ["bryce", "desktop"]]) {
+    fs.mkdirSync(path.join(cap, "images", prof, form), { recursive: true });
+    fs.writeFileSync(path.join(cap, "images", prof, form, "title.png"), "x");
+  }
+  fs.writeFileSync(path.join(cap, "capture.json"), JSON.stringify({ sha: "c".repeat(40) }));
+  // the shape capture.mjs writes: no stats, no edges, no verifiedLive; one category the renderer has no colour for
+  fs.writeFileSync(path.join(cap, "ui-flow-map.json"), JSON.stringify({ build: null, backend: "three WebGL2",
+    nodes: [{ id: "title", label: "Title <b>", category: "Main Menus", bryceShaped: false },
+            { id: "odd", label: "Odd", category: "Brand New Area", bryceShaped: false }], edges: [] }));
+  const out = path.join(dir, "out");
+  const r = spawnSync("python3", [path.join(SCRIPTS, "build-flow-map.py"), "--base", path.join(cap, "ui-flow-map.json"),
+    "--gallery", cap, "--out", out, "--png"], { encoding: "utf8", env: PYENV });
+  assert.equal(r.status, 0, r.stderr);
+  const data = JSON.parse(fs.readFileSync(path.join(out, "ui-flow-map.json"), "utf8"));
+  assert.equal(data.build, "cccccccccc", "build falls back to the capture SHA");
+  assert.deepEqual(data.nodes.find((n) => n.id === "title").verifiedLive, ["landscape 852x393", "desktop 1280x800"]);
+  assert.deepEqual(data.nodes.find((n) => n.id === "odd").verifiedLive, []);
+  assert.equal(data.stats.nodes, 2);
+  const svg = fs.readFileSync(path.join(out, "ui-flow-map.svg"), "utf8");
+  assert.match(svg, /Brand New Area \(1\)/, "a category outside the known list still gets a column");
+  assert.equal((svg.match(/<rect [^>]*rx="7"/g) || []).length, 2, "both nodes drawn");
+  assert.match(svg, /Captured in Landscape &amp; Desktop/);
+  const html = fs.readFileSync(path.join(out, "ui-flow-map.html"), "utf8");
+  assert.match(svg, /Title &lt;b&gt;/, "labels escaped in the SVG");
+  assert.doesNotMatch(html, /<\/b>|<b>[^"]*<\/text>/, "no raw label markup in the page");
+  const js = html.slice(html.lastIndexOf("<script>") + 8, html.lastIndexOf("</script>"));
+  assert.doesNotThrow(() => new Function(js), "the page script parses (a Python-eaten \\\" once broke every card)");
+  assert.match(js, /"<div class=\\"card"/);
+  assert.match(html, /@media \(max-height:500px\)/, "phone-landscape layout (852x393) un-sticks the header");
+  assert.match(fs.readFileSync(path.join(out, "ui-flow-map.mmd"), "utf8"), /^flowchart LR\n {2}title\["Title <b>"\]/);
+  if (HAS_PIL) assert.equal(fs.readFileSync(path.join(out, "ui-flow-map.png")).subarray(1, 4).toString(), "PNG");
 });
