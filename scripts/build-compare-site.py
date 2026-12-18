@@ -575,7 +575,9 @@ main{padding:10px 14px 24px;max-width:1800px;margin:0 auto}
  touch-action:pan-y;user-select:none;-webkit-user-select:none}
 .stage.slide{touch-action:none;cursor:ew-resize}
 .stage img.lay,.stage canvas.diff{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
-.stage .clipB{position:absolute;inset:0;clip-path:inset(0 0 0 var(--split,50%))}
+.stage .clipB{position:absolute;inset:0;clip-path:inset(0 0 0 var(--split,50%));-webkit-clip-path:inset(0 0 0 var(--split,50%))}
+.stage img.lay,.stage .handle{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
+.stage.slide,.stage.slide *{touch-action:none}
 .stage canvas.diff{z-index:4;opacity:0;transition:opacity .15s}
 .stage.diffon canvas.diff{opacity:1}
 .divider{position:absolute;top:0;bottom:0;left:var(--split,50%);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45);z-index:6;display:none;pointer-events:none}
@@ -813,14 +815,16 @@ function updateDiff(){
 }
 
 /* ---------- rendering ---------- */
-function setSplit(v){v=Math.max(0,Math.min(100,Math.round(v)));state.split=v;$("stage").style.setProperty("--split",v+"%");$("slideRange").value=v;$("slideVal").textContent=v+"%";}
+function setSplit(v){v=Math.max(0,Math.min(100,Math.round(v)));state.split=v;$("stage").style.setProperty("--split",v+"%");$("slideRange").value=v;$("slideVal").textContent=v+"%";
+  /* The clip follows --split via CSS; clear any stale inline clip so the image split always matches the divider. */
+  if(state.mode==="slide"){ var c=$("clipB"); c.style.clipPath=""; c.style.webkitClipPath=""; }}
 function setFade(v){v=Math.max(0,Math.min(100,Math.round(v)));state.fade=v;$("fadeRange").value=v;$("fadeVal").textContent=v+"%";applyLayers();}
 function applyLayers(){
   var clip=$("clipB"), B=$("imgB");
-  clip.style.clipPath=""; B.style.opacity="";
-  if(state.mode==="slide"){ clip.style.clipPath="inset(0 0 0 "+state.split+"%)"; clip.style.opacity="1"; }
-  else if(state.mode==="fade"){ clip.style.clipPath="none"; clip.style.opacity=String(state.fade/100); }
-  else if(state.mode==="flip"){ clip.style.clipPath="none"; clip.style.opacity=state.flipB?"1":"0"; }
+  clip.style.clipPath=""; clip.style.webkitClipPath=""; B.style.opacity="";
+  if(state.mode==="slide"){ clip.style.clipPath=""; clip.style.webkitClipPath=""; clip.style.opacity="1"; }  /* clip comes from CSS clip-path: inset(... var(--split)) */
+  else if(state.mode==="fade"){ clip.style.clipPath="none"; clip.style.webkitClipPath="none"; clip.style.opacity=String(state.fade/100); }
+  else if(state.mode==="flip"){ clip.style.clipPath="none"; clip.style.webkitClipPath="none"; clip.style.opacity=state.flipB?"1":"0"; }
   $("flipState").textContent = "Showing " + (state.flipB?"Bryce":"Default");
   $("badgeL").textContent = state.mode==="flip" ? (state.flipB?"Bryce":"Default") : "Default";
   $("badgeL").classList.toggle("bryce", state.mode==="flip" && state.flipB);
@@ -924,6 +928,11 @@ document.addEventListener("visibilitychange", function(){ if(document.hidden) st
   stage.addEventListener("pointermove", function(e){ if(active===null||e.pointerId!==active) return; pos(e); e.preventDefault(); });
   function end(e){ if(active===null||e.pointerId!==active) return; active=null; try{stage.releasePointerCapture(e.pointerId);}catch(err){} }
   stage.addEventListener("pointerup", end); stage.addEventListener("pointercancel", end); stage.addEventListener("lostpointercapture", function(){active=null;});
+  /* Touch fallback for browsers that cancel pointer streams mid-drag (e.g. iOS Safari
+     when it starts treating the gesture as a scroll). Non-passive so we can stop it. */
+  function tpos(e){ if(state.mode!=="slide"||!e.touches||!e.touches.length) return; pos(e.touches[0]); if(e.cancelable) e.preventDefault(); }
+  stage.addEventListener("touchstart", tpos, {passive:false});
+  stage.addEventListener("touchmove", tpos, {passive:false});
 })();
 
 /* ---------- triage ---------- */
