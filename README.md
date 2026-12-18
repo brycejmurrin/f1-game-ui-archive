@@ -16,6 +16,9 @@ state/last-capture.json       SHA + stats of the most recent archived snapshot
 scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it against last-capture
 scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
+scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
+scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
+config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
@@ -35,11 +38,15 @@ site/                         What GitHub Pages serves
 .github/workflows/detect-ui-changes.yml Detects UI changes, keeps the rolling ui-change-detected issue,
                                         captures and commits a snapshot to main, dispatches Pages,
                                         closes the issue
+.github/workflows/check.yml             PR checks (actionlint, node --check, py_compile, JSON validation)
+.github/workflows/test.yml              Unit tests (node --test tests/*.test.mjs)
+.github/workflows/land.yml              Merges `land`-labelled PRs once green
+.github/workflows/land-deploy.yml       Dispatches deploy-pages.yml after a Land run when site/ changed
 ```
 
 ## How UI-change detection works
 
-1. `detect-ui-changes.yml` runs on `repository_dispatch` (type `f1-game-pages-deployed`, payload `{ "sha": "<40-hex>" }`) and on manual `workflow_dispatch`. There is no schedule, and f1-game's deploy workflow does not send the dispatch yet, so today every run is started by hand.
+1. `detect-ui-changes.yml` runs on `repository_dispatch` (type `f1-game-pages-deployed`, payload `{ "sha": "<40-hex>" }`) and on manual `workflow_dispatch`. f1-game's `pages.yml` sends `f1-game-pages-deployed` after verify-live (proved by run 50411148951), so a UI-affecting f1-game deploy starts a run on its own; manual dispatch remains for reruns.
 2. `scripts/detect-ui-changes.mjs` takes the SHA from the dispatch (`client_payload.sha` or the `sha` input) when one is given; it must be a full 40-hex commit SHA or the run fails. Otherwise it resolves the **live deployed SHA** of https://brycejmurrin.github.io/f1-game/ from the `apex-sha` meta tag in the live shell, falling back to the latest successful `github-pages` deployment, the latest successful `pages.yml` run on `claude/f1-game-project-26h3ng`, then the branch tip.
 3. If that SHA equals `last_captured_sha` in `state/last-capture.json`, nothing changed.
 4. Otherwise it computes the net file diff between the two commits (recursive git trees, exact even past the Compare API's 300-file cap) and keeps files matching `config/ui-paths.json` `include` but not `exclude`: CSS, HTML shells, `js/ui`, `js/garage`, `js/overlay`, `js/learn-drills`, the Data Hub modules, js/ files whose name has a UI word (`hud-layout.js`, `career-ui.js`, `race-settings.js`; whole hyphen-separated words, not substrings), locales, fonts, icons and `learn/`; minus docs, tests, tools, workflows, native app shells, `js/agent`, etc. `tests/detect.test.mjs` pins real paths both ways.
@@ -60,7 +67,7 @@ First end-to-end automated run: [run 50411148951](https://github.com/brycejmurri
 | Whole run (queued to done) | | 13 min 43 s | hard timeout 25 min |
 | Pages deploy (separate run) | `deploy-pages.yml` | 23 s | |
 
-Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (for example a portrait form) scales the capture line roughly linearly.
+Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (the portrait form added since) scales the capture line roughly linearly.
 
 ## Adding a snapshot by hand
 
@@ -85,7 +92,7 @@ node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ [--screens 
 python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: pixel noise report
 ```
 
-Output: `capture/images/<default|bryce>/<landscape|desktop>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
+Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
 
 ## Landing a PR
 

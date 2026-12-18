@@ -205,3 +205,27 @@ test("build-flow-map renders a capture.mjs flow map: every category gets a colum
   assert.match(fs.readFileSync(path.join(out, "ui-flow-map.mmd"), "utf8"), /^flowchart LR\n {2}title\["Title <b>"\]/);
   if (HAS_PIL) assert.equal(fs.readFileSync(path.join(out, "ui-flow-map.png")).subarray(1, 4).toString(), "PNG");
 });
+
+test("compare header shows real Pacific time with the DST-correct zone abbreviation", () => {
+  const r = py(`
+import datetime
+m = load("build-compare-site")
+u = datetime.timezone.utc
+print(json.dumps([m.format_pacific(datetime.datetime(2026,12,18,11,28,tzinfo=u)),
+                  m.format_pacific(datetime.datetime(2026,7,4,19,5,tzinfo=u))]))`);
+  assert.equal(r[0], "Fri Dec 18 2026, 3:28 AM PST");
+  assert.equal(r[1], "Sat Jul 04 2026, 12:05 PM PDT");
+});
+
+test("compare site lists portrait with landscape/desktop; landing page shows per-viewport pair counts", () => {
+  const r = py(`
+m = load("build-compare-site")
+i = load("build-archive-index")
+print(json.dumps({"vps": m.VPS, "desc": list(m.VP_DESC),
+  "chips": i.stat_chips({"pairs": 9, "portrait_pairs": 3, "landscape_pairs": 3, "desktop_pairs": 3}),
+  "none": i.stat_chips({"pairs": 9})}))`);
+  assert.deepEqual(r.vps, ["portrait", "landscape", "desktop"]);
+  assert.deepEqual(r.desc, r.vps);
+  assert.match(r.chips, /3 portrait \/ 3 landscape \/ 3 desktop<\/b> by viewport/);
+  assert.doesNotMatch(r.none, /by viewport/);
+});

@@ -42,6 +42,9 @@ def e(v):
     return html.escape(str(v), quote=True)
 
 
+VIEWPORT_KEYS = [("portrait_pairs", "portrait"), ("landscape_pairs", "landscape"), ("desktop_pairs", "desktop")]
+
+
 def stat_chips(stats):
     items = [
         ("pairs", "pairs"),
@@ -55,6 +58,9 @@ def stat_chips(stats):
     for key, label in items:
         if key in stats:
             out.append(f'<li><b>{e(stats[key])}</b> {e(label)}</li>')
+    vp = [f'{stats[k]} {n}' for k, n in VIEWPORT_KEYS if k in stats]
+    if vp:
+        out.append(f'<li><b>{e(" / ".join(vp))}</b> by viewport</li>')
     return "\n".join(out)
 
 
