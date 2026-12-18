@@ -59,3 +59,5 @@ No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land`
 node scripts/detect-ui-changes.mjs          # prints JSON; uses GITHUB_TOKEN/GH_TOKEN if set
 python3 scripts/build-archive-index.py
 ```
+
+PRs also run `check.yml` (actionlint, `node --check scripts/*.mjs`, `py_compile scripts/*.py`, JSON validation of `config/` and `state/`); Land requires it to pass.
