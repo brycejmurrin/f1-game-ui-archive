@@ -46,6 +46,22 @@ site/                         What GitHub Pages serves
 5. If any UI files matched, it keeps ONE open issue labeled `ui-change-detected`: it edits the open one (whatever SHA it tracked) to the new SHA, the compare URL and the matched files, and opens a new issue only when none is open.
 6. The `capture` job then checks out f1-game at that SHA, records a re-capture plan (`scripts/capture/plan.mjs`, informational only), shoots it with `scripts/capture/capture.mjs`, builds the snapshot with `scripts/capture/publish.py` (images into `site/assets/`, `state/last-capture.json` updated, landing pages rebuilt), commits `site/` and `state/` to `main`, dispatches `deploy-pages.yml` and closes the issue. A partial capture (layout-audit exits non-zero or any cell is skipped) fails the job: nothing is published, the state does not move and the issue stays open, so the next run retries the SHA.
 
+### Measured runtime
+
+First end-to-end automated run: [run 50411148951](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50411148951) (repository_dispatch, 2026-12-18), f1-game `b6020dde34` -> snapshot [`2026-12-18-b6020dde34`](https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/compare/): 63 screens x 4 cells = 252 screenshots (126 pairs), 0 skipped.
+
+| Phase | Steps | Measured | #5 §7 estimate |
+|---|---|---|---|
+| Detect job | detector, rolling issue | 8 s | ~20 s |
+| Setup | checkout f1-game, cached `node_modules`, Chromium, Pillow, plan | 1 min 5 s | 2-3 min |
+| Capture | `capture.mjs` (layout-audit `--gallery`, `--jobs=2`) | 11 min 40 s (~2.8 s/shot) | 5-8 min |
+| Build + publish | `publish.py`, commit, push, dispatch Pages, close issue | 22 s | ~1 min |
+| Capture job total | | 13 min 8 s | 10-13 min |
+| Whole run (queued to done) | | 13 min 43 s | hard timeout 25 min |
+| Pages deploy (separate run) | `deploy-pages.yml` | 23 s | |
+
+Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (for example a portrait form) scales the capture line roughly linearly.
+
 ## Adding a snapshot by hand
 
 The capture job above is the normal path. By hand (for example with screenshots taken elsewhere):
