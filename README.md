@@ -20,17 +20,20 @@ site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the newest snapshot's compare site
+  assets/                     Content-addressed images (<sha256>.webp), shared across snapshots;
+                              created on the Pages runner by deploy-pages.yml (not committed)
   snapshots/<YYYY-MM-DD>-<sha>/
     meta.json                 Snapshot metadata
-    compare/                  Interactive compare site (index.html + web/*.webp)
+    compare/                  Interactive compare site (index.html + web/*.webp in git;
+                              on Pages the images live in site/assets/<sha256>.webp)
     flow-map/                 ui-flow-map.{html,png,svg,json,mmd}
 .github/workflows/deploy-pages.yml      Publishes site/ to GitHub Pages on push to main
-.github/workflows/detect-ui-changes.yml Checks every 30 min and opens a ui-change-detected issue
+.github/workflows/detect-ui-changes.yml Runs on f1-game deploy dispatch and opens a ui-change-detected issue
 ```
 
 ## How UI-change detection works
 
-1. `detect-ui-changes.yml` runs on `repository_dispatch` (`f1-game-pages-deployed`) from `f1-game` (plus manual `workflow_dispatch`) (and on demand).
+1. `detect-ui-changes.yml` runs on `repository_dispatch` (type `f1-game-pages-deployed`, sent by `f1-game` after its Pages deploy) and on manual `workflow_dispatch`. There is no schedule.
 2. `scripts/detect-ui-changes.mjs` resolves the **live deployed SHA** of https://brycejmurrin.github.io/f1-game/ from the `apex-sha` meta tag in the live shell, falling back to the latest successful `github-pages` deployment, the latest successful `pages.yml` run on `claude/f1-game-project-26h3ng`, then the branch tip.
 3. If that SHA equals `last_captured_sha` in `state/last-capture.json`, nothing changed.
 4. Otherwise it computes the net file diff between the two commits (recursive git trees, exact even past the Compare API's 300-file cap) and keeps files matching `config/ui-paths.json` `include` but not `exclude`: CSS, HTML shells, `js/ui`, `js/garage`, `js/overlay`, UI/HUD/menu/settings/panel modules, locales, fonts, icons and `learn/`; minus docs, tests, tools, workflows, native app shells, etc.
@@ -39,10 +42,11 @@ site/                         What GitHub Pages serves
 ## Adding a new snapshot
 
 1. Capture the Default vs Bryce screenshot set and UI flow map for the new deployed SHA (three WebGL2).
-2. Build the compare site with `scripts/build-compare-site.py` and copy `linked/index.html` + `linked/web/` to `site/snapshots/<YYYY-MM-DD>-<shortsha>/compare/`, and the flow map files to `.../flow-map/`.
+2. Build the compare site with `scripts/build-compare-site.py --mode linked` and copy `linked/index.html` + `linked/web/` to `site/snapshots/<YYYY-MM-DD>-<shortsha>/compare/`, and the flow map files to `.../flow-map/`. Commit the snapshot with its `web/` images as-is; do not pack them by hand (see step 5).
 3. Write `site/snapshots/<YYYY-MM-DD>-<shortsha>/meta.json` (same shape as the seed snapshot).
 4. Update `state/last-capture.json` to the new SHA, snapshot id, capture time and stats.
-5. Run `python3 scripts/build-archive-index.py`, commit and push to `main`; `deploy-pages.yml` republishes Pages.
+5. Run `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB), rebuilds the index and publishes `site/`. Git keeps every snapshot in full.
+   - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the matching `ui-change-detected` issue.
 
 ## Local check
