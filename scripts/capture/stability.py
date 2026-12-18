@@ -7,7 +7,9 @@ RUN_A / RUN_B are capture.mjs --out dirs (images/<profile>/<form>/<screen>.png).
 A pixel counts as changed when its max channel diff exceeds --threshold (the compare
 site's own rule). An image is NOISY when more than --max-pct percent of its pixels
 changed, or its size differs. Screens listed under "unstable" in config/capture.json are
-reported but do not fail the run. Exit 1 when any other image is noisy or missing.
+reported but do not fail the run; an unstable screen that was stable in every image is listed
+as a candidate to take off the list. Exit 1 when any other image is noisy or missing, or when
+nothing was compared (an empty run proves nothing).
 """
 import argparse, json, os, sys
 
@@ -50,12 +52,20 @@ def compare(run_a, run_b, thr=30, max_pct=0.1, unstable=()):
     both = [r for r in rows if r["status"] != "missing"]
     noisy = [r for r in rows if r["status"] in ("noisy", "size")]
     failing = [r for r in rows if r["status"] in ("noisy", "size", "missing") and not r["allowed"]]
+    worst = {}
+    for r in rows:
+        w = worst.setdefault(r["screen"], {"images": 0, "stable": True, "max_pct": 0.0, "allowed": r["allowed"]})
+        w["images"] += 1
+        w["stable"] = w["stable"] and r["status"] in ("exact", "ok")
+        if r["pct"] is not None:
+            w["max_pct"] = max(w["max_pct"], r["pct"])
     return {
         "threshold": thr, "max_pct": max_pct, "images": len(rows), "compared": len(both),
         "exact": sum(r["status"] == "exact" for r in rows),
         "noisy": len(noisy), "missing": sum(r["status"] == "missing" for r in rows),
         "noise_rate_pct": round(100 * len(noisy) / len(both), 2) if both else None,
-        "failing": [r["image"] for r in failing], "rows": rows,
+        "failing": [r["image"] for r in failing], "screens": worst,
+        "unstable_but_stable": sorted(s for s, w in worst.items() if w["allowed"] and w["stable"]), "rows": rows,
     }
 
 
@@ -80,7 +90,11 @@ def main():
             print(f"{r['status']:8} {r['pct'] if r['pct'] is not None else '-':>8}  {r['image']}{'  (allowed: unstable)' if r['allowed'] else ''}")
     print(f"{rep['compared']} compared, {rep['exact']} byte-identical in pixels, {rep['noisy']} noisy "
           f"({rep['noise_rate_pct']}%), {rep['missing']} missing; failing: {len(rep['failing'])}")
-    sys.exit(1 if rep["failing"] else 0)
+    if rep["unstable_but_stable"]:
+        print("listed unstable but stable in every image here: " + ", ".join(rep["unstable_but_stable"]))
+    if not rep["compared"]:
+        print("nothing compared: an empty run proves nothing")
+    sys.exit(1 if rep["failing"] or not rep["compared"] else 0)
 
 
 if __name__ == "__main__":

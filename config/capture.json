@@ -39,16 +39,83 @@
     }
   ],
   "screens": "all",
+  "hud": {
+    "_doc": "Race HUD from f1-game tools/shot/hud-mock.mjs (scripts/capture/hud.mjs): 3D canvases hidden, rAF held, mocked widgets on black, so deterministic by construction. Shot as images/<profile>/<form>/hudmock-<set>-<cam>.png at DPR 1. Selected by screens=all or the pseudo-screen 'hudmock' in --screens. owner_profiles: profile -> bryce-phone window whose live settings export the hook seeds (hud-mock has no profile flag).",
+    "sets": [
+      "shipped",
+      "all-on"
+    ],
+    "cams": [
+      "cockpit",
+      "chase",
+      "hood",
+      "helmet",
+      "tv"
+    ],
+    "cells": [
+      {
+        "profile": "default",
+        "form": "landscape",
+        "device": "ios-iphone-landscape"
+      },
+      {
+        "profile": "bryce",
+        "form": "landscape",
+        "device": "bryce-852x393"
+      },
+      {
+        "profile": "default",
+        "form": "desktop",
+        "device": "desktop-1280x800"
+      },
+      {
+        "profile": "bryce",
+        "form": "desktop",
+        "device": "desktop-1280x800"
+      }
+    ],
+    "owner_profiles": {
+      "bryce": "standalone"
+    },
+    "tool_contract": {
+      "files": [
+        "tools/shot/hud-mock.mjs",
+        "tools/lib/bryce-phone.mjs",
+        "tools/lib/hud-survey-matrix.mjs"
+      ],
+      "flags": [
+        "--devices",
+        "--cams",
+        "--sets",
+        "--no-boxes",
+        "--no-cache",
+        "--format",
+        "--out",
+        "--json",
+        "--list"
+      ],
+      "exports": {
+        "tools/shot/hud-mock.mjs": [
+          "planCells"
+        ],
+        "tools/lib/bryce-phone.mjs": [
+          "brycePhone",
+          "seedStoreInPage"
+        ],
+        "tools/lib/hud-survey-matrix.mjs": [
+          "DEVICES"
+        ]
+      }
+    }
+  },
   "unstable": {
     "cameratuner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "flybyeditor": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "garage": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "garagewheels": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
-    "hud": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
-    "hudbuttons": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
-    "hudmanual": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
-    "hudpause": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
-    "hudtouch": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
+    "hud": "3D canvas under the DOM renders differently run to run on software GL: 13.8% of pixels on bryce/landscape in the 2026-12-18 same-SHA double capture of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
+    "hudbuttons": "3D canvas under the DOM renders differently run to run on software GL: 1.13% on default/desktop in the 2026-12-18 same-SHA double capture of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
+    "hudtouch": "3D canvas under the DOM renders differently run to run on software GL: 1.03% on default/desktop in one of two 2026-12-18 same-SHA double captures of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
     "lightingtuner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "lightingtunerfly": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "pause": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
@@ -93,12 +160,15 @@
     ]
   },
   "selftest": {
-    "_doc": "CI self-test (.github/workflows/test.yml capture-selftest): a fixed f1-game SHA, a few screens, shot twice.",
+    "_doc": "CI self-test (.github/workflows/test.yml capture-selftest): a fixed f1-game SHA, a few screens, shot twice. 'hudmock' adds every hud-mock HUD shot (config hud). hudmanual and hudpause are here because they left 'unstable' on this measurement.",
     "f1_game_sha": "b3bb25537f5af7a052d23e608a78e43bb69da852",
     "screens": [
       "title",
       "settings",
-      "careerhub"
+      "careerhub",
+      "hudmanual",
+      "hudpause",
+      "hudmock"
     ],
     "max_pct": 0.1
   }

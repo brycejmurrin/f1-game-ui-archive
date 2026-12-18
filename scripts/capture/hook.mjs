@@ -5,10 +5,13 @@
 //   1. determinism: every browser context gets reducedMotion, a fixed clock, a
 //      seeded Math.random and (optionally) zero-length CSS animations/transitions;
 //   2. extra viewports: cells the archive needs that f1-game's VIEWPORTS catalog
-//      lacks (Bryce's settings on desktop) are appended to that same array.
+//      lacks (Bryce's settings on desktop) are appended to that same array;
+//   3. owner seed (hud.mjs only): tools/shot/hud-mock.mjs has no profile flag, so for the
+//      archive's `bryce` HUD run every context is seeded with his live settings export
+//      (f1-game tools/lib/bryce-phone.mjs, the same store layout-audit's bryce-* cells boot on).
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
-//   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, extraViewports[] }
+//   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, extraViewports[], ownerWindow? }
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -60,7 +63,16 @@ function wrapContextOptions(c, opts = {}) {
 
 async function prepContext(c, ctx) {
   await ctx.addInitScript(pageDeterminism, { t0: c.fixedTimeMs ?? null, seed: c.seed ?? null, freeze: !!c.freezeAnimations });
+  if (c.ownerSeed) await ctx.addInitScript(c.ownerSeed.fn, c.ownerSeed.entries);
   return ctx;
+}
+
+/** { fn, entries } for the owner's localStorage seed, from the checkout's own bryce-phone.mjs. */
+export async function loadOwnerSeed(f1Game, window) {
+  const bp = await import(pathToFileURL(path.join(f1Game, "tools/lib/bryce-phone.mjs")).href);
+  const preset = bp.brycePhone({ window });
+  if (!preset.profile) throw new Error(`bryce-phone: window ${window} has no owner profile`);
+  return { fn: bp.seedStoreInPage, entries: preset.localStorage, profile: preset.profile };
 }
 
 function patchBrowser(c, browser) {
@@ -99,6 +111,7 @@ export function patchPlaywright(pw, c = cfg) {
 
 if (cfg) {
   const req = createRequire(path.join(cfg.f1Game, "package.json"));
+  if (cfg.ownerWindow) cfg.ownerSeed = await loadOwnerSeed(cfg.f1Game, cfg.ownerWindow);
   patchPlaywright(req("playwright"));
   if (cfg.extraViewports?.length) {
     const ms = await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href);

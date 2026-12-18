@@ -66,13 +66,19 @@ jobs:
         run: node scripts/capture/capture.mjs --f1-game f1-game --out run-b --screens "${{ steps.cfg.outputs.screens }}"
       - name: Output tree shape
         run: |
-          n=$(echo "${{ steps.cfg.outputs.screens }}" | tr ',' '\n' | wc -l)
+          # gallery screens x cells, plus (when the pseudo-screen "hudmock" is listed) sets x cams x HUD cells
+          n=$(jq '[.selftest.screens[] | select(. != "hudmock")] | length' config/capture.json)
           cells=$(jq '.cells | length' config/capture.json)
+          hud=$(jq 'if (.selftest.screens | index("hudmock")) then (.hud.sets | length) * (.hud.cams | length) * (.hud.cells | length) else 0 end' config/capture.json)
+          want=$((n * cells + hud))
           got=$(find run-a/images -name '*.png' | wc -l)
-          echo "expected $((n * cells)) images, got $got"
-          test "$got" -eq $((n * cells))
+          echo "expected $want images ($hud HUD), got $got"
+          test "$got" -eq "$want"
           jq -e '.skipped | length == 0' run-a/capture.json
           python3 -c "from PIL import Image; im = Image.open('run-a/images/default/landscape/title.png'); assert im.size == (2556, 1179), im.size; im = Image.open('run-a/images/default/desktop/title.png'); assert im.size == (1280, 800), im.size"
+          if [ "$hud" -gt 0 ]; then
+            python3 -c "from PIL import Image; im = Image.open('run-a/images/bryce/landscape/hudmock-shipped-chase.png'); assert im.size == (852, 393), im.size; im = Image.open('run-a/images/default/desktop/hudmock-all-on-cockpit.png'); assert im.size == (1280, 800), im.size"
+          fi
       - name: Stability (same SHA twice)
         run: python3 scripts/capture/stability.py run-a run-b --max-pct "${{ steps.cfg.outputs.max_pct }}" --json stability.json
       - name: Publish into a scratch copy
@@ -90,4 +96,6 @@ jobs:
             run-a/capture.json
             run-a/images/default/landscape/title.png
             run-a/images/bryce/desktop/title.png
+            run-a/images/default/landscape/hudmock-shipped-chase.png
+            run-a/images/bryce/landscape/hudmock-shipped-chase.png
           if-no-files-found: ignore
