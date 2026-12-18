@@ -1,0 +1,229 @@
+#!/usr/bin/env python3
+"""Build the archive landing pages from site/snapshots/*/meta.json.
+
+Writes:
+  site/history.json        newest-first list of snapshots
+  site/index.html          landing page (latest snapshot hero + history)
+  site/latest/index.html   redirects to the newest snapshot's compare site
+
+No external dependencies (Python 3 standard library only).
+"""
+import html
+import json
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SITE = ROOT / "site"
+SNAP = SITE / "snapshots"
+REPO_URL = "https://github.com/brycejmurrin/f1-game-ui-archive"
+
+
+def load_snapshots():
+    snaps = []
+    for meta_path in sorted(SNAP.glob("*/meta.json")):
+        meta = json.loads(meta_path.read_text())
+        sid = meta.get("snapshot_id") or meta_path.parent.name
+        meta["_id"] = sid
+        meta["_dir"] = meta_path.parent.name
+        snaps.append(meta)
+    # Newest first: snapshot ids start with YYYY-MM-DD, then captured time.
+    snaps.sort(key=lambda m: (m["_dir"], m.get("captured_at_pt", "")), reverse=True)
+    return snaps
+
+
+def e(v):
+    return html.escape(str(v), quote=True)
+
+
+def stat_chips(stats):
+    items = [
+        ("pairs", "pairs"),
+        ("total_screenshots", "screenshots"),
+        ("flow_nodes", "flow nodes"),
+        ("flow_edges", "flow edges"),
+        ("changed_pairs", "changed pairs"),
+        ("identical_pairs", "identical pairs"),
+    ]
+    out = []
+    for key, label in items:
+        if key in stats:
+            out.append(f'<li><b>{e(stats[key])}</b> {e(label)}</li>')
+    return "\n".join(out)
+
+
+CSS = """
+:root{color-scheme:dark light;
+ --bg:light-dark(#f4f4f6,#0b0b0d); --panel:light-dark(#ffffff,#151518); --panel2:light-dark(#ececf0,#1e1e23);
+ --text:light-dark(#15151a,#f2f2f4); --muted:light-dark(#5b5b66,#a0a0aa); --line:light-dark(#dcdce2,#2a2a31);
+ --accent:#e10600; --accentText:#ffffff;}
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="dark"]{color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden}
+body{background:var(--bg);color:var(--text);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+ -webkit-text-size-adjust:100%;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+main{max-width:860px;margin:0 auto;padding:16px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+h1{font-size:1.45rem;margin:0;letter-spacing:.01em}
+h1 span{color:var(--accent)}
+.sub{color:var(--muted);margin:.25rem 0 0;font-size:.95rem}
+button.theme{min-width:44px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:1.1rem;cursor:pointer}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin:14px 0}
+.card.hero{border-top:4px solid var(--accent)}
+.kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--accent);font-weight:700}
+h2{font-size:1.2rem;margin:.2rem 0 .4rem}
+.meta{color:var(--muted);font-size:.92rem;margin:0 0 10px;overflow-wrap:anywhere}
+.meta a{color:inherit}
+ul.stats{list-style:none;display:flex;flex-wrap:wrap;gap:8px;padding:0;margin:0 0 14px}
+ul.stats li{background:var(--panel2);border-radius:10px;padding:6px 10px;font-size:.9rem}
+.btns{display:flex;flex-direction:column;gap:10px}
+a.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:12px;
+ background:var(--accent);color:var(--accentText);text-decoration:none;font-weight:600;text-align:center}
+a.btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
+ol.history{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
+ol.history li{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:baseline}
+.row .id{font-weight:700;overflow-wrap:anywhere}
+.links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.links a{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:10px;background:var(--panel2);
+ color:var(--text);text-decoration:none;border:1px solid var(--line);font-size:.92rem}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
+footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
+@media (min-width:640px){.btns{flex-direction:row;flex-wrap:wrap}.btns a.btn{flex:1 1 200px}}
+"""
+
+JS = """
+(function(){
+ var root=document.documentElement, key="apexArchiveTheme";
+ function apply(t){ if(t==="light"||t==="dark"){root.setAttribute("data-theme",t);} else {root.removeAttribute("data-theme");} }
+ var saved=null; try{saved=localStorage.getItem(key);}catch(e){}
+ apply(saved);
+ var b=document.getElementById("themeToggle");
+ function isDark(){var t=root.getAttribute("data-theme"); if(t) return t==="dark"; return window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches;}
+ function label(){ if(b){ b.textContent=isDark()?"\\u2600\\ufe0f":"\\ud83c\\udf19"; b.setAttribute("aria-label", isDark()?"Switch to light theme":"Switch to dark theme"); } }
+ if(b){ b.addEventListener("click", function(){ var next=isDark()?"light":"dark"; apply(next); try{localStorage.setItem(key,next);}catch(e){} label(); }); }
+ label();
+})();
+"""
+
+
+def hero(m):
+    sid = m["_dir"]
+    st = m.get("stats", {})
+    fm = m.get("flow_map", {})
+    sha = m.get("sha", "")
+    short = m.get("short_sha", sha[:10])
+    src = m.get("source_repo", "brycejmurrin/f1-game")
+    return f"""<section class="card hero" aria-labelledby="latestTitle">
+<div class="kicker">Latest snapshot</div>
+<h2 id="latestTitle">{e(short)} &middot; {e(m.get("date_label", ""))}</h2>
+<p class="meta">Captured {e(m.get("captured_at_pt", ""))} &middot; {e(m.get("backend", ""))} &middot; f1-game commit <a href="https://github.com/{e(src)}/commit/{e(sha)}"><code>{e(short)}</code></a></p>
+<ul class="stats">
+{stat_chips(st)}
+</ul>
+<div class="btns">
+<a class="btn" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
+<a class="btn secondary" href="./snapshots/{e(sid)}/{e(fm.get("html", "flow-map/ui-flow-map.html"))}">Open Interactive UI Flow Map</a>
+<a class="btn secondary" href="./snapshots/{e(sid)}/{e(fm.get("png", "flow-map/ui-flow-map.png"))}">View Flow Map PNG</a>
+</div>
+</section>"""
+
+
+def history_item(m, latest=False):
+    sid = m["_dir"]
+    st = m.get("stats", {})
+    fm = m.get("flow_map", {})
+    sha = m.get("sha", "")
+    short = m.get("short_sha", sha[:10])
+    src = m.get("source_repo", "brycejmurrin/f1-game")
+    tag = ' <span class="kicker">latest</span>' if latest else ""
+    bits = []
+    for key, label in (("pairs", "pairs"), ("total_screenshots", "shots"), ("flow_nodes", "nodes"), ("flow_edges", "edges")):
+        if key in st:
+            bits.append(f'{e(st[key])} {label}')
+    return f"""<li>
+<div class="row"><span class="id">{e(sid)}{tag}</span><span class="meta">{e(m.get("captured_at_pt", m.get("date_label", "")))}</span></div>
+<p class="meta">{e(m.get("backend", ""))} &middot; commit <a href="https://github.com/{e(src)}/commit/{e(sha)}"><code>{e(short)}</code></a> &middot; {" &middot; ".join(bits)}</p>
+<div class="links">
+<a href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Compare site</a>
+<a href="./snapshots/{e(sid)}/{e(fm.get("html", "flow-map/ui-flow-map.html"))}">Flow map</a>
+<a href="./snapshots/{e(sid)}/{e(fm.get("png", "flow-map/ui-flow-map.png"))}">Flow PNG</a>
+<a href="./snapshots/{e(sid)}/meta.json">JSON manifest</a>
+</div>
+</li>"""
+
+
+def build_index(snaps):
+    latest = snaps[0] if snaps else None
+    hero_html = hero(latest) if latest else '<section class="card"><p>No snapshots yet.</p></section>'
+    items = "\n".join(history_item(m, i == 0) for i, m in enumerate(snaps))
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Apex UI Archive — f1-game live UI snapshots</title>
+<script>(function(){{try{{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark"){{document.documentElement.setAttribute("data-theme",t);}}}}catch(e){{}}}})();</script>
+<style>{CSS}</style>
+</head>
+<body>
+<main>
+<header class="top">
+<div><h1>Apex <span>UI Archive</span></h1><p class="sub">Live deployed UI of <a href="https://brycejmurrin.github.io/f1-game/">brycejmurrin/f1-game</a>, snapshotted whenever the UI changes.</p></div>
+<button class="theme" id="themeToggle" type="button" aria-label="Toggle theme"></button>
+</header>
+{hero_html}
+<section aria-labelledby="histTitle">
+<h2 id="histTitle">Snapshot history ({len(snaps)})</h2>
+<ol class="history">
+{items}
+</ol>
+</section>
+<footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./history.json">history.json</a></footer>
+</main>
+<script>{JS}</script>
+</body>
+</html>
+"""
+
+
+def build_latest(snaps):
+    if not snaps:
+        target = "../"
+    else:
+        target = "../snapshots/" + snaps[0]["_dir"] + "/" + snaps[0].get("compare", {}).get("path", "compare/")
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="refresh" content="0; url={e(target)}">
+<link rel="canonical" href="{e(target)}">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Latest Apex UI snapshot</title></head>
+<body><p>Latest snapshot: <a href="{e(target)}">{e(target)}</a></p></body></html>
+"""
+
+
+def main():
+    snaps = load_snapshots()
+    history = []
+    for m in snaps:
+        d = {k: v for k, v in m.items() if not k.startswith("_")}
+        sid = m["_dir"]
+        d["paths"] = {
+            "meta": f"snapshots/{sid}/meta.json",
+            "compare": f"snapshots/{sid}/" + m.get("compare", {}).get("path", "compare/"),
+            "flow_map_html": f"snapshots/{sid}/" + m.get("flow_map", {}).get("html", "flow-map/ui-flow-map.html"),
+            "flow_map_png": f"snapshots/{sid}/" + m.get("flow_map", {}).get("png", "flow-map/ui-flow-map.png"),
+        }
+        history.append(d)
+    SITE.mkdir(parents=True, exist_ok=True)
+    (SITE / "history.json").write_text(json.dumps({"count": len(history), "latest": snaps[0]["_dir"] if snaps else None, "snapshots": history}, indent=2) + "\n")
+    (SITE / "index.html").write_text(build_index(snaps))
+    (SITE / "latest").mkdir(exist_ok=True)
+    (SITE / "latest" / "index.html").write_text(build_latest(snaps))
+    print(f"built index for {len(snaps)} snapshot(s); latest={snaps[0]['_dir'] if snaps else None}")
+
+
+if __name__ == "__main__":
+    main()
