@@ -1,0 +1,36 @@
+name: Check
+
+# PR CI. Runs the PR's own code, so it gets a read-only token and no secrets.
+# Land (land.yml) requires this check to have passed on the head SHA before it merges.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.9
+        with:
+          args: -color
+      - name: Syntax-check scripts
+        run: |
+          set -euo pipefail
+          for f in scripts/*.mjs; do node --check "$f"; done
+          python3 -m py_compile scripts/*.py
+          for f in config/*.json state/*.json; do python3 -m json.tool "$f" > /dev/null; done
