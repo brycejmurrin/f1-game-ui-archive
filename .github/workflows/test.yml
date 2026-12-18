@@ -37,9 +37,11 @@ jobs:
       - name: Read self-test config
         id: cfg
         run: |
-          echo "sha=$(jq -r .selftest.f1_game_sha config/capture.json)" >> "$GITHUB_OUTPUT"
-          echo "screens=$(jq -r '.selftest.screens | join(",")' config/capture.json)" >> "$GITHUB_OUTPUT"
-          echo "max_pct=$(jq -r .selftest.max_pct config/capture.json)" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha=$(jq -r .selftest.f1_game_sha config/capture.json)"
+            echo "screens=$(jq -r '.selftest.screens | join(",")' config/capture.json)"
+            echo "max_pct=$(jq -r .selftest.max_pct config/capture.json)"
+          } >> "$GITHUB_OUTPUT"
       - name: Check out f1-game at the pinned SHA
         run: |
           git init -q f1-game
