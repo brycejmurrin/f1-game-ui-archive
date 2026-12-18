@@ -8,10 +8,15 @@ Writes:
 
 No external dependencies (Python 3 standard library only).
 """
+import argparse
 import html
 import json
 import os
+import sys
 from pathlib import Path
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from snapshot_order import snapshot_sort_key  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
@@ -19,16 +24,16 @@ SNAP = SITE / "snapshots"
 REPO_URL = "https://github.com/brycejmurrin/f1-game-ui-archive"
 
 
-def load_snapshots():
+def load_snapshots(snap=None):
     snaps = []
-    for meta_path in sorted(SNAP.glob("*/meta.json")):
+    for meta_path in sorted((snap or SNAP).glob("*/meta.json")):
         meta = json.loads(meta_path.read_text())
         sid = meta.get("snapshot_id") or meta_path.parent.name
         meta["_id"] = sid
         meta["_dir"] = meta_path.parent.name
         snaps.append(meta)
-    # Newest first: snapshot ids start with YYYY-MM-DD, then captured time.
-    snaps.sort(key=lambda m: (m["_dir"], m.get("captured_at_pt", "")), reverse=True)
+    # Newest first, in the same order --pack-site keeps snapshots by (snapshot_order.py).
+    snaps.sort(key=lambda m: snapshot_sort_key(m["_dir"], m), reverse=True)
     return snaps
 
 
@@ -108,6 +113,11 @@ JS = """
 """
 
 
+def flow_link(sid, fm, key, tpl):
+    """A flow-map link only when the snapshot has that rendering (automated snapshots have JSON only)."""
+    return tpl.format(f"./snapshots/{e(sid)}/{e(fm[key])}") if fm.get(key) else ""
+
+
 def hero(m):
     sid = m["_dir"]
     st = m.get("stats", {})
@@ -124,8 +134,8 @@ def hero(m):
 </ul>
 <div class="btns">
 <a class="btn" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
-<a class="btn secondary" href="./snapshots/{e(sid)}/{e(fm.get("html", "flow-map/ui-flow-map.html"))}">Open Interactive UI Flow Map</a>
-<a class="btn secondary" href="./snapshots/{e(sid)}/{e(fm.get("png", "flow-map/ui-flow-map.png"))}">View Flow Map PNG</a>
+{flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
+{flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
 </div>
 </section>"""
 
@@ -147,8 +157,8 @@ def history_item(m, latest=False):
 <p class="meta">{e(m.get("backend", ""))} &middot; commit <a href="https://github.com/{e(src)}/commit/{e(sha)}"><code>{e(short)}</code></a> &middot; {" &middot; ".join(bits)}</p>
 <div class="links">
 <a href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Compare site</a>
-<a href="./snapshots/{e(sid)}/{e(fm.get("html", "flow-map/ui-flow-map.html"))}">Flow map</a>
-<a href="./snapshots/{e(sid)}/{e(fm.get("png", "flow-map/ui-flow-map.png"))}">Flow PNG</a>
+{flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
+{flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
 <a href="./snapshots/{e(sid)}/meta.json">JSON manifest</a>
 </div>
 </li>"""
@@ -205,23 +215,27 @@ def build_latest(snaps):
 
 
 def main():
-    snaps = load_snapshots()
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--site", default=str(SITE), help="site dir to rebuild (default: this repo's site/)")
+    site = Path(ap.parse_args().site)
+    snaps = load_snapshots(site / "snapshots")
     history = []
     for m in snaps:
         d = {k: v for k, v in m.items() if not k.startswith("_")}
         sid = m["_dir"]
+        fm = m.get("flow_map", {})
         d["paths"] = {
             "meta": f"snapshots/{sid}/meta.json",
             "compare": f"snapshots/{sid}/" + m.get("compare", {}).get("path", "compare/"),
-            "flow_map_html": f"snapshots/{sid}/" + m.get("flow_map", {}).get("html", "flow-map/ui-flow-map.html"),
-            "flow_map_png": f"snapshots/{sid}/" + m.get("flow_map", {}).get("png", "flow-map/ui-flow-map.png"),
+            "flow_map_html": f"snapshots/{sid}/{fm['html']}" if fm.get("html") else None,
+            "flow_map_png": f"snapshots/{sid}/{fm['png']}" if fm.get("png") else None,
         }
         history.append(d)
-    SITE.mkdir(parents=True, exist_ok=True)
-    (SITE / "history.json").write_text(json.dumps({"count": len(history), "latest": snaps[0]["_dir"] if snaps else None, "snapshots": history}, indent=2) + "\n")
-    (SITE / "index.html").write_text(build_index(snaps))
-    (SITE / "latest").mkdir(exist_ok=True)
-    (SITE / "latest" / "index.html").write_text(build_latest(snaps))
+    site.mkdir(parents=True, exist_ok=True)
+    (site / "history.json").write_text(json.dumps({"count": len(history), "latest": snaps[0]["_dir"] if snaps else None, "snapshots": history}, indent=2) + "\n")
+    (site / "index.html").write_text(build_index(snaps))
+    (site / "latest").mkdir(exist_ok=True)
+    (site / "latest" / "index.html").write_text(build_latest(snaps))
     print(f"built index for {len(snaps)} snapshot(s); latest={snaps[0]['_dir'] if snaps else None}")
 
 

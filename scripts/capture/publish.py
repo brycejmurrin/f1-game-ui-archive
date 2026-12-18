@@ -35,6 +35,10 @@ def main():
     args = ap.parse_args()
 
     cap = json.load(open(os.path.join(args.capture, "capture.json")))
+    # capture.mjs already exits non-zero on a partial gallery; never publish one as complete.
+    if cap.get("layout_audit_exit", 0) != 0 or cap.get("skipped"):
+        sys.exit(f"partial capture (layout-audit exit {cap.get('layout_audit_exit')}, "
+                 f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
     sha = cap["sha"]
     short = sha[:10]
     subject = git(args.f1_game, "log", "-1", "--format=%s")
@@ -57,7 +61,13 @@ def main():
 
     s = json.load(open(manifest)).get("summary", {})
     byvp = s.get("pairsByViewport", {})
-    plan = json.load(open(args.plan)) if args.plan and os.path.isfile(args.plan) else None
+    plan = None  # recorded only: a missing or truncated plan.json never blocks publishing
+    if args.plan and os.path.isfile(args.plan):
+        try:
+            with open(args.plan) as f:
+                plan = json.load(f)
+        except ValueError as err:
+            print(f"publish: ignoring unreadable plan {args.plan}: {err}", file=sys.stderr)
     stats = {
         "pairs": s.get("pairs", 0),
         "portrait_pairs": byvp.get("portrait", 0), "landscape_pairs": byvp.get("landscape", 0), "desktop_pairs": byvp.get("desktop", 0),
@@ -76,14 +86,13 @@ def main():
         "live_url": "https://brycejmurrin.github.io/f1-game/",
         "compare": {"path": "compare/", "title": "Apex UI — Default vs Bryce's Settings", "image_format": "webp",
                     "asset_store": "../../assets/"},
-        # No rendered flow map in automated snapshots yet: point the landing page links at the screen list.
-        "flow_map": {"path": "flow-map/", "html": "flow-map/ui-flow-map.json", "png": "flow-map/ui-flow-map.json",
-                     "json": "flow-map/ui-flow-map.json"},
+        # No rendered flow map (html/png) in automated snapshots yet: the landing page shows no map buttons.
+        "flow_map": {"path": "flow-map/", "json": "flow-map/ui-flow-map.json"},
         "stats": stats,
         "capture": {
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
             "seconds": cap["seconds"], "cells": cap["cells"], "skipped": cap["skipped"],
-            "determinism": cap.get("determinism"), "plan": plan and {"mode": plan["mode"], "screens": len(plan["screens"])},
+            "determinism": cap.get("determinism"), "plan": plan and {"mode": plan.get("mode"), "screens": len(plan.get("screens") or [])},
             "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
         },
     }
@@ -98,7 +107,8 @@ def main():
     with open(args.state, "w") as f:
         json.dump(state, f, indent=2)
         f.write("\n")
-    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py")], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],
+                   check=True, stdout=subprocess.DEVNULL)
     print(sid)
 
 

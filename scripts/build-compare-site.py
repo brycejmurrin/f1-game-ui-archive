@@ -34,6 +34,8 @@ try:  # only the screenshot build needs these; --pack-site runs without them
     import numpy as np
 except ImportError:
     Image = np = None
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from snapshot_order import snapshot_sort_key  # noqa: E402
 
 GALLERY = "/workspace/apex-ui-shots/2026-12-18-full-ui-gallery"
 FLOWMAP = "/workspace/apex-ui-shots/2026-12-18-ui-flow-map/ui-flow-map.json"
@@ -351,8 +353,7 @@ def snapshots_newest_first(snap_root):
         if os.path.isfile(mp):
             with open(mp) as f:
                 m = json.load(f)
-            # dir names start YYYY-MM-DD; commit time orders same-day snapshots
-            out.append(((d[:10], m.get("commit_date_utc", ""), d), d))
+            out.append((snapshot_sort_key(d, m), d))
     return [d for _, d in sorted(out, reverse=True)]
 
 

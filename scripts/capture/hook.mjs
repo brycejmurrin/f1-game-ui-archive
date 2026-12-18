@@ -54,20 +54,20 @@ export function pageDeterminism({ t0, seed, freeze }) {
   }
 }
 
-function wrapContextOptions(opts = {}) {
-  return cfg.reducedMotion ? { reducedMotion: "reduce", ...opts } : opts;
+function wrapContextOptions(c, opts = {}) {
+  return c.reducedMotion ? { reducedMotion: "reduce", ...opts } : opts;
 }
 
-async function prepContext(ctx) {
-  await ctx.addInitScript(pageDeterminism, { t0: cfg.fixedTimeMs ?? null, seed: cfg.seed ?? null, freeze: !!cfg.freezeAnimations });
+async function prepContext(c, ctx) {
+  await ctx.addInitScript(pageDeterminism, { t0: c.fixedTimeMs ?? null, seed: c.seed ?? null, freeze: !!c.freezeAnimations });
   return ctx;
 }
 
-function patchBrowser(browser) {
+function patchBrowser(c, browser) {
   if (browser.__archivePatched) return browser;
   browser.__archivePatched = true;
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (opts) => prepContext(await newContext(wrapContextOptions(opts)));
+  browser.newContext = async (opts) => prepContext(c, await newContext(wrapContextOptions(c, opts)));
   // browser.newPage() makes its own context; route it through newContext.
   browser.newPage = async (opts) => {
     const ctx = await browser.newContext(opts);
@@ -79,14 +79,21 @@ function patchBrowser(browser) {
   return browser;
 }
 
-export function patchPlaywright(pw) {
+// f1-game's harness (tools/lib/harness.mjs launchChromium) does launchServer() + connect(), not
+// launch(): every way to get a Browser is wrapped, so the hook applies whichever path the tool takes.
+export function patchPlaywright(pw, c = cfg) {
   for (const type of [pw.chromium, pw.firefox, pw.webkit]) {
     if (!type || type.__archivePatched) continue;
     type.__archivePatched = true;
-    const launch = type.launch.bind(type);
-    type.launch = async (o) => patchBrowser(await launch(o));
-    const persistent = type.launchPersistentContext.bind(type);
-    type.launchPersistentContext = async (dir, o) => prepContext(await persistent(dir, wrapContextOptions(o)));
+    for (const m of ["launch", "connect", "connectOverCDP"]) {
+      if (typeof type[m] !== "function") continue;
+      const orig = type[m].bind(type);
+      type[m] = async (...a) => patchBrowser(c, await orig(...a));
+    }
+    if (typeof type.launchPersistentContext === "function") {
+      const persistent = type.launchPersistentContext.bind(type);
+      type.launchPersistentContext = async (dir, o) => prepContext(c, await persistent(dir, wrapContextOptions(c, o)));
+    }
   }
 }
 

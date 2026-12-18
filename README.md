@@ -20,26 +20,34 @@ site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the newest snapshot's compare site
-  assets/                     Content-addressed images (<sha256>.webp), shared across snapshots;
-                              created on the Pages runner by deploy-pages.yml (not committed)
+  assets/                     Content-addressed images (<sha256>.webp), shared across snapshots.
+                              Automated snapshots (publish.py) write their images here and the
+                              capture job commits them; deploy-pages.yml also packs manual
+                              snapshots' compare/web/ into it on the Pages runner
   snapshots/<YYYY-MM-DD>-<sha>/
     meta.json                 Snapshot metadata
-    compare/                  Interactive compare site (index.html + web/*.webp in git;
-                              on Pages the images live in site/assets/<sha256>.webp)
-    flow-map/                 ui-flow-map.{html,png,svg,json,mmd}
+    compare/                  Interactive compare site: index.html, plus web/*.webp in git for
+                              manual snapshots (automated ones point at site/assets/ instead)
+    flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots have the
+                              .json only, so the landing page shows no flow-map buttons for them
 .github/workflows/deploy-pages.yml      Publishes site/ to GitHub Pages on push to main
-.github/workflows/detect-ui-changes.yml Runs on f1-game deploy dispatch and opens a ui-change-detected issue
+.github/workflows/detect-ui-changes.yml Detects UI changes, keeps the rolling ui-change-detected issue,
+                                        captures and commits a snapshot to main, dispatches Pages,
+                                        closes the issue
 ```
 
 ## How UI-change detection works
 
-1. `detect-ui-changes.yml` runs on `repository_dispatch` (type `f1-game-pages-deployed`, sent by `f1-game` after its Pages deploy) and on manual `workflow_dispatch`. There is no schedule.
-2. `scripts/detect-ui-changes.mjs` resolves the **live deployed SHA** of https://brycejmurrin.github.io/f1-game/ from the `apex-sha` meta tag in the live shell, falling back to the latest successful `github-pages` deployment, the latest successful `pages.yml` run on `claude/f1-game-project-26h3ng`, then the branch tip.
+1. `detect-ui-changes.yml` runs on `repository_dispatch` (type `f1-game-pages-deployed`, payload `{ "sha": "<40-hex>" }`) and on manual `workflow_dispatch`. There is no schedule, and f1-game's deploy workflow does not send the dispatch yet, so today every run is started by hand.
+2. `scripts/detect-ui-changes.mjs` takes the SHA from the dispatch (`client_payload.sha` or the `sha` input) when one is given; it must be a full 40-hex commit SHA or the run fails. Otherwise it resolves the **live deployed SHA** of https://brycejmurrin.github.io/f1-game/ from the `apex-sha` meta tag in the live shell, falling back to the latest successful `github-pages` deployment, the latest successful `pages.yml` run on `claude/f1-game-project-26h3ng`, then the branch tip.
 3. If that SHA equals `last_captured_sha` in `state/last-capture.json`, nothing changed.
-4. Otherwise it computes the net file diff between the two commits (recursive git trees, exact even past the Compare API's 300-file cap) and keeps files matching `config/ui-paths.json` `include` but not `exclude`: CSS, HTML shells, `js/ui`, `js/garage`, `js/overlay`, UI/HUD/menu/settings/panel modules, locales, fonts, icons and `learn/`; minus docs, tests, tools, workflows, native app shells, etc.
-5. If any UI files matched, it opens an issue labeled `ui-change-detected` in this repo, or updates the open issue already tracking that SHA so there are no duplicates, listing the new SHA, the compare URL and the matched files.
+4. Otherwise it computes the net file diff between the two commits (recursive git trees, exact even past the Compare API's 300-file cap) and keeps files matching `config/ui-paths.json` `include` but not `exclude`: CSS, HTML shells, `js/ui`, `js/garage`, `js/overlay`, `js/learn-drills`, the Data Hub modules, js/ files whose name has a UI word (`hud-layout.js`, `career-ui.js`, `race-settings.js`; whole hyphen-separated words, not substrings), locales, fonts, icons and `learn/`; minus docs, tests, tools, workflows, native app shells, `js/agent`, etc. `tests/detect.test.mjs` pins real paths both ways.
+5. If any UI files matched, it keeps ONE open issue labeled `ui-change-detected`: it edits the open one (whatever SHA it tracked) to the new SHA, the compare URL and the matched files, and opens a new issue only when none is open.
+6. The `capture` job then checks out f1-game at that SHA, records a re-capture plan (`scripts/capture/plan.mjs`, informational only), shoots it with `scripts/capture/capture.mjs`, builds the snapshot with `scripts/capture/publish.py` (images into `site/assets/`, `state/last-capture.json` updated, landing pages rebuilt), commits `site/` and `state/` to `main`, dispatches `deploy-pages.yml` and closes the issue. A partial capture (layout-audit exits non-zero or any cell is skipped) fails the job: nothing is published, the state does not move and the issue stays open, so the next run retries the SHA.
 
-## Adding a new snapshot
+## Adding a snapshot by hand
+
+The capture job above is the normal path. By hand (for example with screenshots taken elsewhere):
 
 1. Capture the Default vs Bryce screenshot set and UI flow map for the new deployed SHA (three WebGL2).
 2. Build the compare site with `scripts/build-compare-site.py --mode linked` and copy `linked/index.html` + `linked/web/` to `site/snapshots/<YYYY-MM-DD>-<shortsha>/compare/`, and the flow map files to `.../flow-map/`. Commit the snapshot with its `web/` images as-is; do not pack them by hand (see step 5).
@@ -47,11 +55,11 @@ site/                         What GitHub Pages serves
 4. Update `state/last-capture.json` to the new SHA, snapshot id, capture time and stats.
 5. Run `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB), rebuilds the index and publishes `site/`. Git keeps every snapshot in full.
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
-6. Close the matching `ui-change-detected` issue.
+6. Close the open `ui-change-detected` issue.
 
 ## Capturing screenshots in this repo
 
-Design: issue #5. `scripts/capture/capture.mjs` shoots the UI from an **f1-game checkout at a given SHA** using f1-game's own `tools/ui/layout-audit.mjs --gallery` (its screen catalog and routes are right for that SHA), with `scripts/capture/hook.mjs` preloaded for determinism (reduced motion, clock fixed to the commit time, seeded `Math.random`, zero-length CSS animations) and for archive-only viewports.
+Design: issue #5. `scripts/capture/capture.mjs` shoots the UI from an **f1-game checkout at a given SHA** using f1-game's own `tools/ui/layout-audit.mjs --gallery` (its screen catalog and routes are right for that SHA), with `scripts/capture/hook.mjs` preloaded for determinism (reduced motion, clock fixed to the commit time, seeded `Math.random`, zero-length CSS animations) and for archive-only viewports. The hook wraps every way f1-game's harness can get a browser (`launch`, and the `launchServer` + `connect` pair that `tools/lib/harness.mjs` `launchChromium` uses).
 
 ```bash
 git clone --depth 1 https://github.com/brycejmurrin/f1-game ../f1-game   # or fetch one SHA
@@ -60,11 +68,11 @@ node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ [--screens 
 python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: pixel noise report
 ```
 
-Output: `capture/images/<default|bryce>/<landscape|desktop>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. Unit tests: `node --test tests/*.test.mjs`.
+Output: `capture/images/<default|bryce>/<landscape|desktop>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
 
 ## Landing a PR
 
-No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks on new labels, pushes, each finished `Check` run, every 30 minutes, and on manual dispatch. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `deploy-pages.yml` if `main` changed the Pages site since the last deploy. Land never checks out or runs PR code.
+No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks on new labels, pushes, each finished `Check` run, every 30 minutes, and on manual dispatch. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `deploy-pages.yml` if `main` changed the Pages site since the last successful deploy. Land never checks out or runs PR code.
 
 ## Local check
 

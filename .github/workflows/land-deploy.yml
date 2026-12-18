@@ -40,14 +40,16 @@ jobs:
             const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: BRANCH });
             const tip = branch.commit.sha;
             const { data: runs } = await github.rest.actions.listWorkflowRuns(
-              { owner, repo, workflow_id: 'deploy-pages.yml', branch: BRANCH, per_page: 1 });
+              // Only a successful deploy counts: a failed or cancelled run at the tip is retried,
+              // and never becomes the base the diff is taken from.
+              { owner, repo, workflow_id: 'deploy-pages.yml', branch: BRANCH, status: 'success', per_page: 1 });
             const last = runs.workflow_runs[0];
 
             let deploy;
             if (!last) {
-              deploy = 'no earlier deploy-pages run';
+              deploy = 'no earlier successful deploy-pages run';
             } else if (last.head_sha === tip) {
-              core.info(`deploy-pages already ran for ${tip.slice(0, 7)} (${last.html_url})`);
+              core.info(`deploy-pages already deployed ${tip.slice(0, 7)} (${last.html_url})`);
               return;
             } else {
               const { data: cmp } = await github.rest.repos.compareCommitsWithBasehead(
