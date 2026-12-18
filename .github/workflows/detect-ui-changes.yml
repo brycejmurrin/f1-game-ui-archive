@@ -1,8 +1,8 @@
 name: Detect f1-game UI changes
 
 on:
-  schedule:
-    - cron: '*/30 * * * *'
+  repository_dispatch:
+    types: [f1-game-pages-deployed]
   workflow_dispatch:
 
 permissions:
@@ -24,6 +24,7 @@ jobs:
         id: detect
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          DETECT_DEPLOYED_SHA: ${{ github.event.client_payload.sha || '' }}
         run: node scripts/detect-ui-changes.mjs | tee detect-result.json
 
       - name: Open or update ui-change-detected issue

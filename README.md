@@ -30,7 +30,7 @@ site/                         What GitHub Pages serves
 
 ## How UI-change detection works
 
-1. `detect-ui-changes.yml` runs every 30 minutes (and on demand).
+1. `detect-ui-changes.yml` runs on `repository_dispatch` (`f1-game-pages-deployed`) from `f1-game` (plus manual `workflow_dispatch`) (and on demand).
 2. `scripts/detect-ui-changes.mjs` resolves the **live deployed SHA** of https://brycejmurrin.github.io/f1-game/ from the `apex-sha` meta tag in the live shell, falling back to the latest successful `github-pages` deployment, the latest successful `pages.yml` run on `claude/f1-game-project-26h3ng`, then the branch tip.
 3. If that SHA equals `last_captured_sha` in `state/last-capture.json`, nothing changed.
 4. Otherwise it computes the net file diff between the two commits (recursive git trees, exact even past the Compare API's 300-file cap) and keeps files matching `config/ui-paths.json` `include` but not `exclude`: CSS, HTML shells, `js/ui`, `js/garage`, `js/overlay`, UI/HUD/menu/settings/panel modules, locales, fonts, icons and `learn/`; minus docs, tests, tools, workflows, native app shells, etc.
