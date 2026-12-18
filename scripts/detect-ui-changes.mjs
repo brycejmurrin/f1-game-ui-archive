@@ -3,9 +3,20 @@
 // since the last archived snapshot. Zero npm dependencies (Node 20+).
 //
 // Usage: node scripts/detect-ui-changes.mjs [--json-only]
-// Env:   GITHUB_TOKEN or GH_TOKEN (optional, raises API rate limits)
+//        node scripts/detect-ui-changes.mjs --issue <result.json> [--dry-run [--issues-json <file>]]
+//        node scripts/detect-ui-changes.mjs --self-test
+// Env:   GITHUB_TOKEN or GH_TOKEN (optional, raises API rate limits; required
+//        for --issue without --dry-run)
 //        GITHUB_OUTPUT (optional, GitHub Actions step outputs)
+//        GITHUB_REPOSITORY (optional, archive repo for --issue; default below)
 //        DETECT_DEPLOYED_SHA (optional, override the deployed SHA, for testing)
+//
+// --issue keeps ONE rolling open `ui-change-detected` issue: it edits the open
+// one (whatever SHA it was tracking) to the newest deployed SHA, and opens a new
+// issue only when none is open. The detector always diffs against
+// last_captured_sha, so once one UI change is uncaptured every later deploy
+// reports ui_changed=true; keying the issue on the deployed SHA would open one
+// issue per deploy.
 //
 // Deployed SHA resolution order:
 //   1. <meta name="apex-sha"> in the live https://brycejmurrin.github.io/f1-game/ shell
@@ -213,7 +224,175 @@ async function main() {
   });
 }
 
-main().catch((e) => {
+// ---- Rolling ui-change-detected issue ------------------------------------
+
+const ISSUE_LABEL = "ui-change-detected";
+const ROLLING_MARKER = "<!-- ui-change-rolling -->";
+const MAX_LISTED_FILES = 300;
+
+function issueTitle(r) {
+  return "UI change detected: f1-game " + r.short_sha;
+}
+
+function issueBody(r) {
+  const files = r.matched_files || [];
+  const lines = files.slice(0, MAX_LISTED_FILES).map((f) => "- `" + f.status + "` `" + f.filename + "`");
+  if (files.length > MAX_LISTED_FILES) lines.push("- ... and " + (files.length - MAX_LISTED_FILES) + " more (see the compare link)");
+  return [
+    ROLLING_MARKER,
+    "<!-- ui-change-sha: " + r.deployed_sha + " -->",
+    "The live deploy of **brycejmurrin/f1-game** changed UI-affecting files since the last archived snapshot.",
+    "",
+    "This is the single rolling issue: each later deploy with uncaptured UI changes edits it to the newest deployed SHA instead of opening another one.",
+    "",
+    "- New deployed SHA: `" + r.deployed_sha + "`",
+    "- Last captured SHA: `" + r.last_sha + "`",
+    "- Compare: " + (r.compare_url || ""),
+    "- Matched UI files: " + (r.matched_count ?? files.length),
+    "",
+    ...lines,
+    "",
+    "Next step: capture a fresh Default vs Bryce screenshot set and UI flow map for `" + r.short_sha + "`, add it under `site/snapshots/`, update `state/last-capture.json`, rebuild the index with `python3 scripts/build-archive-index.py`, and close this issue.",
+    "",
+  ].join("\n");
+}
+
+// Pure: decide what to do given the open issues and a detector result.
+// Returns { action: "create" | "update" | "noop" | "skip", number?, title?, body?, duplicates? }.
+function planIssueUpsert(openIssues, r) {
+  if (!r || !(r.ui_changed === true || r.ui_changed === "true")) return { action: "skip", reason: "ui_changed is not true" };
+  const title = issueTitle(r);
+  const body = issueBody(r);
+  const ours = (openIssues || [])
+    .filter((i) => !i.pull_request && (i.state || "open") === "open")
+    .filter((i) => (i.labels || []).some((l) => (typeof l === "string" ? l : l.name) === ISSUE_LABEL))
+    .sort((a, b) => a.number - b.number);
+  if (!ours.length) return { action: "create", title, body };
+  const target = ours.find((i) => (i.body || "").includes(ROLLING_MARKER)) || ours[0];
+  const duplicates = ours.filter((i) => i.number !== target.number).map((i) => i.number);
+  if (target.title === title && (target.body || "") === body) return { action: "noop", number: target.number, duplicates };
+  return { action: "update", number: target.number, title, body, duplicates };
+}
+
+async function ghSend(method, urlPath, payload) {
+  const res = await fetch(API + urlPath, {
+    method,
+    headers: {
+      Accept: "application/vnd.github+json",
+      "User-Agent": "f1-game-ui-archive-detector",
+      "X-GitHub-Api-Version": "2022-11-28",
+      Authorization: "Bearer " + TOKEN,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const err = new Error("GitHub API " + method + " " + res.status + " for " + urlPath + ": " + (await res.text()).slice(0, 300));
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+async function upsertIssue(resultPath, dryRun, issuesJson) {
+  const r = JSON.parse(fs.readFileSync(resultPath, "utf8"));
+  const repo = process.env.GITHUB_REPOSITORY || "brycejmurrin/f1-game-ui-archive";
+  // --issues-json (dry-run only): plan against a saved open-issue listing
+  // (e.g. `gh api 'repos/<repo>/issues?state=open&labels=ui-change-detected'`).
+  const open = dryRun && issuesJson
+    ? JSON.parse(fs.readFileSync(issuesJson, "utf8"))
+    : await gh("/repos/" + repo + "/issues?state=open&labels=" + ISSUE_LABEL + "&per_page=100");
+  const plan = planIssueUpsert(open, r);
+  const summary = { repo, dry_run: dryRun, open_labeled: open.filter((i) => !i.pull_request).map((i) => i.number), action: plan.action, number: plan.number ?? null, title: plan.title ?? null, duplicates: plan.duplicates || [] };
+  if (dryRun || plan.action === "skip" || plan.action === "noop") {
+    console.log(JSON.stringify(dryRun ? { ...summary, body: plan.body ?? null } : summary, null, 2));
+    return;
+  }
+  if (!TOKEN) throw new Error("--issue needs GITHUB_TOKEN or GH_TOKEN (or pass --dry-run)");
+  if (plan.action === "create") {
+    try {
+      await ghSend("POST", "/repos/" + repo + "/labels", { name: ISSUE_LABEL, color: "FBCA04", description: "Live f1-game deploy changed UI files since the last archived snapshot" });
+    } catch (e) {
+      if (e.status !== 422) throw e; // 422 = label already exists
+    }
+    const made = await ghSend("POST", "/repos/" + repo + "/issues", { title: plan.title, body: plan.body, labels: [ISSUE_LABEL] });
+    summary.number = made.number;
+  } else {
+    await ghSend("PATCH", "/repos/" + repo + "/issues/" + plan.number, { title: plan.title, body: plan.body });
+  }
+  console.log(JSON.stringify(summary, null, 2));
+}
+
+function selfTest() {
+  const assert = (cond, msg) => { if (!cond) throw new Error("self-test failed: " + msg); };
+  const label = [{ name: ISSUE_LABEL }];
+  const res = (sha, files = [{ status: "modified", filename: "css/app.css" }]) => ({
+    ui_changed: true, deployed_sha: sha, short_sha: sha.slice(0, 10), last_sha: "a".repeat(40),
+    compare_url: "https://example.invalid/compare", matched_count: files.length, matched_files: files,
+  });
+  const shaB = "b".repeat(40), shaC = "c".repeat(40);
+  let n = 0;
+
+  // no open issue -> create
+  let p = planIssueUpsert([], res(shaB));
+  assert(p.action === "create" && p.body.includes(ROLLING_MARKER) && p.body.includes(shaB), "create when none open"); n++;
+
+  // legacy per-SHA issue (no rolling marker) for an older SHA -> adopt and update it
+  const legacy = { number: 1, state: "open", labels: label, title: "UI change detected: f1-game eeeeeeeeee", body: "<!-- ui-change-sha: " + "e".repeat(40) + " -->\nold" };
+  p = planIssueUpsert([legacy], res(shaB));
+  assert(p.action === "update" && p.number === 1, "adopt legacy issue"); n++;
+
+  // simulate 44 deploys, each a new SHA: only ever one issue
+  let issues = [];
+  let created = 0, updated = 0;
+  for (let k = 0; k < 44; k++) {
+    const sha = k.toString(16).padStart(40, "0");
+    const q = planIssueUpsert(issues, res(sha));
+    if (q.action === "create") { created++; issues.push({ number: 7, state: "open", labels: label, title: q.title, body: q.body }); }
+    else if (q.action === "update") { updated++; Object.assign(issues.find((i) => i.number === q.number), { title: q.title, body: q.body }); }
+  }
+  assert(created === 1 && updated === 43 && issues.length === 1, "44 deploys -> 1 create + 43 updates (got " + created + "/" + updated + ")"); n++;
+  assert(issues[0].body.includes((43).toString(16).padStart(40, "0")), "rolling issue tracks newest SHA"); n++;
+
+  // same SHA again -> noop
+  p = planIssueUpsert(issues, res((43).toString(16).padStart(40, "0")));
+  assert(p.action === "noop" && p.number === 7, "same SHA is a noop"); n++;
+
+  // rolling issue preferred over an older legacy one; legacy reported as duplicate
+  p = planIssueUpsert([legacy, ...issues], res(shaC));
+  assert(p.action === "update" && p.number === 7 && p.duplicates.join() === "1", "prefer rolling-marked issue"); n++;
+
+  // closed issues, PRs and unlabeled issues are ignored
+  p = planIssueUpsert([
+    { ...legacy, state: "closed" },
+    { number: 3, state: "open", labels: label, pull_request: {}, title: "", body: ROLLING_MARKER },
+    { number: 4, state: "open", labels: [{ name: "other" }], title: "", body: ROLLING_MARKER },
+  ], res(shaC));
+  assert(p.action === "create", "ignore closed, PR and unlabeled"); n++;
+
+  // ui_changed false -> skip
+  assert(planIssueUpsert([], { ...res(shaC), ui_changed: false }).action === "skip", "skip when no UI change"); n++;
+  assert(planIssueUpsert([], { ...res(shaC), ui_changed: "true" }).action === "create", "string 'true' accepted"); n++;
+
+  // body stays under GitHub's 65536-char limit with a huge file list
+  const many = Array.from({ length: 5000 }, (_, k) => ({ status: "modified", filename: "js/ui/file-" + k + "-" + "x".repeat(60) + ".js" }));
+  p = planIssueUpsert([], res(shaC, many));
+  assert(p.body.length < 65536 && p.body.includes("and 4700 more"), "body capped (" + p.body.length + ")"); n++;
+
+  console.log("detect-ui-changes self-test: " + n + " checks passed");
+}
+
+const argv = process.argv.slice(2);
+let run;
+if (argv.includes("--self-test")) run = async () => selfTest();
+else if (argv.includes("--issue")) {
+  const file = argv[argv.indexOf("--issue") + 1];
+  if (!file || file.startsWith("--")) { console.error("usage: --issue <result.json> [--dry-run]"); process.exit(2); }
+  const ij = argv.includes("--issues-json") ? argv[argv.indexOf("--issues-json") + 1] : "";
+  run = () => upsertIssue(file, argv.includes("--dry-run"), ij);
+} else run = main;
+
+run().catch((e) => {
   console.error("detect-ui-changes failed: " + e.message);
   process.exit(1);
 });

@@ -27,44 +27,16 @@ jobs:
           DETECT_DEPLOYED_SHA: ${{ github.event.client_payload.sha || '' }}
         run: node scripts/detect-ui-changes.mjs | tee detect-result.json
 
-      - name: Open or update ui-change-detected issue
+      - name: Self-test rolling-issue logic
+        run: node scripts/detect-ui-changes.mjs --self-test
+
+      - name: Update the rolling ui-change-detected issue
         if: steps.detect.outputs.ui_changed == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
-          DEPLOYED_SHA: ${{ steps.detect.outputs.deployed_sha }}
-          SHORT_SHA: ${{ steps.detect.outputs.short_sha }}
-          LAST_SHA: ${{ steps.detect.outputs.last_sha }}
-          MATCHED_COUNT: ${{ steps.detect.outputs.matched_count }}
-          COMPARE_URL: ${{ steps.detect.outputs.compare_url }}
-          MATCHED_FILES: ${{ steps.detect.outputs.matched_files }}
-        run: |
-          set -euo pipefail
-          gh label create ui-change-detected --color FBCA04 \
-            --description "Live f1-game deploy changed UI files since the last archived snapshot" 2>/dev/null || true
-          MARKER="<!-- ui-change-sha: ${DEPLOYED_SHA} -->"
-          TITLE="UI change detected: f1-game ${SHORT_SHA}"
-          FILES=$(printf '%s' "$MATCHED_FILES" | jq -r '.[] | "- `" + .status + "` `" + .filename + "`"')
-          {
-            echo "$MARKER"
-            echo "The live deploy of **brycejmurrin/f1-game** changed UI-affecting files since the last archived snapshot."
-            echo
-            echo "- New deployed SHA: \`${DEPLOYED_SHA}\`"
-            echo "- Last captured SHA: \`${LAST_SHA}\`"
-            echo "- Compare: ${COMPARE_URL}"
-            echo "- Matched UI files: ${MATCHED_COUNT}"
-            echo
-            echo "$FILES"
-            echo
-            echo "Next step: capture a fresh Default vs Bryce screenshot set and UI flow map for \`${SHORT_SHA}\`, add it under \`site/snapshots/\`, update \`state/last-capture.json\`, rebuild the index with \`python3 scripts/build-archive-index.py\`, and close this issue."
-          } > issue-body.md
-          EXISTING=$(gh issue list --label ui-change-detected --state open --limit 100 --json number,body \
-            --jq ".[] | select(.body | contains(\"${MARKER}\")) | .number" | head -n1)
-          if [ -n "$EXISTING" ]; then
-            gh issue edit "$EXISTING" --body-file issue-body.md
-            echo "Updated existing issue #${EXISTING} for ${SHORT_SHA}"
-          else
-            gh issue create --title "$TITLE" --body-file issue-body.md --label ui-change-detected
-          fi
+          GITHUB_TOKEN: ${{ github.token }}
+        # Edits the one open ui-change-detected issue to the newest deployed SHA;
+        # opens a new issue only when none is open.
+        run: node scripts/detect-ui-changes.mjs --issue detect-result.json
 
       - name: Summary
         run: |
