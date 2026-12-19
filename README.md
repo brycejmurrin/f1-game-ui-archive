@@ -24,6 +24,8 @@ scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
 scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs the previous snapshot; see below)
 scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
 scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
+scripts/review_pages.py       Writes each snapshot's review/index.html shell (called by build-archive-index.py)
+scripts/flag-screen.py        Writes a review-flag issue for one screen (agents: pipe to gh api)
 scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
 config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
 scripts/ui-lint.py            Agent CLI: UI lint pass/fail for one capture, or new/fixed vs a baseline
@@ -35,6 +37,7 @@ site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the newest snapshot's compare site
+  review/                     Shared phone review app (review.mjs, review-core.mjs, review.css)
   screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
                               screens.json
   assets/                     Content-addressed images (<sha256>.webp), shared across snapshots.
@@ -44,6 +47,7 @@ site/                         What GitHub Pages serves
   snapshots/<YYYY-MM-DD>-<sha>/
     meta.json                 Snapshot metadata
     digest/                   Review digest: digest.md, digest.json, sheets/*.jpg, index.html (phone page)
+    review/index.html         Phone review page (shell for site/review/)
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
     changes/                  What changed vs the previous snapshot: index.html + changes.json
@@ -141,6 +145,8 @@ Entry points an agent can run from a checkout or fetch from Pages. Each review t
 | Place a candidate design against a screen's history | `python3 scripts/screen_history.py <screen> --candidate candidates/<id>/ --json` | `candidate.cells[cell]`: `matches_v` (archived version it equals, or null = new image), `same_as_latest`, `latest` image path |
 | Cheap visual read | add `--sheet out.png` (needs Pillow) | Contact sheet: one row per cell, every version's thumbnail labelled with version, f1-game SHA and capture time (PT); the candidate last, in blue |
 | Same data without a checkout | `screens/<screen>/history.json`, `screens/index.json` on Pages | Built by `build-archive-index.py` on every publish and deploy |
+| File a UI problem you found (no browser, no token in the script) | `python3 scripts/flag-screen.py <snapshot-id\|candidates/<id>> <screen> [<profile>/<form>] --note "..." [--crop x,y,w,h] [--base <id>] --format json \| gh api repos/brycejmurrin/f1-game-ui-archive/issues --input -` | The `review-flag` issue (title `review: <screen> <cell> @ <id>`, image links for this capture and its baseline, f1-game commit, review deep link, crop, note). `--format body\|title\|url`, `--out FILE`; exit 2 when the target, screen or cell is unknown (the message lists the screens). Same template as the review page's Flag button. |
+| Show a human your design idea next to the current UI | Open `candidates/<id>/review/` or any `.../review/?base=<snapshot-id\|candidates/<id>>`; deep link with `#screen=<screen>&cell=<profile>/<form>` | Phone review page; baseline is the candidate's `meta.json` `baseline`, else the latest snapshot. The mode button flips tap to Baseline / After |
 | Is anything broken in this capture? (UI lint) | `python3 scripts/ui-lint.py <manifest> [--json] [--fail-on error\|warn\|info\|none] [-v]` | Findings by severity; exit 0 pass, 1 fail (any finding at or above `--fail-on`, default `error`), 2 no lint data |
 | Did my design idea add UI problems? (UI lint) | `python3 scripts/ui-lint.py --baseline <manifest> --candidate <manifest> [--json] [--fail-on ...]` | NEW / FIXED / UNCHANGED findings; exit 1 only on a **new** finding at or above `--fail-on` |
 | What changed in snapshot `<id>` vs the previous one | already built: `site/snapshots/<id>/changes/changes.json` (live: `https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/<id>/changes/changes.json`); rebuild with `python3 scripts/build-snapshot-diff.py --snapshot <id> --force` | `changes.json`, then `contact.webp` (one image: the 24 biggest changes as before / after / heatmap strips), then each row's `crops` |
@@ -204,6 +210,8 @@ One issue per problem in this repo, with the label `review-flag`. Search first a
 instead of filing a duplicate:
 `gh api -X GET search/issues -f q='repo:brycejmurrin/f1-game-ui-archive label:review-flag <screen>'`
 
+`scripts/flag-screen.py` (in the table above) writes the issue in the review page's template; or file it by hand:
+
 ```bash
 gh api repos/brycejmurrin/f1-game-ui-archive/issues -f title="review-flag: <screen> <cell>: <what is wrong>" \
   -f body="Snapshot or candidate <id> (f1-game <short sha or branch>) · screen <screen> · cell <cell> · bbox <x0,y0,x1,y1>
@@ -225,6 +233,21 @@ regression vs the baseline. Don't flag 3D-scene noise (unstable screens, or a re
 - **Machine-readable** (see [For agents](#for-agents)): `screens/<screen>/history.json` (schema `apex-screen-history/1`), `screens/index.json`, and the CLI `python3 scripts/screen_history.py`, which reads `site/` in a checkout directly (no build needed).
 
 How it is built: `scripts/build-archive-index.py` calls `screen_history.build()`, so it runs wherever the index is rebuilt: in `publish.py` (automated snapshots) and in `deploy-pages.yml` after `--pack-site` (manual and automated snapshots alike). It reads each snapshot's `meta.json` and the manifest embedded in `compare/index.html` (`<script id="apex-data">`). An image's identity is its sha256: the file name of a content-addressed `site/assets/<sha256>.webp`, else the hash of the `compare/web/` file, which is the name `--pack-site` gives it, so the history is the same before and after packing. Single-profile screens that only have a thumbnail compare by thumbnail hash. Pages are regenerated from scratch each build (screens dropped by retention disappear) and are not committed (`.gitignore`). Tests: `tests/screen-history.test.mjs`.
+
+## Reviewing a snapshot on a phone
+
+Every snapshot has a phone review page at `snapshots/<id>/review/` (the landing page's **Review latest** button opens the newest). One screen at a time, full-bleed, built for an iPhone in either orientation:
+
+- **Swipe** left/right (or arrow keys, or the `‹` `›` buttons) to move; the bar on top shows `n / N`.
+- **Tap** the image to toggle Default / Bryce. The mode button switches tap to Before / After (before = the same screen in the previous snapshot in `history.json`, or the baseline named by `?base=<snapshot id | candidates/<id>>`; candidates under `site/candidates/<id>/` get the same page and default to their `meta.json` `baseline`, else the latest snapshot). Space / up / down also toggle; `m` switches mode.
+- **Pinch** to zoom, drag to pan while zoomed; `1×` (or double-click, or `0`) resets.
+- **Chips:** Changed / All, and Any form / Landscape / Portrait / Desktop.
+- **Flag** opens a prefilled GitHub new-issue form in this repo (title `review: <screen> <profile/form> @ <snapshot>`, label `review-flag`, image links, the f1-game commit, a prompt to describe the problem). No token and no server: GitHub asks you to sign in. Agents use `scripts/flag-screen.py` (see "For agents"), which writes the same issue. Seen / flagged marks are kept per browser in `localStorage` (`apexReview:<snapshot>`); a private window simply starts fresh.
+- **Deep links:** `snapshots/<id>/review/#screen=<screen>&cell=<profile>/<form>` (for example `#screen=settings&cell=bryce/landscape`) opens that screen; the hash follows you as you swipe, so the address bar is always a shareable link.
+
+"Changed" comes from a snapshot-diff changes file when the snapshot has one (`changes.json`, `diff/changes.json` or `compare/changes.json`; any of a few shapes, see `parseChanges` in `site/review/review-core.mjs`). Without it a screen counts as changed when its content-addressed image differs from the previous snapshot's, or it is new; with no previous snapshot every screen is shown.
+
+How it is built: the app is static and shared, `site/review/` (`review.mjs` UI, `review-core.mjs` pure logic, `review.css`), and reads the snapshot's own `compare/index.html` data at runtime, so it works before and after the Pages pack step. `scripts/review_pages.py` writes the small per-snapshot shell; `build-archive-index.py` calls it for every snapshot on each run, so `publish.py` and `deploy-pages.yml` cover new snapshots and old ones are backfilled. Tests: `tests/review.test.mjs`. Screenshots from a local iPhone 15 check: `docs/review-mode/`.
 
 ## Adding a snapshot by hand
 
