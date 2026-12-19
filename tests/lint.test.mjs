@@ -285,9 +285,13 @@ test("build-lint-page.py: page, summary, thumbnails in the asset store, auto pre
   assert.equal(thumbs.length, HAS_PIL ? 3 : 0, "error + warn with a box get a thumbnail, info does not");
   for (const t of thumbs) assert.ok(fs.existsSync(path.join(site, "assets", t)) && /^[0-9a-f]{64}\.webp$/.test(t));
   const page = fs.readFileSync(path.join(snap, "lint", "index.html"), "utf8");
-  assert.match(page, /Errors \(2\)/);
+  assert.match(page, /data-filter="error"[^>]*><i><\/i>Errors 2</, "severity filter chip with its count");
+  assert.match(page, /<details class="scr" id="s-settings" open>/, "one collapsible group per screen, open when it has a new error");
   assert.match(page, /\+1 more, same cause/, "same cell + rule + detail is one card");
   assert.match(page, /Gone since 2026-12-17-aaaaaaaaaa \(1\)/);
+  assert.match(page, /href="\.\.\/\.\.\/\.\.\/latest\/gallery\/#settings\/landscape\/default"/, "each finding links to its gallery cell");
+  assert.match(page, /<button class="btn copy" type="button">Copy issue<\/button>/, "copy-as-issue button (text built in the page)");
+  assert.match(page, /<script id="fixes" type="application\/json">\{"clipped":/, "suggested fixes ship once, not per finding");
   assert.match(page, /&lt;b&gt;/, "finding text is escaped");
   assert.ok(!page.includes("<b>\u201d"));
   if (HAS_PIL) assert.match(page, /src="\.\.\/\.\.\/\.\.\/assets\/[0-9a-f]{64}\.webp"/);

@@ -183,6 +183,21 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
       return { box: r4(r), text: (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40), w: Math.round(r.width), h: Math.round(r.height) };
     });
   }
+
+  // CANVASES the lint page checks for pixels (#76 row 7: a never-drawn #minimap is a black square on
+  // the shot). Only the box is measured here; build-lint-page.py samples the screenshot inside it.
+  // top = the centre of what is visible is the canvas itself, so an overlay (rotate gate, pause) is
+  // never read as a blank map.
+  for (const sel of ["#minimap"]) {
+    const el = document.querySelector(sel);
+    if (!el || !shown(el)) continue;
+    const v = visibleRect(el);
+    if (!v) continue;
+    const hit = document.elementFromPoint(v.left + v.width / 2, v.top + v.height / 2);
+    out.canvases = out.canvases || {};
+    out.canvases[sel] = { box: r4(el.getBoundingClientRect()), vis: r4(v), top: !!hit && (hit === el || el.contains(hit)),
+      buf: el.width && el.height ? [el.width, el.height] : null };
+  }
   return out;
 }
 
@@ -222,11 +237,16 @@ export const RULES = {
   underHardware: { sev: "error", label: "Under the notch / home bar", src: "layout-audit" },
   starved: { sev: "error", label: "Scroll region starved", src: "layout-audit" },
   tinyTap: { sev: "error", label: "Tap target under 24 px (WCAG)", src: "layout-audit" },
-  hudOverlap: { sev: "error", label: "HUD readout over a control", src: "layout-audit" },
+  // layout-audit computes hudOverlap in its main loop, not in PROBE, so the gallery lint never measures it (#76):
+  // `na` says so on the page. A finding (from a future port) whose pair is the readout's own control is n/a too.
+  hudOverlap: { sev: "error", label: "HUD readout over a control", src: "layout-audit",
+    na: "not measured in gallery mode: layout-audit computes it outside PROBE" },
   mapBlank: { sev: "warn", label: "Map canvas blank / cropped", src: "layout-audit" },
   overlap: { sev: "warn", label: "Overlapping controls", src: "archive" },
   tap44: { sev: "warn", label: "Tap target under 44 px (touch)", src: "archive" },
   contrast: { sev: "warn", label: "Low text contrast", src: "archive" },
+  // Measured from the screenshot by build-lint-page.py / ui-lint.py (box from archiveProbe canvases).
+  minimapBlank: { sev: "warn", label: "Minimap blank (never drawn)", src: "archive" },
   // Not emitted since lint v2 (counted per cell as below_house_floor); kept so older lint.json still renders.
   smallTap: { sev: "info", label: "Tap target under the house floor", src: "layout-audit" },
   truncated: { sev: "info", label: "Ellipsised text", src: "layout-audit" },
@@ -387,7 +407,8 @@ export function buildLint({ shots, readRaw, sha = null, maxPerRule }) {
     belowFloor += belowHouseFloor || 0;
     out.push({ ...id, ...(s.viewport ? { viewport: s.viewport } : {}),
       vw: raw.archive?.vw ?? null, vh: raw.archive?.vh ?? null, coarse: raw.archive?.coarse ?? null,
-      findings, ...(belowHouseFloor ? { below_house_floor: belowHouseFloor } : {}), ...(Object.keys(capped).length ? { capped } : {}) });
+      findings, ...(raw.archive?.canvases ? { canvases: raw.archive.canvases } : {}),
+      ...(belowHouseFloor ? { below_house_floor: belowHouseFloor } : {}), ...(Object.keys(capped).length ? { capped } : {}) });
   }
   const counts = { error: 0, warn: 0, info: 0 };
   for (const c of out) for (const f of c.findings) counts[f.sev]++;

@@ -74,6 +74,23 @@ def changed_cells(snap):
     return out, ch.get("base"), ch.get("screens_changed", len({s for s, _ in out}))
 
 
+def lint_cells(snap):
+    """{(screen, form): {"d"|"b": [findings, n/a]}} from the snapshot's lint/lint.json (error + warn only).
+    n/a = the intended HUD layout (build-lint-page.py marks those "na"): the gallery shows them as a badge."""
+    try:
+        doc = json.loads((Path(snap) / "lint" / "lint.json").read_text())
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for c in doc.get("cells") or []:
+        fs = [f for f in c.get("findings") or [] if f.get("sev") in ("error", "warn")]
+        if not fs or c.get("profile") not in rl.PROFILES:
+            continue
+        na = sum(1 for f in fs if f.get("na"))
+        out.setdefault((c.get("screen"), c.get("form")), {})[c["profile"][0]] = [len(fs) - na, na]
+    return out
+
+
 def gallery_data(site, m):
     """The JSON the gallery page inlines, for snapshot meta m (load_snapshots() entry)."""
     site = Path(site)
@@ -82,6 +99,7 @@ def gallery_data(site, m):
     gal = site / OUT_DIR
     data = rl.load_compare_data(str(snap))
     changed, prev, n_changed = changed_cells(snap)
+    lint = lint_cells(snap)
     areas = list(data.get("areas") or [])
     screens = {}
     for kind in ("pairs", "singles"):
@@ -101,6 +119,8 @@ def gallery_data(site, m):
                 continue
             if changed and (scr, form) in changed:
                 cell["c"] = 1
+            if (scr, form) in lint:
+                cell["l"] = lint[(scr, form)]
             area = e.get("area") or ""
             if area and area not in areas:
                 areas.append(area)
@@ -127,7 +147,8 @@ def gallery_data(site, m):
         "groups": [{"id": g, "label": AREA_LABELS.get(g, g)} for g in groups],
         "forms": [f for f in FORMS if any(f in s["f"] for s in ordered)],
         "screens": ordered,
-        "links": {"home": "../../", "compare": f"../../snapshots/{sid}/" + (m.get("compare") or {}).get("path", "compare/")},
+        "links": {"home": "../../", "compare": f"../../snapshots/{sid}/" + (m.get("compare") or {}).get("path", "compare/"),
+                  **({"lint": f"../../snapshots/{sid}/lint/"} if (snap / "lint" / "index.html").is_file() else {})},
     }
 
 
@@ -172,6 +193,7 @@ def page(data, head_meta=""):
 <div class="vbar">
 <button class="ic" id="vClose" type="button" aria-label="Close">&#10005;</button>
 <div class="vt"><b id="vTitle"></b><span id="vSub"></span></div>
+<a class="lintb" id="vLint" hidden></a>
 <button class="ic" id="vShare" type="button" aria-label="Share link">&#128279;</button>
 </div>
 <div class="vstage" id="vStage"></div>
