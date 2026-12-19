@@ -79,6 +79,19 @@ export async function settleForShot() {
   }
 }
 
+/** In-page, after resetOverlays closed something: menu state reached, then two frames and a task
+ *  (where f1-game's deferred teardown writes run), then a fixed margin. */
+export async function settleAfterReset(ms) {
+  const t0 = performance.now();
+  while (globalThis.__apex?.info && globalThis.__apex.info().state !== "menu" && performance.now() - t0 < 5000) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  for (let i = 0; i < 2; i++) {
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  }
+  await new Promise((r) => setTimeout(r, ms));
+}
+
 /** The f1-game function every layout tool evaluates once at the start of each screen
  *  (tools/ui/ui-reset.mjs; also in config tool_contract.exports so a rename fails the contract). */
 export const SCREEN_START_FN = "resetOverlays";
@@ -92,9 +105,15 @@ export function patchPage(c, page) {
   page.__archivePatched = true;
   const evaluate = page.evaluate.bind(page);
   page.evaluate = async (fn, ...a) => {
-    if (typeof fn === "function" && fn.name === SCREEN_START_FN) await evaluate(() => globalThis.__archiveReseed?.());
+    const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
+    if (screenStart) await evaluate(() => globalThis.__archiveReseed?.());
     try {
-      return await evaluate(fn, ...a);
+      const r = await evaluate(fn, ...a);
+      // Leaving a screen (e.g. quitting hudpause's race) queues deferred menu writes ("a frame,
+      // then a task" on software GL). Let them land now, the same way for every screen, so the
+      // next screen's __apex.race() is not cancelled by them and nothing depends on runner speed.
+      if (screenStart && (r?.closed?.length || r?.fallbackIds?.length)) await evaluate(settleAfterReset, c.resetSettleMs ?? 400).catch(() => {});
+      return r;
     } catch (e) {
       // f1-game cancels a race start when a deferred menu write (e.g. the draft restaged after
       // quitting the previous race screen) lands inside __apex.race(); its own test helper waits

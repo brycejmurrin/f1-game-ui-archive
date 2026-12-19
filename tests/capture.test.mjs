@@ -388,3 +388,14 @@ test("patchPage: a race start cancelled by a late settings write is retried once
   const other = patchPage({ retrySettleMs: 1 }, { async evaluate() { throw new Error("Timeout 5000ms"); }, async screenshot() {} });
   await assert.rejects(other.evaluate(function x() {}), /Timeout/, "other errors are not retried");
 });
+
+test("patchPage: a screen start that closed something waits for deferred writes; a clean one does not", async () => {
+  const run = async (result) => {
+    const calls = [];
+    const page = patchPage({}, { async evaluate(fn) { calls.push(fn.name || "anon"); return fn.name === "resetOverlays" ? result : undefined; }, async screenshot() {} });
+    await page.evaluate(function resetOverlays() {});
+    return calls;
+  };
+  assert.deepEqual(await run({ closed: [{ id: "pausemenu" }], fallbackIds: [] }), ["anon", "resetOverlays", "settleAfterReset"]);
+  assert.deepEqual(await run({ closed: [], fallbackIds: [] }), ["anon", "resetOverlays"]);
+});
