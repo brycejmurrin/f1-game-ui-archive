@@ -1,0 +1,208 @@
+flowchart LR
+  trackdesigner["Track designer"]
+  settingsdriving["Settings — driving aids"]
+  vsfriend["VS friend lobby"]
+  trackdetail["Circuit detail"]
+  hudmanual["In-race HUD — manual gears"]
+  daily["Daily time trial — circuit select"]
+  titlecontinue["Title — with the Continue card"]
+  title["Title / main menu"]
+  settingspractice["Practice"]
+  settingsreview["Session review"]
+  careerhub["Career hub (season)"]
+  careerhistory["Career history"]
+  photocontrols["Free camera — photo controls"]
+  timetrial["Time Trial — circuit select"]
+  watch["Watch — broadcast / real races"]
+  pausecheckpoints["Pause — Practice checkpoints"]
+  season_setup["Season setup"]
+  career["Career hub"]
+  datahub["F1 data hub"]
+  settingsprogress["Progress"]
+  teampicker["Team picker"]
+  pausehowto["Pause — How to play"]
+  selectcar["Circuit select — CHANGE CAR (garage)"]
+  careergarage["Career hub — GARAGE"]
+  settingsfiles["Saves & Data"]
+  settingsappearance["Settings — appearance"]
+  racesettings["Race settings"]
+  audioset["Music & sound"]
+  garagelivery["Garage — livery tab"]
+  weekly["Weekly cup — circuit select"]
+  selectclassics["Circuit select — CLASSICS chip"]
+  hudlive["Live race HUD (RACE SETUP > START)"]
+  garage["Garage"]
+  howtoplay["How to play"]
+  settingsgraphics["Graphics"]
+  settingsa11y["Settings — accessibility"]
+  quali["Qualifying"]
+  datatelemetry["Data hub — telemetry"]
+  flybyeditor["Flyby shot editor"]
+  datastandings["Data hub — standings"]
+  datalive["Data hub — live"]
+  photostudiocircuit["Photo Studio — circuit"]
+  select["Circuit select"]
+  customize["My Team identity"]
+  careeroffers["Career contract offers"]
+  dataexport["Data hub — export"]
+  hudbuttons["In-race HUD — button steering"]
+  steerphone["Phone controller — pair a phone (desktop)"]
+  phonepad["Use as controller — phone wheel page"]
+  pauseinputs["Pause — Review inputs"]
+  settingscontrols["Settings — controls"]
+  settingsstrategy["Pit strategy"]
+  hud["Race HUD (survey shell)"]
+  standings["Championship standings"]
+  lightingtuner["Lighting tuner"]
+  cameratuner["Camera tuner"]
+  practice["Practice — circuit select (goals & checkpoints)"]
+  learn["Learn — lessons"]
+  pausemessages["Pause — Race messages"]
+  photostudio["Photo Studio"]
+  settings["Settings"]
+  settingsdisplay["Settings — HUD & camera"]
+  advanced["Advanced input & handling"]
+  loading["Pre-race loading"]
+  lightingtunerfly["Lighting tuner — free camera"]
+  dataresults["Data hub — results"]
+  pausequit["Pause — Quit armed (tap again)"]
+  careergo["Career hub — GO RACING (race settings)"]
+  settingscredits["About & credits"]
+  duelpicker["Duel rival picker"]
+  spotify["Spotify player"]
+  bench["Benchmark"]
+  garageteam["Garage — team tab"]
+  dataschedule["Data hub — schedule"]
+  resultsseason["Results — season round"]
+  hudtouch["In-race HUD — touch steering"]
+  garagewheels["Garage — wheels tab (last)"]
+  settingsvisual["Visual Studio"]
+  results["Results"]
+  pause["Pause menu"]
+  hudpause["Survey pause (no race)"]
+  careerguide["Career guide"]
+  evening["Evening run — circuit select"]
+  pausephoto["Pause — Photo (in-race photo studio)"]
+  pauserestart["Pause — Restart armed (tap again)"]
+  selectseason["Circuit select — SEASON chip"]
+  hudmock_shipped_cockpit["Race HUD mock (no race, on black) — shipped, cockpit camera"]
+  hudmock_shipped_chase["Race HUD mock (no race, on black) — shipped, chase camera"]
+  hudmock_shipped_hood["Race HUD mock (no race, on black) — shipped, hood camera"]
+  hudmock_shipped_helmet["Race HUD mock (no race, on black) — shipped, helmet camera"]
+  hudmock_shipped_tv["Race HUD mock (no race, on black) — shipped, tv camera"]
+  hudmock_all_on_cockpit["Race HUD mock (no race, on black) — all-on, cockpit camera"]
+  hudmock_all_on_chase["Race HUD mock (no race, on black) — all-on, chase camera"]
+  hudmock_all_on_hood["Race HUD mock (no race, on black) — all-on, hood camera"]
+  hudmock_all_on_helmet["Race HUD mock (no race, on black) — all-on, helmet camera"]
+  hudmock_all_on_tv["Race HUD mock (no race, on black) — all-on, tv camera"]
+  title -->|"Photo Studio"| photostudio
+  photostudio -->|"Subject: CIRCUIT"| photostudiocircuit
+  title -->|"pick a circuit"| select
+  title -->|"ENGINE"| garage
+  title -->|"CUSTOMISE"| season_setup
+  title -->|"Career modes"| career
+  title -->|"DATA HUB"| datahub
+  title -->|"Track designer"| trackdesigner
+  title -->|"HOW TO PLAY"| howtoplay
+  title -->|"SETTINGS"| settings
+  settings -->|"CONTROLS…"| settingscontrols
+  settings -->|"DRIVING AIDS…"| settingsdriving
+  settings -->|"HUD & CAMERA…"| settingsdisplay
+  settings -->|"GRAPHICS…"| settingsgraphics
+  settings -->|"VISUAL STUDIO…"| settingsvisual
+  settings -->|"PROGRESS…"| settingsprogress
+  settings -->|"ABOUT & CREDITS…"| settingscredits
+  settings -->|"SAVES & DATA…"| settingsfiles
+  pause -->|"PRACTICE"| settingspractice
+  pause -->|"STRATEGY"| settingsstrategy
+  pause -->|"REVIEW"| settingsreview
+  settings -->|"APPEARANCE…"| settingsappearance
+  settings -->|"ACCESSIBILITY…"| settingsa11y
+  title -->|"Race a Friend"| vsfriend
+  garageteam -->|"Team card"| teampicker
+  select -->|"RACE SETUP"| racesettings
+  racesettings -->|"DUEL"| duelpicker
+  hud -.->|"Finish the race"| results
+  hud -->|"Pause"| pause
+  loading -.->|"Race starts"| hud
+  pause -.->|"variant"| hudpause
+  select -->|"CIRCUIT DETAIL"| trackdetail
+  racesettings -->|"START RACE"| quali
+  pause -->|"STANDINGS"| standings
+  garageteam -->|"MY TEAM"| customize
+  settingscontrols -->|"ADVANCED INPUT & HANDLING…"| advanced
+  settings -->|"MUSIC & SOUND…"| audioset
+  audioset -->|"♫ OPEN PLAYER…"| spotify
+  racesettings -->|"START RACE"| loading
+  career -->|"HOW CAREER WORKS"| careerguide
+  settingsgraphics -->|"BENCHMARK"| bench
+  career -->|"Start a career here"| careerhub
+  title -.->|"SEASON BY SEASON"| careerhistory
+  careerhub -->|"GO RACING"| careeroffers
+  garage -->|"LIVERY"| garagelivery
+  garage -->|"TEAM"| garageteam
+  datahub -->|"TELEMETRY"| datatelemetry
+  datahub -->|"SCHEDULE"| dataschedule
+  pause -->|"LIGHTING TUNER…"| lightingtuner
+  pause -->|"CAMERA TUNER…"| cameratuner
+  pause -->|"FLYBY SHOT EDITOR…"| flybyeditor
+  lightingtuner -->|"📷 FREE CAMERA"| lightingtunerfly
+  lightingtuner -->|"FREE CAMERA"| photocontrols
+  datahub -->|"STANDINGS"| datastandings
+  datahub -->|"RESULTS"| dataresults
+  datahub -->|"LIVE"| datalive
+  datahub -->|"EXPORT"| dataexport
+  hud -.->|"Finish a season race"| resultsseason
+  hud -.->|"Steering: TOUCH"| hudtouch
+  hud -.->|"Steering: BUTTONS"| hudbuttons
+  garage -->|"WHEELS"| garagewheels
+  hud -.->|"Gears: MANUAL"| hudmanual
+  hud -.->|"variant"| hudmock_shipped_cockpit
+  hud -.->|"variant"| hudmock_shipped_chase
+  hud -.->|"variant"| hudmock_shipped_hood
+  hud -.->|"variant"| hudmock_shipped_helmet
+  hud -.->|"variant"| hudmock_shipped_tv
+  hud -.->|"variant"| hudmock_all_on_cockpit
+  hud -.->|"variant"| hudmock_all_on_chase
+  hud -.->|"variant"| hudmock_all_on_hood
+  hud -.->|"variant"| hudmock_all_on_helmet
+  hud -.->|"variant"| hudmock_all_on_tv
+  title -->|"VISUAL STUDIO"| settingsvisual
+  title -->|"SAVES & DATA"| settingsfiles
+  pause -->|"SETTINGS…"| settings
+  pause -->|"HOW TO PLAY"| howtoplay
+  careerhub -->|"GARAGE"| garage
+  select -->|"CHANGE CAR"| garage
+  garage -.->|"back: DONE"| title
+  teampicker -.->|"back: CLOSE"| garageteam
+  select -.->|"back: BACK"| title
+  pause -.->|"back: RESUME"| hud
+  pause -.->|"back: QUIT TO MENU"| title
+  careerhub -.->|"back: MAIN MENU"| title
+  results -.->|"back: MENU"| title
+  title -->|"#mb-daily"| daily
+  title -->|"#mb-evening"| evening
+  title -->|"#mb-weekly"| weekly
+  title -->|"#mb-tt"| timetrial
+  title -->|"#mb-practice"| practice
+  title -->|"#mb-watch"| watch
+  title -->|"#mb-learn"| learn
+  title -->|"#mb-steerphone"| steerphone
+  title -->|"#mb-phonepad"| phonepad
+  careerhub -->|"#cr-back"| titlecontinue
+  pause -->|"#pm-photo"| pausephoto
+  pause -->|"#pm-howto"| pausehowto
+  pause -->|"#pm-restart"| pauserestart
+  pause -->|"#pm-quit"| pausequit
+  pause -->|"#pm-checkpoint > summary"| pausecheckpoints
+  pause -->|"#pm-message-history > summary"| pausemessages
+  pause -->|"#pausemenu details.input-review > summa…"| pauseinputs
+  select -->|"#select [data-filter='season']"| selectseason
+  select -->|"#select [data-filter='classic']"| selectclassics
+  select -->|"#sel-car"| selectcar
+  careerhub -->|"#cr-garage"| careergarage
+  careerhub -->|"#cr-go"| careergo
+  racesettings -->|"#rs-go"| hudlive
+  titlecontinue -->|"#mb-continue"| careerhub
+  pausephoto -->|"#ps-focus-camera"| photocontrols
+  title -->|"#mb-standings"| standings
