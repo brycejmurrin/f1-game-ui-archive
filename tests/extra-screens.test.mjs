@@ -180,7 +180,8 @@ test("flowEdges: parent -> screen with the door as trigger and the click path; c
   assert.equal(x.flowEdges([recipe()])[0].trigger, "#mb-daily", "default door: the first click");
   const ex = { doc: DOC, ok: DOC.screens.filter((r) => r.id !== "titlecontinue") };
   const edges = extraEdges(ex, ["title", "standings", "careerhub", ...ex.ok.map((r) => r.id)]);
-  assert.ok(edges.some((e2) => e2.from === "title" && e2.to === "standings" && e2.trigger === "#mb-standings"));
+  assert.ok(edges.some((e2) => e2.from === "title" && e2.to === "standings" && e2.trigger === "#mb-standings" && e2.kind === "shortcut"),
+    "a door to a screen that already has a parent is a shortcut, not a second tree parent");
   assert.ok(!edges.some((e2) => e2.from === "titlecontinue"), "an edge whose end is not captured is dropped");
 });
 

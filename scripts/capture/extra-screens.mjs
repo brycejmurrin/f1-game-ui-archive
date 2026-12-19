@@ -247,7 +247,8 @@ export function flowEdges(recipes, extraEdges = []) {
     from: r.from, to: r.id, kind: "nav", trigger: doorOf(r), derived: "recipe", entry: "ui",
     path: r.steps.map((s) => s.click || s.open || (s.select ? `${s.select}=${s.value}` : null)).filter(Boolean),
   }));
-  for (const e of extraEdges) edges.push({ kind: "nav", derived: "recipe", entry: "ui", ...e });
+  // edges[] reach screens that already have a parent (the catalog's or a recipe's): non-tree shortcuts.
+  for (const e of extraEdges) edges.push({ kind: "shortcut", derived: "recipe", entry: "ui", ...e });
   return edges;
 }
 

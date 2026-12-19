@@ -136,6 +136,7 @@
   ],
   "edges": [
     { "from": "titlecontinue", "to": "careerhub", "trigger": "#mb-continue", "note": "CONTINUE resumes the career (title-menu.js)" },
+    { "from": "pausephoto", "to": "photocontrols", "trigger": "#ps-focus-camera", "text": "MOVE CAMERA", "note": "#pm-photo opens Photo Studio with the free camera on under it (photo-studio-ui.js fc.enterFrom), so #photo-controls' sticks come with it; MOVE CAMERA hands focus to them (Photomode.focusScene)" },
     { "from": "title", "to": "standings", "trigger": "#mb-standings", "note": "hidden until a season has progress; the same screen as the pause menu's STANDINGS, which the catalog shoots" }
   ]
 }
