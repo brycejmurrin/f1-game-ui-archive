@@ -9,13 +9,18 @@
 // --out dir named capture-part-<form>-<batch>: capture.json, ui-flow-map.json,
 // images/<profile>/<form>/*.png, dom/<profile>/<form>/*.json (dom.mjs outlines), lint.json, and optionally steps.json (the job's toJSON(steps), for the
 // failure comment). Writes <out>/capture.json, <out>/ui-flow-map.json, <out>/images/** and
-// <out>/steps.json. Exits 2 when a part is missing (or one of --expect is), the parts disagree
+// <out>/steps.json, plus <out>/shot-times.json: --shot-times (default state/shot-times.json)
+// updated with this run's per-screen seconds (shot-times.mjs), which publish.py commits as the
+// next run's batch balance (batches.mjs). Exits 2 when a part is missing (or one of --expect is), the parts disagree
 // on the SHA or the selection, or a form's parts did not shoot the whole selection, unless
 // --allow-partial.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mergeExtra } from "./extra-screens.mjs";
+import { mergeParts, updateState } from "./shot-times.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 const HUD = "hudmock";
 const isHud = (screen) => screen === HUD || String(screen).startsWith(`${HUD}-`);
@@ -55,6 +60,8 @@ export function mergeSummaries(parts) {
     started_at: parts.map((p) => p.started_at).filter(Boolean).sort()[0] ?? first.started_at,
     selection: mergeSelection(parts.map((p) => p.selection ?? null)),
     extra_screens: mergeExtra(parts.map((p) => p.extra_screens ?? null)),
+    // Per screen: the slowest form's seconds (shot-times.mjs), for time-balanced batches.
+    screen_seconds: mergeParts(parts.map((p) => p.screen_seconds)),
     parts: Object.fromEntries(parts.map((p, i) => [p._part || p._form || String(i), { seconds: p.seconds || 0, hud_seconds: p.hud?.seconds ?? null, shots: p.shots || 0 }])),
   };
 }
@@ -178,13 +185,25 @@ function copyTree(src, dst) {
   return n;
 }
 
+/** The next state/shot-times.json: the recorded per-screen seconds updated with this run's. */
+export function shotTimesDoc(prev, summary) {
+  return {
+    _doc: "Per-screen shoot seconds (slowest form, slowest viewport) from the latest captures that shot each screen; "
+      + "batches.mjs balances shoot jobs on them (LPT). boot: the value includes a page boot (the screen was first in its batch). "
+      + "Written by scripts/capture/merge.mjs, committed by publish.py.",
+    sha: summary.sha ?? null,
+    screens: updateState(prev && prev.screens, summary.screen_seconds),
+  };
+}
+
 function main(argv) {
-  let out = null, allowPartial = false, timeout = null, expect = null;
+  let out = null, allowPartial = false, timeout = null, expect = null, timesState = path.join(ROOT, "state/shot-times.json");
   const dirs = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--allow-partial") allowPartial = true;
     else if (argv[i] === "--timeout-minutes") timeout = Number(argv[++i]);
+    else if (argv[i] === "--shot-times") timesState = argv[++i];
     else if (argv[i] === "--expect") expect = argv[++i].split(",").filter(Boolean);
     else dirs.push(argv[i]);
   }
@@ -223,6 +242,10 @@ function main(argv) {
   if (dom) summary.dom = dom; else delete summary.dom;
   fs.writeFileSync(path.join(out, "capture.json"), JSON.stringify(summary, null, 1));
   fs.writeFileSync(path.join(out, "ui-flow-map.json"), JSON.stringify(mergeFlows(flows), null, 1));
+  if (!allowPartial && Object.keys(summary.screen_seconds).length) {
+    const prev = readJson(timesState);
+    fs.writeFileSync(path.join(out, "shot-times.json"), JSON.stringify(shotTimesDoc(prev, summary), null, 1) + "\n");
+  }
   const lint = mergeLint(lints, unlinted);
   if (lint) fs.writeFileSync(path.join(out, "lint.json"), JSON.stringify(lint));
   console.error(`merged ${parts.length} part(s): ${summary.shots} shots, ${images} images, ${summary.skipped.length} skipped, slowest part ${summary.seconds}s`);

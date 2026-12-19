@@ -12,6 +12,12 @@ SNAPSHOT is an id (2026-12-18-b6020dde34) or a path to site/snapshots/<id>. Writ
   sheets/*.jpg   contact sheets of the new/changed screens per cell (profile/viewport), ~12 labelled
                  screens per 1179px-wide image (iPhone width at 3x), biggest change first, change outlined red
   index.html     the summary + sheets as a phone page
+  all.html       every screen of the snapshot, one set of labelled WebP contact sheets per cell
+                 (sheets/all-<profile>-<form>-N.webp): a full visual audit without a custom script (#74)
+
+digest.json also has "aliases" (config/screen-aliases.json pairs measured per cell), "suspected_duplicates"
+(screen pairs whose images are near-identical in most cells, found by a cheap scan) and "not_applicable"
+(cells a screen is not shot in by design, scripts/screen_meta.py).
 
 publish.py runs it for every new snapshot. Pillow + numpy. Re-runnable: replaces digest/ wholesale.
 """
@@ -19,6 +25,13 @@ import argparse, datetime, glob, html, json, os, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import review_lib as rl  # noqa: E402
+import screen_meta  # noqa: E402
+
+ALL_COLS = {"portrait": 5, "landscape": 3, "desktop": 3}   # all-screens sheets: tiles per row
+ALL_PER_SHEET = {"portrait": 25, "landscape": 30, "desktop": 30}
+DUP_PCT = 0.5       # suspected duplicate: fewer changed pixels than this (at SCAN_DIM) ...
+DUP_MIN_CELLS = 2   # ... in at least this many cells, and in at least half of the cells both screens have
+SCAN_DIM = 96
 
 
 def find_extra(snap, name):
@@ -67,6 +80,129 @@ def short(i):
     return i[11:] if len(i) > 11 and i[:4].isdigit() and i[10] == "-" else i
 
 
+def alias_report(cur, al):
+    """Declared near-duplicates measured on this snapshot: {screen: {of, kind, why, cells: {cell: {pct, same}}}}."""
+    out = {}
+    for scr, a in sorted(al.items()):
+        cells = {}
+        for cell in rl.cells_sorted(k[1] for k in cur if k[0] == scr):
+            x, y = cur.get((scr, cell)), cur.get((a["of"], cell))
+            if not (x and y):
+                continue
+            same = bool(x["hash"]) and x["hash"] == y["hash"]
+            pct = 0.0 if same else (rl.measure(x["local"], y["local"])[0] if x["local"] and y["local"] else None)
+            cells[cell] = {"pct": pct, "same": same}
+        if cells or any(k[0] in (scr, a["of"]) for k in cur):
+            pcts = [c["pct"] for c in cells.values() if c["pct"] is not None]
+            out[scr] = {**a, "cells": cells, "min_pct": min(pcts) if pcts else None, "max_pct": max(pcts) if pcts else None}
+    return out
+
+
+def suspected_duplicates(cur, al, pct=DUP_PCT, dim=SCAN_DIM):
+    """Screen pairs whose images are near-identical in most cells (cheap scan at `dim` px). Declared pairs
+    are flagged with "declared"; the same image (sha) in every shared cell is "identical"."""
+    import numpy as np
+    from PIL import Image
+    near = {}   # (a, b) -> [cells near-identical]
+    shared = {}
+    for cell in rl.cells_sorted(k[1] for k in cur):
+        recs = sorted(((k[0], r) for k, r in cur.items() if k[1] == cell and r["local"]), key=lambda t: t[0])
+        if len(recs) < 2:
+            continue
+        w, h = rl.load_rgb(recs[0][1]["local"], dim).size
+        arr = np.stack([np.asarray(rl.load_rgb(r["local"], dim).resize((w, h), Image.BILINEAR), dtype=np.int16) for _, r in recs])
+        for i in range(len(recs) - 1):
+            d = (np.abs(arr[i + 1:] - arr[i]).max(axis=3) > rl.THRESHOLD).mean(axis=(1, 2)) * 100
+            for j, v in enumerate(d):
+                key = (recs[i][0], recs[i + 1 + j][0])
+                shared[key] = shared.get(key, 0) + 1
+                if v < pct:
+                    near.setdefault(key, []).append(cell)
+    out = []
+    for (a, b), cells in near.items():
+        n = shared[(a, b)]
+        if len(cells) >= DUP_MIN_CELLS and len(cells) * 2 >= n:
+            same = all(cur[(a, c)]["hash"] == cur[(b, c)]["hash"] for c in cells)
+            out.append({"screens": [a, b], "cells": cells, "shared_cells": n, "identical": same,
+                        "declared": (al.get(a) or {}).get("of") == b or (al.get(b) or {}).get("of") == a})
+    return sorted(out, key=lambda r: (-len(r["cells"]), r["screens"]))
+
+
+def extras(cur, changed, out_dir, sid, archived):
+    """The whole-snapshot parts of digest.json (#74): all-screens sheets, aliases, duplicates scan, n/a cells.
+    Writes the sheets/all-*.webp files (old ones are removed first)."""
+    for f in glob.glob(os.path.join(out_dir, "sheets", "all-*")):
+        os.remove(f)
+    al = screen_meta.aliases()
+    rx = screen_meta.recipes()
+    na = {}
+    for scr in sorted({k[0] for k in cur}):
+        for cell, why in screen_meta.na_cells(scr, rx).items():
+            na.setdefault(why, {}).setdefault(scr, []).append(cell)
+    return {"all_sheets": all_sheets(cur, changed, out_dir, sid, archived, al),
+            "aliases": alias_report(cur, al),
+            "suspected_duplicates": suspected_duplicates(cur, al),
+            "not_applicable": [{"reason": why, "screens": scrs} for why, scrs in na.items()]}
+
+
+def refresh_extras(site, snap):
+    """Add/refresh the #74 extras of an existing digest without re-measuring against the previous snapshot
+    (which may be pruned already). Rewrites digest.json, digest.md, index.html and all.html."""
+    out_dir = os.path.join(snap, "digest")
+    with open(os.path.join(out_dir, "digest.json")) as f:
+        d = json.load(f)
+    cur = rl.images(site, snap)
+    changed = {(scr, c) for scr, s in d.get("screens", {}).items() for c, v in s.get("cells", {}).items()
+               if v.get("status") in ("changed", "new")} if d.get("previous") else set()
+    sid = os.path.basename(os.path.abspath(snap))
+    d.update(extras(cur, changed, out_dir, sid, rl.is_archived(site, snap)))
+    al = screen_meta.aliases()
+    for scr, s in d.get("screens", {}).items():
+        s.pop("duplicate_of", None), s.pop("alias_kind", None)
+        if scr in al:
+            s["duplicate_of"], s["alias_kind"] = al[scr]["of"], al[scr]["kind"]
+    # keep key order: extras before "screens"
+    d = {k: v for k, v in d.items() if k != "screens"} | {"screens": d.get("screens", {})}
+    with open(os.path.join(out_dir, "digest.json"), "w") as f:
+        json.dump(d, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+    for name, body in (("digest.md", summary_md(d)), ("index.html", page(d)), ("all.html", all_page(d))):
+        with open(os.path.join(out_dir, name), "w") as f:
+            f.write(body)
+    return d
+
+
+def all_caption(rec, al, children, changed):
+    a = al.get(rec["screen"])
+    bits = [f"{a['kind']} of {a['of']}"] if a else []
+    if children.get(rec["screen"]):
+        bits.append("canonical")
+    if changed:
+        bits.append("changed")
+    return " · ".join(bits) or rec["area"] or ""
+
+
+def all_sheets(cur, changed, out_dir, sid, archived, al):
+    """Every screen of every cell on labelled WebP contact sheets. {cell: {images, sheets: [{file, url, screens}]}}.
+    changed: {(screen, cell)} that changed vs the previous snapshot (marked on the tile)."""
+    children = screen_meta.alias_children(al)
+    out = {}
+    for cell in rl.cells_sorted(k[1] for k in cur):
+        recs = sorted((r for k, r in cur.items() if k[1] == cell), key=lambda r: (r["order"], r["screen"]))
+        vp = recs[0]["viewport"]
+        items = [(r, all_caption(r, al, children, (r["screen"], cell) in changed), None) for r in recs]
+        title = f"{short(sid)} · {cell} · all {len(recs)} screens"
+        files, start = [], 0
+        for i, (im, n) in enumerate(rl.contact_sheets(items, title, ALL_PER_SHEET.get(vp, 30), None, ALL_COLS.get(vp))):
+            name = f"sheets/all-{cell.replace('/', '-')}-{i + 1}.webp"
+            rl.save_webp(im, os.path.join(out_dir, name))
+            files.append({"file": name, "url": f"{rl.PAGES_BASE}snapshots/{sid}/digest/{name}" if archived else None,
+                          "screens": [r["screen"] for r in recs[start:start + n]]})
+            start += n
+        out[cell] = {"images": len(recs), "sheets": files}
+    return out
+
+
 def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_dir=None):
     """Digest of snapshot/candidate dir `snap` against `prev_dir` (None: no baseline). Writes out_dir
     (default snap/digest). Pages URLs for the sheets only when snap is an archived snapshot."""
@@ -79,7 +215,15 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
     archived = rl.is_archived(site, snap)
     cur = rl.images(site, snap)
     prev = rl.images(site, prev_dir) if prev_dir else {}
-    res, removed = rl.compare_images(cur, prev)
+    # One diff pass (#77): when build-snapshot-diff.py already diffed this snapshot against the same
+    # baseline (publish), take its verdicts instead of decoding and measuring every pair again.
+    changes = None
+    if prev_id and os.path.isfile(os.path.join(snap, "changes", "changes.json")):
+        with open(os.path.join(snap, "changes", "changes.json")) as f:
+            changes = json.load(f)
+        if changes.get("snapshot") != sid or changes.get("base") != prev_id:
+            changes = None
+    res, removed = rl.compare_images(cur, prev, measured=rl.measured_from_changes(changes) if changes else None)
     out_dir = out_dir or os.path.join(snap, "digest")
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir)
@@ -114,6 +258,10 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
                              "new_cell": bool(prev_id) and cell not in cells_prev,
                              "sheets": files, "not_on_sheets": [r["screen"] for r, _ in items[start:]]}
 
+    al = screen_meta.aliases()
+    changed = {k for k, x in res.items() if x["status"] != "same"} if prev_id else set()
+    ext = extras(cur, changed, out_dir, sid, archived)
+
     screens = {}
     for (scr, cell), r in sorted(cur.items(), key=lambda kv: (kv[1]["order"], kv[0][0])):
         x = res[(scr, cell)]
@@ -139,6 +287,8 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
             s["lint"] = lint[scr]
         if scr in sdiff:
             s["diff"] = sdiff[scr]
+        if scr in al:
+            s["duplicate_of"], s["alias_kind"] = al[scr]["of"], al[scr]["kind"]
     gone = {}
     for scr, cell in removed:
         gone.setdefault(scr, []).append(cell)
@@ -157,7 +307,9 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
         "method": {"threshold": rl.THRESHOLD, "measure_dim": rl.MEASURE_DIM, "min_pct": rl.MIN_PCT,
                    "bbox": "fractions [x0, y0, x1, y1] of the image",
                    "unstable": "screens listed in config/capture.json 'unstable' (3D canvas noise run to run): "
-                               "their changes are counted apart and sorted after stable changes"},
+                               "their changes are counted apart and sorted after stable changes",
+                   "source": ("changes/changes.json (build-snapshot-diff.py: full size, 3x3 fringe filter, "
+                              f"max_pct {changes.get('max_pct')})") if changes else "measured here (review_lib.measure)"},
         "counts": {"screens": len(screens), "images": len(cur), "changed_screens": n_changed,
                    "unstable_changed_screens": n_unstable, "new_screens": n_new,
                    "same_screens": len(screens) - n_changed - n_unstable - n_new, "removed_screens": len(removed_screens),
@@ -166,6 +318,7 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
         "cells": sheets_meta,
         "removed": {"screens": removed_screens, "images": [f"{s}|{c}" for s, c in removed]},
         "cells_not_captured": rl.missing_cells(cur, prev),
+        **ext,
         "screens": screens,
     }
     with open(os.path.join(out_dir, "digest.json"), "w") as f:
@@ -176,6 +329,8 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
         f.write(md)
     with open(os.path.join(out_dir, "index.html"), "w") as f:
         f.write(page(digest))
+    with open(os.path.join(out_dir, "all.html"), "w") as f:
+        f.write(all_page(digest))
     return digest
 
 
@@ -231,6 +386,13 @@ def summary_md(d):
     if top:
         L += ["", "## Biggest changes", "", "| screen | cell | % changed |", "|---|---|---|"]
         L += [f"| {scr} | {cell} | {'?' if pct > 100 else pct} |" for pct, scr, cell in top]
+    al = alias_lines(d)
+    if al:
+        L += ["", "## Near-duplicate screens (config/screen-aliases.json)", ""] + [f"- {t}" for _, t in al]
+    for x in d.get("not_applicable") or []:
+        L.append(f"- Not shot by design in some cells: {', '.join(sorted(x['screens']))}: {x['reason']}")
+    if d.get("all_sheets"):
+        L += ["", f"All screens: [all.html](all.html) ({sum(len(v['sheets']) for v in d['all_sheets'].values())} sheets)"]
     L += ["", "## Contact sheets", ""]
     for cell, v in d["cells"].items():
         tag = " (new cell)" if v["new_cell"] else ""
@@ -277,9 +439,67 @@ figcaption{{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}} .grid{{
 </style></head><body><main>
 <h1>Review digest · {e(d['snapshot'])}</h1>
 <p>{e(headline(d))}</p>
-<p class="meta"><a href="../compare/">Compare site</a> · <a href="digest.json">digest.json</a> · <a href="digest.md">digest.md</a>{' · <a href="../../../">Archive</a>' if d.get("kind") != "candidate" else ""}</p>
+<p class="meta"><a href="all.html">All screens</a> · <a href="../compare/">Compare site</a> · <a href="digest.json">digest.json</a> · <a href="digest.md">digest.md</a>{' · <a href="../../../">Archive</a>' if d.get("kind") != "candidate" else ""}</p>
 {f"<h2>Biggest changes</h2><ol>{top}</ol>" if top else ""}
 <div class="grid">{"".join(parts) or "<p>No new or changed screens.</p>"}</div>
+</main></body></html>
+"""
+
+
+def alias_lines(d):
+    """[(screen, text)] one line per declared near-duplicate, with the measured % per cell."""
+    out = []
+    for scr, a in (d.get("aliases") or {}).items():
+        m = ", ".join(f"{c} {'same image' if v['same'] else ('?' if v['pct'] is None else str(v['pct']) + '%')}"
+                      for c, v in a["cells"].items())
+        out.append((scr, f"{scr} is a{'n' if a['kind'] == 'alias' else ''} {a['kind']} of {a['of']}: {a['why']}"
+                         + (f" Measured: {m}." if m else "")))
+    return out
+
+
+def all_page(d):
+    """digest/all.html: every screen of the snapshot on contact sheets, one section per cell (phone first)."""
+    e = html.escape
+    cells = d.get("all_sheets") or {}
+    nav = "".join(f'<a href="#{e(c.replace("/", "-"))}">{e(c)}</a>' for c in cells)
+    secs = []
+    for c, v in cells.items():
+        figs = "".join(f'<figure><a href="{e(s["file"])}"><img loading="lazy" src="{e(s["file"])}" alt="{e(c)} screens {e(s["screens"][0])} to {e(s["screens"][-1])}"></a>'
+                       f'<figcaption>{i + 1}/{len(v["sheets"])} · {e(", ".join(s["screens"]))}</figcaption></figure>'
+                       for i, s in enumerate(v["sheets"]))
+        secs.append(f'<section id="{e(c.replace("/", "-"))}"><h2>{e(c)} <small>{v["images"]} screens</small></h2>{figs}</section>')
+    al = "".join(f"<li>{e(t)}</li>" for _, t in alias_lines(d))
+    na = "".join(f"<li><b>{e(', '.join(sorted(x['screens'])))}</b>: {e(x['reason'])}</li>" for x in d.get("not_applicable") or [])
+    sus = "".join(f"<li>{e(' = '.join(x['screens']))} · near-identical in {len(x['cells'])}/{x['shared_cells']} cells"
+                  f"{' (same image)' if x['identical'] else ''}{' · declared' if x['declared'] else ''}</li>"
+                  for x in (d.get("suspected_duplicates") or [])[:30])
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>All screens {e(short(d['snapshot']))}</title>
+<style>
+:root{{--bg:#0b0b0d;--text:#f2f2f4;--muted:#a0a0aa;--line:#2c2c33;--panel:#151518}}
+@media (prefers-color-scheme: light){{:root{{--bg:#f4f4f6;--text:#141417;--muted:#5b5b66;--line:#d6d6dc;--panel:#fff}}}}
+*{{box-sizing:border-box}} html,body{{max-width:100%;overflow-x:clip}}
+body{{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+ padding:0 max(12px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px,env(safe-area-inset-left))}}
+main{{max-width:1200px;margin:0 auto}} h1{{font-size:1.15rem;margin:12px 0 4px;overflow-wrap:anywhere}} h2{{font-size:1rem;margin:18px 0 6px}}
+h2 small{{color:var(--muted);font-weight:normal}} a{{color:#ff5a4f}} .meta{{color:var(--muted);margin:0 0 6px}}
+nav{{position:sticky;top:0;z-index:2;display:flex;gap:6px;overflow-x:auto;padding:8px 0;background:var(--bg);border-bottom:1px solid var(--line);scrollbar-width:none}}
+nav a{{flex:none;min-height:44px;display:inline-flex;align-items:center;padding:0 12px;border:1px solid var(--line);border-radius:22px;background:var(--panel);color:var(--text);text-decoration:none;white-space:nowrap}}
+section{{scroll-margin-top:64px}} figure{{margin:10px 0}} img{{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px}}
+figcaption{{color:var(--muted);font-size:.8rem;overflow-wrap:anywhere}} details{{margin:8px 0}} li{{margin:4px 0;overflow-wrap:anywhere}}
+@media (min-width:900px){{section{{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}} section h2{{grid-column:1/-1}}}}
+</style></head><body><main>
+<h1>All screens · {e(d['snapshot'])}</h1>
+<p class="meta">Every screen of the snapshot, labelled, one set of sheets per cell. Tap a sheet for full size.
+<a href="./">Digest</a> · <a href="../../../latest/gallery/">Gallery</a> · <a href="../compare/">Compare site</a></p>
+<nav aria-label="Cell">{nav}</nav>
+{f"<details><summary>Near-duplicate screens</summary><ul>{al}</ul></details>" if al else ""}
+{f"<details><summary>Not shot in some cells, by design</summary><ul>{na}</ul></details>" if na else ""}
+{f"<details><summary>Near-identical pairs found by the scan</summary><ul>{sus}</ul></details>" if sus else ""}
+{"".join(secs) or "<p>No images.</p>"}
 </main></body></html>
 """
 
@@ -295,6 +515,9 @@ def main():
     ap.add_argument("--per-sheet", type=int, default=12)
     ap.add_argument("--max-sheets", type=int, default=3, help="contact sheets per cell (the rest are listed by name)")
     ap.add_argument("--all", action="store_true", help="(re)build the digest of every archived snapshot")
+    ap.add_argument("--extras-only", action="store_true",
+                    help="only add/refresh all-screens sheets, aliases, duplicates scan and n/a cells in an existing "
+                         "digest (keeps its comparison with a previous snapshot that may be pruned)")
     args = ap.parse_args()
     if args.all:
         site = os.path.abspath(args.site or os.path.join(rl.ROOT, "site"))
@@ -305,6 +528,13 @@ def main():
     else:
         ap.error("give a SNAPSHOT or --all")
     for sid, d in jobs:
+        if args.extras_only:
+            if not os.path.isfile(os.path.join(d, "digest", "digest.json")):
+                print(f"{sid}: no digest yet, building it")
+            else:
+                dg = refresh_extras(site, d)
+                print(f"{sid}: extras refreshed ({sum(len(v['sheets']) for v in dg['all_sheets'].values())} all-screens sheets)")
+                continue
         if args.prev == "none":
             prev = None
         elif args.prev:

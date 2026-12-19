@@ -21,6 +21,8 @@
 //   - a screen whose root is not a known container is always re-shot.
 //   - archive recipe screens (config/extra-screens.json, extra-screens.mjs) are in the catalog and
 //     planned the same way, by their root (--no-extra leaves them out).
+//   - the detector's catalog_diff (only the screen catalog tools/ui/menu-screens.mjs changed, #77):
+//     its added / edited recipes are re-shot, the rest of the catalog is reused.
 //   - safety net (#5 §5 item 5): the first capture after 00:00 Pacific each day is a full
 //     capture whatever changed, so a DOM-ownership mapping gap cannot hide a change for more
 //     than a day. "First" = the last FULL capture in --state (default state/last-capture.json,
@@ -90,17 +92,32 @@ export function detectorFullReason(text) {
   return j && !Array.isArray(j) && j.full_capture === true ? "detector: " + (j.reason || "full capture") : null;
 }
 
+/** The detector's catalog_diff ({ file, screens: [ids] }) as { screens, reason }, or null. */
+export function catalogScreens(text) {
+  const j = JSON.parse(text);
+  const c = j && !Array.isArray(j) ? j.catalog_diff : null;
+  if (!c || !Array.isArray(c.screens)) return null;
+  const parts = [];
+  if (c.added?.length) parts.push(`added ${c.added.join(", ")}`);
+  if (c.edited?.length) parts.push(`edited ${c.edited.join(", ")}`);
+  const via = Object.entries(c.helpers || {}).filter(([, ids]) => ids.length).map(([h, ids]) => `${h} -> ${ids.join(", ")}`);
+  if (via.length) parts.push(`helper ${via.join("; ")}`);
+  if (c.removed?.length) parts.push(`removed ${c.removed.join(", ")}`);
+  return { screens: c.screens, reason: `screen recipes changed (${parts.join("; ") || "none"})`, file: c.file || "tools/ui/menu-screens.mjs" };
+}
+
 /**
  * @param {string[]} changed repo paths
  * @param {{id:string, root:string}[]} screens f1-game SCREENS (root as a CSS selector)
  * @param {{owners: Record<string,string[]>, hudSelectors?: Record<string,number>}} baseline
- * @param {{full?: boolean|string, daily?: string|null}} opts full: true or a reason; daily: dailyFullReason() (forces a full capture)
+ * @param {{full?: boolean|string, daily?: string|null, catalog?: {screens: string[], reason: string, file: string}|null}} opts
+ *   full: true or a reason; daily: dailyFullReason() (forces a full capture); catalog: catalogScreens()
  */
-export function plan(changed, screens, baseline, { full = false, daily = null } = {}) {
+export function plan(changed, screens, baseline, { full = false, daily = null, catalog = null } = {}) {
   const all = screens.map((s) => s.id);
   if (full) return { mode: "all", screens: all, reasons: { "*": typeof full === "string" ? full : "full capture requested" } };
   if (daily) return { mode: "all", screens: all, reasons: { "*": daily } };
-  if (!changed.length) return { mode: "none", screens: [], reasons: {} };
+  if (!changed.length && !catalog) return { mode: "none", screens: [], reasons: {} };
   const owners = baseline.owners || {};
   const containerOf = (s) => {
     const m = /^#([\w-]+)$/.exec(String(s.root || "").trim());
@@ -116,6 +133,11 @@ export function plan(changed, screens, baseline, { full = false, daily = null } 
   }
   const pick = new Set(screens.filter((s) => !containerOf(s)).map((s) => s.id));
   const reasons = {};
+  if (catalog) {
+    const known = catalog.screens.filter((id) => all.includes(id));
+    known.forEach((id) => pick.add(id));
+    reasons[catalog.file] = `${catalog.reason} -> ${known.length ? known.join(", ") : "no catalog screen"}`;
+  }
   for (const f of changed) {
     if (byFile.has(f)) {
       const cs = byFile.get(f);
@@ -163,7 +185,8 @@ async function main() {
   const screens = ms.SCREENS.map((s) => ({ id: s.id, root: s.root }));
   // Archive recipe screens (config/extra-screens.json) are planned like catalog screens, by root.
   if (!argv.includes("--no-extra")) screens.push(...extraPlanScreens(f1, screens));
-  const out = plan(changed, screens, baseline, { full: fullReason || false, daily: dailyFullReason(state, now) });
+  const catalog = changedText ? catalogScreens(changedText) : null;
+  const out = plan(changed, screens, baseline, { full: fullReason || false, daily: dailyFullReason(state, now), catalog });
   const doc = { ...out, full: out.mode === "all", pt_day: ptDate(now), catalog: screens.map((s) => s.id) };
   process.stdout.write(JSON.stringify(doc, null, 1) + "\n");
 }

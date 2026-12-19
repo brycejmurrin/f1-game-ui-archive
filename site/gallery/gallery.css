@@ -43,6 +43,12 @@ main{padding:8px calc(10px + var(--sr)) calc(16px + var(--sb)) calc(10px + var(-
 .name{display:block;padding:8px 10px;font-size:.88rem;line-height:1.25;min-height:44px}
 .dot{position:absolute;top:6px;right:6px;width:12px;height:12px;border-radius:50%;background:var(--dot);box-shadow:0 0 0 2px var(--panel)}
 .empty{color:var(--muted);text-align:center;padding:24px}
+.badge{align-self:flex-start;margin:-4px 10px 8px;padding:2px 8px;border-radius:10px;font-size:.75rem;line-height:1.4;max-width:calc(100% - 20px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ border:1px solid var(--dot);color:light-dark(#8a5a00,var(--dot))}
+.badge.alias{background:color-mix(in srgb,var(--dot) 18%,transparent)}
+.na{margin:14px 2px 0;padding:10px 12px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}
+.na .nah{margin:0 0 4px;color:var(--text);font-weight:600}
+.na ul{margin:0;padding-left:18px}.na li{margin:3px 0}
 @media (min-width:600px){.grid{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
  .grid:not([data-form="portrait"]){grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
  .segs{flex-wrap:nowrap}.seg{flex:0 1 auto}.seg button{flex:0 0 auto;padding:0 14px}}
