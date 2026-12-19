@@ -5,6 +5,7 @@ Writes:
   site/history.json        newest-first list of snapshots
   site/index.html          landing page (latest snapshot hero + history)
   site/latest/index.html   redirects to the newest snapshot's compare site
+  site/screens/            per-screen history pages (scripts/screen_history.py)
 
 No external dependencies (Python 3 standard library only).
 """
@@ -12,17 +13,41 @@ import argparse
 import html
 import json
 import os
+import base64
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
 from review_pages import REVIEW_DIR, write_review_pages  # noqa: E402
+import screen_history  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 SNAP = SITE / "snapshots"
 REPO_URL = "https://github.com/brycejmurrin/f1-game-ui-archive"
+
+
+DESCRIPTION = "Snapshots of the live f1-game UI: Default vs Bryce's settings, compared screen by screen."
+
+
+def _touch_icon_png(n=180):
+    """A tiny apple-touch-icon (no image library): red square with a white racing stripe."""
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    red, white = b"\xe1\x06\x00", b"\xff\xff\xff"
+    rows = b"".join(b"\x00" + (white if 0.40 * n <= y < 0.60 * n else red) * n for y in range(n))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+HEAD_META = (f'<meta name="description" content="{html.escape(DESCRIPTION)}">\n'
+             '<meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">\n'
+             '<meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">\n'
+             '<meta name="apple-mobile-web-app-title" content="Apex UI">\n'
+             '<link rel="apple-touch-icon" href="data:image/png;base64,' + base64.b64encode(_touch_icon_png()).decode() + '">\n')
 
 
 def load_snapshots(snap=None):
@@ -166,6 +191,7 @@ def hero(m):
 <a class="btn secondary" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
+<a class="btn secondary" href="./screens/">Screen history (find when a screen changed)</a>
 </div>
 </section>"""
 
@@ -206,7 +232,7 @@ def build_index(snaps):
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Apex UI Archive — f1-game live UI snapshots</title>
-<script>(function(){{try{{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark"){{document.documentElement.setAttribute("data-theme",t);}}}}catch(e){{}}}})();</script>
+{HEAD_META}<script>(function(){{try{{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark"){{document.documentElement.setAttribute("data-theme",t);}}}}catch(e){{}}}})();</script>
 <style>{CSS}</style>
 </head>
 <body>
@@ -222,7 +248,7 @@ def build_index(snaps):
 {items}
 </ol>
 </section>
-<footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./history.json">history.json</a></footer>
+<footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./screens/">Screen history</a> &middot; <a href="./history.json">history.json</a></footer>
 </main>
 <script>{JS}</script>
 </body>
@@ -240,7 +266,7 @@ def build_latest(snaps):
 <meta http-equiv="refresh" content="0; url={e(target)}">
 <link rel="canonical" href="{e(target)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Latest Apex UI snapshot</title></head>
+{HEAD_META}<title>Latest Apex UI snapshot</title></head>
 <body><p>Latest snapshot: <a href="{e(target)}">{e(target)}</a></p></body></html>
 """
 
@@ -271,6 +297,8 @@ def main():
     (site / "index.html").write_text(build_index(snaps))
     (site / "latest").mkdir(exist_ok=True)
     (site / "latest" / "index.html").write_text(build_latest(snaps))
+    sh = screen_history.build(site, snaps)
+    print(f"built screen history: {sh['screens']} screen(s), {sh['versions']} version(s)")
     print(f"built index for {len(snaps)} snapshot(s); latest={snaps[0]['_dir'] if snaps else None}")
 
 
