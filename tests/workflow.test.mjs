@@ -152,3 +152,11 @@ test("form x batch shoot jobs (#57): gate matrix, 15-min read-only jobs, re-runn
   assert.match(j.publish, /--expect "\$PARTS"/, "publish checks every planned part is present");
   assert.match(read("capture-snapshot.yml"), /SHOOT_TIMEOUT: 15\n/);
 });
+
+test("a late re-run never rolls main's state back: publish no-ops when state moved since the gate (#57)", () => {
+  const j = jobs(read("capture-snapshot.yml"));
+  assert.match(j.gate, /last_sha: \$\{\{ steps\.decide\.outputs\.last_sha \}\}/);
+  assert.match(j.publish, /GATE_LAST: \$\{\{ needs\.gate\.outputs\.last_sha \}\}/);
+  assert.match(j.publish, /if \[ "\$cur" != "\$GATE_LAST" \] && \[ "\$cur" != "\$SHA" \]; then[\s\S]*?stale=true[\s\S]*?exit 0/);
+  assert.match(j.publish, /- name: Close the rolling issue[^\n]*\n\s+id: close\n\s+if: steps\.publish\.outputs\.stale != 'true'/);
+});

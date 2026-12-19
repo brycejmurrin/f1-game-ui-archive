@@ -87,3 +87,40 @@ test("--retry-skipped 0 keeps the old fail-closed behaviour", () => {
   assert.equal(r.status, 6, r.stderr);
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8")).skipped.length, 1);
 });
+
+// Two cells: the first pass skips garage@vp1 and title@vp2; the re-run (both screens x both
+// viewports) flakes on garage@vp2, which was fine on the first pass. The folded outcome is complete.
+test("a flake on a pair only the re-run's cross-product added does not fail a fully recovered capture", () => {
+  const { dir, cfg } = flakyF1Game();
+  fs.writeFileSync(path.join(dir, "tools/ui/layout-audit.mjs"), `
+import fs from "node:fs"; import path from "node:path";
+const a = process.argv.slice(2);
+if (a.includes("--help")) { console.log("--gallery --screens= --viewports= --jobs= --out= --list"); process.exit(0); }
+if (a.includes("--list")) { console.log("screens: title, garage"); process.exit(0); }
+const n = path.join(${JSON.stringify("DIR")}, "runs");
+const run = (fs.existsSync(n) ? Number(fs.readFileSync(n, "utf8")) : 0) + 1;
+fs.writeFileSync(n, String(run));
+const out = a.find((x) => x.startsWith("--out=")).slice(6);
+const screens = a.find((x) => x.startsWith("--screens=")).slice(10).split(",");
+const vps = a.find((x) => x.startsWith("--viewports=")).slice(12).split(",");
+const bad = run === 1 ? ["garage@vp1", "title@vp2"] : ["garage@vp2"];
+fs.mkdirSync(path.join(out, "shots"), { recursive: true });
+const cells = screens.flatMap((s) => vps.map((v) => {
+  if (bad.includes(s + "@" + v)) return { screen: s, viewport: v, shot: null, skipped: "flake" };
+  fs.writeFileSync(path.join(out, "shots", s + v + ".png"), s + v + run);
+  return { screen: s, viewport: v, shot: "shots/" + s + v + ".png", skipped: null };
+}));
+fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify({ build: "b", screens: [], cells }));
+process.exit(cells.some((c) => c.skipped) ? 1 : 0);
+`.replace('"DIR"', JSON.stringify(dir)));
+  fs.writeFileSync(cfg, JSON.stringify({ cells: [{ profile: "default", form: "landscape", viewport: "vp1" }, { profile: "bryce", form: "landscape", viewport: "vp2" }],
+    screens: "all", tool_contract: { files: ["tools/ui/layout-audit.mjs"], flags: ["--gallery"] } }));
+  const r = capture(dir, cfg);
+  assert.equal(r.status, 0, r.stderr);
+  const cap = JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8"));
+  assert.deepEqual(cap.skipped, []);
+  assert.equal(cap.layout_audit_exit, 0);
+  assert.equal(cap.shots, 4);
+  assert.deepEqual(cap.retried, [{ pass: 1, cells: 2, recovered: 2, exit: 1 }]);
+  assert.equal(fs.readFileSync(path.join(dir, "out/images/bryce/landscape/garage.png"), "utf8"), "garagevp21", "the first pass's good image stays");
+});

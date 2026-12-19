@@ -72,11 +72,11 @@ function setup(state = { last_captured_sha: "old", snapshot_id: "2026-12-18-old"
   return { dir, remote, seed, runner };
 }
 
-function runStep(c, sha) {
+function runStep(c, sha, gateLast = "old") {
   const out = path.join(c.dir, "gh-output");
   fs.writeFileSync(out, "");
   const script = stepScript(".github/workflows/capture-snapshot.yml", "Publish snapshot").replace(/sleep \$\(\(i \* 5\)\)/, "true");
-  const r = sh(c.runner, script, { SHA: sha, GH_TOKEN: "dummy", GITHUB_OUTPUT: out, CAPTURE_RUN_URL: "https://example.invalid/run" });
+  const r = sh(c.runner, script, { SHA: sha, GATE_LAST: gateLast, GH_TOKEN: "dummy", GITHUB_OUTPUT: out, CAPTURE_RUN_URL: "https://example.invalid/run" });
   const outputs = Object.fromEntries(fs.readFileSync(out, "utf8").trim().split("\n").filter(Boolean).map((l) => l.split(/=(.*)/s).slice(0, 2)));
   return { ...r, outputs };
 }
@@ -112,4 +112,15 @@ test("the write token reaches `git push` only, never .git/config (#37)", () => {
   const r = runStep(c, "d".repeat(40));
   assert.equal(r.status, 0, r.stdout + r.stderr);
   assert.doesNotMatch(fs.readFileSync(path.join(c.runner, ".git/config"), "utf8"), /extraheader|dummy|AUTHORIZATION/i);
+});
+
+test("a late re-run after another capture moved main's state publishes nothing (no rollback) and succeeds (#57)", () => {
+  const c = setup({ last_captured_sha: "e".repeat(40), snapshot_id: "2026-12-19-eeeeeeeeee" });
+  const before = ok(c.dir, `git --git-dir=${c.remote} rev-parse main`);
+  const r = runStep(c, "b".repeat(40), "old");
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.outputs.stale, "true");
+  assert.equal(r.outputs.pushed, "false");
+  assert.equal(r.outputs.snapshot_id, undefined);
+  assert.equal(ok(c.dir, `git --git-dir=${c.remote} rev-parse main`), before);
 });

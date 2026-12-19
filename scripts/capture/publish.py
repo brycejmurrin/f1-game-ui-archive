@@ -103,7 +103,12 @@ def pt_label(dt):
 
 
 def existing_snapshot(site, state_path, sha):
-    """The snapshot id already published for `sha`, or None."""
+    """The snapshot id already published for `sha`, or None.
+
+    When a snapshot dir for `sha` exists but the state names another SHA (it was rolled back,
+    e.g. by a late re-run of an older capture), the state is pointed back at that snapshot, so
+    the detector stops re-capturing an archived SHA on every run (#57)."""
+    state = {}
     try:
         with open(state_path) as f:
             state = json.load(f)
@@ -112,7 +117,22 @@ def existing_snapshot(site, state_path, sha):
     except (OSError, ValueError):
         pass
     hits = sorted(os.path.basename(d) for d in glob.glob(os.path.join(site, "snapshots", f"*-{sha[:10]}")) if os.path.isdir(d))
-    return hits[-1] if hits else None
+    if not hits:
+        return None
+    sid = hits[-1]
+    try:
+        with open(os.path.join(site, "snapshots", sid, "meta.json")) as f:
+            stats = json.load(f).get("stats")
+    except (OSError, ValueError):
+        stats = None
+    print(f"publish: state named {str(state.get('last_captured_sha'))[:10]}; repointing it at {sid}", file=sys.stderr)
+    state.update({"last_captured_sha": sha, "short_sha": sha[:10], "snapshot_id": sid})
+    if stats is not None:
+        state["stats"] = stats
+    with open(state_path, "w") as f:
+        json.dump(state, f, indent=2)
+        f.write("\n")
+    return sid
 
 
 def main():

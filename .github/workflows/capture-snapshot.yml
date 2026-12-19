@@ -49,6 +49,7 @@ jobs:
       skip: ${{ steps.decide.outputs.skip }}
       already: ${{ steps.decide.outputs.already }}
       snapshot_id: ${{ steps.decide.outputs.snapshot_id }}
+      last_sha: ${{ steps.decide.outputs.last_sha }}
       reason: ${{ steps.decide.outputs.reason }}
       matrix: ${{ steps.batches.outputs.matrix }}
       parts: ${{ steps.batches.outputs.parts }}
@@ -99,11 +100,12 @@ jobs:
           else
             reason="capturing ${SHA:0:10} (main's last capture ${last:0:10})"
           fi
-          printf 'skip=%s\nalready=%s\nreason=%s\nsnapshot_id=%s\n' "$skip" "$already" "$reason" "$sid" | tee -a "$GITHUB_OUTPUT"
+          printf 'skip=%s\nalready=%s\nreason=%s\nsnapshot_id=%s\nlast_sha=%s\n' "$skip" "$already" "$reason" "$sid" "$last" | tee -a "$GITHUB_OUTPUT"
 
-      # Plan the re-capture once (#25), here, so every form's shoot job uses the same plan
-      # (same PT day, same last_full_pt_day) and they agree on what to reuse. plan.mjs only
-      # reads f1-game's files; this job holds no write token either way.
+      # Plan the re-capture once (#25), here, so every shoot job uses the same plan (same PT
+      # day, same last_full_pt_day) and they agree on what to reuse. plan.mjs imports f1-game's
+      # tools/ui/menu-screens.mjs, so f1-game code does run here: fine, this job's token is
+      # read-only (contents: read, actions: read).
       - name: Fetch f1-game at the deployed SHA (read only)
         id: f1game
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
@@ -113,8 +115,9 @@ jobs:
           for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
           git -C f1-game checkout -q FETCH_HEAD
 
-      # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json, which
-      # capture.mjs treats as a full capture instead of failing the run.
+      # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json; the
+      # batches step below then fails the gate (it needs the plan's catalog), and the report
+      # job comments that on the issue.
       - name: Plan (selective re-capture)
         id: plan
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
@@ -303,6 +306,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
+          GATE_LAST: ${{ needs.gate.outputs.last_sha }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
@@ -316,6 +320,15 @@ jobs:
             if [ "$i" -gt 1 ]; then
               sleep $((i * 5))
               git fetch -q origin main && git reset -q --hard origin/main && git clean -fdq site state
+            fi
+            # A late "Re-run failed jobs" must not roll main's state back to an older SHA: when
+            # another capture moved state/last-capture.json since this run's gate, do nothing.
+            # (State at this SHA = our own earlier push: publish.py is idempotent, go on.)
+            cur=$(jq -r '.last_captured_sha // ""' state/last-capture.json)
+            if [ "$cur" != "$GATE_LAST" ] && [ "$cur" != "$SHA" ]; then
+              echo "::warning title=Stale capture not published::main's state moved from ${GATE_LAST:0:10} to ${cur:0:10} since this run's gate; not publishing ${SHA:0:10}"
+              printf 'stale=true\npushed=false\n' >> "$GITHUB_OUTPUT"
+              exit 0
             fi
             sid=$(python3 scripts/capture/publish.py capture --f1-game f1-game --plan plan.json "${extra[@]}")
             echo "snapshot_id=$sid" >> "$GITHUB_OUTPUT"
@@ -335,6 +348,7 @@ jobs:
 
       - name: Snapshot id
         id: sid
+        if: steps.publish.outputs.stale != 'true'
         env:
           PUBLISHED: ${{ steps.publish.outputs.snapshot_id }}
           ALREADY: ${{ needs.gate.outputs.snapshot_id }}
@@ -359,6 +373,7 @@ jobs:
       # then close.
       - name: Close the rolling issue with the snapshot link and thumbnails
         id: close
+        if: steps.publish.outputs.stale != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SID: ${{ steps.sid.outputs.sid }}

@@ -255,6 +255,24 @@ test("publish is idempotent per SHA: a snapshot dir for the SHA exists (state mo
   assert.deepEqual(fs.readdirSync(path.join(c.site, "snapshots")), [`2026-12-16-${sha.slice(0, 10)}`]);
 });
 
+test("a rolled-back state is repointed at the SHA's existing snapshot, so the schedule stops re-capturing it (#57)", () => {
+  const c = fakeCapture();
+  const sha = JSON.parse(fs.readFileSync(path.join(c.cap, "capture.json"), "utf8")).sha;
+  const sid = `2026-12-16-${sha.slice(0, 10)}`;
+  fs.mkdirSync(path.join(c.site, "snapshots", sid));
+  fs.writeFileSync(path.join(c.site, "snapshots", sid, "meta.json"), JSON.stringify({ stats: { pairs: 7 } }));
+  fs.writeFileSync(c.state, JSON.stringify({ last_captured_sha: "f".repeat(40), snapshot_id: "2026-12-15-ffffffffff", last_full_pt_day: "2026-12-15" }));
+  const r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), sid);
+  const st = JSON.parse(fs.readFileSync(c.state, "utf8"));
+  assert.equal(st.last_captured_sha, sha);
+  assert.equal(st.snapshot_id, sid);
+  assert.deepEqual(st.stats, { pairs: 7 });
+  assert.equal(st.last_full_pt_day, "2026-12-15", "other state fields kept");
+  assert.deepEqual(fs.readdirSync(path.join(c.site, "snapshots")), [sid], "no new snapshot");
+});
+
 test("publish twice on one capture dir: one snapshot, same id, exit 0 both times",
   { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
   const c = fakeCapture();

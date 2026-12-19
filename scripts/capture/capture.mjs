@@ -344,7 +344,9 @@ async function main() {
     shots.push(...f.recovered);
     retried.push({ pass: n, cells: skipped.length, recovered: f.recovered.length, exit: rcode });
     skipped = f.skipped;
-    if (!skipped.length && rcode === 0) code = 0;
+    // The folded outcome decides: a flake on a pair the re-run's cross-product added (fine on
+    // the first pass) is not ours to count.
+    if (!skipped.length) code = 0;
     console.error(`retry ${n}: recovered ${f.recovered.length}, still skipped ${skipped.length} (layout-audit exit ${rcode})`);
   }
   const seconds = Math.round((Date.now() - t0) / 1000);
