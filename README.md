@@ -145,11 +145,19 @@ Byte-identical images (same content hash) short-circuit to 0 %. When one side on
 
 ## For agents
 
-**Just need a screenshot of a live screen?** Don't boot the game. One GET:
+**Just need a screenshot of a live screen?** Don't boot the game. One command:
+`curl -sO https://brycejmurrin.github.io/f1-game-ui-archive/latest/apex-shot.mjs && node apex-shot.mjs <screen> [profile/form] [--sha <f1-game sha>] [--dom]`
+saves the image (and DOM outline) and prints JSON whose `state` is `fresh`, `stale` (with the reason), `pending`
+(a capture is running) or `missing`. It reads `latest/index.json`, `latest/status.json` (live pipeline status:
+last capture, live sha, running/queued captures, last failure; `scripts/pipeline_status.mjs`, built on every Pages
+deploy and refreshed by `pipeline-status.yml` within ~15 min of a change) and `latest/ui-rules.json` (the
+detector's UI path rules). To get an unshipped commit captured, open an issue labelled `capture-request` with
+`ref: <sha or branch>` in the body (owner/collaborators only; `capture-request.yml` starts `capture-candidate.yml`,
+which comments the result and closes the issue). Or by hand, one GET:
 [`latest/index.json`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json) (schema `apex-ui-latest/1`)
 lists every screen (`screens[]`, race HUD in `hud[]`) of the newest snapshot with, per cell `<profile>/<form>`,
 the full image `url` (content-addressed `assets/<sha256>.webp`), `thumb_url`, `width`, `height`, `sha256` and
-`changed_since_previous`, flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
+`changed_since_previous`, `dom_url` / `dom_sha256` / `dom_nodes` (the cell's DOM outline, null when absent), flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
 `latest/screens/<id>.json` is the same for one screen. Compare `sha.full` with your f1-game commit: if your UI
 change is newer, shoot it yourself or run a candidate capture. Usage with curl and node:
 [`latest/AGENTS.md`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/AGENTS.md) (also `latest/agents.txt`).
@@ -316,7 +324,11 @@ The capture job above is the normal path. By hand (for example with screenshots 
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the open `ui-change-detected` issue.
 
-**Retention (#21).** Only the newest `config/retention.json` `keep_snapshots` snapshots (currently 1) are kept. Capture's publish job runs `python3 scripts/prune_snapshots.py --site site --protect <new id> --apply` right after publishing, so `main`'s tree holds only the kept snapshots too (#70). Before packing, `deploy-pages.yml` runs `python3 scripts/prune_snapshots.py --site site --apply` again on the runner's checkout. It drops older snapshots and the images only they used, and repoints links to them at their git history. Run it without `--apply` for a dry run. On `main`, run it only after a new snapshot has published, because capture reuses the newest snapshot's images and diffs against it. Git history keeps everything it removes. `scripts/storage_report.py` measures the site (size, new vs reused images per snapshot), and the deploy fails before upload above 950 MiB.
+**Retention (#21).** Only the newest `config/retention.json` `keep_snapshots` snapshots (currently 1) are kept. Capture's publish job runs `python3 scripts/prune_snapshots.py --site site --protect <new id> --apply` right after publishing, so `main`'s tree holds only the kept snapshots too (#70). Before packing, `deploy-pages.yml` runs `python3 scripts/prune_snapshots.py --site site --apply` again on the runner's checkout. It drops older snapshots and the images only they used, and repoints links to them at their git history. Run it without `--apply` for a dry run. On `main`, run it only after a new snapshot has published, because capture reuses the newest snapshot's images and diffs against it. Git history keeps everything it removes.
+
+**Publish sanity gate (#77).** With one retained snapshot, a broken capture would replace the only good set. So the capture's publish step runs `scripts/capture/publish_gate.py` after `publish.py` and before that prune and the commit. It flags blank or mostly-black frames, one image shared by more than two screens of a form, and frames that perceptually match a known gate (the "Rotate to landscape" overlay). Only cells not already flagged the same way in the previous snapshot count. It also fails on a mass change (over 80% of cells on a selective plan) or a drop of more than 7 screens (or 10%). Limits and references live in `config/publish-gate.json`. On failure nothing is pushed or pruned, the reasons are commented on the rolling issue (which stays open), and the job fails. To publish anyway, run **Detect UI changes** with `force_capture` and `accept_gate` both on.
+
+`scripts/storage_report.py` measures the site (size, new vs reused images per snapshot), and the deploy fails before upload above 950 MiB.
 
 ## Capturing screenshots in this repo
 

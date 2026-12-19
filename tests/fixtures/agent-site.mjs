@@ -1,0 +1,70 @@
+// Shared fixture: a two-snapshot archive site (tests/agent-manifest.test.mjs, tests/agent-tools.test.mjs).
+import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+export const sha = (b) => crypto.createHash("sha256").update(b).digest("hex");
+
+export /** A minimal valid VP8X WebP header of the given size, made unique by tag. */
+function webp(w, h, tag) {
+  const body = Buffer.concat([Buffer.from("WEBP"), Buffer.from("VP8X"), Buffer.from([10, 0, 0, 0, 0, 0, 0, 0]),
+    Buffer.from([(w - 1) & 255, ((w - 1) >> 8) & 255, 0, (h - 1) & 255, ((h - 1) >> 8) & 255, 0]), Buffer.from(tag)]);
+  const head = Buffer.alloc(8);
+  head.write("RIFF", 0);
+  head.writeUInt32LE(body.length, 4);
+  return Buffer.concat([head, body]);
+}
+
+export /** Two snapshots; the newer one has a digest, a flow map, a HUD screen and a screen without portrait. */
+function fixtureSite() {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "agentman-"));
+  fs.mkdirSync(path.join(site, "assets"), { recursive: true });
+  const put = (buf) => {
+    const h = sha(buf);
+    fs.writeFileSync(path.join(site, "assets", h + ".webp"), buf);
+    return { rel: "../../../assets/" + h + ".webp", h };
+  };
+  const snaps = [
+    { sid: "2026-12-18-aaaaaaaaaa", commit: "a", ver: "1" },
+    { sid: "2026-12-19-bbbbbbbbbb", commit: "b", ver: "2" },
+  ];
+  const hashes = {};
+  for (const s of snaps) {
+    const dir = path.join(site, "snapshots", s.sid);
+    fs.mkdirSync(path.join(dir, "compare"), { recursive: true });
+    fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({
+      snapshot_id: s.sid, sha: s.commit.repeat(40), short_sha: s.commit.repeat(10), captured_at_pt: "Sat Dec 19, 2026, 2:00 AM PT",
+      commit_date_utc: "2026-12-19T09:39:29Z", live_url: "https://brycejmurrin.github.io/f1-game/", compare: { path: "compare/" },
+      capture: { skipped: s.ver === "2" ? [{ screen: "garage", profile: "bryce", form: "portrait" }] : [] },
+    }));
+    const pairs = [];
+    const add = (screen, vp, w, h, area, changeTag) => {
+      const img = {};
+      for (const prof of ["default", "bryce"]) {
+        // title bryce/landscape changes between snapshots; everything else stays the same
+        const tag = `${screen}-${vp}-${prof}-${changeTag && prof === "bryce" && vp === "landscape" ? s.ver : "0"}`;
+        const f = put(webp(w, h, tag));
+        const t = put(webp(36, 20, tag + "-thumb"));
+        img[prof] = f.rel;
+        img[prof + "Thumb"] = t.rel;
+        hashes[`${s.sid}|${screen}|${prof}/${vp}`] = f.h;
+      }
+      pairs.push({ id: `${screen}__${vp}`, screen, viewport: vp, label: screen.toUpperCase(), area, img, src: img });
+    };
+    for (const vp of ["portrait", "landscape", "desktop"]) add("title", vp, vp === "portrait" ? 1179 : 2556, vp === "portrait" ? 2556 : 1179, "Main Menus", true);
+    for (const vp of ["landscape", "desktop"]) add("garage", vp, 1280, 800, "Garage & Studio");
+    for (const vp of ["landscape", "desktop"]) add("hudmock-shipped-cockpit", vp, 852, 393, "In-Race / Post-Race");
+    fs.writeFileSync(path.join(dir, "compare", "index.html"),
+      `<html><script id="apex-data" type="application/json">${JSON.stringify({ pairs, singles: [], generatedAt: "2026-12-19T10:00:58+00:00", viewportDesc: { portrait: "Portrait 393x852 @3x" } })}</script></html>`);
+    if (s.ver === "2") {
+      fs.mkdirSync(path.join(dir, "flow-map"));
+      fs.writeFileSync(path.join(dir, "flow-map", "ui-flow-map.json"), JSON.stringify({ nodes: [], edges: [{ from: "title", to: "garage" }] }));
+      fs.mkdirSync(path.join(dir, "digest"));
+      const cells = {};
+      for (const c of ["default/landscape", "bryce/landscape"]) cells[c] = { status: c === "bryce/landscape" ? "changed" : "same" };
+      fs.writeFileSync(path.join(dir, "digest", "digest.json"), JSON.stringify({ previous: snaps[0].sid, screens: { title: { cells } }, cells_not_captured: [] }));
+    }
+  }
+  return { site, hashes };
+}
