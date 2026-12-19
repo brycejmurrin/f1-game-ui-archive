@@ -20,10 +20,12 @@
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
 //     reused from the previous snapshot's site/assets/ images, or re-shot when they are missing)
 //   --site DIR (default site/)  --state FILE (default state/last-capture.json): where the previous snapshot is
+//   The race HUD (config "hud", scripts/capture/hud.mjs) runs with screens=all or the pseudo-screen "hudmock".
 import { spawnSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -166,6 +168,22 @@ export function selectScreens({ catalog, plan, prev, forms, exists = fs.existsSy
   return { mode: "selective", shoot, reuse, fallback };
 }
 
+/** Archive screen ids of the race HUD (hud.mjs screenId), set-major like hud-mock's cells. */
+export const hudScreenIds = (hud) => hud.sets.flatMap((set) => hud.cams.map((cam) => screenId(set, cam)));
+
+/**
+ * The race HUD under a plan: one hud-mock run shoots every set x cam, so it is reused only as a
+ * whole. Re-shot when the plan is full, picks any HUD screen (id hud*), or any previous
+ * hudmock-* pair or image is missing.
+ */
+export function selectHud({ hud, plan, prev, forms, exists = fs.existsSync }) {
+  const ids = hudScreenIds(hud);
+  const touched = !!plan && (plan.screens || []).some((s) => /^hud/.test(s));
+  const r = selectScreens({ catalog: ids, plan: plan && (touched ? { ...plan, screens: ids } : plan), prev, forms, exists });
+  if (!r.reuse.length || r.shoot.length) return { shoot: ids, reuse: [], fallback: r.fallback };
+  return { shoot: [], reuse: ids, fallback: {} };
+}
+
 function git(dir, ...args) {
   const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -188,6 +206,8 @@ async function main() {
   const audit = path.join(o.f1Game, "tools/ui/layout-audit.mjs");
   const help = spawnSync(process.execPath, [audit, "--help"], { cwd: o.f1Game, encoding: "utf8" });
   const bad = checkContract(o.f1Game, cfg.tool_contract || {}, (help.stdout || "") + (help.stderr || ""));
+  const hudRuns = cfg.hud ? planHud(cfg.hud, { profiles: o.profiles, forms: o.forms }) : [];
+  if (cfg.hud) bad.push(...checkHudContract(o.f1Game, cfg.hud, hudRuns, checkContract));
   if (bad.length) {
     console.error(`f1-game tool contract changed:\n  - ${bad.join("\n  - ")}`);
     process.exit(3);
@@ -201,26 +221,35 @@ async function main() {
   const cells = cfg.cells.filter((c) => (!o.forms || o.forms.includes(c.form)) && (!o.profiles || o.profiles.includes(c.profile)));
   const list = spawnSync(process.execPath, [audit, "--list"], { cwd: o.f1Game, encoding: "utf8" });
   const catalog = parseScreenList(list.stdout || "");
-  const want = !o.screens || o.screens === "all" ? (cfg.screens === "all" ? catalog : cfg.screens) : o.screens.split(",");
+  let want = !o.screens || o.screens === "all" ? (cfg.screens === "all" ? catalog : cfg.screens) : o.screens.split(",");
+  let wantHud = !!cfg.hud && (!o.screens || o.screens === "all" ? cfg.screens === "all" : want.includes(HUD));
+  want = want.filter((s) => s !== HUD);
   const unknown = want.filter((s) => !catalog.includes(s));
   if (unknown.length) console.error(`not in this SHA's catalog, skipped: ${unknown.join(", ")}`);
   const universe = want.filter((s) => catalog.includes(s));
-  if (!universe.length) throw new Error("no screens to capture");
+  if (!universe.length && !wantHud) throw new Error("no screens to capture");
   const startedAt = new Date();
   let selection = null, screens = universe;
+  const hudIds = wantHud ? hudScreenIds(cfg.hud) : [];
   if (o.plan) {
     if (o.screens) throw new Error("--plan and --screens are exclusive");
     let planDoc = null;
     try { planDoc = JSON.parse(fs.readFileSync(o.plan, "utf8")); } catch (e) { console.error(`unreadable plan ${o.plan} (${e.message}): full capture`); }
     const prev = previousSnapshot(o.site || path.join(ROOT, "site"), o.state || path.join(ROOT, "state/last-capture.json"));
     const sel = selectScreens({ catalog: universe, plan: planDoc, prev, forms: pairForms(cells) });
-    const fb = Object.entries(sel.fallback);
+    // The race HUD is one hud-mock run for every set x cam: reused as a whole, or shot as a whole.
+    const hudSel = wantHud ? selectHud({ hud: cfg.hud, plan: planDoc, prev, forms: pairForms(hudRuns.flatMap((r) => r.cells)) }) : null;
+    if (hudSel && hudSel.reuse.length) wantHud = false;
+    const reuse = [...sel.reuse, ...(hudSel ? hudSel.reuse : [])];
+    const fallback = { ...sel.fallback, ...(hudSel ? hudSel.fallback : {}) };
+    const mode = sel.mode === "full" && (!hudSel || !hudSel.reuse.length) ? "full" : "selective";
+    const fb = Object.entries(fallback);
     selection = {
-      mode: sel.mode, pt_day: (planDoc && /^\d{4}-\d{2}-\d{2}$/.test(planDoc.pt_day || "")) ? planDoc.pt_day : PT_DAY.format(startedAt),
-      plan_mode: planDoc ? planDoc.mode ?? null : null, reuse_from: sel.reuse.length ? prev.sid : null,
-      shot: sel.shoot, reused: sel.reuse, fallback: sel.fallback,
+      mode, pt_day: (planDoc && /^\d{4}-\d{2}-\d{2}$/.test(planDoc.pt_day || "")) ? planDoc.pt_day : PT_DAY.format(startedAt),
+      plan_mode: planDoc ? planDoc.mode ?? null : null, reuse_from: reuse.length ? prev.sid : null,
+      shot: [...sel.shoot, ...(wantHud ? [HUD] : [])], reused: reuse, fallback,
     };
-    console.error(`plan: ${sel.mode} (${sel.why || "selective"}); shoot ${sel.shoot.length}, reuse ${sel.reuse.length}` +
+    console.error(`plan: ${mode} (${sel.why || "selective"}); shoot ${sel.shoot.length}${wantHud ? " + race HUD" : ""}, reuse ${reuse.length}` +
       (selection.reuse_from ? ` from ${selection.reuse_from}` : "") + (fb.length ? `; re-shoot for lack of previous images: ${fb.map(([k]) => k).join(", ")}` : ""));
     screens = sel.shoot;
   }
@@ -246,32 +275,35 @@ async function main() {
     cells.splice(0, cells.length, ...cells.filter((c) => !extra.has(c.viewport)));
   }
   const t0 = Date.now();
-  // A selective plan can leave nothing to shoot (every screen reused): no gallery run then.
-  const code = screens.length ? await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
-    `--viewports=${cells.map((c) => c.viewport).join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${raw}`], env) : 0;
+  const code = !screens.length ? 0 : await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
+    `--viewports=${cells.map((c) => c.viewport).join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${raw}`], env);
   const seconds = Math.round((Date.now() - t0) / 1000);
   const mpath = path.join(raw, "manifest.json");
-  if (screens.length && !fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
-  const manifest = screens.length ? JSON.parse(fs.readFileSync(mpath, "utf8")) : { cells: [], screens: [] };
+  if (!screens.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
+  if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
+  const manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
   const { shots, skipped } = normalise(manifest, cells);
   for (const s of shots) {
     const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(path.join(raw, s.src), dst);
   }
+  const hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? hookCfg : null }) : null;
+  if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
     build: manifest.build ?? null,
     backend: "three WebGL2 (headless Chromium, software GL)",
     settingsSource: "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
-    nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })),
+    nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || []),
     edges: [],
   };
   fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flow, null, 1));
   const summary = {
-    sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: universe, cells,
+    sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
     started_at: startedAt.toISOString(), selection,
     shots: shots.length, skipped, unstable: cfg.unstable || {}, layout_audit_exit: code, seconds,
+    hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
     determinism: o.hook ? hookCfg && { ...hookCfg, f1Game: undefined } : null,
   };
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
@@ -279,8 +311,9 @@ async function main() {
   if (!shots.length && screens.length) process.exit(5);
   // A partial gallery is not a snapshot: fail so the workflow neither publishes it, advances
   // state/last-capture.json nor closes the issue (the next run retries the whole SHA).
-  if (code !== 0 || skipped.length) {
-    console.error(`partial capture (layout-audit exit ${code}, ${skipped.length} cell(s) skipped): not publishing`);
+  const hudExit = hud ? Object.values(hud.exits).find((c) => c !== 0) ?? 0 : 0;
+  if (code !== 0 || hudExit !== 0 || skipped.length) {
+    console.error(`partial capture (layout-audit exit ${code}, hud-mock exit ${hudExit}, ${skipped.length} cell(s) skipped): not publishing`);
     process.exit(6);
   }
 }

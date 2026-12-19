@@ -1,0 +1,15 @@
+name: Probe3 concurrency
+on:
+  pull_request_target:
+    types: [synchronize]
+    # Probe only: fires just for PRs into the scratch base branch.
+    branches: [claude/land-startup-probe-base]
+permissions: {}
+concurrency:
+  group: probe3-${{ github.event.pull_request.number || github.event.inputs.pr || 'sweep' }}
+  cancel-in-progress: false
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseArgs, checkContract, parseScreenList, normalise, areaFor, selectScreens, previousSnapshot, pairForms, readCompareData } from "../scripts/capture/capture.mjs";
+import { parseArgs, checkContract, parseScreenList, normalise, areaFor, selectScreens, previousSnapshot, pairForms, readCompareData, selectHud, hudScreenIds } from "../scripts/capture/capture.mjs";
 import { pageDeterminism, patchPlaywright } from "../scripts/capture/hook.mjs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -248,4 +248,20 @@ test("a missing previous asset, form or non-store image falls back to a re-shoot
 test("parseArgs takes --plan/--site/--state", () => {
   const o = parseArgs(["--f1-game", "/x", "--plan", "/p.json", "--site=/s", "--state", "/st.json"]);
   assert.deepEqual([o.plan, o.site, o.state], ["/p.json", "/s", "/st.json"]);
+});
+
+test("race HUD under a plan: reused as a whole, re-shot as a whole", () => {
+  const hud = { sets: ["shipped"], cams: ["cockpit", "tv"] };
+  const ids = hudScreenIds(hud);
+  assert.deepEqual(ids, ["hudmock-shipped-cockpit", "hudmock-shipped-tv"]);
+  const f = fakeSite(ids, FORMS);
+  const prev = previousSnapshot(f.site, f.state);
+  assert.deepEqual(selectHud({ hud, plan: { mode: "some", screens: ["garage"] }, prev, forms: FORMS }), { shoot: [], reuse: ids, fallback: {} });
+  for (const plan of [{ mode: "some", screens: ["hudtouch"] }, { mode: "all", full: true, screens: [] }, null]) {
+    assert.deepEqual(selectHud({ hud, plan, prev, forms: FORMS }).shoot, ids, JSON.stringify(plan));
+  }
+  const g = fakeSite(ids, FORMS, { missing: ["hudmock-shipped-tv"] });
+  const r = selectHud({ hud, plan: { mode: "some", screens: [] }, prev: previousSnapshot(g.site, g.state), forms: FORMS });
+  assert.deepEqual([r.shoot, r.reuse], [ids, []]);
+  assert.match(r.fallback["hudmock-shipped-tv"], /missing/);
 });
