@@ -123,6 +123,8 @@ ol.history li{background:var(--panel);border:1px solid var(--line);border-radius
 .row{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px;align-items:baseline}
 .row .id{font-weight:700;overflow-wrap:anywhere}
 .links{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+a.lint{font-weight:700}a.lint::before{content:"";display:inline-block;width:.6em;height:.6em;border-radius:50%;margin-right:6px;background:#2ecc71}
+a.lint.warn::before{background:#f5a623}a.lint.bad::before{background:#ff4d61}
 .links a{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:10px;background:var(--panel2);
  color:var(--text);text-decoration:none;border:1px solid var(--line);font-size:.92rem}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
@@ -163,6 +165,33 @@ def flow_files(m):
                 out[k] = rel
                 break
     return out
+
+
+def lint_summary(m):
+    """The snapshot's lint/summary.json (build-lint-page.py) when it has one on disk, else None."""
+    d = m.get("_path")
+    p = Path(d) / "lint" / "summary.json" if d is not None else None
+    if p is None or not p.is_file():
+        return None
+    try:
+        return json.loads(p.read_text())
+    except ValueError:
+        return None
+
+
+def lint_badge(sid, ls, hero=False):
+    """Findings badge linking to the lint page: "<new> new / <total>" (errors + warnings)."""
+    if not ls:
+        return ""
+    total = ls.get("total", 0)
+    new = ls.get("new")
+    errors = (ls.get("by_severity") or {}).get("error", {}).get("total", 0)
+    cls = "bad" if (new or 0) > 0 else ("warn" if total else "ok")
+    txt = f"{total} lint" if new is None else f"{new} new / {total} lint"
+    title = f"UI lint: {total} errors + warnings ({errors} errors)" + ("" if new is None else f", {new} new since the previous snapshot")
+    if hero:
+        txt = f"UI lint: {txt.replace(' lint', ' findings')}"
+    return f'<a class="{"btn secondary " if hero else ""}lint {cls}" href="./snapshots/{e(sid)}/lint/" title="{e(title)}">{e(txt)}</a>'
 
 
 def changes_info(m):
@@ -208,6 +237,7 @@ def hero(m):
 {changes_link(sid, changes_info(m), '<a class="btn secondary" href="{}">What Changed Since Last Snapshot ({})</a>')}
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
+{lint_badge(sid, lint_summary(m), hero=True)}
 <a class="btn secondary" href="./screens/">Screen history (find when a screen changed)</a>
 </div>
 </section>"""
@@ -233,6 +263,7 @@ def history_item(m, latest=False):
 {changes_link(sid, changes_info(m), '<a href="{}">What changed ({})</a>')}
 {flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
 {flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
+{lint_badge(sid, lint_summary(m))}
 <a href="./snapshots/{e(sid)}/meta.json">JSON manifest</a>
 </div>
 </li>"""
