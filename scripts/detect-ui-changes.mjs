@@ -26,7 +26,14 @@
 //      (exactly what visitors get right now)
 //   2. latest successful pages.yml deployment (github-pages environment)
 //   3. latest successful pages.yml workflow run on the deploy branch
-//   4. latest commit on the deploy branch
+//   4. latest commit on the deploy branch -- UNVERIFIED: the tip is usually ahead of what is
+//      live (or red), so this reports ui_changed=false and only a force_capture shoots it.
+//      Errors of steps 1-3 are listed in deployed_sha_errors.
+//
+// Never wedges on the diff: a failing compare call is not fatal (the tree diff does the
+// work), and a last_captured_sha that is no longer reachable, or a diff that cannot be
+// computed at all, reports ui_changed=true with full_capture=true so the next capture
+// re-bases state/last-capture.json instead of every run failing.
 
 import fs from "node:fs";
 import path from "node:path";
@@ -41,7 +48,7 @@ const BRANCH = cfg.deployBranch;
 const TOKEN = process.env.GITHUB_TOKEN || process.env.GH_TOKEN || "";
 const API = "https://api.github.com";
 
-async function gh(urlPath) {
+async function ghFetch(urlPath) {
   const headers = {
     Accept: "application/vnd.github+json",
     "User-Agent": "f1-game-ui-archive-detector",
@@ -57,6 +64,12 @@ async function gh(urlPath) {
   return res.json();
 }
 
+// Network seam: tests swap these with setIo() (no network in tests/).
+const io = { gh: ghFetch, fetch: (...a) => fetch(...a) };
+export function setIo(o) { Object.assign(io, o); }
+const gh = (urlPath) => io.gh(urlPath);
+const errMsg = (e) => (e && e.message) || String(e);
+
 export async function resolveDeployedSha() {
   const override = process.env.DETECT_DEPLOYED_SHA;
   if (override) {
@@ -65,26 +78,29 @@ export async function resolveDeployedSha() {
     if (!/^[0-9a-f]{40}$/i.test(override)) throw new Error("DETECT_DEPLOYED_SHA must be a full 40-hex commit SHA, got " + JSON.stringify(override));
     return { sha: override.toLowerCase(), source: "DETECT_DEPLOYED_SHA override" };
   }
+  const errors = [];
   // 1. live shell meta tag
   try {
-    const res = await fetch(cfg.liveUrl + "?detector=" + Date.now(), {
+    const res = await io.fetch(cfg.liveUrl + "?detector=" + Date.now(), {
       headers: { "Cache-Control": "no-cache", "User-Agent": "f1-game-ui-archive-detector" },
     });
     if (res.ok) {
       const html = await res.text();
       const name = cfg.liveShaMeta || "apex-sha";
       const m = html.match(new RegExp('<meta\\s+name="' + name + '"\\s+content="([0-9a-f]{40})"', "i"));
-      if (m) return { sha: m[1].toLowerCase(), source: "live site meta " + name };
-    }
-  } catch {}
+      if (m) return { sha: m[1].toLowerCase(), source: "live site meta " + name, verified: true, errors };
+      errors.push("live meta: no " + name + " meta tag in " + cfg.liveUrl);
+    } else errors.push("live meta: HTTP " + res.status + " for " + cfg.liveUrl);
+  } catch (e) { errors.push("live meta: " + errMsg(e)); }
   // 2. latest github-pages deployment
   try {
     const deps = await gh("/repos/" + REPO + "/deployments?environment=github-pages&per_page=10");
     for (const d of deps) {
       const st = await gh("/repos/" + REPO + "/deployments/" + d.id + "/statuses?per_page=1");
-      if (st[0] && st[0].state === "success") return { sha: d.sha, source: "latest successful github-pages deployment" };
+      if (st[0] && st[0].state === "success") return { sha: d.sha, source: "latest successful github-pages deployment", verified: true, errors };
     }
-  } catch {}
+    errors.push("deployments: no successful github-pages deployment in the latest " + deps.length);
+  } catch (e) { errors.push("deployments: " + errMsg(e)); }
   // 3. latest successful pages.yml run on the deploy branch
   try {
     const wf = cfg.pagesWorkflow || "pages.yml";
@@ -93,12 +109,13 @@ export async function resolveDeployedSha() {
         "&status=success&per_page=1"
     );
     if (runs.workflow_runs && runs.workflow_runs[0]) {
-      return { sha: runs.workflow_runs[0].head_sha, source: "latest successful " + wf + " run" };
+      return { sha: runs.workflow_runs[0].head_sha, source: "latest successful " + wf + " run", verified: true, errors };
     }
-  } catch {}
-  // 4. branch tip
+    errors.push(wf + ": no successful run on " + BRANCH);
+  } catch (e) { errors.push((cfg.pagesWorkflow || "pages.yml") + ": " + errMsg(e)); }
+  // 4. branch tip: never verified live (see header)
   const c = await gh("/repos/" + REPO + "/commits/" + encodeURIComponent(BRANCH));
-  return { sha: c.sha, source: "latest commit on " + BRANCH };
+  return { sha: c.sha, source: "latest commit on " + BRANCH + " (unverified)", verified: false, errors };
 }
 
 // gitignore-style glob -> RegExp. Supports **, *, ?, and {a,b,c}.
@@ -123,9 +140,36 @@ export function globToRegExp(glob) {
 
 const includeRes = (cfg.include || []).map(globToRegExp);
 const excludeRes = (cfg.exclude || []).map(globToRegExp);
+const captureInputRes = (cfg.captureInputs || []).map(globToRegExp);
+const domCfg = cfg.domOwners || {};
+const domOwnersFile = domCfg.file ? path.join(ROOT, domCfg.file) : "";
+// Missing only while bootstrapping scripts/sync-dom-owners.mjs; tests/detect.test.mjs pins it.
+const domOwners = new Set(domOwnersFile && fs.existsSync(domOwnersFile) ? JSON.parse(fs.readFileSync(domOwnersFile, "utf8")).owners : []);
+
+// f1-game's dom-ownership baseline -> the owner files that count as UI: every file that names
+// an id inside a player-visible shell container, minus domOwners.skipContainers (canvas host,
+// harness) and minus files matching the global exclude or domOwners.exclude. Sorted, unique.
+export function ownerPathsFromBaseline(baseline, opt = domCfg) {
+  const skip = new Set(opt.skipContainers || []);
+  const ex = [...(cfg.exclude || []), ...(opt.exclude || [])].map(globToRegExp);
+  const out = new Set();
+  for (const [container, files] of Object.entries((baseline && baseline.owners) || {})) {
+    if (skip.has(container)) continue;
+    for (const f of files || []) if (!ex.some((r) => r.test(f))) out.add(f);
+  }
+  return [...out].sort();
+}
+
 export function isUiPath(p) {
   if (excludeRes.some((r) => r.test(p))) return false;
-  return includeRes.some((r) => r.test(p));
+  return domOwners.has(p) || includeRes.some((r) => r.test(p));
+}
+
+// "ui" (changes the live site's UI), "capture_input" (an f1-game file the capture reads:
+// changes what the archive shoots, not what the site ships), or null.
+export function classifyPath(p) {
+  if (captureInputRes.some((r) => r.test(p))) return "capture_input";
+  return isUiPath(p) ? "ui" : null;
 }
 
 // Net file changes between base and head, via recursive git trees (blob SHA
@@ -140,26 +184,37 @@ async function treeBlobs(sha) {
   return m;
 }
 
-async function changedFiles(base, head) {
-  const cmp = await gh("/repos/" + REPO + "/compare/" + base + "..." + head + "?per_page=1");
-  const info = {
-    status: cmp.status,
-    ahead_by: cmp.ahead_by,
-    behind_by: cmp.behind_by,
-    compare_url: "https://github.com/" + REPO + "/compare/" + base + "..." + head,
-  };
-  const files = new Map();
+// Never throws: { info, files, method } on success, else { info, unreachable | failed, error }.
+// The compare call only adds status/ahead_by (its failure is recorded, not fatal); a 404/422
+// on the BASE tree means last_captured_sha is gone (force-push, deleted branch, GC).
+export async function changedFiles(base, head) {
+  const compare_url = "https://github.com/" + REPO + "/compare/" + base + "..." + head;
+  let info = { status: "unknown", compare_url };
   try {
-    const [a, b] = await Promise.all([treeBlobs(base), treeBlobs(head)]);
-    for (const p of new Set([...a.keys(), ...b.keys()])) {
-      if (a.get(p) === b.get(p)) continue;
-      files.set(p, !a.has(p) ? "added" : !b.has(p) ? "removed" : "modified");
+    const cmp = await gh("/repos/" + REPO + "/compare/" + base + "..." + head + "?per_page=1");
+    info = { status: cmp.status, ahead_by: cmp.ahead_by, behind_by: cmp.behind_by, compare_url };
+  } catch (e) {
+    info.compare_error = errMsg(e);
+  }
+  const files = new Map();
+  const [a, b] = await Promise.allSettled([treeBlobs(base), treeBlobs(head)]);
+  if (a.status === "rejected" && (a.reason.status === 404 || a.reason.status === 422)) {
+    return { info, unreachable: true, error: "base tree: " + errMsg(a.reason) };
+  }
+  if (a.status === "fulfilled" && b.status === "fulfilled") {
+    for (const p of new Set([...a.value.keys(), ...b.value.keys()])) {
+      if (a.value.get(p) === b.value.get(p)) continue;
+      files.set(p, !a.value.has(p) ? "added" : !b.value.has(p) ? "removed" : "modified");
     }
     return { info, files, method: "git tree diff" };
-  } catch (e) {
+  }
+  const treeErr = errMsg((a.status === "rejected" ? a : b).reason);
+  try {
     const full = await gh("/repos/" + REPO + "/compare/" + base + "..." + head);
     for (const f of full.files || []) files.set(f.filename, f.status);
-    return { info, files, method: "compare (tree diff unavailable: " + e.message + "; capped at 300 files)" };
+    return { info, files, method: "compare (tree diff unavailable: " + treeErr + "; capped at 300 files)" };
+  } catch (e) {
+    return { info, failed: true, error: "tree diff: " + treeErr + "; compare: " + errMsg(e) };
   }
 }
 
@@ -176,58 +231,71 @@ function setOutputs(obj) {
   fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
 }
 
-async function main() {
-  const last = state.last_captured_sha;
+// The detector's decision (no printing). Exported for tests (stub the network with setIo).
+export async function detect(st = state) {
+  const last = st.last_captured_sha;
   const dep = await resolveDeployedSha();
   const deployed = dep.sha;
-  const short = deployed.slice(0, 10);
   const base = {
     deployed_sha: deployed,
-    short_sha: short,
+    short_sha: deployed.slice(0, 10),
     deployed_sha_source: dep.source,
+    ...(dep.errors && dep.errors.length ? { deployed_sha_errors: dep.errors } : {}),
     last_sha: last,
-    last_snapshot_id: state.snapshot_id,
+    last_snapshot_id: st.snapshot_id,
   };
+  const none = (reason, extra = {}) => ({ uiChanged: false, ui_changed: false, reason, ...base, ...extra, matched_count: 0, matched_files: [] });
+  const full = (reason, extra = {}) => ({ uiChanged: true, ui_changed: true, full_capture: true, reason, ...base, ...extra, matched_count: 0, matched_files: [] });
 
-  if (deployed === last) {
-    const result = { uiChanged: false, ui_changed: false, reason: "deployed SHA equals last captured SHA", ...base, matched_count: 0, matched_files: [] };
-    console.log(JSON.stringify(result, null, 2));
-    setOutputs({ ui_changed: "false", deployed_sha: deployed, short_sha: short, last_sha: last, matched_count: "0", compare_url: "", matched_files: "[]" });
-    return;
+  if (dep.verified === false) {
+    return none("deployed SHA unverifiable: live meta, Pages deployment and " + (cfg.pagesWorkflow || "pages.yml") +
+      " lookups all failed; the " + BRANCH + " tip may never have been live, so it is not captured (dispatch with force_capture to shoot it anyway)");
   }
+  if (deployed === last) return none("deployed SHA equals last captured SHA");
 
-  const { info, files, method } = await changedFiles(last, deployed);
-  if (info.status === "behind" || info.status === "identical") {
-    const result = { uiChanged: false, ui_changed: false, reason: "deployed SHA is " + info.status + " relative to last capture (possible rollback)", ...base, compare_url: info.compare_url, matched_count: 0, matched_files: [] };
-    console.log(JSON.stringify(result, null, 2));
-    setOutputs({ ui_changed: "false", deployed_sha: deployed, short_sha: short, last_sha: last, matched_count: "0", compare_url: info.compare_url, matched_files: "[]" });
-    return;
+  const d = await changedFiles(last, deployed);
+  const cmp = { compare_status: d.info.status, ...(d.info.compare_error ? { compare_error: d.info.compare_error } : {}), compare_url: d.info.compare_url };
+  if (d.unreachable) {
+    return full("last captured SHA " + String(last).slice(0, 10) + " is unreachable in " + REPO + " (" + d.error + "); full capture re-bases the state", cmp);
   }
-  const all = [...files.entries()].map(([filename, status]) => ({ filename, status })).sort((a, b) => a.filename.localeCompare(b.filename));
-  const matched = all.filter((f) => isUiPath(f.filename));
-  const uiChanged = matched.length > 0;
-  const result = {
+  if (d.failed) return full("could not diff against the last capture (" + d.error + "); full capture", cmp);
+  if (d.info.status === "behind" || d.info.status === "identical") {
+    return none("deployed SHA is " + d.info.status + " relative to last capture (possible rollback)", { compare_url: d.info.compare_url });
+  }
+  const all = [...d.files.entries()].map(([filename, status]) => ({ filename, status })).sort((a, b) => a.filename.localeCompare(b.filename));
+  const matched = all.filter((f) => classifyPath(f.filename) === "ui");
+  const inputs = all.filter((f) => classifyPath(f.filename) === "capture_input");
+  const uiChanged = matched.length > 0 || inputs.length > 0;
+  const why = [];
+  if (matched.length) why.push(matched.length + " UI-affecting file(s) changed");
+  if (inputs.length) why.push(inputs.length + " capture input(s) changed (capture_inputs_changed; full capture)");
+  return {
     uiChanged,
     ui_changed: uiChanged,
-    reason: uiChanged ? matched.length + " UI-affecting file(s) changed" : "deployed SHA moved but no UI-affecting files changed",
+    ...(inputs.length ? { full_capture: true } : {}),
+    reason: why.length ? why.join("; ") : "deployed SHA moved but no UI-affecting files changed",
     ...base,
-    compare_status: info.status,
-    commits_ahead: info.ahead_by,
-    compare_url: info.compare_url,
+    ...cmp,
+    commits_ahead: d.info.ahead_by,
     changed_files_total: all.length,
-    file_list_method: method,
+    file_list_method: d.method,
     matched_count: matched.length,
     matched_files: matched,
+    capture_input_files: inputs,
   };
-  console.log(JSON.stringify(result, null, 2));
+}
+
+async function main() {
+  const r = await detect();
+  console.log(JSON.stringify(r, null, 2));
   setOutputs({
-    ui_changed: String(uiChanged),
-    deployed_sha: deployed,
-    short_sha: short,
-    last_sha: last,
-    matched_count: String(matched.length),
-    compare_url: info.compare_url,
-    matched_files: JSON.stringify(matched),
+    ui_changed: String(r.ui_changed),
+    deployed_sha: r.deployed_sha,
+    short_sha: r.short_sha,
+    last_sha: r.last_sha,
+    matched_count: String(r.matched_count),
+    compare_url: r.compare_url || "",
+    matched_files: JSON.stringify(r.matched_files),
   });
 }
 
@@ -243,6 +311,7 @@ function issueTitle(r) {
 
 function issueBody(r) {
   const files = r.matched_files || [];
+  const inputs = r.capture_input_files || [];
   const lines = files.slice(0, MAX_LISTED_FILES).map((f) => "- `" + f.status + "` `" + f.filename + "`");
   if (files.length > MAX_LISTED_FILES) lines.push("- ... and " + (files.length - MAX_LISTED_FILES) + " more (see the compare link)");
   return [
@@ -255,9 +324,11 @@ function issueBody(r) {
     "- New deployed SHA: `" + r.deployed_sha + "`",
     "- Last captured SHA: `" + r.last_sha + "`",
     "- Compare: " + (r.compare_url || ""),
+    "- Reason: " + (r.reason || ""),
     "- Matched UI files: " + (r.matched_count ?? files.length),
     "",
     ...lines,
+    ...(inputs.length ? ["", "Capture inputs changed (files the capture reads; full capture):", ...inputs.slice(0, MAX_LISTED_FILES).map((f) => "- `" + f.status + "` `" + f.filename + "`")] : []),
     "",
     "Next step: capture a fresh Default vs Bryce screenshot set and UI flow map for `" + r.short_sha + "`, add it under `site/snapshots/`, update `state/last-capture.json`, rebuild the index with `python3 scripts/build-archive-index.py`, and close this issue.",
     "",
