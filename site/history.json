@@ -1,7 +1,158 @@
 {
-  "count": 3,
-  "latest": "2026-12-18-b6020dde34",
+  "count": 4,
+  "latest": "2026-12-19-6a1a31b212",
   "snapshots": [
+    {
+      "snapshot_id": "2026-12-19-6a1a31b212",
+      "source_repo": "brycejmurrin/f1-game",
+      "deploy_branch": "claude/f1-game-project-26h3ng",
+      "sha": "6a1a31b21220077fa44089d530f498eda5886ba9",
+      "short_sha": "6a1a31b212",
+      "commit_subject": "Merge pull request #13884 from brycejmurrin/train/20261219T0858-13766-13834-13845-13861-13867-13868-13869-13870",
+      "commit_date_utc": "2026-12-19T09:29:34Z",
+      "commit_date_pt": "Sat Dec 19, 2026, 1:29 AM PT",
+      "captured_at_pt": "Sat Dec 19, 2026, 1:48 AM PT",
+      "date_label": "Dec 19, 2026 PT",
+      "backend": "three WebGL2",
+      "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
+      "profiles": {
+        "default": "Apex default settings",
+        "bryce": "Bryce's live settings export (f1-game tests/data)"
+      },
+      "live_url": "https://brycejmurrin.github.io/f1-game/",
+      "compare": {
+        "path": "compare/",
+        "title": "Apex UI \u2014 Default vs Bryce's Settings",
+        "image_format": "webp",
+        "asset_store": "../../assets/"
+      },
+      "flow_map": {
+        "path": "flow-map/",
+        "html": "flow-map/ui-flow-map.html",
+        "png": "flow-map/ui-flow-map.png",
+        "svg": "flow-map/ui-flow-map.svg",
+        "json": "flow-map/ui-flow-map.json",
+        "mmd": "flow-map/ui-flow-map.mmd"
+      },
+      "lint": {
+        "path": "lint/",
+        "summary": "lint/summary.json"
+      },
+      "stats": {
+        "pairs": 209,
+        "portrait_pairs": 63,
+        "landscape_pairs": 73,
+        "desktop_pairs": 73,
+        "changed_pairs": 200,
+        "identical_pairs": 9,
+        "bryce_shaped_pairs": 0,
+        "total_screenshots": 418,
+        "shot_screenshots": 418,
+        "reused_pairs": 0,
+        "skipped_cells": 0,
+        "flow_nodes": 73,
+        "flow_edges": 62,
+        "lint_total": 308,
+        "lint_new": null,
+        "lint_errors": 60
+      },
+      "capture": {
+        "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
+        "seconds": 297,
+        "cells": [
+          {
+            "profile": "default",
+            "form": "desktop",
+            "viewport": "desktop-1280x800"
+          },
+          {
+            "profile": "bryce",
+            "form": "desktop",
+            "viewport": "archive-bryce-desktop-1280x800"
+          },
+          {
+            "profile": "default",
+            "form": "landscape",
+            "viewport": "ios-iphone-landscape"
+          },
+          {
+            "profile": "bryce",
+            "form": "landscape",
+            "viewport": "bryce-standalone"
+          },
+          {
+            "profile": "default",
+            "form": "portrait",
+            "viewport": "ios-iphone-portrait"
+          },
+          {
+            "profile": "bryce",
+            "form": "portrait",
+            "viewport": "bryce-portrait"
+          }
+        ],
+        "skipped": [],
+        "determinism": {
+          "fixedTimeMs": 1767297600000,
+          "seed": 26,
+          "reducedMotion": true,
+          "freezeAnimations": true,
+          "timezoneId": "America/Los_Angeles",
+          "locale": "en-US",
+          "extraViewports": [
+            {
+              "name": "archive-bryce-desktop-1280x800",
+              "context": {
+                "viewport": {
+                  "width": 1280,
+                  "height": 800
+                }
+              },
+              "why": "desktop 1280x800 booted on Bryce's live settings export (archive cell)",
+              "mark": {
+                "bryce": "standalone"
+              }
+            }
+          ],
+          "lint": true,
+          "runner_image": {
+            "os": "ubuntu26",
+            "version": "20261214.36.1"
+          }
+        },
+        "plan": {
+          "mode": "all",
+          "screens": 63
+        },
+        "selection": {
+          "mode": "full",
+          "pt_day": "2026-12-19",
+          "reuse_from": null,
+          "shot": 63,
+          "reused": 0,
+          "fallback": {}
+        },
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50471870004"
+      },
+      "paths": {
+        "meta": "snapshots/2026-12-19-6a1a31b212/meta.json",
+        "compare": "snapshots/2026-12-19-6a1a31b212/compare/",
+        "review": "snapshots/2026-12-19-6a1a31b212/review/",
+        "flow_map_html": "snapshots/2026-12-19-6a1a31b212/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-19-6a1a31b212/flow-map/ui-flow-map.png",
+        "changes": "snapshots/2026-12-19-6a1a31b212/changes/"
+      },
+      "changes": {
+        "path": "changes/",
+        "base": "2026-12-18-b6020dde34",
+        "screens_changed": 46,
+        "changed": 169,
+        "unchanged": 20,
+        "added": 166,
+        "removed": 0,
+        "unstable": 63
+      }
+    },
     {
       "snapshot_id": "2026-12-18-b6020dde34",
       "source_repo": "brycejmurrin/f1-game",

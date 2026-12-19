@@ -71,3 +71,69 @@ test("CLI prints the matrix JSON the gate passes to fromJSON", () => {
   assert.equal(out.matrix.include.length, 3 * (3 + (CFG.hud ? 1 : 0)));
   assert.equal(out.parts.length, out.matrix.include.length);
 });
+
+// ---- a plan failure never blocks a capture (#69, run 50467779997) ----
+import { usablePlan, prevCatalog } from "../scripts/capture/batches.mjs";
+import { spawnSync as run } from "node:child_process";
+
+/** main's site/ + state with a previous snapshot of `screens` (HUD pairs too) in every configured form. */
+function prevSite(screens) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "batches-site-"));
+  const sid = "2026-12-18-aaaaaaaaaa";
+  const comp = path.join(dir, "site/snapshots", sid, "compare");
+  fs.mkdirSync(comp, { recursive: true });
+  const pairs = [...screens, "hudmock-shipped-tv"].flatMap((s) => forms(CFG).map((f) => ({ id: `${s}__${f}`, screen: s, viewport: f, src: {} })));
+  fs.writeFileSync(path.join(comp, "index.html"), `<script id="apex-data" type="application/json">${JSON.stringify({ pairs })}</script>`);
+  fs.mkdirSync(path.join(dir, "state"));
+  fs.writeFileSync(path.join(dir, "state/last-capture.json"), JSON.stringify({ last_captured_sha: "a".repeat(40), snapshot_id: sid }));
+  return { dir, site: path.join(dir, "site"), state: path.join(dir, "state/last-capture.json"), sid };
+}
+
+test("usablePlan: a plan with a catalog is used as is; none/no catalog -> full plan over the previous snapshot's screens", () => {
+  const good = { mode: "some", screens: ["a"], catalog: ["a", "b"] };
+  assert.deepEqual(usablePlan(good, null), { plan: good, fallback: null });
+  const prev = { sid: "S", data: { pairs: [{ id: "a__landscape", screen: "a" }, { id: "b__desktop" }, { id: "hudmock-shipped-tv__landscape", screen: "hudmock-shipped-tv" }] } };
+  assert.deepEqual(prevCatalog(prev), ["a", "b"]);
+  for (const bad of [null, {}, { catalog: [] }]) {
+    const u = usablePlan(bad, prev, new Date("2026-12-19T09:00:00Z"));
+    assert.ok(u.fallback);
+    assert.deepEqual(u.plan, { mode: "all", full: true, screens: ["a", "b"], catalog: ["a", "b"], pt_day: "2026-12-19", reasons: u.plan.reasons });
+  }
+  assert.throws(() => usablePlan(null, null), /no previous snapshot/);
+});
+
+test("gate with no f1-game node_modules: plan.mjs crashes, plan.json is empty, batches still yields the full matrix", () => {
+  const ids = Array.from({ length: 63 }, (_, i) => `s${i}`);
+  const p = prevSite(ids);
+  // f1-game checkout whose menu-screens.mjs requires a dependency that is not installed (playwright
+  // in run 50467779997; a name no machine has here, since this sandbox may have a global playwright).
+  const f1 = path.join(p.dir, "f1-game");
+  fs.mkdirSync(path.join(f1, "tools/ui"), { recursive: true });
+  fs.mkdirSync(path.join(f1, "tests/data"), { recursive: true });
+  fs.writeFileSync(path.join(f1, "tools/ui/menu-screens.mjs"), `import { createRequire } from "node:module"; createRequire(import.meta.url)("archive-test-missing-playwright"); export const SCREENS = [];\n`);
+  fs.writeFileSync(path.join(f1, "tests/data/dom-ownership-baseline.json"), "{}");
+  const plan = path.join(p.dir, "plan.json");
+  // The workflow's Plan step: default shell, no pipefail -> plan.json is just empty.
+  const pl = run("bash", ["-c", `node ${path.join(ROOT, "scripts/capture/plan.mjs")} --f1-game ${f1} --full | tee ${plan}`], { encoding: "utf8" });
+  assert.equal(pl.status, 0);
+  assert.match(pl.stderr, /Cannot find (module|package) 'archive-test-missing-playwright'/);
+  assert.equal(fs.readFileSync(plan, "utf8"), "");
+  const r = run(process.execPath, [path.join(ROOT, "scripts/capture/batches.mjs"), "--plan", plan, "--site", p.site, "--state", p.state], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const out = JSON.parse(r.stdout);
+  assert.match(out.fallback, /empty or unreadable/);
+  assert.equal(out.parts.length, 3 * (6 + (CFG.hud ? 1 : 0)), "full matrix: 6 gallery batches + HUD per form");
+  assert.deepEqual(out.shoot, ids);
+  const rewritten = JSON.parse(fs.readFileSync(plan, "utf8"));
+  assert.equal(rewritten.full, true, "shoot jobs and publish read a full plan");
+  assert.deepEqual(rewritten.catalog, ids);
+});
+
+test("no usable plan and no previous snapshot: batches exits 2 (nothing to fall back to)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "batches-none-"));
+  const plan = path.join(dir, "plan.json");
+  fs.writeFileSync(plan, "");
+  const r = run(process.execPath, [path.join(ROOT, "scripts/capture/batches.mjs"), "--plan", plan, "--state", path.join(dir, "none.json")], { encoding: "utf8" });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /no previous snapshot/);
+});
