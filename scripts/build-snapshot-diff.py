@@ -24,8 +24,9 @@ anti-aliasing / WebP edge fringes. A cell is "changed" when more than MAX_PCT (0
 same-SHA noise bound) of its pixels count as changed. Screens config/capture.json lists as "unstable"
 (3D canvas, noisy run to run) are reported separately, never as changed.
 """
-import argparse, hashlib, html, io, json, os, re, sys
+import argparse, hashlib, html, io, json, os, re, sys, threading
 from collections import deque
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 from PIL import Image
@@ -56,7 +57,8 @@ def to_rgb(im):
 def change_mask(a, b, thr=THRESHOLD, min_neighbors=MIN_NEIGHBORS):
     """(raw, kept) boolean masks. raw: max channel diff > thr. kept: raw pixels with >= min_neighbors raw
     pixels in their 3x3 block (self included), so isolated / 1-px-wide anti-alias fringes drop out."""
-    raw = np.abs(a - b).max(axis=2) > thr
+    d = a - b  # per channel instead of .max(axis=2): same mask, a fraction of the time (#77)
+    raw = (np.abs(d[..., 0]) > thr) | (np.abs(d[..., 1]) > thr) | (np.abs(d[..., 2]) > thr)
     p = np.pad(raw.astype(np.uint8), 1)
     h, w = raw.shape
     n = sum(p[dy:dy + h, dx:dx + w] for dy in range(3) for dx in range(3))
@@ -100,15 +102,17 @@ def regions(mask, block=BLOCK, max_boxes=MAX_BOXES):
 
 def heatmap(after, raw, kept):
     """After image greyed and dimmed; noise-only pixels faint blue, counted changes red -> yellow by strength."""
-    g = after.mean(axis=2, keepdims=True) * 0.35 + 20
+    # == after.mean(axis=2): the sum of three ints is exact in float64, so the result is bit-identical (and faster)
+    g = (after[..., 0] + after[..., 1] + after[..., 2]).astype(np.float64)[..., None] / 3 * 0.35 + 20
     out = np.repeat(g, 3, axis=2)
     out[raw & ~kept] = (60, 110, 200)
     out[kept] = (235, 40, 30)
     return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
 
 
-def diff_images(before, after, thr=THRESHOLD, min_neighbors=MIN_NEIGHBORS, max_pct=MAX_PCT):
-    """Diff two PIL images. A size change resizes `before` onto `after`'s size and always counts as changed."""
+def diff_images(before, after, thr=THRESHOLD, min_neighbors=MIN_NEIGHBORS, max_pct=MAX_PCT, lazy_heat=False):
+    """Diff two PIL images. A size change resizes `before` onto `after`'s size and always counts as changed.
+    lazy_heat: "heat" is a function that draws the heatmap (only changed cells need one)."""
     resized = before.size != after.size
     if resized:
         before = before.resize(after.size, Image.BILINEAR)
@@ -122,7 +126,7 @@ def diff_images(before, after, thr=THRESHOLD, min_neighbors=MIN_NEIGHBORS, max_p
         "resized": resized,
         "size": list(after.size),
         "boxes": regions(kept),
-        "heat": heatmap(b, raw, kept),
+        "heat": (lambda: heatmap(b, raw, kept)) if lazy_heat else heatmap(b, raw, kept),
     }
 
 
@@ -133,9 +137,10 @@ def cas_put(store, data, ext=".webp"):
     path = os.path.join(store, name)
     if not os.path.exists(path):
         os.makedirs(store, exist_ok=True)
-        with open(path + ".tmp", "wb") as f:
+        tmp = f"{path}.{os.getpid()}.{threading.get_ident()}.tmp"  # diff_cells writes from several threads
+        with open(tmp, "wb") as f:
             f.write(data)
-        os.replace(path + ".tmp", path)
+        os.replace(tmp, path)
     return name
 
 
@@ -271,10 +276,12 @@ def contact_sheet(rows, out_dir, limit=24, th=150):
     return "contact.webp"
 
 
-def diff_cells(cur, old, store, unstable=()):
-    """Rows for every cell key in either side, biggest change first (see SCHEMA in the README)."""
-    rows = []
-    for key in sorted(set(cur) | set(old)):
+def diff_cells(cur, old, store, unstable=(), workers=None):
+    """Rows for every cell key in either side, biggest change first (see SCHEMA in the README).
+    Cells are diffed on a thread pool (PIL decode/encode and numpy release the GIL); the rows do not
+    depend on the order they finish in."""
+
+    def one(key):
         c, o = cur.get(key), old.get(key)
         e = c or o
         row = {k: e[k] for k in ("key", "id", "screen", "label", "area", "form", "profile")}
@@ -296,12 +303,12 @@ def diff_cells(cur, old, store, unstable=()):
                     small = min(bi.size, ai.size)
                     bi, ai = bi.resize(small, Image.LANCZOS), ai.resize(small, Image.LANCZOS)
                     row["note"] = "compared at thumbnail size"
-                d = diff_images(bi, ai)
+                d = diff_images(bi, ai, lazy_heat=True)
                 row.update(pct=d["pct"], raw_pct=d["raw_pct"], size=d["size"], boxes=d["boxes"],
                            resized=d["resized"], res="thumb" if "thumb" in (c["res"], o["res"]) else "full")
                 if d["changed"]:
                     buf = io.BytesIO()
-                    d["heat"].save(buf, "WEBP", quality=70, method=4)
+                    d["heat"]().save(buf, "WEBP", quality=70, method=4)
                     if d["resized"]:
                         bi = bi.resize(ai.size, Image.BILINEAR)
                     row.update(status="changed", before=store.ref(o["path"]), after=store.ref(c["path"]),
@@ -312,7 +319,11 @@ def diff_cells(cur, old, store, unstable=()):
                     row.pop("boxes", None)
         if row["unstable"] and row["status"] == "changed":
             row["status"] = "unstable"
-        rows.append(row)
+        return row
+
+    keys = sorted(set(cur) | set(old))
+    with ThreadPoolExecutor(max_workers=workers or min(8, os.cpu_count() or 1)) as pool:
+        rows = list(pool.map(one, keys))
     rows.sort(key=lambda r: (-(r.get("pct") or 0), r["key"]))
     return rows
 

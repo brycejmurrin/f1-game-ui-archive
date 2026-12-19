@@ -196,9 +196,30 @@ def measure(path_a, path_b, threshold=THRESHOLD, dim=MEASURE_DIM):
     return pct, [round(xs.min() / w, 4), round(ys.min() / h, 4), round((xs.max() + 1) / w, 4), round((ys.max() + 1) / h, 4)]
 
 
-def compare_images(cur, prev, min_pct=MIN_PCT):
-    """Per (screen, cell): status new | changed | same, pct and bbox vs prev; plus removed keys."""
+def measured_from_changes(doc):
+    """{(screen, "profile/form"): (changed, pct, bbox)} from a build-snapshot-diff.py changes.json, so the
+    digest reuses the publish's one diff pass instead of decoding and measuring every pair again (#77).
+    changed: the diff's verdict (unstable screens count as changed here; the digest sorts them apart)."""
     out = {}
+    for r in (doc or {}).get("rows") or []:
+        if r.get("status") not in ("changed", "unstable", "unchanged") or r.get("pct") is None:
+            continue
+        bbox = None
+        w, h = (r.get("size") or [0, 0])[:2]
+        boxes = r.get("boxes") or []
+        if boxes and w and h:
+            x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)
+            x1 = max(b[0] + b[2] for b in boxes); y1 = max(b[1] + b[3] for b in boxes)
+            bbox = [round(x0 / w, 4), round(y0 / h, 4), round(min(x1, w) / w, 4), round(min(y1, h) / h, 4)]
+        out[(r["screen"], f"{r['profile']}/{r['form']}")] = (r["status"] != "unchanged", round(float(r["pct"]), 2), bbox)
+    return out
+
+
+def compare_images(cur, prev, min_pct=MIN_PCT, measured=None):
+    """Per (screen, cell): status new | changed | same, pct and bbox vs prev; plus removed keys.
+    measured: {key: (changed, pct, bbox)} already known (measured_from_changes); other keys are measured here."""
+    out = {}
+    measured = measured or {}
     for k, r in cur.items():
         p = prev.get(k)
         if p is None:
@@ -206,7 +227,11 @@ def compare_images(cur, prev, min_pct=MIN_PCT):
             continue
         res = {"status": "same", "pct": 0.0, "bbox": None, "prev": p, "hash_changed": r["hash"] != p["hash"]}
         if res["hash_changed"]:
-            if r["local"] and p["local"]:
+            if k in measured:
+                changed, res["pct"], res["bbox"] = measured[k]
+                if changed:
+                    res["status"] = "changed"
+            elif r["local"] and p["local"]:
                 pct, bbox = measure(r["local"], p["local"])
                 res["pct"], res["bbox"] = pct, bbox
                 if pct >= min_pct:
@@ -275,12 +300,13 @@ def grid_columns(viewport):
     return 4 if viewport == "portrait" else 2
 
 
-def contact_sheets(items, title, per_sheet=12, max_sheets=None):
-    """Render items [(rec, caption, bbox)] into SHEET_W-wide grid images; returns [(PIL.Image, n_items)]."""
+def contact_sheets(items, title, per_sheet=12, max_sheets=None, cols=None):
+    """Render items [(rec, caption, bbox)] into SHEET_W-wide grid images; returns [(PIL.Image, n_items)].
+    cols: tiles per row (default grid_columns() of the viewport)."""
     from PIL import Image, ImageDraw
     if not items:
         return []
-    cols = grid_columns(items[0][0]["viewport"])
+    cols = cols or grid_columns(items[0][0]["viewport"])
     gap, label_h, head_h = 8, 58, 64
     tw = (SHEET_W - gap * (cols + 1)) // cols
     aspect = {"portrait": 852 / 393, "landscape": 393 / 852, "desktop": 800 / 1280}[items[0][0]["viewport"]]
@@ -305,7 +331,7 @@ def contact_sheets(items, title, per_sheet=12, max_sheets=None):
             sheet.paste(im, (x + (tw - im.size[0]) // 2, y + (th - im.size[1]) // 2))
             n = pi * per_sheet + i + 1
             dr.text((x + 4, y + th + 4), _clip(f"{n}. {rec['screen']}", f_lab, tw - 8), fill=(240, 240, 244), font=f_lab)
-            dr.text((x + 4, y + th + 32), _clip(caption, f_sub, tw - 8), fill=(255, 120, 100) if "%" in caption or "new" in caption else (170, 170, 180), font=f_sub)
+            dr.text((x + 4, y + th + 32), _clip(caption, f_sub, tw - 8), fill=(255, 120, 100) if any(w in caption for w in ("%", "new", "changed", "alias of", "variant of")) else (170, 170, 180), font=f_sub)
         out.append((sheet, len(page)))
     return out
 
@@ -316,6 +342,11 @@ def _clip(text, fnt, w):
     while text and fnt.getlength(text + "…") > w:
         text = text[:-1]
     return text + "…"
+
+
+def save_webp(im, path, quality=45):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    im.save(path, "WEBP", quality=quality, method=6)
 
 
 def save_jpeg(im, path, quality=72):
