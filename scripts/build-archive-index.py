@@ -174,14 +174,19 @@ def flow_files(m):
     fm = m.get("flow_map") or {}
     d = m.get("_path")
     if d is None:
-        return {k: fm[k] for k in ("html", "png") if fm.get(k)}
+        return {k: fm[k] for k in ("html", "png", "webp") if fm.get(k)}
     out = {}
-    for k in ("html", "png"):
+    for k in ("html", "png", "webp"):
         for rel in (fm.get(k), f"flow-map/ui-flow-map.{k}"):
             if rel and (Path(d) / rel).is_file():
                 out[k] = rel
                 break
     return out
+
+
+def flow_image_key(fm):
+    """The flow-map still the index links: the lossless WebP when the snapshot has one (#90 F), else the PNG."""
+    return "webp" if fm.get("webp") else "png"
 
 
 def lint_summary(m):
@@ -284,7 +289,7 @@ def hero(m):
 {changes_link(sid, changes_info(m), '<a class="btn secondary" href="{}">What changed ({})</a>')}
 <a class="btn secondary" href="./snapshots/{e(sid)}/{REVIEW_DIR}">Review</a>
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Flow map</a>')}
-{flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">Flow map PNG</a>')}
+{flow_link(sid, fm, flow_image_key(fm), '<a class="btn secondary" href="{}">Flow map image</a>')}
 {digest_link(m, '<a class="btn secondary" href="{}">Digest</a>')}
 {all_screens_link(m, '<a class="btn secondary" href="{}">All screens (sheets)</a>')}
 {lint_badge(sid, lint_summary(m), hero=True)}
@@ -314,7 +319,7 @@ def history_item(m, latest=False):
 <a href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Compare site</a>
 {changes_link(sid, changes_info(m), '<a href="{}">What changed ({})</a>')}
 {flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
-{flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
+{flow_link(sid, fm, flow_image_key(fm), '<a href="{}">Flow image</a>')}
 {digest_link(m, '<a href="{}">Digest</a>')}
 {all_screens_link(m, '<a href="{}">All screens</a>')}
 {lint_badge(sid, lint_summary(m))}
@@ -387,6 +392,7 @@ def main():
             "review": f"snapshots/{sid}/{REVIEW_DIR}",
             "flow_map_html": f"snapshots/{sid}/{fm['html']}" if fm.get("html") else None,
             "flow_map_png": f"snapshots/{sid}/{fm['png']}" if fm.get("png") else None,
+            "flow_map_webp": f"snapshots/{sid}/{fm['webp']}" if fm.get("webp") else None,
             "changes": f"snapshots/{sid}/changes/" if changes_info(m) else None,
         }
         if changes_info(m):
