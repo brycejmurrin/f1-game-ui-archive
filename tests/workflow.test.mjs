@@ -115,6 +115,18 @@ test("force_capture re-archives an already-captured SHA: gate does not short-cir
   assert.match(publish, /publish\.py capture [^\n]*"\$\{extra\[@\]\}"/);
 });
 
+test("accept_gate (#77): a workflow_dispatch input passed to the capture, honoured only with force_capture", () => {
+  const det = read("detect-ui-changes.yml");
+  assert.match(det, /workflow_dispatch:\n\s+inputs:[\s\S]*?accept_gate:\n\s+description:[^\n]*\n\s+type: boolean\n\s+default: false/);
+  assert.match(jobs(det).capture, /accept_gate: \$\{\{ inputs\.accept_gate == true \}\}/);
+  const cap = read("capture-snapshot.yml");
+  assert.match(cap, /workflow_call:\n\s+inputs:[\s\S]*?accept_gate:\n\s+type: boolean\n\s+default: false/);
+  const { publish } = jobs(cap);
+  assert.match(publish, /ACCEPT_GATE: \$\{\{ inputs\.force_capture && inputs\.accept_gate && 'true' \|\| 'false' \}\}/);
+  assert.match(publish, /publish_gate\.py --site site --snapshot "\$sid" --prev "\$prev"/);
+  assert.match(publish, /cat gate\.md/, "the failure comment carries the gate's reasons");
+});
+
 test("f1-game code runs only in jobs without a write token (#37)", () => {
   const j = jobs(read("capture-snapshot.yml"));
   assert.match(j.shoot, /capture\/capture\.mjs/);
