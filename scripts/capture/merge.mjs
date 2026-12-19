@@ -39,7 +39,29 @@ export function mergeSummaries(parts) {
       shots: huds.reduce((n, h) => n + (h.shots || 0), 0),
       page_errors: huds.flatMap((h) => h.page_errors || []),
     } : null,
+    catalog: [...new Set(parts.flatMap((p) => p.catalog || []))],
+    started_at: parts.map((p) => p.started_at).filter(Boolean).sort()[0] ?? first.started_at,
+    selection: mergeSelection(parts.map((p) => p.selection ?? null)),
     parts: Object.fromEntries(parts.map((p, i) => [p._form || String(i), { seconds: p.seconds || 0, hud_seconds: p.hud?.seconds ?? null, shots: p.shots || 0 }])),
+  };
+}
+
+/**
+ * One capture.mjs --plan selection from several parts. capture.mjs judges reuse over every
+ * configured form, so the parts of one run agree on mode, reuse source and reused screens; they
+ * differ only in what each shot. Throws when they disagree: publish.py would carry a reused
+ * screen's pairs over a form that shot it fresh.
+ */
+export function mergeSelection(sels) {
+  if (sels.every((s) => !s)) return null;
+  if (sels.some((s) => !s)) throw new Error("some parts ran with --plan and some without");
+  const key = (s) => JSON.stringify([s.mode, s.pt_day, s.plan_mode, s.reuse_from, [...(s.reused || [])].sort()]);
+  const keys = new Set(sels.map(key));
+  if (keys.size !== 1) throw new Error(`parts disagree on the re-capture selection: ${[...keys].join(" vs ")}`);
+  return {
+    ...sels[0],
+    shot: [...new Set(sels.flatMap((s) => s.shot || []))],
+    fallback: Object.assign({}, ...sels.map((s) => s.fallback || {})),
   };
 }
 

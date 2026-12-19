@@ -8,10 +8,12 @@ name: Capture snapshot
 #            (#33): skip when a newer deploy is queued or main's state shows no UI change
 #            since this SHA's base; `already` when main already archived this SHA, so a
 #            re-run or a duplicate dispatch only redeploys Pages and closes the issue.
+#            Plans the selective re-capture once (plan.mjs, #25) for all shoot jobs.
 #   shoot    one job per form (#40): f1-game code runs here, with a read-only token that
-#            is not persisted in .git/config (#37). Uploads capture-part-<form>.
+#            is not persisted in .git/config (#37). capture.mjs --plan reuses unchanged
+#            screens from main's previous snapshot. Uploads capture-part-<form>.
 #   publish  the only job with a write token; runs archive code only (f1-game is fetched
-#            for `git log` and plan.mjs's file reads, never executed). Merges the parts,
+#            for `git log`, never executed). Merges the parts (one selection, merge.mjs),
 #            publish.py (idempotent per SHA), push, Pages + CI dispatch, close the issue.
 #   report   when shoot or publish failed: comments the reason on the rolling issue.
 
@@ -94,11 +96,37 @@ jobs:
           fi
           printf 'skip=%s\nalready=%s\nreason=%s\nsnapshot_id=%s\n' "$skip" "$already" "$reason" "$sid" | tee -a "$GITHUB_OUTPUT"
 
+      # Plan the re-capture once (#25), here, so every form's shoot job uses the same plan
+      # (same PT day, same last_full_pt_day) and they agree on what to reuse. plan.mjs only
+      # reads f1-game's files; this job holds no write token either way.
+      - name: Fetch f1-game at the deployed SHA (read only)
+        id: f1game
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        run: |
+          git init -q f1-game
+          git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
+          for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
+          git -C f1-game checkout -q FETCH_HEAD
+
+      # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json, which
+      # capture.mjs treats as a full capture instead of failing the run.
+      - name: Plan (selective re-capture)
+        id: plan
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        env:
+          FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
+        run: |
+          extra=()
+          if [ "$FORCE" = true ]; then extra=(--full); fi
+          node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json "${extra[@]}" | tee plan.json
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
         with:
           name: gate-detect-result
-          path: detect-result.json
+          path: |
+            detect-result.json
+            plan.json
 
   shoot:
     name: Shoot ${{ matrix.form }}
@@ -153,9 +181,15 @@ jobs:
           [ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
 
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: gate-detect-result
+
+      # The gate's plan; reuse is judged over every configured form (capture.mjs), so the three
+      # parts agree on which screens come from the previous snapshot in main's site/.
       - name: Capture
         id: capture
-        run: node scripts/capture/capture.mjs --f1-game f1-game --out "capture-part-${{ matrix.form }}" --sha "$SHA" --forms "${{ matrix.form }}"
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out "capture-part-${{ matrix.form }}" --sha "$SHA" --forms "${{ matrix.form }}" --plan plan.json
 
       - name: Record step outcomes for the failure comment
         if: always()
@@ -214,8 +248,8 @@ jobs:
         if: needs.gate.outputs.already != 'true'
         run: node scripts/capture/merge.mjs --out capture --timeout-minutes "$SHOOT_TIMEOUT" parts/capture-part-*
 
-      # Archive code only: f1-game is fetched for `git log` (publish.py) and file reads
-      # (plan.mjs); nothing from it is executed in this job.
+      # Archive code only: f1-game is fetched for `git log` (publish.py); nothing from it is
+      # executed in this job. plan.json is the gate's (downloaded above).
       - name: Fetch f1-game at the deployed SHA (read only)
         id: f1game
         if: needs.gate.outputs.already != 'true'
@@ -224,11 +258,6 @@ jobs:
           git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
           for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
           git -C f1-game checkout -q FETCH_HEAD
-
-      - name: Plan (selective re-capture, recorded only)
-        id: plan
-        if: needs.gate.outputs.already != 'true'
-        run: node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json | tee plan.json
 
       - name: Install Pillow + numpy (compare-site build)
         if: needs.gate.outputs.already != 'true'

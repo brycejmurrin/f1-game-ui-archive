@@ -116,3 +116,16 @@ test("f1-game code runs only in jobs without a write token (#37)", () => {
     }
   }
 });
+
+test("selective re-capture (#25) x per-form jobs (#40): one plan from the gate, one reuse decision", () => {
+  const j = jobs(read("capture-snapshot.yml"));
+  assert.match(j.gate, /scripts\/capture\/plan\.mjs/, "the gate plans once");
+  assert.match(j.gate, /plan\.json/, "and uploads the plan with its artifact");
+  assert.match(j.shoot, /capture\.mjs [^\n]*--forms [^\n]*--plan plan\.json/, "every form shoots the gate's plan");
+  assert.doesNotMatch(j.shoot, /plan\.mjs/, "no per-form planning (a PT-midnight split would disagree)");
+  assert.doesNotMatch(j.publish, /plan\.mjs/, "publish records the gate's plan, not a new one");
+  // capture.mjs judges reuse over every configured form, not --forms, so the parts agree.
+  const cap = fs.readFileSync(path.join(ROOT, "scripts/capture/capture.mjs"), "utf8");
+  assert.match(cap, /selectScreens\(\{[^}]*forms: pairForms\(cfg\.cells\)/);
+  assert.match(cap, /selectHud\(\{[^}]*forms: pairForms\(planHud\(cfg\.hud, \{\}\)/);
+});

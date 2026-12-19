@@ -8,16 +8,78 @@ meta.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.
 updates state/last-capture.json and rebuilds the landing pages. Never deletes anything.
 Prints the snapshot id on stdout.
 
+Selective captures (capture.mjs --plan, #5 section 5): every screen capture.json lists under
+selection.reused is filled from the previous snapshot (selection.reuse_from): its compare entries
+point at the same content-addressed site/assets/ images, so the new snapshot still shows the full
+set without re-shooting. state/last-capture.json records the run's plan mode and PT day; only a
+full run moves last_full_pt_day, which plan.mjs's daily safety net reads.
+
 Idempotent per SHA (#33): when state/last-capture.json already names this SHA, or a
 site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothing and
 exits 0, so a re-run or a queued duplicate never mints a second snapshot for one SHA.
 """
-import argparse, datetime, glob, json, os, subprocess, sys
+import argparse, datetime, glob, importlib.util, json, os, re, subprocess, sys
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 PT = ZoneInfo("America/Los_Angeles")
+ASSET_SRC_RE = re.compile(r"^\.\./\.\./\.\./assets/[0-9a-f]{64}\.webp$")  # capture.mjs ASSET_SRC_RE
+DATA_RE = re.compile(r'(<script id="apex-data" type="application/json">)(.*?)(</script>)', re.S)
+DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(ROOT, "scripts", name + ".py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def read_compare(path):
+    m = DATA_RE.search(open(path, encoding="utf-8").read())
+    if not m:
+        raise ValueError(f"{path}: no apex-data block")
+    return json.loads(m.group(2))
+
+
+def carried_entries(site, sid, screens):
+    """The previous snapshot's pair entries for `screens`, each image checked in the asset store."""
+    comp = os.path.join(site, "snapshots", sid, "compare")
+    data = read_compare(os.path.join(comp, "index.html"))
+    want = set(screens)
+    out = [e for e in data.get("pairs", []) if e.get("screen") in want]
+    for e in out:
+        for k, src in (e.get("src") or {}).items():
+            if not ASSET_SRC_RE.match(src or "") or not os.path.isfile(os.path.normpath(os.path.join(comp, src))):
+                raise SystemExit(f"reused screen {e['screen']}: {k} image {src} is not in {site}/assets; not publishing")
+    got = {e["screen"] for e in out}
+    if want - got:
+        raise SystemExit(f"previous snapshot {sid} has no entries for reused screen(s) {sorted(want - got)}; not publishing")
+    return data, out
+
+
+def merge_compare(data, carried, order, vps):
+    """Add carried pair entries to a compare data doc; re-rank and recompute the summary."""
+    rank = {s: i for i, s in enumerate(order)}
+    vp_rank = {v: i for i, v in enumerate(vps)}
+    pairs = [e for e in data.get("pairs", []) if e["id"] not in {c["id"] for c in carried}] + [dict(c) for c in carried]
+    for e in pairs + data.get("singles", []):
+        e["order"] = rank.get(e["screen"], len(order))
+    pairs.sort(key=lambda e: (e["order"], vp_rank.get(e["viewport"], 99)))
+    for i, e in enumerate(pairs):
+        e["playIndex"] = i
+    changed = [e for e in pairs if not e.get("identical")]
+    s = dict(data.get("summary", {}))
+    s.update({
+        "pairs": len(pairs), "pairsByViewport": {v: sum(1 for e in pairs if e["viewport"] == v) for v in vps},
+        "changedPairs": len(changed), "identicalPairs": len(pairs) - len(changed),
+        "bryceShapedPairs": sum(1 for e in pairs if e.get("bryceShaped")),
+        "alignedPairs": [e["id"] for e in pairs if e.get("align")],
+        "reusedPairs": len(carried),
+    })
+    data = dict(data, pairs=pairs, summary=s)
+    return data
 
 
 def git(d, *a):
@@ -70,22 +132,66 @@ def main():
     snap = os.path.join(args.site, "snapshots", sid)
     if os.path.exists(snap):
         sys.exit(f"snapshot {sid} already exists; not overwriting")
+    sel = cap.get("selection") or {}
+    reused = list(sel.get("reused") or [])
+    prev_data, carried = carried_entries(args.site, sel.get("reuse_from") or "", reused) if reused else (None, [])
+    order = cap.get("catalog") or cap.get("screens") or []
+    base_flow = json.load(open(os.path.join(args.capture, "ui-flow-map.json")))
+    if carried:  # reused screens join the flow map with the previous snapshot's label and area
+        have = {n["id"] for n in base_flow["nodes"]}
+        for e in carried:
+            if e["screen"] not in have:
+                base_flow["nodes"].append({"id": e["screen"], "label": e.get("label") or e["screen"],
+                                           "category": e.get("area") or "Mode Flows", "bryceShaped": bool(e.get("bryceShaped"))})
+                have.add(e["screen"])
+        rank = {sid_: i for i, sid_ in enumerate(order)}
+        base_flow["nodes"].sort(key=lambda n: rank.get(n["id"], len(order)))
     comp = os.path.join(snap, "compare")
     os.makedirs(comp)
-    manifest = os.path.join(args.capture, "compare-manifest.json")
-    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-compare-site.py"),
-                    "--gallery", args.capture, "--flowmap", os.path.join(args.capture, "ui-flow-map.json"),
-                    "--mode", "linked", "--linked-dir", comp, "--manifest", manifest,
-                    "--asset-store", os.path.join(args.site, "assets"), "--asset-url", "../../../assets/"],
-                   check=True, stdout=subprocess.DEVNULL)
+    bcs = load_script("build-compare-site")
+    if cap["shots"]:
+        manifest = os.path.join(args.capture, "compare-manifest.json")
+        flow_in = os.path.join(args.capture, "ui-flow-map.publish.json")
+        with open(flow_in, "w") as f:
+            json.dump(base_flow, f)
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-compare-site.py"),
+                        "--gallery", args.capture, "--flowmap", flow_in,
+                        "--mode", "linked", "--linked-dir", comp, "--manifest", manifest,
+                        "--asset-store", os.path.join(args.site, "assets"), "--asset-url", "../../../assets/"],
+                       check=True, stdout=subprocess.DEVNULL)
+        data = read_compare(os.path.join(comp, "index.html"))
+    else:  # every screen reused: the previous page's settings, none of its entries
+        data = dict(prev_data, pairs=[], singles=[])
+    if carried:
+        data = merge_compare(data, carried, order, bcs.VPS)
+        meta_doc = {k: v for k, v in data.items() if k not in ("pairs", "singles", "linked")}
+        meta_doc["build"] = cap.get("f1_game_build") or data.get("build")
+        if not cap["shots"]:  # header time is this build's, not the previous page's
+            meta_doc["generatedAt"] = now.isoformat(timespec="seconds")
+            if hasattr(bcs, "format_pacific"):
+                meta_doc["generatedAtPT"] = bcs.format_pacific(now)
+        with open(os.path.join(comp, "index.html"), "w", encoding="utf-8") as f:
+            f.write(bcs.render(meta_doc, data["pairs"], data.get("singles", []), True))
     # Same flow-map set as the seed snapshot: ui-flow-map.{json,mmd,svg,html,png} (pure Python, no browser).
-    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-flow-map.py"), "--base", os.path.join(args.capture, "ui-flow-map.json"),
-                    "--gallery", args.capture, "--out", os.path.join(snap, "flow-map"), "--png"], check=True, stdout=subprocess.DEVNULL)
+    bfm = load_script("build-flow-map")
+    flow = bfm.build(base_flow, args.capture)
+    for n in flow["nodes"]:  # verifiedLive of a reused screen: the forms its reused pairs cover
+        vps = {e["viewport"] for e in carried if e["screen"] == n["id"]}
+        if vps:
+            n["verifiedLive"] = [bfm.VP_LABEL[v] for v in bfm.VPS if v in vps or bfm.VP_LABEL[v] in n.get("verifiedLive", [])]
+    flow["stats"]["verifiedLiveNodes"] = sum(1 for n in flow["nodes"] if n.get("verifiedLive"))
+    flow["stats"]["notVerifiedLive"] = len(flow["nodes"]) - flow["stats"]["verifiedLiveNodes"]
+    flow["stats"]["verifiedAllThreeViewports"] = sum(1 for n in flow["nodes"] if len(n.get("verifiedLive", [])) == 3)
+    with open(os.devnull, "w") as devnull:
+        out, sys.stdout = sys.stdout, devnull
+        try:
+            bfm.write_all(flow, os.path.join(snap, "flow-map"), png=True)
+        finally:
+            sys.stdout = out
     flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "svg", "json", "mmd")
                   if os.path.isfile(os.path.join(snap, "flow-map", f"ui-flow-map.{ext}"))}
-    flow = json.load(open(os.path.join(snap, "flow-map", "ui-flow-map.json")))
 
-    s = json.load(open(manifest)).get("summary", {})
+    s = data.get("summary", {})
     byvp = s.get("pairsByViewport", {})
     plan = None  # recorded only: a missing or truncated plan.json never blocks publishing
     if args.plan and os.path.isfile(args.plan):
@@ -99,9 +205,28 @@ def main():
         "portrait_pairs": byvp.get("portrait", 0), "landscape_pairs": byvp.get("landscape", 0), "desktop_pairs": byvp.get("desktop", 0),
         "changed_pairs": s.get("changedPairs", 0), "identical_pairs": s.get("identicalPairs", 0),
         "bryce_shaped_pairs": s.get("bryceShapedPairs", 0),
-        "total_screenshots": cap["shots"], "skipped_cells": len(cap["skipped"]),
+        "total_screenshots": 2 * s.get("pairs", 0) + len(data.get("singles", [])),
+        "shot_screenshots": cap["shots"], "reused_pairs": len(carried), "skipped_cells": len(cap["skipped"]),
         "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
     }
+    # Plan mode + PT day for the daily safety net. No selection (no --plan) = everything shot = full.
+    run_mode = "selective" if sel.get("mode") == "selective" else "full"
+    run_day = sel.get("pt_day") if DAY_RE.match(str(sel.get("pt_day") or "")) else None
+    if not run_day:
+        try:
+            run_day = f"{datetime.datetime.fromisoformat(cap['started_at'].replace('Z', '+00:00')).astimezone(PT):%Y-%m-%d}"
+        except (KeyError, TypeError, ValueError):
+            run_day = f"{now.astimezone(PT):%Y-%m-%d}"
+    try:
+        with open(args.state) as f:
+            prev_state = json.load(f)
+    except (OSError, ValueError):
+        prev_state = {}
+    prev_full = prev_state.get("last_full_pt_day")
+    if not prev_full and "plan" not in prev_state:  # states from before this field: every run was full
+        m = re.match(r"(\d{4}-\d{2}-\d{2})\b.*\bPT$", str(prev_state.get("captured_at_pt") or ""))
+        prev_full = m and m.group(1)
+    last_full = run_day if run_mode == "full" else prev_full
     meta = {
         "snapshot_id": sid, "source_repo": "brycejmurrin/f1-game", "deploy_branch": args.deploy_branch,
         "sha": sha, "short_sha": short, "commit_subject": subject,
@@ -118,6 +243,8 @@ def main():
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
             "seconds": cap["seconds"], "cells": cap["cells"], "skipped": cap["skipped"],
             "determinism": cap.get("determinism"), "plan": plan and {"mode": plan.get("mode"), "screens": len(plan.get("screens") or [])},
+            "selection": {"mode": run_mode, "pt_day": run_day, "reuse_from": sel.get("reuse_from"),
+                          "shot": len(cap.get("screens") or []), "reused": len(reused), "fallback": sel.get("fallback") or {}},
             "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
         },
     }
@@ -128,7 +255,10 @@ def main():
         "last_captured_sha": sha, "short_sha": short, "snapshot_id": sid,
         "captured_at_pt": now.astimezone(PT).strftime("%Y-%m-%d %I:%M %p PT"),
         "backend": "three WebGL2", "live_url": "https://brycejmurrin.github.io/f1-game/", "stats": stats,
+        "plan": {"mode": run_mode, "pt_day": run_day},
     }
+    if last_full:
+        state["last_full_pt_day"] = last_full
     with open(args.state, "w") as f:
         json.dump(state, f, indent=2)
         f.write("\n")

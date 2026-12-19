@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mergeSummaries, mergeFlows, mergeSteps, overBudget } from "../scripts/capture/merge.mjs";
+import { mergeSummaries, mergeSelection, mergeFlows, mergeSteps, overBudget } from "../scripts/capture/merge.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHA = "a".repeat(40);
@@ -36,6 +36,30 @@ test("skips are concatenated and a non-zero layout-audit exit wins, so publish.p
 
 test("parts of different SHAs are never merged", () => {
   assert.throws(() => mergeSummaries([part("landscape"), part("desktop", { sha: "b".repeat(40) })]), /disagree on the SHA/);
+});
+
+// Selective re-capture (#25) x per-form jobs (#40): every part judges reuse over all forms.
+const sel = (o = {}) => ({ mode: "selective", pt_day: "2026-12-18", plan_mode: "some", reuse_from: "2026-12-18-abc",
+  shot: ["title"], reused: ["settings", "careerhub"], fallback: {}, ...o });
+
+test("selection: parts agree on what is reused; shots and fallbacks are unioned", () => {
+  const m = mergeSummaries([
+    part("landscape", { selection: sel(), catalog: ["title", "settings", "careerhub"], started_at: "2026-12-18T10:00:05Z" }),
+    part("desktop", { selection: sel({ reused: ["careerhub", "settings"], fallback: { title: "x" } }), catalog: ["title", "settings", "careerhub"], started_at: "2026-12-18T10:00:01Z" }),
+  ]);
+  assert.deepEqual(m.selection.reused, ["settings", "careerhub"]);
+  assert.deepEqual(m.selection.shot, ["title"]);
+  assert.deepEqual(m.selection.fallback, { title: "x" });
+  assert.equal(m.started_at, "2026-12-18T10:00:01Z", "earliest part start: publish.py derives the PT day from it");
+  assert.deepEqual(m.catalog, ["title", "settings", "careerhub"]);
+});
+
+test("selection: parts that disagree on reuse are never merged (publish.py would carry over fresh shots)", () => {
+  assert.throws(() => mergeSelection([sel(), sel({ reused: ["settings"] })]), /disagree on the re-capture selection/);
+  assert.throws(() => mergeSelection([sel(), sel({ mode: "full", reused: [] })]), /disagree/);
+  assert.throws(() => mergeSelection([sel(), null]), /--plan and some without/);
+  assert.equal(mergeSelection([null, null]), null);
+  assert.equal(mergeSummaries([part("landscape"), part("desktop")]).selection, null);
 });
 
 test("flow maps: nodes unioned by id, edges deduplicated", () => {
