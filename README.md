@@ -17,6 +17,8 @@ scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it a
 scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
+scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
+config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
 scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
 config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
 site/                         What GitHub Pages serves
@@ -31,6 +33,8 @@ site/                         What GitHub Pages serves
     meta.json                 Snapshot metadata
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
+    changes/                  What changed vs the previous snapshot: index.html + changes.json
+                              (changes/vs-<older-sid>/ for pairs listed in config/snapshot-diff.json)
     flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots get the same set
                               from scripts/build-flow-map.py (pure Python + Pillow, no browser); the
                               landing page shows each flow-map button when its file exists
@@ -70,6 +74,23 @@ First end-to-end automated run: [run 50411148951](https://github.com/brycejmurri
 
 Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (the portrait form added since) scales the capture line roughly linearly.
 
+## What changed since the last snapshot
+
+Every snapshot after the first has a **changes page**, `snapshots/<id>/changes/`, linked from its landing-page row ("What changed (N changed cells)") and from the top of its compare site. It lists only the screen x cell images (screen id x form x profile) that changed against the previous snapshot, biggest change first. Each one opens in **Wipe** (drag sideways or use the slider; a vertical swipe still scrolls the page), **Overlay** (fade slider), **Before**, **After** and **Heatmap**, with the changed regions boxed. Unchanged, new, gone and 3D-canvas cells are collapsed into counts underneath. Form and profile chips filter the list. Built for touch at 852x393 / 393x852 (iPhone 15).
+
+`scripts/build-snapshot-diff.py` builds it (Pillow + numpy, about 10 s for the three seed snapshots). `publish.py` runs it for every new automated snapshot, before the landing pages are rebuilt; without arguments it backfills every snapshot that lacks a current `changes/changes.json` (`--force` recomputes). Results live next to the page in `changes.json` (status, percent, region boxes, image URLs per cell); `history.json` carries the counts under `changes`. To diff a snapshot against an older one too, add `{ "snapshot": "<id>", "base": "<older id>" }` to `config/snapshot-diff.json`; that builds `changes/vs-<older id>/`, linked from the main changes page.
+
+**Noise threshold.** The same rule the compare site and `scripts/capture/stability.py` use, plus a fringe filter:
+
+1. A pixel differs when its max RGB channel difference is over **30**.
+2. It only counts as changed when at least **4 of the 9 pixels** in its 3x3 block differ. A 1-px anti-aliasing fringe or WebP edge ringing has at most 3, so it drops out; a moved or restyled element is solid and stays. On the seed snapshots this takes e.g. `career-new` desktop from 1.2 % raw to 0.09 %.
+3. A cell is **changed** when more than **0.1 %** of its pixels count, `stability.py`'s same-SHA noise bound (`config/capture.json` `selftest.max_pct`). A size change always counts.
+4. Screens under `unstable` in `config/capture.json` (3D canvas, noisy run to run on software GL) are never reported as changed: when they differ they are listed as "3D-canvas (not compared)".
+
+Byte-identical images (same content hash) short-circuit to 0 %. When one side only has a thumbnail (single-profile screens of manual snapshots ship thumbnails only), both are compared at thumbnail size and the page says so. Changed regions are the counted pixels grouped on a 16 px grid (blocks up to two apart merge, so a changed label is one box), at most 12 boxes, largest first.
+
+**Images.** Heatmaps (the after image greyed, counted changes red, filtered-out noise faint blue) are stored once in `site/assets/<sha256>.webp`; before/after point into the same store, and a manual snapshot's `compare/web/` image is copied there when a changed cell needs it. `--pack-site` keeps every asset a kept snapshot's `changes/**/index.html` references. Tests: `tests/snapshot-diff.test.mjs` (fixture images: identical, AA fringe, real change with exact box, region merging, size change, and an end-to-end two-snapshot site through the landing page and the pack step).
+
 ## Adding a snapshot by hand
 
 The capture job above is the normal path. By hand (for example with screenshots taken elsewhere):
@@ -78,7 +99,7 @@ The capture job above is the normal path. By hand (for example with screenshots 
 2. Build the compare site with `scripts/build-compare-site.py --mode linked` and copy `linked/index.html` + `linked/web/` to `site/snapshots/<YYYY-MM-DD>-<shortsha>/compare/`, and the flow map files to `.../flow-map/`. Commit the snapshot with its `web/` images as-is; do not pack them by hand (see step 5).
 3. Write `site/snapshots/<YYYY-MM-DD>-<shortsha>/meta.json` (same shape as the seed snapshot).
 4. Update `state/last-capture.json` to the new SHA, snapshot id, capture time and stats.
-5. Run `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB), rebuilds the index and publishes `site/`. Git keeps every snapshot in full.
+5. Run `python3 scripts/build-snapshot-diff.py --snapshot <id>` (needs Pillow + numpy) and `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB), rebuilds the index and publishes `site/`. Git keeps every snapshot in full.
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the open `ui-change-detected` issue.
 

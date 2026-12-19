@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      # Pillow + numpy: snapshot-diff and publish tests run on real images (they skip without them).
+      - run: pip install --quiet pillow numpy
       - run: node --test tests/*.test.mjs
       - run: python3 -m py_compile scripts/*.py scripts/capture/*.py
       - name: Config parses

@@ -1,0 +1,488 @@
+#!/usr/bin/env python3
+"""What changed since the last snapshot: per screen x cell pixel diffs between archive snapshots.
+
+  python3 scripts/build-snapshot-diff.py [--site site] [--snapshot SID ...] [--force]
+                                         [--manifest config/snapshot-diff.json]
+
+For every snapshot (or only --snapshot SID) it diffs each screen x cell (screen id x form x profile)
+against the previous snapshot in snapshot_order.py order and writes
+  site/snapshots/<sid>/changes/index.html   touch-first review page (changed screens only, biggest first)
+  site/snapshots/<sid>/changes/changes.json machine-readable result
+Extra (snapshot, base) pairs from the manifest go to changes/vs-<base>/. Heatmaps are stored once in
+site/assets/<sha256>.webp; before/after images are referenced there too (a manual snapshot's
+compare/web/ image is copied into the store the same way --pack-site would). Existing results whose
+base and algorithm version match are kept unless --force. Needs Pillow + numpy.
+
+Noise rule (see README "What changed since the last snapshot"): a pixel differs when its max RGB channel
+difference exceeds THRESHOLD (30, the compare site's and stability.py's rule). It only counts as changed
+when at least MIN_NEIGHBORS of the 9 pixels in its 3x3 block differ, which drops the 1-px
+anti-aliasing / WebP edge fringes. A cell is "changed" when more than MAX_PCT (0.1 %, stability.py's
+same-SHA noise bound) of its pixels count as changed. Screens config/capture.json lists as "unstable"
+(3D canvas, noisy run to run) are reported separately, never as changed.
+"""
+import argparse, hashlib, html, io, json, os, re, sys
+from collections import deque
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, ".."))
+sys.path.insert(0, HERE)
+from snapshot_order import snapshot_sort_key  # noqa: E402
+
+VERSION = 1
+THRESHOLD = 30
+MIN_NEIGHBORS = 4
+MAX_PCT = 0.1
+BLOCK = 16          # px grid for grouping changed pixels into regions
+MAX_BOXES = 12
+ASSET_URL = "../../../assets/"      # from site/snapshots/<sid>/changes/
+DATA_RE = re.compile(r'<script[^>]*id="apex-data"[^>]*>(.*?)</script>', re.S)
+LINK_RE = re.compile(r"<!--snapshot-diff-->.*?<!--/snapshot-diff-->", re.S)
+FORMS = ("portrait", "landscape", "desktop")
+
+
+# ---------- pure image diff (unit-tested in tests/snapshot-diff.test.mjs) ----------
+
+def to_rgb(im):
+    return np.asarray(im.convert("RGB"), dtype=np.int16)
+
+
+def change_mask(a, b, thr=THRESHOLD, min_neighbors=MIN_NEIGHBORS):
+    """(raw, kept) boolean masks. raw: max channel diff > thr. kept: raw pixels with >= min_neighbors raw
+    pixels in their 3x3 block (self included), so isolated / 1-px-wide anti-alias fringes drop out."""
+    raw = np.abs(a - b).max(axis=2) > thr
+    p = np.pad(raw.astype(np.uint8), 1)
+    h, w = raw.shape
+    n = sum(p[dy:dy + h, dx:dx + w] for dy in range(3) for dx in range(3))
+    return raw, raw & (n >= min_neighbors)
+
+
+def regions(mask, block=BLOCK, max_boxes=MAX_BOXES):
+    """Bounding boxes [x, y, w, h] (px) of changed regions, largest first. Pixels are grouped on a block
+    grid, with blocks one apart merged, so a changed label is one box rather than one per glyph."""
+    h, w = mask.shape
+    gh, gw = -(-h // block), -(-w // block)
+    pad = np.zeros((gh * block, gw * block), bool)
+    pad[:h, :w] = mask
+    grid = pad.reshape(gh, block, gw, block).any(axis=(1, 3))
+    seen = np.zeros_like(grid)
+    boxes = []
+    for y0, x0 in zip(*np.nonzero(grid)):
+        if seen[y0, x0]:
+            continue
+        q = deque([(y0, x0)])
+        seen[y0, x0] = True
+        cells = []
+        while q:
+            y, x = q.popleft()
+            cells.append((y, x))
+            for dy in (-2, -1, 0, 1, 2):
+                for dx in (-2, -1, 0, 1, 2):
+                    ny, nx = y + dy, x + dx
+                    if 0 <= ny < gh and 0 <= nx < gw and grid[ny, nx] and not seen[ny, nx]:
+                        seen[ny, nx] = True
+                        q.append((ny, nx))
+        ys = [c[0] for c in cells]
+        xs = [c[1] for c in cells]
+        sub = mask[min(ys) * block:(max(ys) + 1) * block, min(xs) * block:(max(xs) + 1) * block]
+        sy, sx = np.nonzero(sub)
+        bx, by = int(min(xs)) * block + int(sx.min()), int(min(ys)) * block + int(sy.min())
+        boxes.append([bx, by, int(sx.max() - sx.min()) + 1, int(sy.max() - sy.min()) + 1])
+    boxes.sort(key=lambda b: b[2] * b[3], reverse=True)
+    return boxes[:max_boxes]
+
+
+def heatmap(after, raw, kept):
+    """After image greyed and dimmed; noise-only pixels faint blue, counted changes red -> yellow by strength."""
+    g = after.mean(axis=2, keepdims=True) * 0.35 + 20
+    out = np.repeat(g, 3, axis=2)
+    out[raw & ~kept] = (60, 110, 200)
+    out[kept] = (235, 40, 30)
+    return Image.fromarray(np.clip(out, 0, 255).astype(np.uint8))
+
+
+def diff_images(before, after, thr=THRESHOLD, min_neighbors=MIN_NEIGHBORS, max_pct=MAX_PCT):
+    """Diff two PIL images. A size change resizes `before` onto `after`'s size and always counts as changed."""
+    resized = before.size != after.size
+    if resized:
+        before = before.resize(after.size, Image.BILINEAR)
+    a, b = to_rgb(before), to_rgb(after)
+    raw, kept = change_mask(a, b, thr, min_neighbors)
+    pct = float(kept.mean() * 100)
+    return {
+        "pct": round(pct, 3),
+        "raw_pct": round(float(raw.mean() * 100), 3),
+        "changed": bool(resized or pct > max_pct),
+        "resized": resized,
+        "size": list(after.size),
+        "boxes": regions(kept),
+        "heat": heatmap(b, raw, kept),
+    }
+
+
+# ---------- snapshots ----------
+
+def cas_put(store, data, ext=".webp"):
+    name = hashlib.sha256(data).hexdigest() + ext
+    path = os.path.join(store, name)
+    if not os.path.exists(path):
+        os.makedirs(store, exist_ok=True)
+        with open(path + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(path + ".tmp", path)
+    return name
+
+
+def list_snapshots(site):
+    root = os.path.join(site, "snapshots")
+    out = []
+    for d in os.listdir(root) if os.path.isdir(root) else []:
+        mp = os.path.join(root, d, "meta.json")
+        if os.path.isfile(mp):
+            with open(mp) as f:
+                out.append((snapshot_sort_key(d, json.load(f)), d))
+    return [d for _, d in sorted(out)]  # oldest first
+
+
+def compare_data(site, sid):
+    idx = os.path.join(site, "snapshots", sid, "compare", "index.html")
+    if not os.path.isfile(idx):
+        return None
+    with open(idx, encoding="utf-8") as f:
+        m = DATA_RE.search(f.read())
+    return json.loads(m.group(1)) if m else None
+
+
+def cells(site, sid):
+    """{cell key: entry} for every screenshot of a snapshot's compare site. Key = "<id stem>|<form>|<profile>".
+    Pairs give two cells (default, bryce) at full web size; singles only ship a thumbnail."""
+    data = compare_data(site, sid)
+    if not data:
+        return {}
+    comp = os.path.join(site, "snapshots", sid, "compare")
+    out = {}
+    for e in (data.get("pairs") or []) + (data.get("singles") or []):
+        form = e.get("viewport")
+        stem = e["id"].rsplit("__", 1)[0]
+        src = e.get("src") or {}
+        profiles = [e["single"]] if e.get("single") else ["default", "bryce"]
+        for prof in profiles:
+            rel, res = (src.get(prof), "full") if src.get(prof) else (src.get(prof + "Thumb"), "thumb")
+            if not rel:
+                continue
+            path = os.path.normpath(os.path.join(comp, rel))
+            if not os.path.isfile(path):
+                continue
+            out[f"{stem}|{form}|{prof}"] = {
+                "key": f"{stem}|{form}|{prof}", "id": stem, "screen": e.get("screen", stem),
+                "label": e.get("label", stem), "area": e.get("area", ""), "form": form,
+                "profile": prof, "res": res, "path": path,
+            }
+    return out
+
+
+def asset_ref(site, path, copy=True):
+    """URL (from changes/) of an image in the content-addressed store, copying it there if needed
+    (copy=False: None unless it is already there, so new/gone cells never grow the store)."""
+    store = os.path.join(site, "assets")
+    if os.path.dirname(os.path.abspath(path)) == os.path.abspath(store):
+        return ASSET_URL + os.path.basename(path)
+    if not copy:
+        return None
+    with open(path, "rb") as f:
+        return ASSET_URL + cas_put(store, f.read(), os.path.splitext(path)[1].lower() or ".webp")
+
+
+def base_name(screen):
+    """Screen name without its --mid/--bottom state, hyphens dropped: manual snapshots say camera-tuner,
+    the in-repo capture (and config/capture.json "unstable") says cameratuner."""
+    return screen.split("--", 1)[0].replace("-", "")
+
+
+def diff_snapshots(site, sid, base, unstable=(), log=lambda *a: None):
+    cur, old = cells(site, sid), cells(site, base)
+    rows = []
+    for key in sorted(set(cur) | set(old)):
+        c, o = cur.get(key), old.get(key)
+        e = c or o
+        row = {k: e[k] for k in ("key", "id", "screen", "label", "area", "form", "profile")}
+        row["unstable"] = base_name(e["screen"]) in unstable or base_name(e["id"]) in unstable
+        if not o:
+            row.update(status="added", after=asset_ref(site, c["path"], copy=False))
+        elif not c:
+            row.update(status="removed", before=asset_ref(site, o["path"], copy=False))
+        else:
+            with open(c["path"], "rb") as f:
+                cb = f.read()
+            with open(o["path"], "rb") as f:
+                ob = f.read()
+            if cb == ob:
+                row.update(status="unchanged", pct=0.0)
+            else:
+                bi, ai = Image.open(io.BytesIO(ob)), Image.open(io.BytesIO(cb))
+                if c["res"] != o["res"]:  # one side only has a thumbnail: compare at thumbnail size
+                    small = min(bi.size, ai.size)
+                    bi, ai = bi.resize(small, Image.LANCZOS), ai.resize(small, Image.LANCZOS)
+                    row["note"] = "compared at thumbnail size"
+                d = diff_images(bi, ai)
+                row.update(pct=d["pct"], raw_pct=d["raw_pct"], size=d["size"], boxes=d["boxes"],
+                           resized=d["resized"], res="thumb" if "thumb" in (c["res"], o["res"]) else "full")
+                if d["changed"]:
+                    buf = io.BytesIO()
+                    d["heat"].save(buf, "WEBP", quality=70, method=4)
+                    row.update(status="changed", before=asset_ref(site, o["path"]), after=asset_ref(site, c["path"]),
+                               heat=ASSET_URL + cas_put(os.path.join(site, "assets"), buf.getvalue()))
+                else:
+                    row.update(status="unchanged")
+                    for k in ("boxes",):
+                        row.pop(k, None)
+        if row["unstable"] and row["status"] == "changed":
+            row["status"] = "unstable"
+        rows.append(row)
+    rows.sort(key=lambda r: (-(r.get("pct") or 0), r["key"]))
+    counts = {s: sum(r["status"] == s for r in rows) for s in ("changed", "unchanged", "added", "removed", "unstable")}
+    screens_changed = sorted({r["id"] for r in rows if r["status"] == "changed"})
+    log(f"{sid} vs {base}: {counts}")
+    return {"version": VERSION, "snapshot": sid, "base": base, "threshold": THRESHOLD,
+            "min_neighbors": MIN_NEIGHBORS, "max_pct": MAX_PCT, "counts": counts,
+            "screens_changed": len(screens_changed), "rows": rows}
+
+
+# ---------- page ----------
+
+def render(result, meta, base_meta, depth, others=()):
+    up = "../" * depth            # from changes/ (depth 1) or changes/vs-x/ (depth 2) back to the snapshot dir
+    root = up + "../../"
+    data = json.dumps(result, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    if depth == 2:  # assets are one level further up from changes/vs-<base>/
+        data = data.replace('"' + ASSET_URL, '"../' + ASSET_URL)
+    e = lambda v: html.escape(str(v), quote=True)
+    sid, base = result["snapshot"], result["base"]
+    title = f"Changes {meta.get('short_sha', sid)} vs {base_meta.get('short_sha', base) if base_meta else base}"
+    return PAGE.replace("{{TITLE}}", e(title)).replace("{{DATA}}", data).replace("{{SID}}", e(sid)) \
+        .replace("{{BASE}}", e(base)).replace("{{ROOT}}", root).replace("{{UP}}", up) \
+        .replace("{{BASEDATE}}", e(base_meta.get("captured_at_pt", "") if base_meta else "")) \
+        .replace("{{DATE}}", e(meta.get("captured_at_pt", ""))) \
+        .replace("{{BASEWORD}}", "previous" if depth == 1 else "older") \
+        .replace("{{OTHERS}}", "".join(f'<a href="{"vs-" + e(o) + "/" if depth == 1 else "../vs-" + e(o) + "/"}">vs {e(o)}</a>'
+                                       for o in others) + ('<a href="../">vs previous</a>' if depth == 2 else ""))
+
+
+def link_compare(site, sid):
+    """Put (or refresh) a 'What changed' link in the snapshot's compare page header. Idempotent."""
+    idx = os.path.join(site, "snapshots", sid, "compare", "index.html")
+    if not os.path.isfile(idx):
+        return
+    with open(idx, encoding="utf-8") as f:
+        t = f.read()
+    link = ('<!--snapshot-diff--><a class="chip" id="changesLink" href="../changes/" '
+            'style="display:inline-flex;align-items:center;min-height:36px;margin:6px 0;text-decoration:none">'
+            'What changed since the last snapshot &rarr;</a><!--/snapshot-diff-->')
+    if LINK_RE.search(t):
+        n = LINK_RE.sub(link, t)
+    elif '<div class="sub" id="sub"></div>' in t:
+        n = t.replace('<div class="sub" id="sub"></div>', '<div class="sub" id="sub"></div>\n  ' + link, 1)
+    else:
+        return
+    if n != t:
+        with open(idx, "w", encoding="utf-8") as f:
+            f.write(n)
+
+
+def load_json(p):
+    try:
+        with open(p) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def build(site, sid, base, out_dir, depth, unstable, force, log, others=()):
+    """Write out_dir/changes.json (reused when its base and VERSION match, unless force) and index.html."""
+    jp = os.path.join(out_dir, "changes.json")
+    res = load_json(jp)
+    if force or not res or res.get("base") != base or res.get("version") != VERSION:
+        res = diff_snapshots(site, sid, base, unstable, log)
+        os.makedirs(out_dir, exist_ok=True)
+        with open(jp, "w") as f:
+            json.dump(res, f, indent=0, separators=(",", ":"))
+            f.write("\n")
+    meta = load_json(os.path.join(site, "snapshots", sid, "meta.json")) or {}
+    bmeta = load_json(os.path.join(site, "snapshots", base, "meta.json")) or {}
+    with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
+        f.write(render(res, meta, bmeta, depth, others))
+    return res
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--site", default=os.path.join(ROOT, "site"))
+    ap.add_argument("--snapshot", action="append", default=None, help="only this snapshot (repeatable)")
+    ap.add_argument("--manifest", default=os.path.join(ROOT, "config", "snapshot-diff.json"))
+    ap.add_argument("--config", default=os.path.join(ROOT, "config", "capture.json"))
+    ap.add_argument("--force", action="store_true", help="recompute even when changes.json is current")
+    args = ap.parse_args()
+    log = lambda *a: print(*a, file=sys.stderr)
+    unstable = {base_name(s) for s in (load_json(args.config) or {}).get("unstable", {})}
+    order = list_snapshots(args.site)
+    todo = args.snapshot or order
+    extra = (load_json(args.manifest) or {}).get("pairs", [])
+    summary = {}
+    for sid in todo:
+        if sid not in order:
+            sys.exit(f"unknown snapshot {sid}")
+        i = order.index(sid)
+        snap = os.path.join(args.site, "snapshots", sid)
+        bases = [p["base"] for p in extra if p.get("snapshot") == sid and p.get("base") in order[:i]]
+        if i > 0:
+            r = build(args.site, sid, order[i - 1], os.path.join(snap, "changes"), 1, unstable, args.force, log, bases)
+            summary[sid] = {"base": r["base"], **r["counts"]}
+            link_compare(args.site, sid)
+        for b in bases:
+            build(args.site, sid, b, os.path.join(snap, "changes", "vs-" + b), 2, unstable, args.force, log,
+                  [o for o in bases if o != b])
+    print(json.dumps(summary, indent=1))
+
+
+PAGE = r"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>{{TITLE}}</title>
+<style>
+:root{--bg:#0d0f13;--panel:#161a21;--panel2:#1e232c;--text:#eef1f5;--muted:#9aa4b2;--line:#2a313c;--accent:#e10600;--ok:#3fb37f;--warn:#f0b429;--blue:#5a8fd8}
+@media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f6f7f9;--panel:#fff;--panel2:#eef0f4;--text:#14171c;--muted:#5b6573;--line:#d7dbe2}}
+:root[data-theme="light"]{--bg:#f6f7f9;--panel:#fff;--panel2:#eef0f4;--text:#14171c;--muted:#5b6573;--line:#d7dbe2}
+*{box-sizing:border-box}
+html,body{margin:0;max-width:100%;overflow-x:hidden;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:12px max(16px,env(safe-area-inset-right)) 40px max(16px,env(safe-area-inset-left))}
+a{color:inherit}
+h1{font-size:1.25rem;margin:4px 0}
+.sub{color:var(--muted);font-size:.9rem;overflow-wrap:anywhere}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.nav a,.chipbtn{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);text-decoration:none;font:inherit;color:var(--text)}
+.counts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;padding:0;list-style:none}
+.counts li{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:.88rem}
+.counts b{color:var(--text)}
+.filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.chipbtn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.note{color:var(--muted);font-size:.85rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;margin:14px 0;overflow:hidden}
+.card h2{font-size:1rem;margin:0}
+.head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;padding:10px 12px}
+.pct{font-weight:700;color:var(--warn)}
+.tabs{display:flex;gap:4px;padding:0 12px 8px;overflow-x:auto}
+.tabs button{flex:0 0 auto;min-height:40px;min-width:64px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
+.tabs button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
+.stage{position:relative;margin:0 auto;max-width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:#000}
+.stage img{display:block;width:100%;height:auto}
+.stage .top{position:absolute;inset:0;width:100%;height:100%}
+.mode-wipe .top{clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
+.mode-wipe .bar{position:absolute;top:0;bottom:0;left:var(--split,50%);width:3px;margin-left:-1px;background:#fff;box-shadow:0 0 4px #000;pointer-events:none}
+.mode-wipe .bar::after{content:"\2194";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#fff;color:#000;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-weight:700}
+.mode-overlay .top{opacity:var(--fade,.5)}
+.box{position:absolute;border:2px solid var(--warn);border-radius:3px;pointer-events:none;box-shadow:0 0 0 1px #000}
+.ctl{display:flex;align-items:center;gap:10px;padding:8px 12px}
+.ctl input[type=range]{flex:1;height:32px}
+.lbl{position:absolute;top:6px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.65);color:#fff;font-size:.78rem;pointer-events:none}
+.lbl.l{left:6px}.lbl.r{right:6px}
+details{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 12px}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+details ul{margin:0 0 10px;padding-left:18px;columns:2 260px;font-size:.88rem;color:var(--muted)}
+.empty{padding:20px;text-align:center;color:var(--muted)}
+@media (orientation:landscape) and (max-height:500px){.stage{max-width:calc(82dvh * var(--ar,1.78))}}
+@media (orientation:portrait){.stage.tall{max-width:min(100%,calc(70dvh * var(--ar,.46)))}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>What changed: <code>{{SID}}</code></h1>
+<p class="sub">Compared with the {{BASEWORD}} snapshot <code>{{BASE}}</code> ({{BASEDATE}}) &middot; this one {{DATE}}</p>
+<nav class="nav"><a href="{{ROOT}}">&larr; Archive</a><a href="{{UP}}compare/">Compare site (this snapshot)</a><a href="{{ROOT}}snapshots/{{BASE}}/compare/">Compare site ({{BASEWORD}})</a>{{OTHERS}}</nav>
+<ul class="counts" id="counts"></ul>
+<div class="filters" id="filters" role="group" aria-label="Filter by form and profile"></div>
+<p class="note" id="rule"></p>
+</header>
+<section id="list"></section>
+<section id="rest"></section>
+</main>
+<script type="application/json" id="diff-data">{{DATA}}</script>
+<script>
+(function(){
+var D=JSON.parse(document.getElementById("diff-data").textContent),rows=D.rows||[];
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
+function fmt(p){return p==null?"–":(p>=10?p.toFixed(1):p.toFixed(2))+"%";}
+var c=D.counts||{};
+$("counts").innerHTML=[["changed","changed"],["unchanged","unchanged"],["added","new"],["removed","gone"],["unstable","3D-canvas (not compared)"]]
+  .map(function(k){return "<li><b>"+(c[k[0]]||0)+"</b> "+k[1]+"</li>";}).join("")+"<li><b>"+D.screens_changed+"</b> screens changed</li>";
+$("rule").textContent="Changed = more than "+D.max_pct+"% of pixels differ by more than "+D.threshold+" (max RGB channel), counting a pixel only when "+D.min_neighbors+"+ of its 3×3 block differ (drops anti-alias fringes). Cell = screen × form × profile.";
+var F={form:"all",profile:"all"};
+var forms=["all"],profs=["all"];
+rows.forEach(function(r){if(forms.indexOf(r.form)<0)forms.push(r.form);if(profs.indexOf(r.profile)<0)profs.push(r.profile);});
+function chips(kind,vals){vals.forEach(function(v){var b=document.createElement("button");b.type="button";b.className="chipbtn";b.textContent=v==="all"?"All "+kind+"s":v;b.dataset.k=kind;b.dataset.v=v;b.setAttribute("aria-pressed",String(F[kind]===v));b.onclick=function(){F[kind]=v;[].forEach.call($("filters").querySelectorAll('[data-k="'+kind+'"]'),function(x){x.setAttribute("aria-pressed",String(x.dataset.v===v));});draw();};$("filters").appendChild(b);});}
+chips("form",forms);chips("profile",profs);
+function keep(r){return (F.form==="all"||r.form===F.form)&&(F.profile==="all"||r.profile===F.profile);}
+var io="IntersectionObserver" in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){fill(e.target);io.unobserve(e.target);}});},{rootMargin:"600px"}):null;
+function card(r){
+  var el=document.createElement("article");el.className="card";el.id="c-"+r.key.replace(/[^a-z0-9_-]/gi,"_");
+  el.innerHTML='<div class="head"><h2>'+esc(r.label)+'</h2><span class="note">'+esc(r.id)+" · "+esc(r.form)+" · "+esc(r.profile)+(r.res==="thumb"?" · thumbnail":"")+(r.resized?" · size changed":"")+'</span><span class="pct">'+fmt(r.pct)+'</span><span class="note">'+(r.boxes||[]).length+' region'+((r.boxes||[]).length===1?"":"s")+'</span></div>'
+   +'<div class="tabs" role="group" aria-label="View">'+["wipe","overlay","before","after","heat"].map(function(m){return '<button type="button" data-m="'+m+'" aria-pressed="'+(m==="wipe")+'">'+{wipe:"Wipe",overlay:"Overlay",before:"Before",after:"After",heat:"Heatmap"}[m]+'</button>';}).join("")+'</div>'
+   +'<div class="stage mode-wipe"></div><div class="ctl"><span class="note" data-cl>Drag</span><input type="range" min="0" max="100" value="50" aria-label="Wipe position"><label class="note"><input type="checkbox" data-bx checked> boxes</label></div>';
+  el._r=r;return el;
+}
+function fill(el){
+  var r=el._r,st=el.querySelector(".stage"),size=r.size||[16,9];
+  st.style.setProperty("--ar",(size[0]/size[1]).toFixed(3));if(size[1]>size[0])st.classList.add("tall");
+  st.innerHTML='<img alt="before" class="base" src="'+esc(r.before)+'" width="'+size[0]+'" height="'+size[1]+'" decoding="async"><img alt="after" class="top" src="'+esc(r.after)+'" decoding="async"><div class="bar"></div><span class="lbl l">Before</span><span class="lbl r">After</span>'
+   +(r.boxes||[]).map(function(b){return '<div class="box" style="left:'+(b[0]/size[0]*100)+'%;top:'+(b[1]/size[1]*100)+'%;width:'+(b[2]/size[0]*100)+'%;height:'+(b[3]/size[1]*100)+'%"></div>';}).join("");
+  var base=st.querySelector(".base"),top=st.querySelector(".top"),rng=el.querySelector("input[type=range]"),mode="wipe";
+  function setMode(m){mode=m;[].forEach.call(el.querySelectorAll(".tabs button"),function(b){b.setAttribute("aria-pressed",String(b.dataset.m===m));});
+    st.className="stage mode-"+m+(size[1]>size[0]?" tall":"");
+    base.src=m==="after"?r.after:(m==="heat"?r.heat:r.before);
+    top.style.display=(m==="wipe"||m==="overlay")?"":"none";
+    el.querySelector(".lbl.l").textContent=m==="wipe"||m==="overlay"||m==="before"?"Before":(m==="after"?"After":"Heatmap");
+    el.querySelector(".lbl.r").style.display=(m==="wipe")?"":"none";
+    el.querySelector(".ctl").style.display=(m==="wipe"||m==="overlay")?"":"none";
+    el.querySelector("[data-cl]").textContent=m==="wipe"?"Drag / slide":"Fade";
+    rng.setAttribute("aria-label",m==="wipe"?"Wipe position":"After opacity");apply();}
+  function apply(){var v=+rng.value;st.style.setProperty("--split",v+"%");st.style.setProperty("--fade",v/100);}
+  rng.oninput=apply;
+  el.querySelector(".tabs").onclick=function(e){var b=e.target.closest("button");if(b)setMode(b.dataset.m);};
+  el.querySelector("[data-bx]").onchange=function(e){[].forEach.call(st.querySelectorAll(".box"),function(x){x.style.display=e.target.checked?"":"none";});};
+  var drag=null;
+  function pos(x){var b=st.getBoundingClientRect();if(!b.width)return;rng.value=Math.max(0,Math.min(100,(x-b.left)/b.width*100));apply();}
+  st.addEventListener("pointerdown",function(e){if(mode!=="wipe"&&mode!=="overlay")return;drag={id:e.pointerId,x:e.clientX,y:e.clientY,on:e.pointerType==="mouse"};if(drag.on){pos(e.clientX);}});
+  st.addEventListener("pointermove",function(e){if(!drag||e.pointerId!==drag.id)return;
+    if(!drag.on){var dx=Math.abs(e.clientX-drag.x),dy=Math.abs(e.clientY-drag.y);if(dx>8&&dx>dy){drag.on=true;try{st.setPointerCapture(e.pointerId);}catch(err){}}else if(dy>8){drag=null;return;}}
+    if(drag.on)pos(e.clientX);});
+  function end(){drag=null;}
+  st.addEventListener("pointerup",function(e){if(drag&&!drag.on&&e.pointerType!=="mouse")pos(e.clientX);end();});
+  st.addEventListener("pointercancel",end);
+  setMode("wipe");
+}
+function draw(){
+  var list=$("list"),rest=$("rest");list.innerHTML="";rest.innerHTML="";
+  var vis=rows.filter(keep),ch=vis.filter(function(r){return r.status==="changed";});
+  if(!ch.length)list.innerHTML='<div class="card empty">No screen changed beyond the noise threshold'+(F.form!=="all"||F.profile!=="all"?" for this filter":"")+".</div>";
+  ch.forEach(function(r){var el=card(r);list.appendChild(el);if(io)io.observe(el);else fill(el);});
+  [["unchanged","Unchanged"],["added","New in this snapshot"],["removed","Gone since the previous snapshot"],["unstable","3D-canvas screens that differ (noisy run to run; not counted)"]].forEach(function(g){
+    var it=vis.filter(function(r){return r.status===g[0];});if(!it.length)return;
+    var d=document.createElement("details");d.innerHTML="<summary>"+it.length+" "+g[1]+"</summary><ul>"+it.map(function(r){
+      var link=r.after||r.before;return "<li>"+(link?'<a href="'+esc(link)+'">':"")+esc(r.id)+" · "+esc(r.form)+" · "+esc(r.profile)+(link?"</a>":"")+(r.pct?" ("+fmt(r.pct)+")":"")+"</li>";}).join("")+"</ul>";
+    rest.appendChild(d);});
+}
+draw();
+})();
+</script>
+</body>
+</html>
+"""
+
+if __name__ == "__main__":
+    main()

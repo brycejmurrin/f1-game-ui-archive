@@ -140,6 +140,25 @@ def flow_files(m):
     return out
 
 
+def changes_info(m):
+    """build-snapshot-diff.py's result for this snapshot vs the previous one, when it has one on disk."""
+    d = m.get("_path")
+    p = Path(d) / "changes" / "changes.json" if d is not None else None
+    if not p or not p.is_file():
+        return None
+    try:
+        c = json.loads(p.read_text())
+    except ValueError:
+        return None
+    return {"path": "changes/", "base": c.get("base"), "screens_changed": c.get("screens_changed", 0), **(c.get("counts") or {})}
+
+
+def changes_link(sid, ch, tpl):
+    if not ch:
+        return ""
+    return tpl.format(f"./snapshots/{e(sid)}/changes/", e(f'{ch["changed"]} changed cell{"" if ch["changed"] == 1 else "s"}'))
+
+
 def flow_link(sid, fm, key, tpl):
     """A flow-map link only when the snapshot has that rendering (fm is flow_files())."""
     return tpl.format(f"./snapshots/{e(sid)}/{e(fm[key])}") if fm.get(key) else ""
@@ -161,6 +180,7 @@ def hero(m):
 </ul>
 <div class="btns">
 <a class="btn" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
+{changes_link(sid, changes_info(m), '<a class="btn secondary" href="{}">What Changed Since Last Snapshot ({})</a>')}
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
 </div>
@@ -184,6 +204,7 @@ def history_item(m, latest=False):
 <p class="meta">{e(m.get("backend", ""))} &middot; commit <a href="https://github.com/{e(src)}/commit/{e(sha)}"><code>{e(short)}</code></a> &middot; {" &middot; ".join(bits)}</p>
 <div class="links">
 <a href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Compare site</a>
+{changes_link(sid, changes_info(m), '<a href="{}">What changed ({})</a>')}
 {flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
 {flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
 <a href="./snapshots/{e(sid)}/meta.json">JSON manifest</a>
@@ -256,7 +277,10 @@ def main():
             "compare": f"snapshots/{sid}/" + m.get("compare", {}).get("path", "compare/"),
             "flow_map_html": f"snapshots/{sid}/{fm['html']}" if fm.get("html") else None,
             "flow_map_png": f"snapshots/{sid}/{fm['png']}" if fm.get("png") else None,
+            "changes": f"snapshots/{sid}/changes/" if changes_info(m) else None,
         }
+        if changes_info(m):
+            d["changes"] = changes_info(m)
         history.append(d)
     site.mkdir(parents=True, exist_ok=True)
     (site / "history.json").write_text(json.dumps({"count": len(history), "latest": snaps[0]["_dir"] if snaps else None, "snapshots": history}, indent=2) + "\n")

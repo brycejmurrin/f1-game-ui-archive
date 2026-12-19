@@ -398,10 +398,13 @@ def gc_assets(site, kept):
         return 0
     live = set()
     for sid in kept:
-        idx = os.path.join(site, "snapshots", sid, "compare", "index.html")
-        if os.path.isfile(idx):
-            with open(idx, encoding="utf-8") as f:
-                live.update(CAS_REF_RE.findall(f.read()))
+        # compare/index.html plus build-snapshot-diff.py's changes/**/index.html (heatmaps, before/after)
+        pages = [os.path.join(site, "snapshots", sid, "compare", "index.html")]
+        pages += glob.glob(os.path.join(site, "snapshots", sid, "changes", "**", "index.html"), recursive=True)
+        for idx in pages:
+            if os.path.isfile(idx):
+                with open(idx, encoding="utf-8") as f:
+                    live.update(CAS_REF_RE.findall(f.read()))
     dropped = 0
     for name in os.listdir(store):
         if name not in live:
