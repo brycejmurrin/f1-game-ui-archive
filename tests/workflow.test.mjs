@@ -160,3 +160,11 @@ test("a late re-run never rolls main's state back: publish no-ops when state mov
   assert.match(j.publish, /if \[ "\$cur" != "\$GATE_LAST" \] && \[ "\$cur" != "\$SHA" \]; then[\s\S]*?stale=true[\s\S]*?exit 0/);
   assert.match(j.publish, /- name: Close the rolling issue[^\n]*\n\s+id: close\n\s+if: steps\.publish\.outputs\.stale != 'true'/);
 });
+
+test("the gate installs f1-game's node_modules before plan.mjs imports menu-screens.mjs (run 50467779997)", () => {
+  const gate = jobs(read("capture-snapshot.yml")).gate;
+  const install = gate.indexOf("npm ci --ignore-scripts"), plan = gate.indexOf("scripts/capture/plan.mjs");
+  assert.ok(install > 0 && plan > install, "npm ci before plan.mjs");
+  assert.match(gate, /path: f1-game\/node_modules\n\s+key: f1-node-\$\{\{ hashFiles\('f1-game\/package-lock\.json'\) \}\}/, "same cache as shoot");
+  assert.doesNotMatch(gate, /playwright install/, "no browser in the gate");
+});
