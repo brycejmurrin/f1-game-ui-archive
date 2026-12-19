@@ -307,7 +307,14 @@ test("no script imports from a machine-local path (#49: dead capture-live-ui.mjs
 // ---- selective re-capture (#5 §5): publish fills unchanged screens from the previous snapshot ----
 /** A capture dir for f1-game commit `msg` shooting `shoot` (landscape), with capture.mjs's selection. */
 function selCapture(c, msg, shoot, selection) {
-  const git = (...a) => spawnSync("git", ["-C", c.f1, ...a], { encoding: "utf8" });
+  // Each deploy commit one minute after the last, as real deploys are. With wall-clock dates,
+  // two commits in the same second tie on commit_date_utc, snapshot_order.py falls back to the
+  // (random) SHA, and a snapshot can sort before the one it reuses: its diff then runs against
+  // the wrong base and stores heatmaps the test does not expect (the "17 !== 14" flake).
+  c.commits = (c.commits || 0) + 1;
+  const when = new Date(Date.UTC(2026, 11, 18, 12, c.commits)).toISOString();
+  const git = (...a) => spawnSync("git", ["-C", c.f1, ...a], { encoding: "utf8",
+    env: { ...process.env, GIT_AUTHOR_DATE: when, GIT_COMMITTER_DATE: when } });
   git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", msg);
   const sha = git("rev-parse", "HEAD").stdout.trim();
   fs.rmSync(c.cap, { recursive: true, force: true });
