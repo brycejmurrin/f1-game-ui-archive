@@ -333,6 +333,11 @@ jobs:
             fi
             sid=$(python3 scripts/capture/publish.py capture --f1-game f1-game --plan plan.json "${extra[@]}")
             echo "snapshot_id=$sid" >> "$GITHUB_OUTPUT"
+            # Retention (#21): now that $sid is published, keep only the newest
+            # config/retention.json keep_snapshots (and $sid), then reindex. Git history
+            # keeps what this removes.
+            python3 scripts/prune_snapshots.py --site site --protect "$sid" --apply >&2
+            python3 scripts/build-archive-index.py --site site >&2
             git add site state
             if git diff --cached --quiet; then
               echo "main already has snapshot $sid for ${SHA:0:10}; nothing to push"

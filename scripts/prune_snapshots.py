@@ -11,7 +11,8 @@ Dry run by default: prints the plan as JSON and changes nothing. With --apply it
 N defaults to config/retention.json keep_snapshots. N < 1 is refused: the capture pipeline reuses the
 newest snapshot's images (publish.py selection.reuse_from) and diffs against it, so it must stay.
 
-Run it only AFTER a new snapshot has published. deploy-pages.yml runs it with --apply on the runner's
+Run it only AFTER a new snapshot has published: capture-snapshot.yml runs it with --apply right
+after publish.py (with --protect <the new id>), before the commit. deploy-pages.yml runs it with --apply on the runner's
 checkout before --pack-site, so Pages serves only the kept snapshots. On main, git history keeps
 everything removed (recover with `git checkout <commit> -- site/snapshots/<id>` plus its assets).
 After --apply on a checkout, rebuild the landing page: python3 scripts/build-archive-index.py.
@@ -72,11 +73,15 @@ def live_assets(site, kept):
     return live
 
 
-def plan(site, keep):
+def plan(site, keep, protect=()):
     if keep < 1:
         raise SystemExit("prune_snapshots: --keep must be at least 1 (the newest snapshot is never pruned)")
     snaps = snapshots_newest_first(site)
-    kept, dropped = snaps[:keep], snaps[keep:]
+    missing = sorted(set(protect) - set(snaps))
+    if missing:
+        raise SystemExit(f"prune_snapshots: --protect {missing[0]} is not a snapshot under {site}/snapshots")
+    kept = [s for i, s in enumerate(snaps) if i < keep or s in protect]
+    dropped = [s for s in snaps if s not in kept]
     store = os.path.join(site, "assets")
     live = live_assets(site, set(kept))
     orphans = sorted(n for n in (os.listdir(store) if os.path.isdir(store) else []) if n not in live)
@@ -125,10 +130,12 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--site", default="site")
     ap.add_argument("--keep", type=int, default=None, help="newest snapshots to keep (default: config/retention.json)")
+    ap.add_argument("--protect", action="append", default=[], metavar="ID",
+                    help="also keep this snapshot (the one just published, e.g. an older SHA's force_capture -rN)")
     ap.add_argument("--apply", action="store_true", help="delete; without it, only print the plan")
     args = ap.parse_args(argv)
     keep = args.keep if args.keep is not None else config_keep()
-    pl = plan(args.site, keep)
+    pl = plan(args.site, keep, args.protect)
     if args.apply:
         apply(args.site, pl)
     pl["applied"] = args.apply
