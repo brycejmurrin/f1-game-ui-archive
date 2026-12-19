@@ -1,4 +1,6 @@
 {
   "_doc": "Archive retention (#21, Bryce 2026-12-19: keep only the most current snapshot). scripts/prune_snapshots.py keeps the newest keep_snapshots snapshots and the images they reference; deploy-pages.yml applies it to the Pages artifact. Older snapshots stay in git history. Must be >= 1: capture reuses the newest snapshot's images and diffs against it.",
-  "keep_snapshots": 1
+  "keep_snapshots": 1,
+  "_candidate_ttl_days": "Candidate TTL (#77): prune_snapshots.py also removes site/candidates/<id>/ (with its own assets/ store) captured more than this many days ago, and its site/candidates/index.json entry. Applied wherever retention runs (capture publish on main, deploy-pages on the runner copy); the daily health check warns about candidates past it. 0 keeps every candidate.",
+  "candidate_ttl_days": 7
 }

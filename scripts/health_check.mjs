@@ -17,7 +17,13 @@
 //              capture < 7 days old, or no UI change since
 //   land       no crashed Land run in 24 h; no `land` PR green for > 2 h and still open
 //   storage    Pages artifact (storage_report.py) under the 700 MiB warning
-//   retention  site/snapshots on main holds exactly keep_snapshots snapshots
+//   retention  site/snapshots on main holds exactly keep_snapshots snapshots; reports the
+//              site/candidates count and oldest age (warn past candidate_ttl_days)
+//   dispatch   a repository_dispatch detect run in the last 7 days (f1-game's dispatch token
+//              works), unless f1-game had no Pages deploy in that window
+//   lint       the latest snapshot was linted: no part ran with lint off (capture.json lint.off)
+//   domowners  node scripts/sync-dom-owners.mjs --check (config/dom-owners.json vs f1-game's
+//              dom-ownership baseline); no other workflow runs it
 //   flakes     capture self-test failure rate on main over the last 20 Test runs
 //
 // --issue keeps ONE open issue labelled `archive-health`: created on the first failure, its
@@ -47,7 +53,10 @@ export const LIMITS = {
   flakeWarn: 0.2,
   flakeFail: 0.5,
   flakeMinRuns: 4,
+  dispatchDays: 7,
 };
+
+import { spawnSync } from "node:child_process";
 
 const FAILED = new Set(["failure", "timed_out", "startup_failure"]);
 const GREEN = new Set(["success", "skipped", "neutral"]);
@@ -181,12 +190,90 @@ export function checkStorage(report, L = LIMITS) {
     `Pages artifact ${report.artifactMiB.toFixed(1)} MiB (warning at ${L.storageWarnMiB} MiB)`);
 }
 
-/** facts: { keep, ids: [snapshot dir names on main] } */
+/**
+ * facts: { keep, ids: [snapshot dir names on main], ttlDays?, candidates?: [{id, capturedAt}], now? }
+ * Candidates are pruned by prune_snapshots.py on the next capture or deploy, so one past its TTL
+ * on main is only a warning (no capture has run since); a wrong snapshot count fails.
+ */
 export function checkRetention(f) {
   const n = (f.ids || []).length;
   const ok = Number.isInteger(f.keep) && n === f.keep;
-  return result("retention", "Retention", ok ? "pass" : "fail",
-    `${n} snapshot(s) on main, keep_snapshots is ${f.keep}`, ok ? [] : (f.ids || []).map((s) => "`site/snapshots/" + s + "`"));
+  let detail = `${n} snapshot(s) on main, keep_snapshots is ${f.keep}`;
+  const items = ok ? [] : (f.ids || []).map((s) => "`site/snapshots/" + s + "`");
+  let status = ok ? "pass" : "fail";
+  const cands = f.candidates || [];
+  if (cands.length) {
+    const ages = cands.map((c) => ({ id: c.id, h: ago(f.now, c.capturedAt) }));
+    const known = ages.filter((a) => Number.isFinite(a.h));
+    const oldest = known.length ? Math.max(...known.map((a) => a.h)) : NaN;
+    detail += `; ${cands.length} candidate(s)` + (Number.isFinite(oldest) ? `, oldest ${fmtH(oldest)}` : "");
+    const ttl = Number(f.ttlDays);
+    if (ttl > 0) {
+      const stale = known.filter((a) => a.h > ttl * 24);
+      if (stale.length) {
+        detail += ` (${stale.length} past the ${ttl} d candidate TTL; pruned on the next capture or deploy)`;
+        items.push(...stale.map((a) => "`site/candidates/" + a.id + "` " + fmtH(a.h) + " old"));
+        if (status === "pass") status = "warn";
+      }
+    }
+  } else if (f.candidates) detail += "; no candidates";
+  return result("retention", "Retention", status, detail, items);
+}
+
+/**
+ * facts: { lastDispatch: ISO|null (newest repository_dispatch run of detect-ui-changes.yml),
+ *          lastDeploy: ISO|null|undefined (newest f1-game github-pages deployment; undefined = unknown), now }
+ * f1-game's pages.yml dispatches here after each deploy. The 2-hourly scheduled detect run still
+ * captures when that dispatch token dies, so nothing else notices: only the missing event does.
+ */
+export function checkDispatch(f, L = LIMITS) {
+  const win = L.dispatchDays * 24;
+  const age = ago(f.now, f.lastDispatch);
+  if (Number.isFinite(age) && age <= win) {
+    return result("dispatch", "Dispatch token", "pass", `last repository_dispatch detect run ${fmtH(age)} ago`);
+  }
+  const last = f.lastDispatch ? `last repository_dispatch detect run ${fmtH(age)} ago` : "no repository_dispatch detect run found";
+  const dep = ago(f.now, f.lastDeploy);
+  if (f.lastDeploy === null || (Number.isFinite(dep) && dep > win)) {
+    return result("dispatch", "Dispatch token", "pass",
+      `${last}; f1-game had no Pages deploy in ${L.dispatchDays} d, so none was expected`);
+  }
+  const why = Number.isFinite(dep) ? `although f1-game deployed ${fmtH(dep)} ago` : "(f1-game deploy time unknown)";
+  return result("dispatch", "Dispatch token", "fail",
+    `${last} (> ${L.dispatchDays} d) ${why}: f1-game's archive dispatch token has probably expired or lost access; the scheduled detect run hides it`);
+}
+
+/**
+ * facts: { id (newest snapshot), meta (its meta.json), lint (its lint/lint.json, or null) }
+ * capture.mjs turns lint off (capture.json lint.off) when the f1-game checkout stops offering the
+ * probe; merge.mjs then lists that part under lint.json not_linted with reason "lint off: ...".
+ */
+export function checkLint(f) {
+  if (!f.id) return result("lint", "Lint", "warn", "no snapshot on main");
+  if (!f.meta?.lint) return result("lint", "Lint", "fail", `snapshot ${f.id} has no lint page: lint was off for every part, or the lint page build failed`);
+  if (!f.lint) return result("lint", "Lint", "fail", `snapshot ${f.id}: meta.json links lint/ but lint/lint.json is missing`);
+  const nl = Array.isArray(f.lint.not_linted) ? f.lint.not_linted : [];
+  const off = nl.filter((x) => /^lint off/.test(x?.reason || ""));
+  const items = nl.map((x) => `${x.part || "?"}: ${x.cells ?? "?"} cell(s), ${x.reason || "reason unknown"}`);
+  const without = f.lint.cells_without_lint || 0;
+  if (off.length) {
+    return result("lint", "Lint", "fail", `snapshot ${f.id}: lint was off in ${off.length} part(s), ${without} cell(s) without lint`, items);
+  }
+  if (without) return result("lint", "Lint", "warn", `snapshot ${f.id}: ${without} cell(s) without lint`, items);
+  const total = f.meta?.stats?.lint_total;
+  return result("lint", "Lint", "pass", `snapshot ${f.id}: every shot cell linted${Number.isFinite(total) ? ` (${total} findings)` : ""}`);
+}
+
+/** r: { status (exit code, null when it could not start), output } of sync-dom-owners.mjs --check. */
+export function checkDomOwners(r) {
+  const out = String(r?.output || "").trim();
+  const last = out.split("\n").filter(Boolean).pop() || "no output";
+  if (r?.status === 0) return result("domowners", "DOM owners", "pass", last);
+  if (/out of date/.test(out)) {
+    return result("domowners", "DOM owners", "fail",
+      "config/dom-owners.json is out of date with f1-game's dom-ownership baseline: run `node scripts/sync-dom-owners.mjs` and commit (selective captures may miss UI changes until then)");
+  }
+  return result("domowners", "DOM owners", "warn", `could not check (exit ${r?.status ?? "none"}): ${last}`);
 }
 
 /** runs: [{id, html_url, conclusion}] = the capture self-test job of each recent Test run on main, newest first. */
@@ -298,6 +385,10 @@ const io = {
   gh: (p) => ghReq("GET", p),
   ghWrite: (method, p, body) => ghReq(method, p, body),
   fetch: (...a) => fetch(...a),
+  run: (cmd, args, opts) => {
+    const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 60e3, ...opts });
+    return { status: r.status, output: (r.stdout || "") + (r.stderr || "") + (r.error ? String(r.error.message) : "") };
+  },
 };
 export function setIo(o) { Object.assign(io, o); }
 const errMsg = (e) => (e && e.message) || String(e);
@@ -423,8 +514,51 @@ export async function gather({ detect, storage, now = Date.now(), siteUrl, root 
     const keep = JSON.parse(fs.readFileSync(path.join(root, "config/retention.json"), "utf8")).keep_snapshots;
     const dir = path.join(root, "site/snapshots");
     const ids = fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort() : [];
-    return checkRetention({ keep, ids });
+    const ret = JSON.parse(fs.readFileSync(path.join(root, "config/retention.json"), "utf8"));
+    const cdir = path.join(root, "site/candidates");
+    const candidates = fs.existsSync(cdir)
+      ? fs.readdirSync(cdir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => {
+        let capturedAt = null;
+        try { capturedAt = JSON.parse(fs.readFileSync(path.join(cdir, d.name, "meta.json"), "utf8")).captured_at_utc || null; } catch { /* undated */ }
+        // As prune_snapshots.py: else the UTC time the id starts with (capture-candidate.mjs candidateId).
+        const m = !capturedAt && /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(d.name);
+        if (m) capturedAt = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z`;
+        return { id: d.name, capturedAt };
+      })
+      : [];
+    return checkRetention({ keep, ids, ttlDays: ret.candidate_ttl_days, candidates, now });
   });
+
+  await safe("dispatch", "Dispatch token", async () => {
+    const r = await io.gh(`/repos/${REPO}/actions/workflows/detect-ui-changes.yml/runs?event=repository_dispatch&per_page=1`);
+    const lastDispatch = r?.workflow_runs?.[0]?.created_at || null;
+    let lastDeploy;
+    if (!(ago(now, lastDispatch) <= L.dispatchDays * 24)) {
+      const src = JSON.parse(fs.readFileSync(path.join(root, "config/ui-paths.json"), "utf8")).sourceRepo;
+      try {
+        const deps = await io.gh(`/repos/${src}/deployments?environment=github-pages&per_page=1`);
+        lastDeploy = deps && deps[0] ? deps[0].created_at : null;
+      } catch { lastDeploy = undefined; }
+    }
+    return checkDispatch({ lastDispatch, lastDeploy, now }, L);
+  });
+
+  await safe("lint", "Lint", async () => {
+    const readOr = (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } };
+    const state = readOr(path.join(root, "state/last-capture.json"));
+    const dir = path.join(root, "site/snapshots");
+    let id = state?.snapshot_id;
+    if (!id || !fs.existsSync(path.join(dir, id))) {
+      const ids = fs.existsSync(dir) ? fs.readdirSync(dir).filter((d) => fs.existsSync(path.join(dir, d, "meta.json"))).sort() : [];
+      id = ids.pop() || null;
+    }
+    const meta = id ? readOr(path.join(dir, id, "meta.json")) : null;
+    const lint = id ? readOr(path.join(dir, id, "lint", "lint.json")) : null;
+    return checkLint({ id, meta, lint });
+  });
+
+  await safe("domowners", "DOM owners", async () =>
+    checkDomOwners(io.run(process.execPath, [path.join(root, "scripts/sync-dom-owners.mjs"), "--check"], { cwd: root })));
 
   await safe("flakes", "Self-test flakes", async () => {
     const r = await io.gh(`/repos/${REPO}/actions/workflows/test.yml/runs?branch=main&status=completed&per_page=${L.flakeRuns}`);
