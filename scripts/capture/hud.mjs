@@ -101,6 +101,131 @@ export function checkHudContract(f1Game, hud, runs, checkContract) {
   return bad;
 }
 
+// ── the in-race HUD screens of the gallery (hudtouch, hudbuttons, hudmanual, pause; #74) ──────────
+// hud-mock above is the deterministic record: no race, by construction. The gallery's live-race
+// screens are the "HUD in race" record, but f1-game's gallery boots every page with render() off
+// (__apex.headless(true)) and #game hidden (tools/ui/menu-capture.mjs bootPage), so they were shot
+// over black, or over a stale garage frame. For a screen whose layout-audit root is in
+// config hud.in_race.roots and that runs over a live race, hook.mjs calls prepareRaceHud right
+// before layout-audit measures it:
+//   1. poseRaceHud: sim frozen with the player at a fixed lap fraction, speed and lateral, game
+//      camera snapped, so the frame and the HUD readouts do not depend on runner speed;
+//   2. renderRaceScene: one real frame of the track behind the HUD (the same steps as f1-game's own
+//      HUD survey, tools/shot/hud-survey.mjs: render on, two frames, the soft-GL present, render off);
+//   3. raceFrameStats: the frame is the track, not black; re-rendered until lit or lit.wait_ms.
+// unposeRaceHud puts the sim, render() and #game back at the next screen start.
+
+/** Hook options for the in-race HUD (config hud.in_race), or null when off. */
+export function raceHudConfig(h) {
+  if (!h || h.enabled === false) return null;
+  const n = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+  return { roots: Array.isArray(h.roots) ? h.roots : ["#hud", "#pausemenu"], frac: n(h.frac, 0.2), speed: n(h.speed, 45), lateral: n(h.lateral, 0),
+    presentTimeoutMs: n(h.present_timeout_ms, 15000), minMean: n(h.lit?.min_mean, 24), maxDark: n(h.lit?.max_dark, 0.7), waitMs: n(h.lit?.wait_ms, 20000) };
+}
+
+/** In-page: hold the live race at one pose for the shot. The gallery's recipes jump the car and
+ *  then wait wall-clock time with the sim running, so speed, gaps and the view depended on runner
+ *  speed. null when no race is live (title, SurveyHud fakes, results). */
+export function poseRaceHud({ frac, speed, lateral }) {
+  const a = globalThis.__apex;
+  let info = null;
+  try { info = a?.info?.(); } catch { /* old tree */ }
+  if (!a?.jump || !info?.track || !(info.state === "race" || info.state === "count")) return null;
+  const undo = (globalThis.__archiveHudUndo ||= {});
+  if (!("frozen" in undo)) undo.frozen = !!a.freeze?.();
+  a.freeze?.(false);
+  const j = a.jump(frac, speed, lateral);
+  a.freeze?.(true);
+  try { a.snapCam?.(); } catch { /* no player */ }
+  try { a.refreshHud?.(true); } catch { /* old tree */ }
+  return { frac, speed, lateral, frozen: true, jumped: !!j };
+}
+
+/** In-page: one real frame of the track behind the screen (render on, two frames, the soft-GL
+ *  present, render off again so later waits do not keep painting). null off-race. */
+export async function renderRaceScene({ timeoutMs = 15000 } = {}) {
+  const a = globalThis.__apex;
+  let info = null;
+  try { info = a?.info?.(); } catch { /* old tree */ }
+  if (!a || !info?.track || !document.body.classList.contains("in-race")) return null;
+  const g = document.getElementById("game");
+  const undo = (globalThis.__archiveHudUndo ||= {});
+  if (!("scene" in undo)) undo.scene = { hidden: !!g && g.style.visibility === "hidden", headless: !!a.headless?.() };
+  if (g) g.style.visibility = "";
+  a.headless?.(false);
+  for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  let presented = null;
+  try { presented = await a.awaitPresent?.(timeoutMs); } catch (e) { presented = `error: ${String(e?.message || e).slice(0, 80)}`; }
+  if (undo.scene.headless) a.headless?.(true);
+  return { track: info.track, state: info.state ?? null, presented: presented ?? null };
+}
+
+/** In-page, at the next screen start: the sim runs again (the next recipe reuses the live race),
+ *  and render() / #game are back to how the gallery booted them. */
+export function unposeRaceHud() {
+  const u = globalThis.__archiveHudUndo;
+  if (!u) return false;
+  delete globalThis.__archiveHudUndo;
+  const a = globalThis.__apex;
+  if ("frozen" in u) a?.freeze?.(!!u.frozen);
+  if (u.scene) {
+    const g = document.getElementById("game");
+    if (g && u.scene.hidden) g.style.visibility = "hidden";
+    if (u.scene.headless) a?.headless?.(true);
+  }
+  return true;
+}
+
+/** In-page: is the 3D canvas showing the track? A 32x20 sample of #game-soft (the soft-GL present
+ *  overlay) and #game: mean of max(r,g,b) and the share of near-black cells, for the brighter one.
+ *  null when there is no visible game canvas. */
+export function raceFrameStats() {
+  const pick = ["game-soft", "game"].map((id) => document.getElementById(id))
+    .filter((c) => c && c.width > 1 && c.height > 1 && getComputedStyle(c).visibility !== "hidden" && getComputedStyle(c).display !== "none");
+  let best = null;
+  for (const g of pick) {
+    const c = document.createElement("canvas"); c.width = 32; c.height = 20;
+    const x = c.getContext("2d");
+    try { x.drawImage(g, 0, 0, 32, 20); } catch { continue; }
+    const d = x.getImageData(0, 0, 32, 20).data;
+    let sum = 0, dark = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = Math.max(d[i], d[i + 1], d[i + 2]); sum += l; if (l < 20) dark++; }
+    const s = { canvas: g.id, mean: Math.round(sum / (d.length / 4)), dark: Math.round((dark / (d.length / 4)) * 100) / 100 };
+    if (!best || s.mean > best.mean) best = s;
+  }
+  return best;
+}
+
+/** Is a frame sample the track (not black, not a blank clear)? */
+export const frameLit = (s, o) => !!s && s.mean >= o.minMean && s.dark <= o.maxDark;
+
+/**
+ * Node side, from hook.mjs right before layout-audit measures a screen (its collectDomInfo):
+ * pose, render, check. Returns the shot-state record { pose, scene, frame: { lit, mean, dark,
+ * waited_ms, renders } }, or null for a screen it does not touch. Never throws.
+ */
+export async function prepareRaceHud(evaluate, root, o) {
+  if (!o || !o.roots.includes(root)) return null;
+  const msg = (e) => String(e?.message || e).split("\n")[0].slice(0, 120);
+  let pose;
+  try { pose = await evaluate(poseRaceHud, { frac: o.frac, speed: o.speed, lateral: o.lateral }); } catch (e) { return { error: `pose: ${msg(e)}` }; }
+  if (!pose) return null;   // no live race behind this screen
+  const t0 = Date.now();
+  let scene = null, renders = 0, s = null;
+  const render = async (ms) => {
+    try { scene = await evaluate(renderRaceScene, { timeoutMs: ms }); } catch (e) { scene = { error: msg(e) }; }
+    renders++;
+  };
+  await render(o.presentTimeoutMs);
+  const tLit = Date.now();
+  s = await evaluate(raceFrameStats).catch(() => null);
+  while (!frameLit(s, o) && Date.now() - tLit < o.waitMs) {
+    await render(Math.max(1000, Math.min(o.presentTimeoutMs, o.waitMs - (Date.now() - tLit))));
+    s = await evaluate(raceFrameStats).catch(() => null);
+  }
+  return { pose, scene, frame: { lit: frameLit(s, o), ...(s || { canvas: null }), render_ms: tLit - t0, waited_ms: Date.now() - tLit, renders } };
+}
+
 function runNode(cwd, args, env) {
   return new Promise((resolve) => {
     const p = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", "ignore", "inherit"] });
@@ -145,7 +270,7 @@ export async function runHud({ f1Game, out, hud, runs, hookCfg }) {
   }
   const nodes = [];
   for (const set of hud.sets) for (const cam of hud.cams)
-    nodes.push({ id: screenId(set, cam), label: `Race HUD (mock) — ${set}, ${cam} camera`, category: "In-Race / Post-Race", bryceShaped: false });
+    nodes.push({ id: screenId(set, cam), label: `Race HUD mock (no race, on black) — ${set}, ${cam} camera`, category: "In-Race / Post-Race", bryceShaped: false });
   return { ...all, seconds: Math.round((Date.now() - t0) / 1000), nodes };
 }
 

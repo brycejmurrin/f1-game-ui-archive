@@ -36,6 +36,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { archiveProbe, extractProbe, probeDescs } from "./lint.mjs";
+import { prepareRaceHud, unposeRaceHud } from "./hud.mjs";
 import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
@@ -183,7 +184,8 @@ export async function prepareShot(evaluate, root, o = {}, ctx = {}) {
 }
 
 /** The hook's own in-page functions (no gate check after them). */
-const OWN_FNS = new Set(["passRotateGate", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo"]);
+const OWN_FNS = new Set(["passRotateGate", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo",
+  "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
 
 /** Wrap each catalog screen's open() so the page knows which screen is opening, and when
  *  (readiness: per-screen budgets, ready time measured from open()). Idempotent. */
@@ -226,13 +228,18 @@ export function patchPage(c, page) {
   page.evaluate = async (fn, ...a) => {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
+    if (c.raceHud && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(unposeRaceHud).catch(() => {});
     if (screenStart) await evaluate(() => globalThis.__archiveReseed?.());
     // layout-audit measures the screen (menu-capture writeMenuCapture) right before its shot.
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) page.__archiveGate = null;
     if (c.shotState && typeof fn === "function" && fn.name === "collectDomInfo" && typeof a[0]?.root === "string") {
+      // In-race HUD screens (hud.mjs, config hud.in_race): fixed pose, one real race frame, lit check,
+      // before readiness, so its waits and frame checks see the rendered race.
+      const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, c.raceHud) : null;
       const shoot = () => rawShot({ scale: "css", animations: "disabled", caret: "hide" });
       const st = await prepareShot(evaluate, a[0].root, c.shotState,
         { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1 });
+      if (rh) st.race_hud = rh;
       if (page.__archiveGate && !st.rotate_gate) st.rotate_gate = page.__archiveGate;
       page.__archiveGate = null;
       page.__archiveShotState = st;
