@@ -15,7 +15,7 @@ summary.json (small, stable; the rolling ui-change-detected issue reads it):
     "by_severity": {"error": {"total", "new"}, "warn": {...}, "info": {...}}, "page": "lint/" }
 "total"/"new"/"fixed" count error + warn findings only (info is listed on the page, not counted).
 """
-import argparse, hashlib, html, io, json, os, sys
+import argparse, hashlib, html, io, json, os, re, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -34,17 +34,32 @@ def norm(s):
     return " ".join(str(s or "").split())[:40]
 
 
+NUM_RE = re.compile(r"[+-]?\d+(?:[.,:]\d+)*")
+WORD_RE = re.compile(r"[^\W\d_]{2,}")
+ID_RE = re.compile(r"^#[^\s.]+$")
+
+
+def stable_text(s):
+    """lint.mjs stableText: digits collapse to '#'; a text with no word in it is dropped."""
+    t = NUM_RE.sub("#", norm(s))
+    return t if WORD_RE.search(t) else ""
+
+
 def finding_key(cell, f):
-    """Same identity as lint.mjs findingKey, scoped to the cell (screen x profile x form)."""
-    return f'{cell["screen"]}|{cell["profile"]}|{cell["form"]}|{f["rule"]}|{f.get("el", "")}|{norm(f.get("text"))}'
+    """Same identity as lint.mjs findingKey (an #id alone; otherwise el + stable text), scoped to the cell."""
+    el = f.get("el", "") or ""
+    k = f'{f["rule"]}|{el}' if ID_RE.match(el) else f'{f["rule"]}|{el}|{stable_text(f.get("text"))}'
+    return f'{cell["screen"]}|{cell["profile"]}|{cell["form"]}|{k}'
 
 
 def diff(cur, prev):
     """Mark each finding of cur new/still against prev (both lint.json docs; prev may be None).
-    Returns (cur with f["status"] set, fixed list). Fixed = prev findings missing from a cell captured in both."""
-    prev_keys, prev_by_key = set(), {}
+    Returns (cur with f["status"] set, fixed list). Fixed = prev findings missing from a cell linted in both.
+    A finding in a cell prev did not lint is "unc" (not compared), never new: coverage changes are not defects."""
+    prev_keys, prev_by_key, prev_cells = set(), {}, set()
     if prev:
         for c in prev.get("cells", []):
+            prev_cells.add((c["screen"], c["profile"], c["form"]))
             for f in c.get("findings", []):
                 k = finding_key(c, f)
                 prev_keys.add(k)
@@ -55,7 +70,7 @@ def diff(cur, prev):
         for f in c.get("findings", []):
             k = finding_key(c, f)
             cur_keys.add(k)
-            f["status"] = "still" if k in prev_keys else "new"
+            f["status"] = "still" if k in prev_keys else ("new" if not prev or (c["screen"], c["profile"], c["form"]) in prev_cells else "unc")
     fixed = []
     for k, (c, f) in prev_by_key.items():
         if k not in cur_keys and (c["screen"], c["profile"], c["form"]) in cur_cells:
@@ -76,7 +91,10 @@ def summarize(doc, fixed, baseline, sid=None, previous=None):
         "new": None if baseline else sum(by[s]["new"] for s in COUNTED),
         "total": sum(by[s]["total"] for s in COUNTED),
         "fixed": None if baseline else len([f for f in fixed if f.get("sev") in COUNTED]),
-        "by_severity": by, "cells": len(doc.get("cells", [])), "page": "lint/",
+        "not_compared": None if baseline else sum(1 for c in doc.get("cells", []) for f in c.get("findings", [])
+                                                  if f.get("status") == "unc" and f.get("sev") in COUNTED),
+        "by_severity": by, "cells": len(doc.get("cells", [])), "cells_without_lint": doc.get("cells_without_lint"),
+        "page": "lint/",
     }
 
 
@@ -234,6 +252,8 @@ def render(doc, summ, fixed, sid, asset_url, prev_id):
     def tag(f):
         if base:
             return ""
+        if f.get("status") == "unc":
+            return '<span class="tag still" title="this cell was not linted in the previous snapshot">not compared</span>'
         return '<span class="tag new">NEW</span>' if f.get("status") == "new" else '<span class="tag still">still there</span>'
 
     sections = []
@@ -274,12 +294,20 @@ def render(doc, summ, fixed, sid, asset_url, prev_id):
     if base:
         chips = f'<li><b>{summ["total"]}</b> errors + warnings</li><li>first linted snapshot: nothing to compare against</li>'
     else:
-        chips = (f'<li><b>{summ["new"]}</b> new</li><li><b>{summ["total"] - summ["new"]}</b> still there</li>'
-                 f'<li><b>{summ["fixed"]}</b> gone</li><li>vs <a href="../../{e(prev_id)}/lint/">{e(prev_id)}</a></li>')
+        unc = summ.get("not_compared") or 0
+        chips = (f'<li><b>{summ["new"]}</b> new</li><li><b>{summ["total"] - summ["new"] - unc}</b> still there</li>'
+                 + (f'<li><b>{unc}</b> not compared</li>' if unc else "")
+                 + f'<li><b>{summ["fixed"]}</b> gone</li><li>vs <a href="../../{e(prev_id)}/lint/">{e(prev_id)}</a></li>')
     by = summ["by_severity"]
     chips += "".join(f'<li>{by[s]["total"]} {s}</li>' for s in SEVS)
     capped = sum(sum((c.get("capped") or {}).values()) for c in doc.get("cells", []))
     note = f' {capped} more findings over the per-rule cap are counted in lint.json only.' if capped else ""
+    nl = doc.get("cells_without_lint") or 0
+    if nl:
+        note += f' {nl} shot cell(s) have no lint (lint.json not_linted lists them and why).'
+    if doc.get("below_house_floor"):
+        note += (f' {doc["below_house_floor"]} tap targets are under the house floor but at least 44 px on touch'
+                 f' (24 px with a mouse): counted, not listed.')
     toggle = "" if base else '<div class="bar"><button id="onlyNew" type="button" aria-pressed="false">New only</button><a class="mute" href="../compare/" style="align-self:center">Compare site</a></div>'
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
