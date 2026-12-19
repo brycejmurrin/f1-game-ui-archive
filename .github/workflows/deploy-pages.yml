@@ -8,6 +8,7 @@ on:
       - "scripts/build-compare-site.py"
       - "scripts/build-archive-index.py"
       - "scripts/screen_history.py"
+      - "scripts/review_pages.py"
       - "scripts/build-flow-map.py"
       - "scripts/snapshot_order.py"
       - ".github/workflows/deploy-pages.yml"
