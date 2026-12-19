@@ -168,6 +168,6 @@ test("the capture self-test has room for two slow capture runs", () => {
   const t = code(read("test.yml"));
   const self = t.split(/^  (?=[a-z-]+:$)/m).find((j) => j.startsWith("capture-selftest:"));
   const min = Number(self.match(/timeout-minutes: (\d+)/)[1]);
-  // Two runs of up to 624s (measured on a busy runner) + ~70s setup = ~22 min.
-  assert.ok(min >= 30, `timeout-minutes ${min} < 30`);
+  // Two runs of up to 966s (measured on a busy runner since #93's in-race HUD) + ~70s setup = ~33 min.
+  assert.ok(min >= 40, `timeout-minutes ${min} < 40`);
 });
