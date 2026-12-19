@@ -17,8 +17,10 @@
 //      (f1-game tools/lib/bryce-phone.mjs, the same store layout-audit's bryce-* cells boot on).
 //   4. the shot shows the real screen (#74, cfg.shotState): the portrait race gate is passed
 //      through the player's own RACE IN PORTRAIT door as soon as the race puts it up, and right
-//      before layout-audit measures a screen (its collectDomInfo) loading indicators
-//      (.dh-loading, aria-busy, a "loading…" select) are waited out. What was done, or a screen
+//      before layout-audit measures a screen (its collectDomInfo) the screen must be READY
+//      (readiness.mjs, config readiness: no spinner, fonts, images, network idle, the
+//      screen's own f1-game signal, stable non-blank frames for 3D screens), or the cell is
+//      skipped as "not ready after Ns" rather than shot mid-load. What was done, or a screen
 //      still loading at the deadline, is recorded per cell in <gallery>/state/<cell>.json; every
 //      change is undone at the next screen start, so a screen shot alone matches a full run;
 //   5. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
@@ -35,6 +37,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { archiveProbe, extractProbe, probeDescs } from "./lint.mjs";
 import { pathToFileURL } from "node:url";
+import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
 
@@ -135,38 +138,6 @@ export async function passRotateGate() {
   return { gate: true, passed: !up(), via: "#rotate-race" };
 }
 
-/** In-page: loading indicators still showing in the screen root (Data Hub's .dh-loading spinner,
- *  aria-busy, a select whose chosen option reads "loading…"). Empty = data ready. */
-export function busyIndicators(rootSel) {
-  const root = (rootSel && document.querySelector(rootSel)) || document.body;
-  const shown = (el) => {
-    const r = el.getBoundingClientRect();
-    if (r.width < 1 || r.height < 1) return false;
-    return typeof el.checkVisibility !== "function" || el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-  };
-  const desc = (el) => el.id ? "#" + el.id : el.tagName.toLowerCase() + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/)[0] : "");
-  const out = [];
-  for (const el of root.querySelectorAll('.dh-loading, [aria-busy="true"]')) if (shown(el)) out.push(desc(el));
-  for (const s of root.querySelectorAll("select")) {
-    const t = (s.selectedOptions?.[0]?.textContent || "").trim();
-    if (shown(s) && /^loading\b/i.test(t)) out.push(`${desc(s)} "${t}"`);
-  }
-  return out;
-}
-
-/** In-page: wait until busyIndicators(root) is empty, up to `ms`. Returns what still loads ([] = ready). */
-export async function waitNotBusy({ root, ms = 20000, poll = 200 }) {
-  // eslint-disable-next-line no-undef
-  const busy = typeof busyIndicators === "function" ? busyIndicators : globalThis.__archiveBusyIndicators;
-  const t0 = performance.now();
-  let left = busy(root);
-  while (left.length && performance.now() - t0 < ms) {
-    await new Promise((r) => setTimeout(r, poll));
-    left = busy(root);
-  }
-  return { left, waitedMs: Math.round(performance.now() - t0) };
-}
-
 /** In-page, at the next screen start: put back what passRotateGate changed. */
 export function undoShotState() {
   const u = globalThis.__archiveShotUndo;
@@ -182,26 +153,47 @@ export function undoShotState() {
   return true;
 }
 
-/** Shot state for the open screen, in the page (cfg.shotState; see header 4). Never throws. */
-export async function prepareShot(evaluate, root, o = {}) {
+/** Shot state for the open screen (cfg.shotState; see header 4): the rotate gate, then readiness
+ *  (readiness.mjs). ctx: { screen, openAt, shoot, readiness, scale }. Throws "not ready after Ns
+ *  (...)" when the screen is not ready in its budget, so layout-audit skips the cell instead of
+ *  shooting a mid-load frame (unless readiness.enforce is false: then it is only recorded). */
+export async function prepareShot(evaluate, root, o = {}, ctx = {}) {
   const st = {};
   const msg = (e) => String(e?.message || e).split("\n")[0].slice(0, 160);
   if (o.rotateGate !== false) {
     try { const g = await evaluate(passRotateGate); if (g) st.rotate_gate = g; } catch (e) { st.error = `rotate gate: ${msg(e)}`; }
   }
-  if (o.busyWaitMs !== 0) {
-    try {
-      await evaluate(`globalThis.__archiveBusyIndicators = ${busyIndicators.toString()}`);
-      const w = await evaluate(waitNotBusy, { root, ms: o.busyWaitMs ?? 20000 });
-      if (w.waitedMs >= 250 || w.left.length) st.busy_wait_ms = w.waitedMs;
-      if (w.left.length) st.loading = w.left;
-    } catch (e) { st.error = `${st.error ? st.error + "; " : ""}busy wait: ${msg(e)}`; }
+  const rc = ctx.readiness;
+  if (rc && rc.enabled !== false) {
+    const spec = readinessFor(rc, ctx.screen ?? null, ctx.scale ?? 1);
+    const r = await waitReady({ evaluate, shoot: ctx.shoot, root, spec, openAt: ctx.openAt ?? null });
+    st.ready = { ...r, screen: ctx.screen ?? null, max_ms: spec.max_ms, ...(spec.pattern ? { pattern: spec.pattern } : {}) };
+    if (!r.ok && rc.enforce !== false) {
+      const e = new Error(`not ready after ${Math.round(r.wait_ms / 1000)}s (${r.why})`);
+      e.shotState = st;
+      throw e;
+    }
   }
   return st;
 }
 
 /** The hook's own in-page functions (no gate check after them). */
-const OWN_FNS = new Set(["passRotateGate", "waitNotBusy", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo"]);
+const OWN_FNS = new Set(["passRotateGate", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo"]);
+
+/** Wrap each catalog screen's open() so the page knows which screen is opening, and when
+ *  (readiness: per-screen budgets, ready time measured from open()). Idempotent. */
+export function tagScreenOpens(screens) {
+  for (const s of screens) {
+    if (!s || s.__archiveTagged || typeof s.open !== "function") continue;
+    const orig = s.open;
+    s.__archiveTagged = true;
+    s.open = function (p, ...r) {
+      if (p && typeof p === "object") { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); }
+      return orig.call(this, p, ...r);
+    };
+  }
+  return screens;
+}
 
 /** Functions after which the next screen starts (ui-reset, or menu-capture's live-race reuse). */
 export const SCREEN_RESET_FNS = new Set(["resetOverlays", "closeRaceLayers"]);
@@ -225,6 +217,7 @@ export function patchPage(c, page) {
   if (!page || page.__archivePatched) return page;
   page.__archivePatched = true;
   const evaluate = page.evaluate.bind(page);
+  const rawShot = page.screenshot.bind(page);
   page.evaluate = async (fn, ...a) => {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
@@ -232,7 +225,9 @@ export function patchPage(c, page) {
     // layout-audit measures the screen (menu-capture writeMenuCapture) right before its shot.
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) page.__archiveGate = null;
     if (c.shotState && typeof fn === "function" && fn.name === "collectDomInfo" && typeof a[0]?.root === "string") {
-      const st = await prepareShot(evaluate, a[0].root, c.shotState);
+      const shoot = () => rawShot({ scale: "css", animations: "disabled", caret: "hide" });
+      const st = await prepareShot(evaluate, a[0].root, c.shotState,
+        { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1 });
       if (page.__archiveGate && !st.rotate_gate) st.rotate_gate = page.__archiveGate;
       page.__archiveGate = null;
       page.__archiveShotState = st;
@@ -303,6 +298,7 @@ export function wrapContextOptions(c, opts = {}) {
 
 async function prepContext(c, ctx) {
   await ctx.addInitScript(pageDeterminism, { t0: c.fixedTimeMs ?? null, seed: c.seed ?? null, freeze: !!c.freezeAnimations });
+  if (c.shotState && c.readiness && c.readiness.enabled !== false) await ctx.addInitScript(networkTracker);
   if (c.ownerSeed) await ctx.addInitScript(c.ownerSeed.fn, c.ownerSeed.entries);
   if (!ctx.__archivePatched) {
     ctx.__archivePatched = true;
@@ -416,8 +412,11 @@ if (cfg) {
   const req = createRequire(path.join(cfg.f1Game, "package.json"));
   if (cfg.ownerWindow) cfg.ownerSeed = await loadOwnerSeed(cfg.f1Game, cfg.ownerWindow);
   patchPlaywright(req("playwright"));
+  const ms = cfg.extraViewports?.length || cfg.shotState
+    ? await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href) : null;
+  // The same module instance layout-audit imports: its screens now say which screen is opening.
+  if (cfg.shotState && Array.isArray(ms?.SCREENS)) tagScreenOpens(ms.SCREENS);
   if (cfg.extraViewports?.length) {
-    const ms = await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href);
     for (const v of cfg.extraViewports) {
       if (ms.VIEWPORTS.some(([n]) => n === v.name)) continue;
       ms.VIEWPORTS.push([v.name, v.context, v.why, v.insets, v.mark]);

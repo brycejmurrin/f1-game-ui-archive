@@ -27,6 +27,7 @@ scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs th
 scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
 scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
 scripts/review_pages.py       Writes each snapshot's review/index.html shell (called by build-archive-index.py)
+scripts/gallery.py            Writes site/latest/gallery/ (called by build-archive-index.py)
 scripts/flag-screen.py        Writes a review-flag issue for one screen (agents: pipe to gh api)
 scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
 config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
@@ -39,8 +40,12 @@ config/extra-screens.json     Archive recipe screens f1-game's catalog never sho
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
-  latest/                     Redirects to the newest snapshot's compare site; index.json + screens/<id>.json
-                              (agent manifest, generated) and AGENTS.md / agents.txt (agent usage)
+  latest/                     Redirects to the screenshot gallery (latest/gallery/)
+  latest/gallery/index.html   Phone-first screenshot gallery of the newest snapshot (scripts/gallery.py; deep links
+                              #<screen>/<portrait|landscape|desktop>/<default|bryce|both>)
+  latest/index.json etc.      Agent manifest (scripts/agent_manifest.py, generated): index.json + screens/<id>.json,
+                              AGENTS.md / agents.txt (agent usage)
+  gallery/                    Shared gallery app (gallery.mjs, gallery-core.mjs, gallery.css)
   review/                     Shared phone review app (review.mjs, review-core.mjs, review.css)
   screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
                               screens.json
@@ -344,9 +349,9 @@ python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: p
 
 Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Flow-map edges come from f1-game's own `SCREENS` catalog at that SHA: `scripts/capture/flow-edges.mjs` reads each screen's `open()` route as steps and links a screen to the one whose route is its longest prefix (one route per screen, so a spanning tree of nodes - 1 edges; the hand-made seed also drew back edges); the capture exits 3 when the catalog is missing or too few routes read (`tool_contract.flow_edges`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
 
-**Shot state (#74, `config/capture.json` `shot_state`).** The hook makes each shot show the screen a player sees, and records what it did per cell in `capture.json` `shot_state` (`[{screen, profile, form, rotate_gate?, busy_wait_ms?, loading?}]`):
+**Shot state (#74, `config/capture.json` `shot_state` and `readiness`).** The hook makes each shot show the screen a player sees, and records what it did per cell in `capture.json`: `shot_state` (`[{screen, profile, form, rotate_gate?, not_ready?}]`, only cells it changed or flagged) and `ready` (every cell's ready time, `{<screen>: {"<profile>/<form>": {ms, wait_ms, first, stable?}}}`; `ms` is from the screen's `open()`, for batch balancing and to spot screens getting slower; the log prints the slowest).
 - *Rotate gate.* On a held portrait phone f1-game covers every in-race screen with its "Rotate to landscape" gate. The hook passes it the way a player does, with the gate's own RACE IN PORTRAIT button, right after the race starts (before the screen opens its panels: pressing it later resumes the race and closes them). The setting is put back at the next screen start. A gate it cannot pass is recorded (`rotate_gate.passed: false`, lint `rotateGate`), never shot as if it were the screen.
-- *Loading.* Before layout-audit measures a screen, the hook waits up to `busy_wait_ms` for loading indicators to clear (Data Hub's `.dh-loading` spinner, `aria-busy`, a select reading "loading…"). A cell still loading at the deadline is recorded (`loading: [...]`, lint `capturedLoading`) and logged.
+- *Readiness* (`scripts/capture/readiness.mjs`). After the screen's `open()` and before layout-audit measures it, the hook waits until: no loading indicator shows in the screen root (Data Hub's `.dh-loading`, `aria-busy`, a select reading "loading…"); fonts are loaded; visible images are decoded; no fetch/XHR has been in flight for `network_idle_ms`; the screen's own f1-game signal holds (`ready`, a JS expression, e.g. the garage's `__apex.garagePrebuild().firstFrame`); `min_ms` has passed since `open()`; and, for `stable: true` screens (garage, Photo Studio, studio tuners), two frames `stable_gap_ms` apart differ in at most `stable_max_pct` % of pixels with at most `blank_max_pct` % near-black (the 3D view has drawn and settled). Budgets are per screen (`readiness.screens`, exact id or `prefix*`). A screen not ready within `max_ms` is **not shot**: the cell is skipped as `not ready after Ns (<what is missing>)`, the retry pass runs it alone with every budget x `retry_scale`, and if it is still not ready the capture is partial. `enforce: false` only records (for measuring).
 - Not a load: the Flyby editor's APEX 26 track card is the real race-intro card, which the editor holds over the scene on purpose (f1-game `js/camera/flyby-editor.js`). In-race screens are still shot without the 3D scene behind them (the gallery hides `#game`); shooting them in a rendered race is separate work.
 
 ### Extra screens (archive recipes)

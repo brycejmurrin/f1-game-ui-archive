@@ -126,7 +126,9 @@ jobs:
           # #74: in-race portrait cells are shot past the rotate gate, and nothing is shot
           # mid-load (config shot_state).
           jq -e '[.shot_state[] | select(.rotate_gate and (.rotate_gate.passed | not))] | length == 0' run-a/capture.json
-          jq -e '[.shot_state[] | select(.loading)] | length == 0' run-a/capture.json
+          jq -e '[.shot_state[] | select(.not_ready)] | length == 0' run-a/capture.json
+          # readiness: every gallery cell has a ready time (capture.json ready)
+          jq -e --argjson n "$((n * cells))" '[.ready[][] | select(.ms != null)] | length == $n' run-a/capture.json
           jq -e '[.shot_state[] | select(.screen == "standings" and .form == "portrait" and .rotate_gate.passed)] | length == 2' run-a/capture.json
           python3 -c "from PIL import Image; im = Image.open('run-a/images/default/landscape/title.png'); assert im.size == (2556, 1179), im.size; im = Image.open('run-a/images/default/desktop/title.png'); assert im.size == (1280, 800), im.size"
           if [ "$hud" -gt 0 ]; then

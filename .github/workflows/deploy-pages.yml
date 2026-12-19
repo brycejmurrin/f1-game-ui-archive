@@ -12,6 +12,8 @@ on:
       - "config/ui-paths.json"
       - "config/dom-owners.json"
       - "scripts/review_pages.py"
+      - "scripts/gallery.py"
+      - "scripts/review_lib.py"
       - "scripts/build-flow-map.py"
       - "scripts/snapshot_order.py"
       - "scripts/prune_snapshots.py"
