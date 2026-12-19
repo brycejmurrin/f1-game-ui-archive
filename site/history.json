@@ -101,7 +101,18 @@
         "compare": "snapshots/2026-12-18-b6020dde34/compare/",
         "review": "snapshots/2026-12-18-b6020dde34/review/",
         "flow_map_html": null,
-        "flow_map_png": null
+        "flow_map_png": null,
+        "changes": "snapshots/2026-12-18-b6020dde34/changes/"
+      },
+      "changes": {
+        "path": "changes/",
+        "base": "2026-12-18-c8db873a26",
+        "screens_changed": 8,
+        "changed": 16,
+        "unchanged": 0,
+        "added": 230,
+        "removed": 993,
+        "unstable": 6
       }
     },
     {
@@ -202,7 +213,18 @@
         "compare": "snapshots/2026-12-18-c8db873a26/compare/",
         "review": "snapshots/2026-12-18-c8db873a26/review/",
         "flow_map_html": "snapshots/2026-12-18-c8db873a26/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-18-c8db873a26/flow-map/ui-flow-map.png"
+        "flow_map_png": "snapshots/2026-12-18-c8db873a26/flow-map/ui-flow-map.png",
+        "changes": "snapshots/2026-12-18-c8db873a26/changes/"
+      },
+      "changes": {
+        "path": "changes/",
+        "base": "2026-12-18-03d0825dd1",
+        "screens_changed": 55,
+        "changed": 147,
+        "unchanged": 108,
+        "added": 736,
+        "removed": 240,
+        "unstable": 24
       }
     },
     {
@@ -255,7 +277,8 @@
         "compare": "snapshots/2026-12-18-03d0825dd1/compare/",
         "review": "snapshots/2026-12-18-03d0825dd1/review/",
         "flow_map_html": "snapshots/2026-12-18-03d0825dd1/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-18-03d0825dd1/flow-map/ui-flow-map.png"
+        "flow_map_png": "snapshots/2026-12-18-03d0825dd1/flow-map/ui-flow-map.png",
+        "changes": null
       }
     }
   ]

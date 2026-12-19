@@ -1,0 +1,6 @@
+{
+  "_doc": "Extra snapshot diffs for scripts/build-snapshot-diff.py. Every snapshot is always diffed against the previous one (snapshots/<sid>/changes/); each pair here also builds snapshots/<snapshot>/changes/vs-<base>/ against an older chosen snapshot.",
+  "pairs": [
+    { "snapshot": "2026-12-18-b6020dde34", "base": "2026-12-18-03d0825dd1" }
+  ]
+}
