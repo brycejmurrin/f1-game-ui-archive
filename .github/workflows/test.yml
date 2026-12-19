@@ -44,7 +44,7 @@ jobs:
       - run: node --test tests/*.test.mjs
       - run: python3 -m py_compile scripts/*.py scripts/capture/*.py
       - name: Config parses
-        run: node -e "JSON.parse(require('fs').readFileSync('config/capture.json','utf8'))"
+        run: node -e "for (const f of ['config/capture.json','config/extra-screens.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"
 
   # The real-browser self-test is slow (12-15 min) and flaky, so it runs only when capture code
   # changed (scripts/selftest-gate.mjs): on a PR, when the PR changes it; on main (push, or the

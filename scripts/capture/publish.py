@@ -360,6 +360,10 @@ def main():
         "shot_screenshots": cap["shots"], "reused_pairs": len(carried), "skipped_cells": len(cap["skipped"]),
         "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
     }
+    xs = cap.get("extra_screens")
+    if xs:  # archive recipe screens (config/extra-screens.json): shot, and the ones whose recipe broke
+        stats.update({"extra_screens": len(xs.get("shot") or []), "extra_screen_cells": xs.get("shot_cells", 0),
+                      "extra_screens_broken": len({b["screen"] for b in xs.get("broken") or []})})
     if dom:
         stats["dom_cells"] = dom["cells"]
     if lint:
@@ -403,6 +407,8 @@ def main():
             "selection": {"mode": run_mode, "pt_day": run_day, "reuse_from": sel.get("reuse_from"),
                           "shot": len(cap.get("screens") or []), "reused": len(reused), "fallback": sel.get("fallback") or {}},
             "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
+            # recipe screens: shot, "recipe broken" (a game change to look at), n/a cells, errors
+            **({"extra_screens": xs} if xs else {}),
         },
     }
     if cand:

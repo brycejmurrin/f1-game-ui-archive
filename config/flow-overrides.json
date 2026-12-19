@@ -44,9 +44,10 @@
       "trigger": "#pm-review"
     },
     "photocontrols": {
-      "from": "pause",
-      "trigger": "#pm-photo",
-      "note": "the catalog route is identical to lightingtunerfly's"
+      "from": "lightingtuner",
+      "trigger": "#pc-toggle",
+      "text": "FREE CAMERA",
+      "note": "the catalog route (same as lightingtunerfly's): the lighting tuner's FREE CAMERA button (js/camera/photo-cam.js enterPhotoMode shows #photo-controls). #pm-photo opens #photo-studio, not this screen on its own: the studio turns the free camera on under it (js/ui/photo-studio-ui.js fc.enterFrom), so the sticks come with it; that in-race studio is the archive recipe pausephoto (config/extra-screens.json edges)"
     },
     "spotify": {
       "from": "audioset",

@@ -28,6 +28,8 @@
 //      Read-only and best effort: a lint failure is recorded, never fails the shot.
 //   6. DOM outline (cfg.dom) and hud-mock lint (cfg.hudLint, cfg.sideDir): dom.mjs patchPageForDom, one
 //      call per page at shot time, after 4's readiness gate (wirePageForDom below); see dom.mjs for the format.
+//   7. extra screens (cfg.extraScreens): config/extra-screens.json recipes appended to SCREENS
+//      (extra-screens.mjs injectScreens), so the gallery shoots them like catalog screens.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
@@ -443,5 +445,12 @@ if (cfg) {
       if (ms.VIEWPORTS.some(([n]) => n === v.name)) continue;
       ms.VIEWPORTS.push([v.name, v.context, v.why, v.insets, v.mark]);
     }
+  }
+  // 7. archive recipe screens (config/extra-screens.json, extra-screens.mjs): appended to SCREENS
+  //    the same way, each on its catalog parent's open() route plus UI clicks.
+  if (cfg.extraScreens?.length) {
+    const ms = await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href);
+    const { injectScreens } = await import("./extra-screens.mjs");
+    injectScreens(ms.SCREENS, cfg.extraScreens);
   }
 }
