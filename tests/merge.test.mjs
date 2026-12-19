@@ -163,6 +163,17 @@ test("unshot: every selected screen and the HUD must be shot in every form", () 
   assert.deepEqual(unshot(lost), ["desktop/settings"]);
 });
 
+test("unshot with the HUD split per profile (#77): every HUD profile of a form must have run; a form without HUD cells needs none", () => {
+  const hp = { landscape: ["default", "bryce"], portrait: [] };
+  const hudOf = (prof) => ({ exits: { [prof]: 0 }, seconds: 30, shots: 10, page_errors: [], _form: "landscape" });
+  const parts = [bpart("landscape", "b1", ["title", "settings"]), bpart("landscape", "hud-default", [], { hud: hudOf("default") }),
+    bpart("landscape", "hud-bryce", [], { hud: hudOf("bryce") }), bpart("portrait", "b1", ["title", "settings"])];
+  assert.deepEqual(unshot(parts, hp), []);
+  assert.deepEqual(unshot(parts.filter((p) => p._part !== "landscape-hud-bryce"), hp), ["landscape/hudmock(bryce)"]);
+  const m = mergeSummaries(parts);
+  assert.deepEqual(Object.keys(m.hud.exits).sort(), ["landscape/bryce", "landscape/default"]);
+});
+
 test("CLI --expect: a planned part with no artifact fails the merge (re-run failed jobs must bring it back)", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "merge-"));
   const ok = writePart(dir, "landscape");

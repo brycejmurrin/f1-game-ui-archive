@@ -103,11 +103,11 @@
    "boot": false
   },
   "hudbuttons": {
-   "s": 7,
+   "s": 45,
    "boot": false
   },
   "hudmanual": {
-   "s": 7.1,
+   "s": 45,
    "boot": false
   },
   "hudpause": {
@@ -115,7 +115,7 @@
    "boot": false
   },
   "hudtouch": {
-   "s": 6.8,
+   "s": 45,
    "boot": false
   },
   "lightingtuner": {
@@ -131,7 +131,7 @@
    "boot": false
   },
   "pause": {
-   "s": 6.3,
+   "s": 45,
    "boot": false
   },
   "photocontrols": {
