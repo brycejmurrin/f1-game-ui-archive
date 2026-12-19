@@ -1,9 +1,9 @@
 {
   "count": 1,
-  "latest": "2026-12-19-017167e695",
+  "latest": "2026-12-19-017167e695-r2",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-19-017167e695",
+      "snapshot_id": "2026-12-19-017167e695-r2",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
       "sha": "017167e695bd4e3658ae2243b5f0d242eb50630b",
@@ -11,8 +11,8 @@
       "commit_subject": "Merge pull request #13955 from brycejmurrin/train/20261219T1632-13934",
       "commit_date_utc": "2026-12-19T16:43:03Z",
       "commit_date_pt": "Sat Dec 19, 2026, 8:43 AM PT",
-      "captured_at_pt": "Sat Dec 19, 2026, 8:57 AM PT",
-      "captured_at_utc": "2026-12-19T16:57:00.273812Z",
+      "captured_at_pt": "Sat Dec 19, 2026, 9:53 AM PT",
+      "captured_at_utc": "2026-12-19T17:53:13.052701Z",
       "date_label": "Dec 19, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -53,22 +53,22 @@
         "identical_pairs": 0,
         "bryce_shaped_pairs": 0,
         "total_screenshots": 550,
-        "shot_screenshots": 78,
-        "reused_pairs": 236,
+        "shot_screenshots": 550,
+        "reused_pairs": 0,
         "skipped_cells": 0,
         "flow_nodes": 96,
         "flow_edges": 111,
-        "extra_screens": 3,
-        "extra_screen_cells": 12,
+        "extra_screens": 23,
+        "extra_screen_cells": 132,
         "extra_screens_broken": 0,
         "dom_cells": 550,
-        "lint_total": 93,
+        "lint_total": 503,
         "lint_new": 0,
-        "lint_errors": 1
+        "lint_errors": 40
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 372,
+        "seconds": 396,
         "cells": [
           {
             "profile": "default",
@@ -255,45 +255,83 @@
           }
         },
         "plan": {
-          "mode": "some",
-          "screens": 13
+          "mode": "all",
+          "screens": 86
         },
         "selection": {
-          "mode": "selective",
+          "mode": "full",
           "pt_day": "2026-12-19",
-          "reuse_from": "2026-12-19-0897260a05-r2",
-          "shot": 14,
-          "reused": 82,
-          "fallback": {
-            "steerphone": "previous snapshot 2026-12-19-0897260a05-r2 has no landscape pair"
-          }
+          "reuse_from": null,
+          "shot": 86,
+          "reused": 0,
+          "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50513234548",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50518424193",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "learn",
+            "selectcar",
+            "titlecontinue",
+            "pausecheckpoints",
+            "daily",
+            "evening",
+            "selectclassics",
+            "phonepad",
+            "pausehowto",
+            "pausequit",
             "steerphone",
-            "phonepad"
+            "careergo",
+            "hudlive",
+            "careergarage",
+            "watch",
+            "pausephoto",
+            "weekly",
+            "timetrial",
+            "pausemessages",
+            "practice",
+            "pauseinputs",
+            "selectseason",
+            "learn",
+            "pauserestart"
           ],
           "shot": [
-            "learn",
+            "selectcar",
+            "titlecontinue",
+            "pausecheckpoints",
+            "daily",
+            "evening",
+            "selectclassics",
+            "pausehowto",
+            "pausequit",
             "steerphone",
+            "careergo",
+            "hudlive",
+            "careergarage",
+            "watch",
+            "pausephoto",
+            "weekly",
+            "timetrial",
+            "pausemessages",
+            "practice",
+            "selectseason",
+            "pauseinputs",
+            "learn",
+            "pauserestart",
             "phonepad"
           ],
-          "shot_cells": 12,
+          "shot_cells": 132,
           "broken": [],
           "not_applicable": [
             {
               "screen": "phonepad",
-              "profile": "default",
+              "profile": "bryce",
               "form": "desktop",
               "reason": "n/a: phonepad needs a touch pointer (not shown in this cell)"
             },
             {
               "screen": "phonepad",
-              "profile": "bryce",
+              "profile": "default",
               "form": "desktop",
               "reason": "n/a: phonepad needs a touch pointer (not shown in this cell)"
             },
@@ -326,23 +364,23 @@
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-19-017167e695/meta.json",
-        "compare": "snapshots/2026-12-19-017167e695/compare/",
-        "review": "snapshots/2026-12-19-017167e695/review/",
-        "flow_map_html": "snapshots/2026-12-19-017167e695/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-19-017167e695/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-19-017167e695/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-19-017167e695/changes/"
+        "meta": "snapshots/2026-12-19-017167e695-r2/meta.json",
+        "compare": "snapshots/2026-12-19-017167e695-r2/compare/",
+        "review": "snapshots/2026-12-19-017167e695-r2/review/",
+        "flow_map_html": "snapshots/2026-12-19-017167e695-r2/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-19-017167e695-r2/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-19-017167e695-r2/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-19-017167e695-r2/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-19-0897260a05-r2",
-        "screens_changed": 7,
-        "changed": 32,
-        "unchanged": 488,
+        "base": "2026-12-19-017167e695",
+        "screens_changed": 62,
+        "changed": 258,
+        "unchanged": 202,
         "added": 0,
         "removed": 0,
-        "unstable": 30
+        "unstable": 90
       }
     }
   ]
