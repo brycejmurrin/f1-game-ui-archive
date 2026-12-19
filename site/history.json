@@ -99,6 +99,7 @@
       "paths": {
         "meta": "snapshots/2026-12-18-b6020dde34/meta.json",
         "compare": "snapshots/2026-12-18-b6020dde34/compare/",
+        "review": "snapshots/2026-12-18-b6020dde34/review/",
         "flow_map_html": null,
         "flow_map_png": null
       }
@@ -199,6 +200,7 @@
       "paths": {
         "meta": "snapshots/2026-12-18-c8db873a26/meta.json",
         "compare": "snapshots/2026-12-18-c8db873a26/compare/",
+        "review": "snapshots/2026-12-18-c8db873a26/review/",
         "flow_map_html": "snapshots/2026-12-18-c8db873a26/flow-map/ui-flow-map.html",
         "flow_map_png": "snapshots/2026-12-18-c8db873a26/flow-map/ui-flow-map.png"
       }
@@ -251,6 +253,7 @@
       "paths": {
         "meta": "snapshots/2026-12-18-03d0825dd1/meta.json",
         "compare": "snapshots/2026-12-18-03d0825dd1/compare/",
+        "review": "snapshots/2026-12-18-03d0825dd1/review/",
         "flow_map_html": "snapshots/2026-12-18-03d0825dd1/flow-map/ui-flow-map.html",
         "flow_map_png": "snapshots/2026-12-18-03d0825dd1/flow-map/ui-flow-map.png"
       }

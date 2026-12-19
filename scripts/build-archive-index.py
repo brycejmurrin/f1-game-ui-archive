@@ -17,6 +17,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
+from review_pages import REVIEW_DIR, write_review_pages  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
@@ -92,6 +93,7 @@ ul.stats li{background:var(--panel2);border-radius:10px;padding:6px 10px;font-si
 .btns{display:flex;flex-direction:column;gap:10px}
 a.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:12px;
  background:var(--accent);color:var(--accentText);text-decoration:none;font-weight:600;text-align:center}
+a.btn.review{min-height:60px;font-size:1.15rem;flex-basis:100%}
 a.btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 ol.history{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
 ol.history li{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -160,7 +162,8 @@ def hero(m):
 {stat_chips(st)}
 </ul>
 <div class="btns">
-<a class="btn" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
+<a class="btn review" href="./snapshots/{e(sid)}/{REVIEW_DIR}">Review latest</a>
+<a class="btn secondary" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
 </div>
@@ -183,6 +186,7 @@ def history_item(m, latest=False):
 <div class="row"><span class="id">{e(sid)}{tag}</span><span class="meta">{e(m.get("captured_at_pt", m.get("date_label", "")))}</span></div>
 <p class="meta">{e(m.get("backend", ""))} &middot; commit <a href="https://github.com/{e(src)}/commit/{e(sha)}"><code>{e(short)}</code></a> &middot; {" &middot; ".join(bits)}</p>
 <div class="links">
+<a href="./snapshots/{e(sid)}/{REVIEW_DIR}">Review</a>
 <a href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Compare site</a>
 {flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
 {flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
@@ -254,11 +258,13 @@ def main():
         d["paths"] = {
             "meta": f"snapshots/{sid}/meta.json",
             "compare": f"snapshots/{sid}/" + m.get("compare", {}).get("path", "compare/"),
+            "review": f"snapshots/{sid}/{REVIEW_DIR}",
             "flow_map_html": f"snapshots/{sid}/{fm['html']}" if fm.get("html") else None,
             "flow_map_png": f"snapshots/{sid}/{fm['png']}" if fm.get("png") else None,
         }
         history.append(d)
     site.mkdir(parents=True, exist_ok=True)
+    write_review_pages(site, [m["_dir"] for m in snaps])
     (site / "history.json").write_text(json.dumps({"count": len(history), "latest": snaps[0]["_dir"] if snaps else None, "snapshots": history}, indent=2) + "\n")
     (site / "index.html").write_text(build_index(snaps))
     (site / "latest").mkdir(exist_ok=True)
