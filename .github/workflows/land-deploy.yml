@@ -1,10 +1,16 @@
 name: Land deploy
 
-# A merge made by Land's GITHUB_TOKEN triggers no push workflows, so
-# deploy-pages.yml would not run for it. After each Land run, this compares
-# main with the commit of the latest deploy-pages run and dispatches
-# deploy-pages.yml when the difference touches deploy-pages' push `paths`.
-# Kept out of land.yml so the pull_request_target workflow never holds
+# A merge made by Land's GITHUB_TOKEN triggers no push workflows, so neither
+# deploy-pages.yml nor Check/Test would run for it. After each Land run this
+#   1. dispatches check.yml and test.yml on main when main's tip has no Check run
+#      (queued, running or done) yet, so every merge is tested on main, not only
+#      on its PR (#35). Land's 30-min cron sweep runs this too, so snapshot commits
+#      pushed by the capture job are covered within half an hour;
+#   2. compares main with the commit of the latest deploy-pages run and dispatches
+#      deploy-pages.yml when the difference touches deploy-pages' push `paths`.
+# workflow_dispatch is the documented exception to "GITHUB_TOKEN events start no
+# workflows", so this needs no PAT or App token: only the `actions: write` it
+# already held. Kept out of land.yml so the merging workflow never holds
 # `actions: write`. Reads the API only; no checkout.
 
 on:
@@ -27,18 +33,37 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
-      actions: write   # list deploy-pages runs, dispatch deploy-pages.yml
+      actions: write   # list runs; dispatch deploy-pages, check, test
     steps:
       - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
         with:
           script: |
             const { owner, repo } = context.repo;
             const BRANCH = 'main';
+            // Must match deploy-pages.yml's on.push.paths (tests/land-deploy.test.mjs checks).
             const DEPLOY_PATHS = [/^site\//, /^scripts\/build-compare-site\.py$/,
-              /^scripts\/build-archive-index\.py$/, /^\.github\/workflows\/deploy-pages\.yml$/];
+              /^scripts\/build-archive-index\.py$/,
+              /^scripts\/build-flow-map\.py$/, /^scripts\/snapshot_order\.py$/, /^scripts\/screen_history\.py$/, /^\.github\/workflows\/deploy-pages\.yml$/];
+            const CI = ['check.yml', 'test.yml'];
 
             const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: BRANCH });
             const tip = branch.commit.sha;
+
+            // 1. CI on main. A tip pushed by a person already has a push-triggered Check
+            //    run; a Land merge or a snapshot commit has none until this dispatches it.
+            //    Any run at the tip counts (even queued), so repeat sweeps dispatch once.
+            const { data: ci } = await github.rest.actions.listWorkflowRuns(
+              { owner, repo, workflow_id: 'check.yml', head_sha: tip, per_page: 1 });
+            if (ci.total_count === 0) {
+              for (const workflow_id of CI) {
+                await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id, ref: BRANCH });
+              }
+              core.notice(`dispatched ${CI.join(' + ')} on ${BRANCH} at ${tip.slice(0, 7)} (no check run yet)`);
+            } else {
+              core.info(`${tip.slice(0, 7)} already has a Check run; not dispatching CI`);
+            }
+
+            // 2. Pages.
             const { data: runs } = await github.rest.actions.listWorkflowRuns(
               // Only a successful deploy counts: a failed or cancelled run at the tip is retried,
               // and never becomes the base the diff is taken from.
