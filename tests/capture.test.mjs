@@ -368,3 +368,23 @@ test("capture: a manifest missing a cell fails as partial (exit 6)", () => {
   const cap = JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8"));
   assert.deepEqual(cap.skipped, [{ screen: "garage", profile: "default", form: "landscape", reason: "not in manifest" }]);
 });
+
+test("patchPage: a race start cancelled by a late settings write is retried once (selftest hudmanual flake)", async () => {
+  let n = 0;
+  const calls = [];
+  const page = patchPage({ retrySettleMs: 1 }, {
+    async evaluate(fn) {
+      calls.push(fn.name || "anon");
+      if (fn.name === "startRace" && n++ === 0) throw new Error("page.evaluate: Error: Race start settings changed");
+      return "ok";
+    },
+    async screenshot() {},
+  });
+  assert.equal(await page.evaluate(function startRace() {}), "ok");
+  assert.deepEqual(calls, ["startRace", "anon", "startRace"], "reseed between the two attempts");
+  n = -10; // fail every time from here: only one retry, then the error surfaces
+  const always = patchPage({ retrySettleMs: 1 }, { async evaluate(fn) { if (fn.name === "startRace") throw new Error("Race start settings changed"); }, async screenshot() {} });
+  await assert.rejects(always.evaluate(function startRace() {}), /Race start settings changed/);
+  const other = patchPage({ retrySettleMs: 1 }, { async evaluate() { throw new Error("Timeout 5000ms"); }, async screenshot() {} });
+  await assert.rejects(other.evaluate(function x() {}), /Timeout/, "other errors are not retried");
+});

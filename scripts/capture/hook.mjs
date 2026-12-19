@@ -83,14 +83,29 @@ export async function settleForShot() {
  *  (tools/ui/ui-reset.mjs; also in config tool_contract.exports so a rename fails the contract). */
 export const SCREEN_START_FN = "resetOverlays";
 
-/** Per-screen reseed + screenshot settle, on one Page. Idempotent. */
+/** f1-game js/race/session-entry.js: a start whose settings changed mid-start is cancelled. */
+export const RACE_START_CANCELLED = /Race start settings changed/;
+
+/** Per-screen reseed + screenshot settle (+ one retry of a cancelled race start), on one Page. Idempotent. */
 export function patchPage(c, page) {
   if (!page || page.__archivePatched) return page;
   page.__archivePatched = true;
   const evaluate = page.evaluate.bind(page);
   page.evaluate = async (fn, ...a) => {
     if (typeof fn === "function" && fn.name === SCREEN_START_FN) await evaluate(() => globalThis.__archiveReseed?.());
-    return evaluate(fn, ...a);
+    try {
+      return await evaluate(fn, ...a);
+    } catch (e) {
+      // f1-game cancels a race start when a deferred menu write (e.g. the draft restaged after
+      // quitting the previous race screen) lands inside __apex.race(); its own test helper waits
+      // that write out (tests/helpers/shared-page.js toMenu). The gallery does not, so a race
+      // screen after hudpause flakes. The cancel quits to the menu: settle, reseed, retry once.
+      if (!RACE_START_CANCELLED.test(String(e?.message))) throw e;
+      console.error(`archive hook: race start cancelled by a late settings write; retrying once (${String(e.message).split("\n")[0]})`);
+      await new Promise((r) => setTimeout(r, c.retrySettleMs ?? 750));
+      await evaluate(() => globalThis.__archiveReseed?.()).catch(() => {});
+      return evaluate(fn, ...a);
+    }
   };
   const screenshot = page.screenshot.bind(page);
   page.screenshot = async (o = {}) => {
