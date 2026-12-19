@@ -168,3 +168,11 @@ test("the capture self-test runs on a PR only when capture code changes", () => 
     assert.ok(!re.test(f), `${f} does not run the self-test`);
   }
 });
+
+test("the capture self-test has room for two slow capture runs", () => {
+  const t = code(read("test.yml"));
+  const self = t.split(/^  (?=[a-z-]+:$)/m).find((j) => j.startsWith("capture-selftest:"));
+  const min = Number(self.match(/timeout-minutes: (\d+)/)[1]);
+  // Two runs of up to 624s (measured on a busy runner) + ~70s setup = ~22 min.
+  assert.ok(min >= 30, `timeout-minutes ${min} < 30`);
+});
