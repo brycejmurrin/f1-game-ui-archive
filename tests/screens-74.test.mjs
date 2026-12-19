@@ -169,10 +169,17 @@ test("agent manifest + gallery: duplicate_of / aliases / not_applicable, badges,
   assert.match(landing, new RegExp(`href="\\./snapshots/${SID}/digest/all\\.html">All screens \\(sheets\\)`));
 });
 
-test("real config: the three #74 near-duplicates are declared; the live site has the all-screens page", () => {
+test("real config: the #74 near-duplicates are declared; the live site has the all-screens page", () => {
   const al = readJSON(path.join(ROOT, "config", "screen-aliases.json")).aliases;
   assert.deepEqual(Object.fromEntries(Object.entries(al).map(([k, v]) => [k, [v.of, v.kind]])),
-    { photocontrols: ["lightingtunerfly", "alias"], hudpause: ["pause", "variant"], resultsseason: ["results", "variant"] });
+    { photocontrols: ["lightingtunerfly", "alias"], hudpause: ["pause", "variant"], resultsseason: ["results", "variant"],
+      datahub: ["dataschedule", "alias"] });
+  // every declared pair names two different screens, none chained (an alias of an alias)
+  for (const [k, v] of Object.entries(al)) {
+    assert.notEqual(k, v.of, k);
+    assert.ok(!(v.of in al), `${k} -> ${v.of} is itself an alias`);
+    assert.ok(v.why && v.why.length > 20, `${k} explains why`);
+  }
   const snaps = fs.readdirSync(path.join(ROOT, "site", "snapshots")).filter((s) => /^\d{4}-/.test(s)).sort();
   const dg = path.join(ROOT, "site", "snapshots", snaps.at(-1), "digest");
   if (!fs.existsSync(path.join(dg, "digest.json"))) return;

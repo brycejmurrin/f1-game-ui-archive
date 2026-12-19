@@ -75,13 +75,13 @@
       "id": "pauserestart", "title": "Pause — Restart armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
       "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-restart" }], "door": "#pm-restart",
       "ready": { "selector": "#pm-restart.armed" }, "root": "#pausemenu",
-      "note": "RESTART is a two-tap door: the first tap arms it; the second would restart the race"
+      "note": "RESTART is a two-tap door: the first tap arms it; the second would restart the race KNOWN GAP (#74): pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (a real setTimeout, Dom.armSlot), and the gallery shoots ~50 s after open() returns (hook readiness + collectDomInfo), so the shot shows the disarmed sheet in every cell. The ready check proves the arm happened; showing it needs a re-arm just before the shot (hook.mjs, not a recipe step)."
     },
     {
       "id": "pausequit", "title": "Pause — Quit armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
       "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-quit" }], "door": "#pm-quit",
       "ready": { "selector": "#pm-quit.armed" }, "root": "#pausemenu",
-      "note": "QUIT TO MENU is a two-tap door: the first tap arms it"
+      "note": "QUIT TO MENU is a two-tap door: the first tap arms it KNOWN GAP (#74): pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (a real setTimeout, Dom.armSlot), and the gallery shoots ~50 s after open() returns (hook readiness + collectDomInfo), so the shot shows the disarmed sheet in every cell. The ready check proves the arm happened; showing it needs a re-arm just before the shot (hook.mjs, not a recipe step)."
     },
     {
       "id": "pausecheckpoints", "title": "Pause — Practice checkpoints", "area": "In-Race / Post-Race", "from": "pause",
