@@ -339,6 +339,7 @@ SUPPRESSED_LABELS = {
     "contrast_large_text": "contrast results that pass the 3:1 large-text minimum at their rendered size",
     "contrast_disabled": "low-contrast labels on disabled controls (exempt in WCAG 1.4.3)",
     "clipped_text_fits": "clipped boxes whose text glyphs all fit (only empty box space is cut)",
+    "clipped_subpixel": "clipped boxes over by at most 1 px on every side (line-box rounding)",
 }
 
 CSS = """
@@ -386,6 +387,8 @@ details.scr[open]>summary::after{transform:rotate(90deg)}
 .t .h{font-weight:650}
 .cell{color:var(--mute);font-size:.8rem}
 .det{color:var(--mute);font-size:.8rem;overflow-wrap:anywhere}
+.cells{color:var(--mute);font-size:.8rem;display:flex;flex-wrap:wrap;gap:4px;align-items:center;margin-top:4px}
+.cchip{display:inline-flex;align-items:center;min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:999px;color:var(--ink);text-decoration:none}
 .acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
 .acts .btn{min-height:44px;padding:0 10px;font-size:.8rem}
 .tag{display:inline-block;font-size:.7rem;font-weight:700;border-radius:6px;padding:1px 6px;margin-right:4px;vertical-align:1px}
@@ -433,9 +436,9 @@ var FIX={};try{FIX=JSON.parse(document.getElementById('fixes').textContent)}catc
 function ab(h){try{return new URL(h,location.href).href}catch(e){return h}}
 function q(f,s){var x=f.querySelector(s);return x?x.textContent.trim():''}
 function info(f){var d=f.closest('details.scr'),c=q(f,'.cell').split(' · ');return{scr:d?d.id.replace(/^s-/,''):'',prof:c[0],form:c[1],sev:c[2],label:q(f,'.h .l'),el:q(f,'.t>code'),
-text:q(f,'.t>q'),det:q(f,'.t>.det'),rule:f.getAttribute('data-rule'),more:+(f.getAttribute('data-more')||0),gal:(f.querySelector('a.gal')||{}).href||''}}
+text:q(f,'.t>q'),det:q(f,'.t>.det'),rule:f.getAttribute('data-rule'),more:+(f.getAttribute('data-more')||0),cells:+(f.getAttribute('data-cells')||1),gal:(f.querySelector('a.gal')||{}).href||''}}
 function issue(f){var i=info(f),cr=f.querySelector('a.crop'),im=cr&&cr.querySelector('img'),B=document.body.dataset;
-return['**UI lint: '+i.label+'** on `'+i.scr+'` ('+i.prof+' '+i.form+')','','- Snapshot: '+B.sid+(B.sha?' (f1-game '+B.sha.slice(0,10)+')':''),
+return['**UI lint: '+i.label+'** on `'+i.scr+'` ('+i.prof+' '+i.form+(i.cells>1?' and '+(i.cells-1)+' more cell'+(i.cells>2?'s':''):'')+')','','- Snapshot: '+B.sid+(B.sha?' (f1-game '+B.sha.slice(0,10)+')':''),
 '- Rule: `'+i.rule+'` ('+i.sev+')','- Element: `'+(i.el||'?')+'`'+(i.text?' "'+i.text+'"':'')+(i.more?' (+'+i.more+' more, same cause)':''),'- Detail: '+(i.det||'-'),
 '- Evidence: '+(cr?ab(cr.getAttribute('data-full')||cr.getAttribute('href')):'(no screenshot)')+(im?' (crop: '+ab(im.getAttribute('src'))+')':''),
 '- Gallery: '+i.gal,'- Lint page: '+ab('#'+i.scr),'- Suggested fix: '+(FIX[i.rule]||'Look at the screenshot and decide.')].join('\n')}
@@ -467,6 +470,23 @@ def group_cards(items):
     for k in order:
         groups[k][1].sort(key=lambda f: (f.get("status") != "new", not f.get("thumb")))
     return [groups[k] for k in order]
+
+
+def merge_cells(groups):
+    """Per-cell groups -> one card per (rule, element, stable text, severity, headline) across cells (#117
+    follow-up: GAS 2.5:1 in 6 cells is one row with 5 more cell chips, not 6 rows). The headline is the
+    detail up to its first " (" (for contrast, the ratio). Returns [(cell, findings, [other cells])]."""
+    out, at = [], {}
+    for c, fs in groups:
+        f = fs[0]
+        k = (f["rule"], f.get("el") or "", stable_text(f.get("text")), f["sev"], bool(f.get("na")),
+             (f.get("detail") or "").split(" (")[0])
+        if k in at:
+            out[at[k]][2].append((c, fs))
+            continue
+        at[k] = len(out)
+        out.append((c, fs, []))
+    return out
 
 
 def cell_label(c):
@@ -536,10 +556,11 @@ def render(doc, summ, fixed, sid, asset_url, prev_id, full=None, gallery_url="..
         groups = group_cards(sorted(items, key=lambda cf: (bool(cf[1].get("na")), rank.get(cf[1]["sev"], 9),
                                                             cf[1].get("status") != "new", cf[0]["profile"], cf[0]["form"])))
         cards = []
-        for c, fs in groups:
+        for c, fs, others in merge_cells(groups):
             f = fs[0]
             sev = f["sev"]
-            status = "na" if f.get("na") else ("new" if any(x.get("status") == "new" for x in fs) else f.get("status", ""))
+            every = fs + [x for _, xs in others for x in xs]
+            status = "na" if f.get("na") else ("new" if any(x.get("status") == "new" for x in every) else f.get("status", ""))
             label = rules.get(f["rule"], {}).get("label", f["rule"])
             key = (c["screen"], c["profile"], c["form"])
             gal = f'{gallery_url}#{c["screen"]}/{c["form"]}/{c["profile"]}'
@@ -561,6 +582,10 @@ def render(doc, summ, fixed, sid, asset_url, prev_id, full=None, gallery_url="..
             if len(fs) > 1:
                 lis = "".join(f'<li>{tag(x)}<code>{e(x.get("el"))}</code> {e(x.get("text") or "")}</li>' for x in fs[1:])
                 more = f'<details class="more"><summary>+{len(fs) - 1} more, same cause</summary><ul>{lis}</ul></details>'
+            if others:
+                chips = "".join(f'<a class="cchip" href="{e(gallery_url)}#{e(oc["screen"])}/{e(oc["form"])}/{e(oc["profile"])}">'
+                                f'{e(oc["profile"])} · {e(oc["form"])}</a>' for oc, _ in others)
+                more += f'<div class="cells">+{len(others)} more cell{"s" if len(others) > 1 else ""}, same finding: {chips}</div>'
             na = f'<div class="det">n/a: {e(f["na"])}</div>' if f.get("na") else ""
             copy = ""
             if sev in COUNTED and not f.get("na"):
@@ -568,7 +593,7 @@ def render(doc, summ, fixed, sid, asset_url, prev_id, full=None, gallery_url="..
             txt = f' <q>{e(f["text"])}</q>' if f.get("text") else ""
             cards.append(
                 f'<article class="f sev-{e(sev)}{"" if crop else " nocrop"}" data-status="{e(status)}" data-rule="{e(f["rule"])}"'
-                f'{f" data-more={len(fs) - 1}" if len(fs) > 1 else ""}>{crop}<div class="t">'
+                f'{f" data-more={len(fs) - 1}" if len(fs) > 1 else ""}{f" data-cells={len(others) + 1}" if others else ""}>{crop}<div class="t">'
                 f'<div class="h">{tag(f if status != "new" else {"status": "new"})}<span class="l">{e(label)}</span></div>'
                 f'<div class="cell">{e(c["profile"])} · {e(c["form"])} · {e(sev)}</div>'
                 f'<code>{e(f.get("el"))}</code>{txt}<div class="det">{e(f.get("detail", ""))}</div>{na}{more}'

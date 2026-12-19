@@ -90,31 +90,122 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
   };
   // Paint layers behind the text, top to bottom, down to the first fully opaque one: each node's
-  // background-image gradient (every colour stop is a candidate) then its background-color. A url()
+  // background-image gradients (every colour stop is a candidate) then its background-color. A url()
   // image means unknown; nothing opaque at all (the 3D canvas) means unknown. Returns candidate
-  // backgrounds; the text is judged against the WORST one (#117: RESUME's 2.56:1 on a gradient's
-  // light stop was hidden by the best-case reading). `best` is kept for the detail.
+  // backgrounds { c, w }: w is the share of the painted area the candidate covers, from the stop
+  // positions along the gradient line (#117 follow-up: a 3 px accent stripe on a 300 px card is ~1 %,
+  // each end of a smooth two-stop button ~50 %). Shares multiply across stacked layers.
   const STOP = /(rgba?\([^)]*\)|hsla?\([^)]*\)|oklab\([^)]*\)|oklch\([^)]*\)|lab\([^)]*\)|lch\([^)]*\)|color\([^)]*\)|#[0-9a-f]{3,8}\b|transparent)/gi;
+  const COLOR_AT = new RegExp("^" + STOP.source, "i");
+  const colour = (x) => x.toLowerCase() === "transparent" ? [0, 0, 0, 0] : rgba(x);
+  const splitTop = (str) => {
+    const parts = []; let depth = 0, cur = "";
+    for (const ch of str) {
+      if (ch === "(") depth++;
+      if (ch === ")") depth--;
+      if (ch === "," && depth === 0) { parts.push(cur.trim()); cur = ""; } else cur += ch;
+    }
+    if (cur.trim()) parts.push(cur.trim());
+    return parts;
+  };
+  // nb = the painted node's box, tb = the text's box: a linear gradient is weighted only over the stretch
+  // of its gradient line that the text spans (the text over a card's dark end is not judged by its red end).
+  const gradientStops = (fn, nb, tb) => {
+    const bw = nb.width, bh = nb.height;
+    let t0 = 0, t1 = 1;
+    const m = /^(repeating-)?(linear|radial|conic)-gradient\((.*)\)$/is.exec(fn.trim());
+    if (!m) {
+      const cs = (fn.match(STOP) || []).map(colour).filter(Boolean);
+      return cs.map((c) => ({ c, w: 1 / cs.length }));
+    }
+    const parts = splitTop(m[3]);
+    let len = Math.max(bw, bh, 1) / 2;                       // radial: centre to edge
+    if (parts.length && !COLOR_AT.test(parts[0])) {
+      const dir = parts.shift();
+      if (m[2] === "linear") {
+        let a = 180;
+        const deg = /(-?[\d.]+)(deg|turn|rad)/.exec(dir);
+        if (deg) a = deg[2] === "turn" ? deg[1] * 360 : deg[2] === "rad" ? deg[1] * 180 / Math.PI : Number(deg[1]);
+        else if (/to\s/.test(dir)) {
+          const x = /right/.test(dir) ? 1 : /left/.test(dir) ? -1 : 0, y = /bottom/.test(dir) ? 1 : /top/.test(dir) ? -1 : 0;
+          a = x && y ? Math.atan2(x * bh, -y * bw) * 180 / Math.PI : x ? (x > 0 ? 90 : 270) : (y > 0 ? 180 : 0);
+        }
+        const r = a * Math.PI / 180;
+        len = Math.abs(bw * Math.sin(r)) + Math.abs(bh * Math.cos(r)) || 1;
+        [t0, t1] = span(r, len);
+      }
+    } else if (m[2] === "linear") { len = bh || 1; [t0, t1] = span(Math.PI, len); }
+    function span(r, L) {
+      if (!tb || m[1]) return [0, 1];
+      const cx = nb.left + bw / 2, cy = nb.top + bh / 2, dx = Math.sin(r), dy = -Math.cos(r);
+      const ts = [[tb.left, tb.top], [tb.right, tb.top], [tb.left, tb.bottom], [tb.right, tb.bottom]]
+        .map(([x, y]) => ((x - cx) * dx + (y - cy) * dy) / L + 0.5);
+      const lo = Math.max(0, Math.min(...ts)), hi = Math.min(1, Math.max(...ts));
+      return hi - lo > 1e-3 ? [lo, hi] : [0, 1];
+    }
+    const stops = [];
+    for (const p of parts) {
+      const cm = COLOR_AT.exec(p);
+      if (!cm) continue;                                        // a colour hint ("40%"): no colour of its own
+      const c = colour(cm[1]);
+      if (!c) continue;
+      const pos = [...p.slice(cm[0].length).matchAll(/(-?[\d.]+)(px|%|deg|turn)?/g)].map(([, v, u]) =>
+        u === "%" ? v / 100 : u === "px" ? v / len : u === "deg" ? v / 360 : u === "turn" ? Number(v) : Number(v) === 0 ? 0 : null);
+      if (!pos.length) stops.push({ c, p: null });
+      for (const q of pos.slice(0, 2)) stops.push({ c, p: q });
+    }
+    if (!stops.length) return [];
+    if (stops[0].p == null) stops[0].p = 0;
+    if (stops[stops.length - 1].p == null) stops[stops.length - 1].p = Math.max(1, ...stops.map((x) => x.p ?? 0));
+    for (let i = 1; i < stops.length - 1; i++) if (stops[i].p == null) {
+      let j = i + 1;
+      while (stops[j].p == null) j++;
+      const a = stops[i - 1].p, b = stops[j].p;
+      for (let k = i; k < j; k++) stops[k].p = a + (b - a) * (k - i + 1) / (j - i + 1);
+    }
+    for (let i = 1; i < stops.length; i++) stops[i].p = Math.max(stops[i].p, stops[i - 1].p);
+    const lo = m[1] ? stops[0].p : 0, hi = m[1] ? stops[stops.length - 1].p : 1;   // repeating: one period
+    const period = hi - lo || 1;
+    const clamp = (v) => Math.min(t1, Math.max(t0, (v - lo) / period));
+    const w = stops.map(() => 0);
+    w[0] += clamp(stops[0].p) - t0;
+    w[w.length - 1] += t1 - clamp(stops[stops.length - 1].p);
+    // Between two stops the colour blends: the nearer half of the stretch counts for each end.
+    for (let i = 0; i + 1 < stops.length; i++) {
+      const a = (stops[i].p - lo) / period, b = (stops[i + 1].p - lo) / period, mid = (a + b) / 2;
+      w[i] += Math.max(0, Math.min(mid, t1) - Math.max(a, t0));
+      w[i + 1] += Math.max(0, Math.min(b, t1) - Math.max(mid, t0));
+    }
+    const tot = w.reduce((k, v) => k + v, 0) || 1;
+    return stops.map((x, i) => ({ c: x.c, w: w[i] / tot })).filter((x) => x.w > 0);
+  };
   const backgrounds = (el) => {
-    const layers = [];
+    const layers = [], tb = el.getBoundingClientRect();
     let opaque = false;
     for (let n = el; n && !opaque; n = n.parentElement) {
       const cs = getComputedStyle(n);
       const img = cs.backgroundImage;
       if (img && img !== "none") {
         if (/url\(/.test(img)) return null;
-        const stops = (img.match(STOP) || []).map((x) => x.toLowerCase() === "transparent" ? [0, 0, 0, 0] : rgba(x)).filter(Boolean);
-        if (stops.length) { layers.push(stops); if (stops.every((c) => c[3] >= 0.999)) { opaque = true; break; } }
+        const nb = n.getBoundingClientRect();
+        for (const fn of splitTop(img)) {
+          const stops = gradientStops(fn, nb, tb);
+          if (!stops.length) continue;
+          layers.push(stops);
+          if (stops.every((x) => x.c[3] >= 0.999)) { opaque = true; break; }
+        }
+        if (opaque) break;
       }
       const c = rgba(cs.backgroundColor);
-      if (c && c[3] > 0) { layers.push([c]); if (c[3] >= 0.999) opaque = true; }
+      if (c && c[3] > 0) { layers.push([{ c, w: 1 }]); if (c[3] >= 0.999) opaque = true; }
     }
     if (!opaque) return null;
     let opts = layers.pop();
     while (layers.length) {
       const top = layers.pop(), next = [];
-      for (const t of top) for (const b of opts) if (next.length < 12) next.push(t[3] >= 0.999 ? t : over(t, b));
-      opts = next;
+      for (const t of top) for (const b of opts) next.push({ c: t.c[3] >= 0.999 ? t.c : over(t.c, b.c), w: t.w * b.w });
+      // Keep the 24 biggest shares plus the worst-looking extremes stay measured via min/max below.
+      opts = next.length > 24 ? next.sort((x, y) => y.w - x.w).slice(0, 24) : next;
     }
     return opts;
   };
@@ -140,11 +231,16 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     out.checked.contrast++;
     const alpha = fg[3] * opacityOf(el);
     let ratio = Infinity, best = 0;
-    for (const bg of backs) {
+    const byRatio = new Map();
+    for (const { c: bg, w } of backs) {
       const L1 = lum(over([fg[0], fg[1], fg[2], alpha], bg)), L2 = lum(bg);
       const r = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
       ratio = Math.min(ratio, r); best = Math.max(best, r);
+      const k = Math.round(r * 100) / 100;
+      byRatio.set(k, (byRatio.get(k) || 0) + w);
     }
+    // [ratio, share] per distinct background, worst first (lintCell takes the area-weighted median).
+    const stops = [...byRatio].sort((a, b) => a[0] - b[0]).slice(0, 12).map(([r, w]) => [r, Math.round(w * 1000) / 1000]);
     // WCAG large text is judged at the size a player SEES: computed font-size times the element's
     // transform scale / CSS zoom (#76: the GAS label is 17.1px in CSS, ~28px on screen). Rect vs offset
     // size gives that scale for both; min() keeps a rotated box from reading as bigger.
@@ -159,7 +255,7 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     if (ratio < 4.5) {
       out.contrast.push({ el: desc(el), text: text(el, 40), ratio: Math.round(ratio * 100) / 100, need,
         fontPx: Math.round(size * 10) / 10, cssPx: Math.round(css * 10) / 10, scale: Math.round(scale * 100) / 100, weight,
-        shadow: cs.textShadow !== "none", gradient: backs.length > 1, ...(backs.length > 1 ? { best: Math.round(best * 100) / 100 } : {}),
+        shadow: cs.textShadow !== "none", gradient: backs.length > 1, ...(backs.length > 1 ? { best: Math.round(best * 100) / 100, stops } : {}),
         ...(disabledOf(el) ? { disabled: true } : {}), box: r4(rb) });
     }
   }
@@ -372,6 +468,10 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
     const side = Object.entries(p).filter(([, v]) => v > 1).map(([k, v]) => `${k} ${v}px`).join(", ");
     // Text or a control cut off is a defect; clipped artwork with no text (svg paths, car art) usually is not.
     const deco = !norm(f.text) && !/^(button|a|input|select|label)\b/.test(f.el) ? "info" : undefined;
+    // A clip of at most 1 px on every side is a line box rounding past its container, not visible
+    // clipping (#117 #hud-energy-n: a 17 px line box in a 15 px bar, 1 px over top and bottom; the
+    // glyph-box check cannot clear it because a Range reports the font's full line height).
+    if (Object.keys(p).length && Object.values(p).every((v) => Number(v) <= 1)) { skip("clipped_subpixel"); continue; }
     if (inkFits(boxes, f)) { skip("clipped_text_fits"); continue; }
     add("clipped", f, `past ${f.by}${side ? ` (${side})` : ""}${deco ? " (no text: decoration?)" : ""}`, undefined, deco);
   }
@@ -421,10 +521,17 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
     if (f.disabled) { skip("contrast_disabled"); continue; }   // WCAG 1.4.3: inactive UI is exempt (#117)
     if (!(f.ratio < need)) { skip("contrast_large_text"); continue; }
     f.need = need;
+    // A gradient (lint v3 `stops`): warn when the text fails against the area-weighted median background;
+    // failing ONLY where a minor stop paints (an accent stripe, a fade's far end) is info (#117 follow-up).
+    const typ = Array.isArray(f.stops) && f.stops.length ? typicalRatio(f.stops) : null;
+    const minorOnly = typ != null && typ >= need;
+    const failShare = minorOnly ? Math.round(f.stops.filter(([r]) => r < need).reduce((k, [, w]) => k + w, 0) * 100) : null;
     // Shadowed text can still read on a weak background: warn only when clearly low.
-    const soft = f.shadow && f.ratio >= 3;
+    const soft = (f.shadow && f.ratio >= 3) || minorOnly;
     const px = f.scale && Math.abs(f.scale - 1) >= 0.05 ? `${f.fontPx}px rendered (${f.cssPx}px x${f.scale})` : `${f.fontPx}px`;
-    add("contrast", f, `${f.ratio}:1 (needs ${f.need}:1, ${px}${f.shadow ? ", text-shadow" : ""}${f.gradient ? (f.best != null ? `, worst gradient stop (best ${f.best}:1)` : ", best gradient stop") : ""})`, f.box, soft ? "info" : undefined);
+    add("contrast", f, `${f.ratio}:1 (needs ${f.need}:1, ${px}${f.shadow ? ", text-shadow" : ""}${f.gradient ? (minorOnly ? `, only at the worst gradient stop: ${failShare}% of the background; median ${typ}:1`
+      : typ != null ? `, worst gradient stop; median ${typ}:1, best ${f.best}:1`
+      : f.best != null ? `, worst gradient stop (best ${f.best}:1)` : ", best gradient stop") : ""})`, f.box, soft ? "info" : undefined);
   }
   // De-duplicate (same rule/el/text) and cap each rule; the cap is recorded, never silent.
   const seen = new Set(), per = {}, capped = {};
@@ -438,6 +545,15 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
     kept.push(f);
   }
   return { findings: kept, capped, belowHouseFloor, suppressed };
+}
+
+/** Area-weighted lower median of [ratio, share] pairs: the ratio at which half the background is covered. */
+export function typicalRatio(stops) {
+  const s = [...stops].sort((a, b) => a[0] - b[0]);
+  const tot = s.reduce((k, x) => k + (Number(x[1]) || 0), 0) || 1;
+  let cum = 0;
+  for (const [r, w] of s) { cum += Number(w) || 0; if (cum >= tot / 2 - 1e-9) return r; }
+  return s[s.length - 1][0];
 }
 
 /** WCAG 2.x contrast minimum: 3:1 for large text (>= 24 px, or >= 18.66 px bold), else 4.5:1. px = rendered CSS px. */
