@@ -1,0 +1,76 @@
+// Pure logic of the screenshot gallery (site/latest/gallery/). No DOM: tests import it directly.
+
+export const FORMS = ["portrait", "landscape", "desktop"];
+export const PROFILES = ["default", "bryce", "both"];
+const KEY = { default: "d", bryce: "b" };
+
+/** "#settings/portrait/bryce" -> { screen, form, profile }; "" / "#" -> null. Unknown form/profile -> null field. */
+export function parseHash(hash) {
+  let s = String(hash || "").replace(/^#\/?/, "");
+  if (!s) return null;
+  const parts = s.split("/").map((p) => { try { return decodeURIComponent(p); } catch { return p; } });
+  const [screen, form, profile] = parts;
+  if (!screen) return null;
+  return { screen, form: FORMS.includes(form) ? form : null, profile: PROFILES.includes(profile) ? profile : null };
+}
+
+export function buildHash(screen, form, profile) {
+  return "#" + [screen, form, profile].filter(Boolean).map(encodeURIComponent).join("/");
+}
+
+/** Form to start on: portrait on phones, desktop on wide screens (falls back to what the snapshot has). */
+export function defaultForm(width, forms = FORMS) {
+  const want = width >= 900 ? "desktop" : width >= 600 && width > 0 ? "landscape" : "portrait";
+  return forms.includes(want) ? want : forms[0] || "portrait";
+}
+
+/** Image URL for a stored name: "<sha256>.<ext>" lives in the asset store, anything with a "/" is a path. */
+export function imgUrl(data, name) {
+  if (!name) return null;
+  return name.includes("/") ? name : (data.assets || "../../assets/") + name;
+}
+
+/** { default, bryce } full and thumb URLs for one screen x form (missing profiles are null). */
+export function cellImages(data, screen, form) {
+  const c = screen && screen.f && screen.f[form];
+  const out = { default: null, bryce: null, defaultThumb: null, bryceThumb: null, changed: false };
+  if (!c) return out;
+  for (const p of ["default", "bryce"]) {
+    out[p] = imgUrl(data, c[KEY[p]]);
+    out[p + "Thumb"] = imgUrl(data, c[KEY[p] + "t"] || c[KEY[p]]);
+  }
+  out.changed = !!c.c;
+  return out;
+}
+
+const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+
+/** Screens shown in the grid: in the form, in the group ("" = all), matching every word of the query. */
+export function filterScreens(screens, { q = "", group = "", form = "" } = {}) {
+  const words = norm(q).split(/\s+/).filter(Boolean);
+  return (screens || []).filter((s) => {
+    if (form && !(s.f && s.f[form])) return false;
+    if (group && s.group !== group) return false;
+    const hay = norm(s.label + " " + s.id + " " + s.area);
+    return words.every((w) => hay.includes(w));
+  });
+}
+
+/** Index of the next screen (dir +1/-1) in list, wrapping; -1 for an empty list. */
+export function step(list, id, dir) {
+  if (!list.length) return -1;
+  const i = list.findIndex((s) => s.id === id);
+  if (i < 0) return 0;
+  return (i + dir + list.length) % list.length;
+}
+
+/** The profile a tap switches to (both stays both). */
+export function toggleProfile(p) {
+  return p === "default" ? "bryce" : p === "bryce" ? "default" : p;
+}
+
+/** A horizontal swipe: enough sideways travel, mostly sideways, not too slow. -> -1 (prev), +1 (next), 0. */
+export function swipeDir(dx, dy, ms, min = 40) {
+  if (Math.abs(dx) < min || Math.abs(dx) < 1.5 * Math.abs(dy) || ms > 800) return 0;
+  return dx < 0 ? 1 : -1;
+}

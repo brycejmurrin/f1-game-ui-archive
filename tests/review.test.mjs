@@ -164,7 +164,7 @@ test("gestures: tap, swipe direction, pans when zoomed, pinch and pan clamps", (
   assert.deepEqual(C.clampPan(10, 10, 1, 400, 200), { tx: 0, ty: 0 });
 });
 
-test("build-archive-index writes a review page per snapshot with a compare site, and a Review latest button", () => {
+test("build-archive-index writes a review page per snapshot with a compare site, and a Review button under More tools", () => {
   const site = fs.mkdtempSync(path.join(os.tmpdir(), "site-review-"));
   const mk = (sid, compare, date) => {
     const d = path.join(site, "snapshots", sid);
@@ -187,7 +187,7 @@ test("build-archive-index writes a review page per snapshot with a compare site,
   assert.ok(!fs.existsSync(path.join(site, "snapshots", "2026-12-17-cccccccccc", "review")), "no compare site, no review page");
   assert.match(fs.readFileSync(path.join(site, "candidates", "pr-9-abc", "review", "index.html"), "utf8"), /review\/review\.mjs/, "candidates get a review page");
   const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
-  assert.match(index, /<a class="btn review" href="\.\/snapshots\/2026-12-19-aaaaaaaaaa\/review\/">Review latest<\/a>/);
+  assert.match(index, /<a class="btn secondary" href="\.\/snapshots\/2026-12-19-aaaaaaaaaa\/review\/">Review<\/a>/);
   const hist = JSON.parse(fs.readFileSync(path.join(site, "history.json"), "utf8"));
   assert.equal(hist.snapshots[0].paths.review, "snapshots/2026-12-19-aaaaaaaaaa/review/");
   // The shared app files the shells point at exist in this repo's site/.

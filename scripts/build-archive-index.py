@@ -4,7 +4,7 @@
 Writes:
   site/history.json        newest-first list of snapshots
   site/index.html          landing page (latest snapshot hero + history)
-  site/latest/index.html   redirects to the newest snapshot's compare site
+  site/latest/index.html   redirects to the screenshot gallery (site/latest/gallery/, scripts/gallery.py)
   site/latest/index.json   agent manifest of the newest snapshot (scripts/agent_manifest.py)
   site/screens/            per-screen history pages (scripts/screen_history.py)
 
@@ -24,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
 from review_pages import REVIEW_DIR, write_review_pages  # noqa: E402
 import screen_history  # noqa: E402
+import gallery  # noqa: E402
 import agent_manifest  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -120,7 +121,16 @@ ul.stats li{background:var(--panel2);border-radius:10px;padding:6px 10px;font-si
 .btns{display:flex;flex-direction:column;gap:10px}
 a.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:12px;
  background:var(--accent);color:var(--accentText);text-decoration:none;font-weight:600;text-align:center}
-a.btn.review{min-height:60px;font-size:1.15rem;flex-basis:100%}
+a.btn.browse{min-height:64px;font-size:1.2rem;margin:10px 0 8px}
+.snapline{margin:0}
+details.more{margin-top:12px;border-top:1px solid var(--line);padding-top:4px}
+details.more>summary,details.hist>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details.more>summary::after,details.hist>summary::after{content:"\\25BE";margin-left:8px;color:var(--muted)}
+details[open]>summary::after{content:"\\25B4"}
+details.more ul.stats{margin-top:6px}
+.wide details.more{border-top:none;padding-top:0}
+.wide details.more>summary{display:none}
 a.btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 ol.history{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
 ol.history li{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -133,7 +143,7 @@ a.lint.warn::before{background:#f5a623}a.lint.bad::before{background:#ff4d61}
  color:var(--text);text-decoration:none;border:1px solid var(--line);font-size:.92rem}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
 footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
-@media (min-width:640px){.btns{flex-direction:row;flex-wrap:wrap}.btns a.btn{flex:1 1 200px}}
+@media (min-width:640px){.btns{flex-direction:row;flex-wrap:wrap}.btns a.btn{flex:1 1 160px}}
 """
 
 JS = """
@@ -147,6 +157,9 @@ JS = """
  function label(){ if(b){ b.textContent=isDark()?"\\u2600\\ufe0f":"\\ud83c\\udf19"; b.setAttribute("aria-label", isDark()?"Switch to light theme":"Switch to dark theme"); } }
  if(b){ b.addEventListener("click", function(){ var next=isDark()?"light":"dark"; apply(next); try{localStorage.setItem(key,next);}catch(e){} label(); }); }
  label();
+ // Desktop keeps the tool row open (gallery first); phones get one "More tools" disclosure.
+ var more=document.getElementById("moreTools");
+ if(more&&window.matchMedia&&window.matchMedia("(min-width: 900px)").matches){root.classList.add("wide");more.open=true;}
 })();
 """
 
@@ -230,30 +243,45 @@ def digest_link(m, tpl):
     return tpl.format(f"./snapshots/{e(m['_dir'])}/digest/")
 
 
+def snapshot_line(m):
+    """sha · captured (PT) · pairs · screens changed, for the hero's one-line summary."""
+    st = m.get("stats", {})
+    bits = [f'<code>{e(m.get("short_sha", m.get("sha", "")[:10]))}</code>', e(m.get("captured_at_pt", m.get("date_label", "")))]
+    if "pairs" in st:
+        bits.append(f'{e(st["pairs"])} pairs')
+    _, prev, n = gallery.changed_cells(m["_path"]) if m.get("_path") is not None else (None, None, None)
+    if prev and n is not None:
+        bits.append(f'{e(n)} screen{"" if n == 1 else "s"} changed')
+    return " &middot; ".join(bits)
+
+
 def hero(m):
     sid = m["_dir"]
-    st = m.get("stats", {})
     fm = flow_files(m)
     sha = m.get("sha", "")
     short = m.get("short_sha", sha[:10])
     src = m.get("source_repo", "brycejmurrin/f1-game")
     return f"""<section class="card hero" aria-labelledby="latestTitle">
 <div class="kicker">Latest snapshot</div>
-<h2 id="latestTitle">{e(short)} &middot; {e(m.get("date_label", ""))}</h2>
-<p class="meta">Captured {e(m.get("captured_at_pt", ""))} &middot; {e(m.get("backend", ""))} &middot; f1-game commit <a href="https://github.com/{e(src)}/commit/{e(sha)}"><code>{e(short)}</code></a></p>
+<a class="btn browse" id="browse" href="./latest/gallery/">Browse screenshots</a>
+<p class="meta snapline" id="latestTitle">{snapshot_line(m)}</p>
+<details class="more" id="moreTools">
+<summary>More tools</summary>
 <ul class="stats">
-{stat_chips(st)}
+{stat_chips(m.get("stats", {}))}
 </ul>
+<p class="meta">{e(m.get("backend", ""))} &middot; f1-game commit <a href="https://github.com/{e(src)}/commit/{e(sha)}"><code>{e(short)}</code></a></p>
 <div class="btns">
-<a class="btn review" href="./snapshots/{e(sid)}/{REVIEW_DIR}">Review latest</a>
-<a class="btn secondary" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
-{changes_link(sid, changes_info(m), '<a class="btn secondary" href="{}">What Changed Since Last Snapshot ({})</a>')}
-{flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
-{flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
-{digest_link(m, '<a class="btn secondary" href="{}">What Changed (Review Digest)</a>')}
+<a class="btn secondary" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Compare</a>
+{changes_link(sid, changes_info(m), '<a class="btn secondary" href="{}">What changed ({})</a>')}
+<a class="btn secondary" href="./snapshots/{e(sid)}/{REVIEW_DIR}">Review</a>
+{flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Flow map</a>')}
+{flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">Flow map PNG</a>')}
+{digest_link(m, '<a class="btn secondary" href="{}">Digest</a>')}
 {lint_badge(sid, lint_summary(m), hero=True)}
-<a class="btn secondary" href="./screens/">Screen history (find when a screen changed)</a>
+<a class="btn secondary" href="./screens/">Screen history</a>
 </div>
+</details>
 </section>"""
 
 
@@ -306,12 +334,12 @@ def build_index(snaps):
 <button class="theme" id="themeToggle" type="button" aria-label="Toggle theme"></button>
 </header>
 {hero_html}
-<section aria-labelledby="histTitle">
-<h2 id="histTitle">Snapshot history ({len(snaps)})</h2>
+<details class="hist">
+<summary id="histTitle">Snapshot history ({len(snaps)})</summary>
 <ol class="history">
 {items}
 </ol>
-</section>
+</details>
 <footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./screens/">Screen history</a> &middot; <a href="./history.json">history.json</a></footer>
 </main>
 <script>{JS}</script>
@@ -321,10 +349,8 @@ def build_index(snaps):
 
 
 def build_latest(snaps):
-    if not snaps:
-        target = "../"
-    else:
-        target = "../snapshots/" + snaps[0]["_dir"] + "/" + snaps[0].get("compare", {}).get("path", "compare/")
+    # The screenshot gallery for the newest snapshot (scripts/gallery.py); with no snapshot, the landing page.
+    target = "gallery/" if snaps else "../"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="refresh" content="0; url={e(target)}">
@@ -364,6 +390,7 @@ def main():
     (site / "index.html").write_text(build_index(snaps))
     (site / "latest").mkdir(exist_ok=True)
     (site / "latest" / "index.html").write_text(build_latest(snaps))
+    gallery.build(site, snaps, HEAD_META)
     agent_manifest.write(site, snaps)  # site/latest/index.json + screens/<id>.json (agent API)
     sh = screen_history.build(site, snaps)
     print(f"built screen history: {sh['screens']} screen(s), {sh['versions']} version(s)")
