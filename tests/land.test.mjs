@@ -53,3 +53,54 @@ test("label noise does not reach Land or Land deploy", () => {
   assert.match(code(read("land.yml")), /github\.event\.workflow_run\.conclusion != 'skipped'/);
   assert.match(code(read("land-deploy.yml")), /github\.event\.workflow_run\.conclusion != 'skipped'/);
 });
+
+/** land.yml's github-script body, run against a fake API. */
+async function runLand({ merge }) {
+  const yml = read("land.yml");
+  const m = yml.match(/^ {10}script: \|\n((?: {12}.*\n|\s*\n)+)/m);
+  assert.ok(m, "land.yml has no script: | block");
+  const body = m[1].split("\n").map((l) => l.slice(12)).join("\n");
+  const log = { info: [], warning: [], notice: [], failed: [] };
+  const prs = [58, 51, 50].map((number) => ({
+    number, state: "open", draft: false, mergeable: true, mergeable_state: "clean",
+    labels: [{ name: "land" }], head: { sha: `sha${number}`.padEnd(40, "0"), repo: { full_name: "o/r" } },
+    base: { repo: { full_name: "o/r" } },
+  }));
+  const merged = [];
+  const github = {
+    paginate: async (fn, args) => fn(args),
+    rest: {
+      pulls: {
+        list: () => prs,
+        get: async ({ pull_number }) => ({ data: prs.find((p) => p.number === pull_number) }),
+        merge: async ({ pull_number, sha }) => { await merge(pull_number); merged.push(pull_number); return { data: { sha: `m${sha}` } }; },
+      },
+      checks: { listForRef: () => [{ name: "check", status: "completed", conclusion: "success" }] },
+      repos: { getCombinedStatusForRef: async () => ({ data: { statuses: [] } }) },
+    },
+  };
+  const summary = { addRaw: () => summary, write: async () => {} };
+  const core = {
+    info: (s) => log.info.push(s), warning: (s) => log.warning.push(s), notice: (s) => log.notice.push(s),
+    setFailed: (s) => log.failed.push(s), summary,
+  };
+  const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+  const env = { ...process.env, LAND_PR: "" };
+  await new AsyncFunction("github", "context", "core", "process", body)(
+    github, { repo: { owner: "o", repo: "r" } }, core, { env });
+  return { log, merged };
+}
+
+test("a merge refused for workflow permission is logged and the sweep goes on", async () => {
+  const err = (status, message) => Object.assign(new Error(message), { status });
+  const { log, merged } = await runLand({
+    merge: async (n) => {
+      if (n === 58) throw err(403, "refusing to allow a GitHub App to create or update workflow `.github/workflows/deploy-pages.yml` without `workflows` permission");
+      if (n === 51) throw err(500, "boom");
+    },
+  });
+  assert.deepEqual(merged, [50], "PRs after a failed one are still considered");
+  assert.equal(log.failed.length, 0);
+  assert.match(log.warning.find((w) => w.startsWith("#58")), /Update the branch with main/);
+  assert.match(log.warning.find((w) => w.startsWith("#51")), /HTTP 500: boom/);
+});

@@ -122,6 +122,13 @@ jobs:
               } catch (e) {
                 // 405 not mergeable / 409 head moved or already merged: a later event retries.
                 if (e.status === 405 || e.status === 409) { core.info(`#${number}: merge refused (${e.status}): ${e.message}`); return; }
+                // A GITHUB_TOKEN may not write workflow files. Its merge is refused when the merge
+                // commit's .github/workflows content differs from the PR head's (main changed a
+                // workflow file the PR also carries). Merging main into the branch fixes it.
+                if (/without `?workflows`? permission/.test(e.message || '')) {
+                  core.warning(`#${number}: merge refused: ${e.message}. Update the branch with main (merge main in last) so its workflow files match what the merge would produce; Land retries on the next event.`);
+                  return;
+                }
                 throw e;
               }
             }
@@ -136,4 +143,8 @@ jobs:
               numbers = open.filter((p) => p.labels.some((l) => l.name === 'land')).map((p) => p.number);
               core.info(`sweep: open PRs labeled land: ${numbers.join(', ') || 'none'}`);
             }
-            for (const n of numbers) await consider(n);
+            // One PR's failure must not stop the sweep: log it and go on to the next PR.
+            for (const n of numbers) {
+              try { await consider(n); }
+              catch (e) { core.warning(`#${n}: not landing: ${e.status ? `HTTP ${e.status}: ` : ''}${e.message}`); }
+            }
