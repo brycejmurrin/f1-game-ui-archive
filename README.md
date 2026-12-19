@@ -145,11 +145,19 @@ Byte-identical images (same content hash) short-circuit to 0 %. When one side on
 
 ## For agents
 
-**Just need a screenshot of a live screen?** Don't boot the game. One GET:
+**Just need a screenshot of a live screen?** Don't boot the game. One command:
+`curl -sO https://brycejmurrin.github.io/f1-game-ui-archive/latest/apex-shot.mjs && node apex-shot.mjs <screen> [profile/form] [--sha <f1-game sha>] [--dom]`
+saves the image (and DOM outline) and prints JSON whose `state` is `fresh`, `stale` (with the reason), `pending`
+(a capture is running) or `missing`. It reads `latest/index.json`, `latest/status.json` (live pipeline status:
+last capture, live sha, running/queued captures, last failure; `scripts/pipeline_status.mjs`, built on every Pages
+deploy and refreshed by `pipeline-status.yml` within ~15 min of a change) and `latest/ui-rules.json` (the
+detector's UI path rules). To get an unshipped commit captured, open an issue labelled `capture-request` with
+`ref: <sha or branch>` in the body (owner/collaborators only; `capture-request.yml` starts `capture-candidate.yml`,
+which comments the result and closes the issue). Or by hand, one GET:
 [`latest/index.json`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json) (schema `apex-ui-latest/1`)
 lists every screen (`screens[]`, race HUD in `hud[]`) of the newest snapshot with, per cell `<profile>/<form>`,
 the full image `url` (content-addressed `assets/<sha256>.webp`), `thumb_url`, `width`, `height`, `sha256` and
-`changed_since_previous`, flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
+`changed_since_previous`, `dom_url` / `dom_sha256` / `dom_nodes` (the cell's DOM outline, null when absent), flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
 `latest/screens/<id>.json` is the same for one screen. Compare `sha.full` with your f1-game commit: if your UI
 change is newer, shoot it yourself or run a candidate capture. Usage with curl and node:
 [`latest/AGENTS.md`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/AGENTS.md) (also `latest/agents.txt`).

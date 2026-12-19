@@ -13,10 +13,12 @@ Built only from data the snapshot already has (no images are copied):
   digest/digest.json  per-cell status vs the previous snapshot (changed_since_previous)
   changes/changes.json  fallback for changed_since_previous when there is no digest
   flow-map/ui-flow-map.json  flow-map parent of each screen
-The archive stores no per-screen DOM dump; the layout facts it keeps are in the snapshot's lint.json (lint_url).
+  dom/index.json      per-cell DOM/a11y outline (#81): dom_url, dom_sha256, dom_nodes (null when absent)
 Image identity and size are read from the stored webp (sha256 = content-addressed file name).
 
-Writes ONLY under <site>/latest/: index.json and screens/ (both regenerated from scratch, gitignored).
+Writes ONLY under <site>/latest/: index.json, screens/ and ui-rules.json (all regenerated, gitignored).
+ui-rules.json is the detector's UI path rules (config/ui-paths.json + config/dom-owners.json), so
+latest/apex-shot.mjs can tell whether an f1-game commit changed UI since the archived one.
 
   python3 scripts/agent_manifest.py [--site site] [--out DIR]
 """
@@ -121,6 +123,31 @@ def _flow_urls(sdir, rel_snap, meta):
     return out
 
 
+def _dom_cells(sdir):
+    """{(screen, cell): {sha256, path, nodes}} from the snapshot's dom/index.json (#81), or {} when absent."""
+    idx = _load_json(sdir / "dom" / "index.json") or {}
+    out = {}
+    for s, e in (idx.get("screens") or {}).items():
+        for cell, d in ((e or {}).get("cells") or {}).items():
+            if isinstance(d, dict) and d.get("path"):
+                out[(s, cell)] = d
+    return out
+
+
+def ui_rules():
+    """The detector's UI path rules as one JSON doc (latest/ui-rules.json), for latest/apex-shot.mjs."""
+    cfg = _load_json(ROOT / "config" / "ui-paths.json") or {}
+    dom = cfg.get("domOwners") or {}
+    owners = (_load_json(ROOT / (dom.get("file") or "config/dom-owners.json")) or {}).get("owners") or []
+    return {"schema": "apex-ui-rules/1", "source_repo": cfg.get("sourceRepo"), "deploy_branch": cfg.get("deployBranch"),
+            "live_url": cfg.get("liveUrl"), "live_sha_meta": cfg.get("liveShaMeta", "apex-sha"),
+            "match": "gitignore-style globs on repo-relative paths (scripts/detect-ui-changes.mjs globToRegExp): "
+                     "capture_input when it matches capture_inputs; else ui when it matches no exclude and "
+                     "any include or is listed in dom_owners",
+            "include": cfg.get("include") or [], "exclude": cfg.get("exclude") or [],
+            "capture_inputs": cfg.get("captureInputs") or [], "dom_owners": owners}
+
+
 def _url(rel):
     return PAGES + rel if rel else None
 
@@ -137,6 +164,7 @@ def build_manifest(site, meta, prev_id=None):
     flow = _load_json(sdir / ((meta.get("flow_map") or {}).get("json") or "flow-map/ui-flow-map.json"))
     parents, came_from, goes_to = _links(flow)
     changed = _changed(digest, changes)
+    doms = _dom_cells(sdir)
     cfg = _cfg()
     unstable = cfg.get("unstable") or {}
     has_prev = bool(digest and digest.get("previous")) or bool(changes and changes.get("base"))
@@ -165,6 +193,10 @@ def build_manifest(site, meta, prev_id=None):
             "sha256": h,
             "changed_since_previous": changed.get((s, im["cell"]), True if not has_prev else None),
         }
+        d = doms.get((s, im["cell"])) or {}
+        cell["dom_url"] = _url(d.get("path"))
+        cell["dom_sha256"] = d.get("sha256")
+        cell["dom_nodes"] = d.get("nodes")
         screens[s]["cells"][im["cell"]] = cell
 
     skipped = list(((meta.get("capture") or {}).get("skipped")) or [])
@@ -211,6 +243,10 @@ def build_manifest(site, meta, prev_id=None):
         "agents_url": _url("latest/AGENTS.md"),
         "digest_url": _url(rel_snap + "digest/digest.json") if digest else None,
         "changes_url": _url(rel_snap + "changes/changes.json") if changes else None,
+        "dom_index_url": _url(rel_snap + "dom/index.json") if (sdir / "dom" / "index.json").is_file() else None,
+        "status_url": _url("latest/status.json"),
+        "helper_url": _url("latest/apex-shot.mjs"),
+        "ui_rules_url": _url("latest/ui-rules.json"),
         "lint_url": _url(rel_snap + "lint/lint.json") if (sdir / "lint" / "lint.json").is_file() else None,
         "flow_map_url": _url(rel_snap + "flow-map/ui-flow-map.json") if flow else None,
         "flow_map": _flow_urls(sdir, rel_snap, meta),
@@ -234,6 +270,7 @@ def write(site, snaps, out=None):
     sdir = out / "screens"
     if sdir.is_dir():
         shutil.rmtree(sdir)
+    (out / "ui-rules.json").write_text(json.dumps(ui_rules(), indent=1) + "\n", encoding="utf-8")
     if not snaps:
         (out / "index.json").write_text(json.dumps({"schema": SCHEMA, "snapshot": None, "screens": [], "hud": []}) + "\n")
         return None
