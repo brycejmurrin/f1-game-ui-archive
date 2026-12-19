@@ -157,3 +157,73 @@ test("capture-snapshot.yml prunes after publish.py, protecting the new snapshot,
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.match(wf, /\[ -s comment\.md \] \|\| node scripts\/detect-ui-changes\.mjs --capture-comment "\$SID"/, "close step reuses it");
 });
+
+// ---------------------------------------------------------------- candidate TTL (#77)
+
+const NOW_ISO = "2026-12-19T12:00:00Z";
+/** Adds site/candidates/<id>/ with meta.json (capturedAt, or none), compare page, own assets/ store, and index.json. */
+function addCandidates(site, list) {
+  const idx = [];
+  for (const { id, capturedAt, asset } of list) {
+    const d = path.join(site, "candidates", id);
+    fs.mkdirSync(path.join(d, "assets"), { recursive: true });
+    fs.mkdirSync(path.join(d, "compare"), { recursive: true });
+    if (capturedAt !== undefined) fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify(capturedAt ? { captured_at_utc: capturedAt } : {}));
+    const own = "e".repeat(64) + ".webp";
+    fs.writeFileSync(path.join(d, "assets", own), "x");
+    fs.writeFileSync(path.join(d, "compare/index.html"), `<img src="../assets/${own}">` + (asset ? `<img src="../../../assets/${asset}">` : ""));
+    idx.push({ id, path: `${id}/` });
+  }
+  fs.writeFileSync(path.join(site, "candidates/index.json"), JSON.stringify(idx, null, 1) + "\n");
+}
+
+test("config/retention.json sets a 7-day candidate TTL", () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/retention.json"), "utf8"));
+  assert.equal(cfg.candidate_ttl_days, 7);
+});
+
+test("candidate TTL: drops candidates older than 7 d (meta.json, else the id's UTC time) with their asset stores", () => {
+  const site = copy();
+  // an older snapshot's image (b) that only an expiring candidate still references
+  const b = fs.readdirSync(path.join(site, "assets")).find((n) => fs.statSync(path.join(site, "assets", n)).size === 2000);
+  addCandidates(site, [
+    { id: "20261218-0900-aaaaaaaaaa-pr12", capturedAt: "2026-12-18T09:00:00.000000Z" },        // 1 d: kept
+    { id: "20261201-0900-bbbbbbbbbb", capturedAt: "2026-12-01T09:00:00.000000Z", asset: b },  // 18 d: dropped
+    { id: "20261210-1159-cccccccccc" },                                                       // no meta.json, id 9 d: dropped
+    { id: "20261213-0000-dddddddddd", capturedAt: null },                                     // meta without time, id 6.5 d: kept
+    { id: "manual-candidate" },                                                               // undated: kept
+  ]);
+  const dry = prune(site, "--now", NOW_ISO);
+  assert.equal(dry.status, 0, dry.stderr);
+  assert.equal(dry.json.candidateTtlDays, 7);
+  assert.deepEqual(dry.json.droppedCandidates, ["20261201-0900-bbbbbbbbbb", "20261210-1159-cccccccccc"]);
+  assert.deepEqual(dry.json.undatedCandidates, ["manual-candidate"]);
+  assert.ok(dry.json.droppedCandidateBytes > 0);
+  assert.ok(fs.existsSync(path.join(site, "candidates/20261201-0900-bbbbbbbbbb")), "dry run changes nothing");
+
+  const { status, json, stderr } = prune(site, "--now", NOW_ISO, "--apply");
+  assert.equal(status, 0, stderr);
+  const left = fs.readdirSync(path.join(site, "candidates")).sort();
+  assert.deepEqual(left, ["20261213-0000-dddddddddd", "20261218-0900-aaaaaaaaaa-pr12", "index.json", "manual-candidate"]);
+  const idx = JSON.parse(fs.readFileSync(path.join(site, "candidates/index.json"), "utf8"));
+  assert.deepEqual(idx.map((e) => e.id), ["20261218-0900-aaaaaaaaaa-pr12", "20261213-0000-dddddddddd", "manual-candidate"]);
+  assert.ok(!assetOf(site, b.slice(0, 8)), "an image only a dropped candidate referenced is garbage-collected");
+  assert.deepEqual(json.dropped, ["2026-12-02-bbbbbbbbbb", "2026-12-01-aaaaaaaaaa"], "snapshot retention unchanged");
+  // idempotent
+  const again = prune(site, "--now", NOW_ISO, "--apply").json;
+  assert.deepEqual(again.droppedCandidates, []);
+});
+
+test("candidate TTL: a kept candidate keeps site/assets images it references; --candidate-ttl-days 0 keeps all", () => {
+  const site = copy();
+  const b = fs.readdirSync(path.join(site, "assets")).find((n) => fs.statSync(path.join(site, "assets", n)).size === 2000);
+  addCandidates(site, [{ id: "20261218-0900-aaaaaaaaaa", capturedAt: "2026-12-18T09:00:00Z", asset: b },
+    { id: "20261101-0900-bbbbbbbbbb", capturedAt: "2026-11-01T09:00:00Z" }]);
+  const r = prune(site, "--now", NOW_ISO, "--candidate-ttl-days", "0", "--apply");
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(r.json.droppedCandidates, []);
+  assert.equal(fs.readdirSync(path.join(site, "candidates")).length, 3);
+  assert.ok(assetOf(site, b.slice(0, 8)), "still referenced by a kept candidate");
+  const r2 = prune(site, "--now", NOW_ISO, "--apply");
+  assert.deepEqual(r2.json.droppedCandidates, ["20261101-0900-bbbbbbbbbb"]);
+});

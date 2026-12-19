@@ -520,6 +520,9 @@ export async function gather({ detect, storage, now = Date.now(), siteUrl, root 
       ? fs.readdirSync(cdir, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => {
         let capturedAt = null;
         try { capturedAt = JSON.parse(fs.readFileSync(path.join(cdir, d.name, "meta.json"), "utf8")).captured_at_utc || null; } catch { /* undated */ }
+        // As prune_snapshots.py: else the UTC time the id starts with (capture-candidate.mjs candidateId).
+        const m = !capturedAt && /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(d.name);
+        if (m) capturedAt = `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:00Z`;
         return { id: d.name, capturedAt };
       })
       : [];
