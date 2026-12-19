@@ -475,7 +475,9 @@ test("config: the race-view tuners freeze their scene; datalive has a done selec
     const spec = readinessFor(cfg, s);
     assert.equal(spec.freeze_scene, true, s); assert.equal(spec.reveal_scene, true, s); assert.equal(spec.scene, true, s);
   }
-  for (const s of ["garage", "garagewheels", "photostudio", "settings"]) assert.equal(readinessFor(cfg, s).freeze_scene, false, `${s}: not a live race view`);
+  for (const s of ["garage", "garagewheels", "settings"]) assert.equal(readinessFor(cfg, s).freeze_scene, false, `${s}: not a live race view`);
+  // the studios: painted by the hook and presented by f1-game, not the recipe's last present (run 50536461902)
+  for (const s of ["photostudio", "photostudiocircuit"]) { const spec = readinessFor(cfg, s); assert.equal(spec.freeze_scene, true, s); assert.equal(spec.reveal_scene, true, s); }
   const dl = readinessFor(cfg, "datalive");
   assert.match(dl.ready_selector, /dh-tabbody\[data-state\]/); assert.match(dl.ready_selector, /^#dh-panel:not\(\[aria-busy="true"\]\) /, "f1-game #13936 panel flag, absent on older deploys"); assert.ok(dl.max_ms >= 60000, String(dl.max_ms));
   assert.equal(readinessFor(cfg, "datastandings").ready_selector, null, "other Data Hub tabs keep data*");
@@ -493,7 +495,7 @@ test("freeze_scene screens: a visor outline over a black world (scene luma 15-20
     for (const [blackPct, luma] of [[71.3, 16.4], [73.7, 15.1], [53.2, 18.3], [65.6, 19.5]]) assert.equal(judgeScene({ points: 400, blackPct, luma }, spec).ok, false, `${s} ${luma}`);
     for (const [blackPct, luma] of [[10.6, 45.7], [31.7, 45.9], [24.7, 64.8]]) assert.equal(judgeScene({ points: 400, blackPct, luma }, spec).ok, true, `${s} ${luma}`);
   }
-  assert.equal(readinessFor(cfg, "photostudio").scene_min_luma, 12, "not a frozen race view: default");
+  assert.equal(readinessFor(cfg, "photostudiocircuit").scene_min_luma, 12, "not a frozen race view: default");
   const w = readinessFor(cfg, "watch");
   assert.equal(w.ready_selector, '#dh-panel:not([aria-busy="true"])'); assert.ok(w.max_ms >= 60000);
 });
@@ -520,4 +522,120 @@ test("readyFacts fonts: the faces' own status, not the set's (the set lags behin
     globalThis.document.fonts = undefined;
     assert.equal(readyFacts({ root: "#garage" }).fonts, true);
   } finally { globalThis.document = saved; }
+});
+
+// ---- settle (photostudio*: the garage exterior, run 50536461902) ---------------------------------
+
+test("conditions / describeNotReady: settle is its own condition, named with settle_why", () => {
+  const spec = readinessFor({ screens: { s: { settle: "x.done", settle_why: "why()" } } }, "s");
+  assert.equal(spec.settle, "x.done");
+  const facts = { ...ready, settled: false, settleWhy: "garage exterior loading" };
+  const c = conditions(facts, spec, 0);
+  assert.equal(c.settle, false); assert.equal(c.ready, true, "the frame-stamped signal is apart from settle");
+  assert.equal(describeNotReady(c, facts, null), "settling: garage exterior loading");
+  assert.equal(conditions({ ...facts, settled: true }, spec, 0).settle, true);
+  assert.equal("settle" in conditions(ready, readinessFor({}), 0), false, "screens without settle: no condition");
+  assert.equal(describeNotReady({ busy: true, fonts: true, images: true, network: true, ready: true, min: true }, ready, null), "", "old-shape conds");
+});
+
+test("readyFacts: evaluates settle and, while it does not hold, settle_why", () => {
+  const root = { querySelectorAll: () => [] };
+  const saved = globalThis.document;
+  globalThis.document = { querySelector: () => root, body: root, fonts: { status: "loaded" } };
+  globalThis.__ext = "loading";
+  try {
+    const f = readyFacts({ root: "#photo-studio", settle: "globalThis.__ext !== 'loading'", settleWhy: "'garage exterior ' + globalThis.__ext" });
+    assert.equal(f.settled, false); assert.equal(f.settleWhy, "garage exterior loading");
+    globalThis.__ext = "ready";
+    const g = readyFacts({ root: "#photo-studio", settle: "globalThis.__ext !== 'loading'", settleWhy: "'x'" });
+    assert.equal(g.settled, true); assert.equal("settleWhy" in g, false);
+    assert.match(readyFacts({ root: "#x", settle: "nope(" }).settled, /^error: /);
+    assert.equal("settled" in readyFacts({ root: "#x" }), false, "no settle: no field");
+  } finally { globalThis.document = saved; delete globalThis.__ext; }
+});
+
+// The studio's run: the recipe's frame is up (ready holds), the exterior loads headless (settle false), and
+// the frame to shoot is one painted AFTER it loaded. `ext`: polls until the exterior is ready.
+async function studioRun({ ext = 4, homeReadyDropsAt = null, frames = null, max_ms = 60000 } = {}) {
+  const k = clock(), srcs = [];
+  let polls = 0, paints = 0, settledAtPaint = [];
+  const lit = png(20, 10, panel(grad));
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10 }, screens: { "photostudio*": {
+    ready: "home()", settle: "ext()", settle_why: "why()", stable: true, scene: true, reveal_scene: true, freeze_scene: true, max_ms } } }, "photostudio");
+  const settled = () => polls > ext;
+  const r = await waitReady({
+    evaluate: async (s) => {
+      srcs.push(s);
+      if (s.includes("revealScene")) { paints++; settledAtPaint.push(settled()); return { revealed: true, frames: 3, ms: 40, was: "", frozen: null, presented: paints + 1 }; }
+      polls++;
+      // the home scene clears homeReady when the exterior arrives; only a painted frame sets it again
+      const home = homeReadyDropsAt == null || polls < homeReadyDropsAt || paints > 0;
+      return { ...ready, scenePts, custom: home, settled: settled(), ...(settled() ? {} : { settleWhy: "garage exterior loading" }) };
+    },
+    shoot: async () => (frames ? frames(settledAtPaint) : lit), root: "#photo-studio", spec, openAt: 1000, now: k.now, sleep: k.sleep });
+  return { r, srcs, paints, settledAtPaint };
+}
+
+test("waitReady settle: nothing is painted while the exterior loads; the shot is a frame painted after it settled", async () => {
+  const { r, paints, settledAtPaint, srcs } = await studioRun({ ext: 4 });
+  assert.equal(r.ok, true);
+  assert.equal(paints, 1, "one paint, made once settle held");
+  assert.deepEqual(settledAtPaint, [true]);
+  assert.ok(r.first.settle > r.first.ready, "ready (the recipe's frame) held first, settle later");
+  const order = srcs.map((s) => (s.includes("revealScene") ? "reveal" : "facts")).filter((x, i, a) => x !== a[i - 1]);
+  assert.deepEqual(order, ["facts", "reveal", "facts"], "polls while loading, then paint, then fresh scene points");
+  assert.match(srcs[0], /"settle":"ext\(\)","settleWhy":"why\(\)"/);
+});
+
+test("waitReady settle: homeReady cleared when the exterior arrives is painted for only after settle (no paint while loading)", async () => {
+  const { r, paints, settledAtPaint } = await studioRun({ ext: 6, homeReadyDropsAt: 3 });
+  assert.equal(r.ok, true);
+  assert.ok(settledAtPaint.every(Boolean), `every paint after the exterior loaded: ${settledAtPaint}`);
+  assert.equal(paints, 1, "the paint for homeReady came after settle, so no second paint before the check");
+});
+
+test("waitReady settle: if settle drops after a paint (the exterior reloads), the scene is painted again once it holds", async () => {
+  const k = clock(), srcs = [];
+  let polls = 0, paints = 0;
+  const paintPolls = [], shotAfter = [];
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10 }, screens: { s: { ready: "home()", settle: "ext()", stable: true, scene: true, reveal_scene: true, freeze_scene: true } } }, "s");
+  const lit = png(20, 10, panel(grad));
+  const r = await waitReady({
+    evaluate: async (s) => {
+      srcs.push(s);
+      if (s.includes("revealScene")) { paints++; paintPolls.push(polls); return { revealed: true, presented: paints + 1 }; }
+      polls++;
+      // settled on poll 1 (painted for homeReady), then a reload (failed -> loading) on polls 2-3, settled again from poll 4
+      return { ...ready, scenePts, custom: paints > 0, settled: polls === 1 || polls >= 4 };
+    },
+    shoot: async () => { shotAfter.push(paintPolls.at(-1)); return lit; }, root: "#photo-studio", spec, openAt: 1000, now: k.now, sleep: k.sleep });
+  assert.equal(r.ok, true);
+  assert.deepEqual(paintPolls, [1, 4], "painted for homeReady while settled, then again after the reload settled");
+  assert.deepEqual(shotAfter, [4], "the one (presented) shot is of the second paint");
+});
+
+test("waitReady settle: an exterior that never loads skips the cell naming it, without painting", async () => {
+  const { r, paints } = await studioRun({ ext: 1e9, max_ms: 2000 });
+  assert.equal(r.ok, false);
+  assert.equal(paints, 0);
+  assert.equal(r.why, "settling: garage exterior loading");
+});
+
+test("config photostudio*: waits for the garage exterior; dark settled studio frames pass, undrawn ones do not (measured, f1-game 966c1a554b)", () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8")).readiness;
+  const ps = readinessFor(cfg, "photostudio");
+  assert.match(ps.settle, /garagePrebuild\(\)/); assert.match(ps.settle, /'loading', 'failed'/); assert.match(ps.settle_why, /garage exterior/);
+  assert.equal(ps.reveal_scene, true); assert.equal(ps.freeze_scene, true); assert.ok(ps.max_ms >= 60000);
+  assert.match(ps.ready, /homeReady === '1'/, "the frame-stamped studio signal stays `ready`");
+  // drawn, exterior settled, all 6 cells: [whole-frame black %, scene black %, scene luma]
+  const drawn = [[62.7, 82.4, 9.3], [63.3, 82.2, 10.1], [46.4, 78.9, 9.0], [59.3, 76.9, 14.8], [56.4, 75, 16.6], [47.1, 66.9, 26.4], [41.7, 68.8, 20.7], [60.2, 78, 14.9]];
+  // the same frames with #game / #game-soft hidden
+  const undrawn = [[75.1, 100, 12.1], [59.6, 100, 12.2], [76.7, 100, 12.4], [67.7, 100, 11.9], [77.6, 100, 12.4]];
+  for (const [whole, blackPct, luma] of drawn) {
+    assert.ok(whole <= ps.blank_max_pct, `drawn ${whole}`);
+    assert.equal(judgeScene({ points: 400, blackPct, luma }, ps).ok, true, `drawn scene ${blackPct}/${luma}`);
+  }
+  for (const [, blackPct, luma] of undrawn) assert.equal(judgeScene({ points: 400, blackPct, luma }, ps).ok, false, `undrawn scene ${blackPct}/${luma}`);
+  assert.ok(63.2 <= ps.blank_max_pct, "run 50536461902's drawn frame (63.2 %) is no longer 'mostly black'");
+  assert.equal(judgeScene({ points: 400, blackPct: 100, luma: 0 }, ps).ok, false, "a black clear");
 });
