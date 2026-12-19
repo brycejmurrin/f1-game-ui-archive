@@ -3,9 +3,12 @@
 
 Writes:
   site/history.json        newest-first list of snapshots
-  site/index.html          landing page (latest snapshot hero + history)
+  site/index.html          landing page (latest snapshot hero; one snapshot is kept, so no history list)
   site/latest/index.html   redirects to the screenshot gallery (site/latest/gallery/, scripts/gallery.py)
+  site/latest/<page>/      stable aliases of the newest snapshot's pages: changes, lint, compare, flow-map,
+                           review, digest (redirect stubs; agent_manifest.LATEST_PAGES)
   site/latest/index.json   agent manifest of the newest snapshot (scripts/agent_manifest.py)
+  site/candidates/<id>/index.json  the same manifest for each candidate capture
   site/screens/            per-screen history pages (scripts/screen_history.py)
 
 No external dependencies (Python 3 standard library only).
@@ -80,8 +83,9 @@ def stat_chips(stats):
         ("total_screenshots", "screenshots"),
         ("flow_nodes", "flow nodes"),
         ("flow_edges", "flow edges"),
-        ("changed_pairs", "changed pairs"),
-        ("identical_pairs", "identical pairs"),
+        # Default-vs-Bryce pairs that differ / match (not "changed since the last snapshot": see What changed).
+        ("changed_pairs", "Default \u2260 Bryce"),
+        ("identical_pairs", "Default = Bryce"),
     ]
     out = []
     for key, label in items:
@@ -256,6 +260,22 @@ def all_screens_link(m, tpl):
     return tpl.format(f"./snapshots/{e(m['_dir'])}/digest/all.html")
 
 
+def latest_page_paths(m):
+    """{LATEST_PAGES name: path inside the snapshot, or None when it lacks that page} for latest/<name>/."""
+    d = m.get("_path")
+    fm = flow_files(m)
+    has = (lambda rel: d is not None and (Path(d) / rel).exists())
+    comp = (m.get("compare") or {}).get("path", "compare/")
+    return {
+        "changes": "changes/" if has("changes/index.html") else None,
+        "lint": "lint/" if has("lint/index.html") else None,
+        "compare": comp if has(comp.rstrip("/") + "/index.html") else None,
+        "flow-map": fm.get("html"),
+        "review": REVIEW_DIR if has(REVIEW_DIR + "index.html") else None,
+        "digest": "digest/" if has("digest/index.html") else None,
+    }
+
+
 def snapshot_line(m):
     """sha · captured (PT) · pairs · screens changed, for the hero's one-line summary."""
     st = m.get("stats", {})
@@ -330,8 +350,9 @@ def history_item(m, latest=False):
 
 def build_index(snaps):
     latest = snaps[0] if snaps else None
+    # Retention keeps one snapshot (#21), so the landing page has no "Snapshot history" list (#77);
+    # history.json still lists what is kept.
     hero_html = hero(latest) if latest else '<section class="card"><p>No snapshots yet.</p></section>'
-    items = "\n".join(history_item(m, i == 0) for i, m in enumerate(snaps))
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -349,12 +370,6 @@ def build_index(snaps):
 <button class="theme" id="themeToggle" type="button" aria-label="Toggle theme"></button>
 </header>
 {hero_html}
-<details class="hist">
-<summary id="histTitle">Snapshot history ({len(snaps)})</summary>
-<ol class="history">
-{items}
-</ol>
-</details>
 <footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./screens/">Screen history</a> &middot; <a href="./history.json">history.json</a></footer>
 </main>
 <script>{JS}</script>
@@ -407,7 +422,10 @@ def main():
     (site / "latest").mkdir(exist_ok=True)
     (site / "latest" / "index.html").write_text(build_latest(snaps))
     gallery.build(site, snaps, HEAD_META)
-    agent_manifest.write(site, snaps)  # site/latest/index.json + screens/<id>.json (agent API)
+    pages = latest_page_paths(snaps[0]) if snaps else {}
+    agent_manifest.write_latest_aliases(site, snaps[0] if snaps else None, pages)  # site/latest/<page>/ (#77)
+    agent_manifest.write(site, snaps, latest_pages=pages)  # site/latest/index.json + screens/<id>.json (agent API)
+    agent_manifest.write_candidates(site)  # site/candidates/<id>/index.json (same schema)
     sh = screen_history.build(site, snaps)
     print(f"built screen history: {sh['screens']} screen(s), {sh['versions']} version(s)")
     print(f"built index for {len(snaps)} snapshot(s); latest={snaps[0]['_dir'] if snaps else None}")

@@ -29,6 +29,12 @@ States:
   missing  no such screen or cell in the archive (the reason lists similar ids / the cells it has)
 Default cell bryce/landscape; "portrait" means bryce/portrait, "default" means default/landscape.
 
+A candidate capture (an unshipped commit, section 2a) instead of the latest snapshot:
+  node apex-shot.mjs <screen> [profile/form] --candidate <id>
+  fresh when the candidate shows --sha (default: its own sha), stale for another sha; missing for a
+  screen it did not shoot (a candidate holds only the screens it shot: drop --candidate for the rest).
+  Candidate ids: https://brycejmurrin.github.io/f1-game-ui-archive/candidates/index.json ([].id)
+
 Manifest (always the newest snapshot):
   https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json
 One screen only (small):
@@ -64,6 +70,9 @@ index.json (schema "apex-ui-latest/1"):
   dom_index_url   the snapshot's dom/index.json (null when the capture kept no outlines)
   status_url, helper_url, ui_rules_url   latest/status.json, latest/apex-shot.mjs, latest/ui-rules.json
   all_screens_url every screen of the snapshot on labelled contact sheets, one set per cell (phone page)
+  latest_pages    {changes, lint, compare, flow-map, review, digest}: the stable latest/<page>/ URLs
+                  (section 4); null for a page this snapshot lacks
+  kind            "snapshot" here; "candidate" in candidates/<id>/index.json (section 2a)
   skipped[]       cells the capture tried and failed
   not_captured[]  {id, cells[]}: cells a screen should have but this snapshot lacks (n/a cells excluded)
   aliases{}       <screen>: {of, kind, why, pct{cell: % pixels differing}}: near-duplicate screens
@@ -128,6 +137,13 @@ comments the result link (https://brycejmurrin.github.io/f1-game-ui-archive/cand
 and closes the issue. A bad request gets a comment saying why and loses the label: fix the body and
 re-add the label. While it runs, apex-shot.mjs --sha <that sha> reports "pending".
 
+Each candidate also has a manifest in the same apex-ui-latest/1 schema as latest/index.json:
+  https://brycejmurrin.github.io/f1-game-ui-archive/candidates/<id>/index.json
+  (+ candidates/<id>/screens/<screen-id>.json). Differences: kind "candidate"; candidate {ref, sha,
+  dirty, base_snapshot, base_sha, screen_selection}; previous_snapshot = the baseline snapshot;
+  screens[] holds only the screens it shot; changed_since_previous is null; latest_pages is null.
+  Read it with apex-shot.mjs --candidate <id> (section 0).
+
 ## 3. Examples
 
 curl + jq:
@@ -162,6 +178,17 @@ Images are WebP. Convert if your tool needs PNG: `dwebp in.webp -o out.png`, or 
 `Image.open(path).save("out.png")`, or playwright/sharp.
 
 ## 4. More
+
+Stable pages of the newest snapshot (they redirect to snapshots/<id>/..., keeping ?query and #hash; a
+snapshot-id URL stops working after the next capture, these never do; a page the snapshot lacks goes to
+the gallery):
+  https://brycejmurrin.github.io/f1-game-ui-archive/latest/gallery/    screenshot gallery
+  https://brycejmurrin.github.io/f1-game-ui-archive/latest/changes/    what changed since the previous snapshot
+  https://brycejmurrin.github.io/f1-game-ui-archive/latest/lint/       UI lint findings
+  https://brycejmurrin.github.io/f1-game-ui-archive/latest/compare/    Default vs Bryce compare catalog
+  https://brycejmurrin.github.io/f1-game-ui-archive/latest/flow-map/   interactive UI flow map
+  https://brycejmurrin.github.io/f1-game-ui-archive/latest/review/     phone review page
+  https://brycejmurrin.github.io/f1-game-ui-archive/latest/digest/     screen-level change digest
 
 DOM outline of one cell (curl):          jq -r '.screens[] | select(.id=="settings") | .cells["bryce/landscape"].dom_url'
 

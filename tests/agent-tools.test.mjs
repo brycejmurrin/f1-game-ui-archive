@@ -9,7 +9,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { sha, fixtureSite } from "./fixtures/agent-site.mjs";
+import { sha, fixtureSite, addCandidate } from "./fixtures/agent-site.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/";
@@ -120,7 +120,8 @@ async function serve(site, { liveSha, compare = {}, statusDoc }) {
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const base = `http://127.0.0.1:${srv.address().port}/`;
   // Point the published manifest at this server (the generator writes Pages URLs).
-  for (const p of [path.join(site, "latest/index.json"), ...fs.readdirSync(path.join(site, "latest/screens")).map((n) => path.join(site, "latest/screens", n))]) {
+  const cands = fs.existsSync(path.join(site, "candidates")) ? fs.readdirSync(path.join(site, "candidates")).map((n) => path.join(site, "candidates", n, "index.json")).filter((p) => fs.existsSync(p)) : [];
+  for (const p of [path.join(site, "latest/index.json"), ...cands, ...fs.readdirSync(path.join(site, "latest/screens")).map((n) => path.join(site, "latest/screens", n))]) {
     fs.writeFileSync(p, fs.readFileSync(p, "utf8").replaceAll(PAGES, base).replaceAll("https://brycejmurrin.github.io/f1-game/", base + "live/"));
   }
   return { srv, base };
@@ -330,5 +331,43 @@ test("workflows: capture-request is label-only, owner/collaborator-gated, never 
 test("AGENTS.md documents apex-shot, status.json, capture-request and the dom fields; agents.txt is identical", () => {
   const md = fs.readFileSync(path.join(ROOT, "site/latest/AGENTS.md"), "utf8");
   for (const s of ["apex-shot.mjs", "status.json", "capture-request", "dom_url", "dom_sha256", "dom_nodes"]) assert.ok(md.includes(s), s);
+  for (const s of ["--candidate", "candidates/<id>/index.json", "latest_pages", ...["changes", "lint", "compare", "flow-map", "review", "digest"].map((n) => `${PAGES}latest/${n}/`)]) assert.ok(md.includes(s), s);
   assert.equal(fs.readFileSync(path.join(ROOT, "site/latest/agents.txt"), "utf8"), md);
+});
+
+test("apex-shot --candidate <id>: reads candidates/<id>/index.json; fresh for its own sha, stale for another", async () => {
+  const { site } = fixtureSite();
+  const { id, hashes } = addCandidate(site);
+  const r0 = spawnSync("python3", [path.join(ROOT, "scripts/build-archive-index.py"), "--site", site], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  assert.equal(r0.status, 0, r0.stderr);
+  const { srv, base } = await serve(site, { liveSha: A });
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "apexshot-cand-"));
+  try {
+    assert.equal(shot.manifestUrl({ base, candidate: id }), base + `candidates/${id}/index.json`);
+    let r = await cli(["title", "--candidate", id, "--base", base, "--out", out]);
+    assert.equal(r.code, 0, r.out + r.err);
+    assert.equal(r.json.state, "fresh");
+    assert.equal(r.json.snapshot, id);
+    assert.equal(r.json.target_source, "candidate");
+    assert.equal(r.json.manifest_url, base + `candidates/${id}/index.json`);
+    assert.equal(r.json.candidate.ref, "#13801");
+    assert.match(r.json.reason, /candidate .*#13801/);
+    assert.equal(sha(fs.readFileSync(r.json.image.path)), hashes["title|bryce/landscape"]);
+    assert.match(r.json.image.path, /--cand-/);
+    // another sha than the candidate shows: stale (no live/compare lookups for candidates)
+    r = await cli(["title", "desktop", "--candidate", id, "--sha", "d".repeat(40), "--base", base, "--no-download"]);
+    assert.equal(r.code, 3, r.out);
+    assert.equal(r.json.cell, "bryce/desktop");
+    // a screen the candidate did not shoot
+    r = await cli(["garage", "--candidate", id, "--base", base, "--no-download"]);
+    assert.equal(r.code, 5);
+    assert.match(r.json.reason, /drop --candidate/);
+    // unknown candidate: error that points at candidates/index.json
+    r = await cli(["title", "--candidate", "nope", "--base", base, "--no-download"]);
+    assert.equal(r.code, 1);
+    assert.match(r.json.reason, /candidates\/index\.json/);
+    // bad id
+    r = await cli(["title", "--candidate", "../x", "--base", base]);
+    assert.equal(r.code, 1);
+  } finally { srv.close(); }
 });

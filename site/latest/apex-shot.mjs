@@ -12,6 +12,8 @@
 //   --sha SHA      the f1-game commit you care about (7-40 hex). Default: what is live now (apex-sha meta).
 //   --out DIR      where to save files (default artifacts/apex-shot)
 //   --dom          also save the DOM/a11y outline (JSON) when the archive has one for this cell
+//   --candidate ID read a candidate capture (candidates/<ID>/index.json, same schema; list: candidates/index.json)
+//                  instead of the latest snapshot. Fresh when it shows --sha (default: the candidate's own sha).
 //   --no-download  report only
 //   --base URL     archive site (default https://brycejmurrin.github.io/f1-game-ui-archive/, env APEX_ARCHIVE_URL)
 //
@@ -33,18 +35,18 @@ const EXIT = { fresh: 0, stale: 3, pending: 4, missing: 5 };
 const FORMS = ["portrait", "landscape", "desktop"];
 const PROFILES = ["default", "bryce"];
 
-const HELP = `apex-shot.mjs <screen> [profile/form] [--sha SHA] [--out DIR] [--dom] [--no-download] [--base URL]
+const HELP = `apex-shot.mjs <screen> [profile/form] [--sha SHA] [--candidate ID] [--out DIR] [--dom] [--no-download] [--base URL]
   state: fresh | stale | pending | missing (exit 0 | 3 | 4 | 5; 1 = error)
   docs:  ${DEFAULT_BASE}latest/AGENTS.md`;
 
 function usage(msg) {
   if (msg) process.stderr.write("apex-shot: " + msg + "\n");
-  process.stderr.write("usage: node apex-shot.mjs <screen> [profile/form] [--sha SHA] [--out DIR] [--dom] [--no-download] [--base URL]\n");
+  process.stderr.write("usage: node apex-shot.mjs <screen> [profile/form] [--sha SHA] [--candidate ID] [--out DIR] [--dom] [--no-download] [--base URL]\n");
   process.exit(1);
 }
 
 export function parseArgs(argv) {
-  const o = { pos: [], out: "artifacts/apex-shot", dom: false, download: true, sha: null, base: process.env.APEX_ARCHIVE_URL || DEFAULT_BASE };
+  const o = { pos: [], out: "artifacts/apex-shot", dom: false, download: true, sha: null, candidate: null, base: process.env.APEX_ARCHIVE_URL || DEFAULT_BASE };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => { const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : argv[++i]; if (!v) usage(a + " needs a value"); return v; };
@@ -53,6 +55,7 @@ export function parseArgs(argv) {
     else if (k === "sha") o.sha = val().toLowerCase();
     else if (k === "out") o.out = val();
     else if (k === "base") o.base = val();
+    else if (k === "candidate") o.candidate = val();
     else if (k === "dom") o.dom = true;
     else if (k === "no-download") o.download = false;
     else if (k === "help" || k === "h") o.help = true;
@@ -61,6 +64,7 @@ export function parseArgs(argv) {
   if (o.help) return o;
   if (!o.pos.length || o.pos.length > 2) usage("give a screen id and optionally profile/form");
   if (o.sha && !/^[0-9a-f]{7,40}$/.test(o.sha)) usage("--sha must be 7-40 hex characters");
+  if (o.candidate && !/^[A-Za-z0-9._-]+$/.test(o.candidate)) usage("--candidate must be a candidate id (candidates/index.json [].id)");
   if (!o.base.endsWith("/")) o.base += "/";
   o.screen = o.pos[0];
   o.cell = cellKey(o.pos[1]);
@@ -185,14 +189,33 @@ export function requestHint(sha) {
   };
 }
 
+/** Freshness of a candidate capture: it shows one fixed commit, so only --sha can make it stale. */
+export function candidateFreshness(manifest, target) {
+  const c = manifest.candidate || {};
+  const what = `candidate ${manifest.snapshot} (${c.ref || "?"} @ ${manifest.sha?.short}${c.dirty ? " +uncommitted edits" : ""}, baseline ${c.base_snapshot || "?"})`;
+  if (!target || same(manifest.sha?.full, target)) return { state: "fresh", reason: `the image is ${what}` };
+  return { state: "stale", reason: `the image is ${what}, not ${target.slice(0, 10)}` };
+}
+
+export function manifestUrl(o) {
+  return o.base + (o.candidate ? `candidates/${o.candidate}/index.json` : "latest/index.json");
+}
+
 export async function run(o) {
-  const manifest = await getJson(bust(o.base + "latest/index.json"));
+  const murl = manifestUrl(o);
+  let manifest;
+  try { manifest = await getJson(bust(murl)); }
+  catch (e) {
+    if (!o.candidate) throw e;
+    throw new Error(`no manifest for candidate ${o.candidate} (${e.message}); candidates: ${o.base}candidates/index.json`);
+  }
   let status = null;
-  try { status = await getJson(bust(manifest.status_url || o.base + "latest/status.json")); } catch {}
+  if (!o.candidate) try { status = await getJson(bust(manifest.status_url || o.base + "latest/status.json")); } catch {}
   const all = [...(manifest.screens || []), ...(manifest.hud || [])];
   const out = { state: null, reason: null, screen: o.screen, cell: o.cell, snapshot: manifest.snapshot,
     archived_sha: manifest.sha?.full, target_sha: null, target_source: null, image: null, dom: null,
-    review_url: manifest.catalog_url, manifest_url: o.base + "latest/index.json", status_url: o.base + "latest/status.json",
+    review_url: manifest.catalog_url, manifest_url: murl, status_url: o.base + "latest/status.json",
+    ...(o.candidate ? { candidate: manifest.candidate || null } : {}),
     capture: status ? { state: status.capture?.state, pending: status.pending, last_failure: status.last_failure } : null };
   const screen = all.find((s) => s.id === o.screen);
   const cell = screen?.cells?.[o.cell];
@@ -200,7 +223,8 @@ export async function run(o) {
     out.state = "missing";
     if (!screen) {
       const near = all.map((s) => s.id).filter((id) => id.includes(o.screen) || o.screen.includes(id)).slice(0, 8);
-      out.reason = `no screen "${o.screen}" in snapshot ${manifest.snapshot}${near.length ? `; similar: ${near.join(", ")}` : ""} (ids: ${manifest.manifest_url || "index.json"} screens[].id)`;
+      out.reason = `no screen "${o.screen}" in ${o.candidate ? "candidate" : "snapshot"} ${manifest.snapshot}${near.length ? `; similar: ${near.join(", ")}` : ""} (ids: ${manifest.manifest_url || "index.json"} screens[].id)` +
+        (o.candidate ? "; a candidate holds only the screens it shot: drop --candidate for the latest snapshot" : "");
     } else {
       const nc = (manifest.not_captured || []).find((x) => x.id === o.screen && x.cells.includes(o.cell));
       out.reason = `screen ${o.screen} has no ${o.cell} image${nc ? " (expected but not captured)" : ""}; cells: ${Object.keys(screen.cells).join(", ") || "none"}`;
@@ -209,6 +233,13 @@ export async function run(o) {
     return out;
   }
   let target = o.sha, src = "--sha";
+  if (o.candidate) {
+    out.target_sha = target || manifest.sha?.full; out.target_source = target ? "--sha" : "candidate";
+    Object.assign(out, candidateFreshness(manifest, target));
+    out.image = { url: cell.url, sha256: cell.sha256, width: cell.width, height: cell.height, changed_since_previous: cell.changed_since_previous, path: null };
+    await fetchFiles(o, cell, out, `--cand-${o.candidate}`);
+    return out;
+  }
   if (!target) {
     src = "live";
     try { target = await liveSha(manifest.live_url || "https://brycejmurrin.github.io/f1-game/"); }
@@ -223,14 +254,19 @@ export async function run(o) {
   Object.assign(out, { state: f.state, reason: f.reason }, f.run ? { run_url: f.run } : {});
   if (f.state === "stale") out.request_capture = requestHint(target);
   out.image = { url: cell.url, sha256: cell.sha256, width: cell.width, height: cell.height, changed_since_previous: cell.changed_since_previous, path: null };
-  if (o.download) out.image.path = (await download(cell.url, path.join(o.out, `${o.screen}--${o.cell.replace("/", "-")}.webp`), cell.sha256)).path;
+  await fetchFiles(o, cell, out, "");
+  return out;
+}
+
+async function fetchFiles(o, cell, out, suffix) {
+  const stem = path.join(o.out, `${o.screen}--${o.cell.replace("/", "-")}${suffix}`);
+  if (o.download) out.image.path = (await download(cell.url, stem + ".webp", cell.sha256)).path;
   if (o.dom) {
     if (cell.dom_url) {
       out.dom = { url: cell.dom_url, sha256: cell.dom_sha256, nodes: cell.dom_nodes, path: null };
-      if (o.download) out.dom.path = (await download(cell.dom_url, path.join(o.out, `${o.screen}--${o.cell.replace("/", "-")}.dom.json`), cell.dom_sha256)).path;
+      if (o.download) out.dom.path = (await download(cell.dom_url, stem + ".dom.json", cell.dom_sha256)).path;
     } else out.dom = { url: null, note: "this snapshot has no DOM outline for this cell" };
   }
-  return out;
 }
 
 // Runs as a CLI unless imported by the archive's tests (APEX_SHOT_LIB=1). Works from a file or stdin ("-").

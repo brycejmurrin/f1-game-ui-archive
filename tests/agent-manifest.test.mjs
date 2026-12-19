@@ -141,11 +141,107 @@ test("real site: every URL resolves to a file in site/, keys are profile/form, h
 
 test("wiring: build-archive-index.py calls the generator; generated files are gitignored; agents.txt = AGENTS.md", () => {
   const bai = fs.readFileSync(path.join(SCRIPTS, "build-archive-index.py"), "utf8");
-  assert.match(bai, /^\s+agent_manifest\.write\(site, snaps\)/m);
+  assert.match(bai, /^\s+agent_manifest\.write\(site, snaps\b/m);
+  assert.match(bai, /^\s+agent_manifest\.write_latest_aliases\(site, /m);
+  assert.match(bai, /^\s+agent_manifest\.write_candidates\(site\)/m);
   assert.match(fs.readFileSync(path.join(SCRIPTS, "capture", "publish.py"), "utf8"), /build-archive-index\.py/);
   const gi = fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8").split("\n");
   assert.ok(gi.includes("/site/latest/index.json") && gi.includes("/site/latest/screens/"));
+  for (const n of ["changes", "lint", "compare", "flow-map", "review", "digest"]) assert.ok(gi.includes(`/site/latest/${n}/`), n);
+  assert.ok(gi.includes("/site/candidates/*/index.json") && gi.includes("/site/candidates/*/screens/"));
   const md = fs.readFileSync(path.join(SITE, "latest", "AGENTS.md"), "utf8");
   assert.equal(fs.readFileSync(path.join(SITE, "latest", "agents.txt"), "utf8"), md);
   assert.ok(md.includes(PAGES + "latest/index.json"));
+});
+
+// ---- #77: stable /latest/<page>/ aliases, landing copy, candidate manifests ----
+import { addCandidate } from "./fixtures/agent-site.mjs";
+
+const ALIASES = ["changes", "lint", "compare", "flow-map", "review", "digest"];
+
+test("latest/<page>/ aliases: a redirect stub for every page, to the newest snapshot (or the gallery when it lacks one)", () => {
+  const { site } = fixtureSite();
+  const sid = "2026-12-19-bbbbbbbbbb";
+  const sdir = path.join(site, "snapshots", sid);
+  for (const d of ["changes", "lint"]) { fs.mkdirSync(path.join(sdir, d), { recursive: true }); fs.writeFileSync(path.join(sdir, d, "index.html"), "<html></html>"); }
+  fs.writeFileSync(path.join(sdir, "flow-map", "ui-flow-map.html"), "<html></html>");
+  run("build-archive-index.py", ["--site", site]);
+  const target = (n) => {
+    const h = fs.readFileSync(path.join(site, "latest", n, "index.html"), "utf8");
+    const js = h.match(/location\.replace\(("[^"]*") \+ location\.search \+ location\.hash\)/);
+    assert.ok(js, `${n}: keeps query and hash`);
+    assert.match(h, /<noscript><meta http-equiv="refresh" content="0; url=[^"]+"><\/noscript>/, `${n}: works without JS`);
+    return JSON.parse(js[1]);
+  };
+  const want = { changes: "changes/", lint: "lint/", compare: "compare/", "flow-map": "flow-map/ui-flow-map.html", review: "review/" };
+  for (const [n, rel] of Object.entries(want)) {
+    assert.equal(target(n), `../../snapshots/${sid}/${rel}`, n);
+    assert.ok(fs.existsSync(path.join(site, "latest", n, path.join("../..", "snapshots", sid, rel))), `${n} target exists`);
+  }
+  assert.equal(target("digest"), "../gallery/", "no digest in this snapshot: the stub still answers, to the gallery");
+  const m = readJSON(path.join(site, "latest", "index.json"));
+  assert.deepEqual(Object.keys(m.latest_pages), ALIASES);
+  for (const n of Object.keys(want)) assert.equal(m.latest_pages[n], PAGES + `latest/${n}/`);
+  assert.equal(m.latest_pages.digest, null);
+  assert.equal(m.kind, "snapshot");
+
+  // the next build (newer snapshot) repoints the same URLs; stale stubs are replaced
+  fs.rmSync(path.join(sdir, "lint"), { recursive: true });
+  run("build-archive-index.py", ["--site", site]);
+  assert.equal(target("lint"), "../gallery/");
+});
+
+test("landing page: no Snapshot history list; Default-vs-Bryce chips are not called 'changed pairs'", () => {
+  const { site } = fixtureSite();
+  run("build-archive-index.py", ["--site", site]);
+  const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
+  assert.doesNotMatch(html, /Snapshot history/);
+  assert.doesNotMatch(html, /<ol class="history">/);
+  const r = spawnSync("python3", ["-c", `
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("bai", "${path.join(SCRIPTS, "build-archive-index.py")}")
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(m.stat_chips({"changed_pairs": 275, "identical_pairs": 0}))`], { encoding: "utf8", env: PYENV });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /<b>275<\/b> Default \u2260 Bryce/);
+  assert.match(r.stdout, /<b>0<\/b> Default = Bryce/);
+  assert.doesNotMatch(r.stdout, /changed pairs/);
+});
+
+test("candidate manifest: candidates/<id>/index.json in the apex-ui-latest/1 schema, URLs under candidates/<id>/", () => {
+  const { site } = fixtureSite();
+  const { id, hashes } = addCandidate(site);
+  run("build-archive-index.py", ["--site", site]);
+  const latest = readJSON(path.join(site, "latest", "index.json"));
+  const m = readJSON(path.join(site, "candidates", id, "index.json"));
+  assert.equal(m.schema, latest.schema);
+  assert.equal(m.kind, "candidate");
+  for (const k of Object.keys(latest)) if (k !== "latest_pages") assert.ok(k in m, `candidate manifest has ${k}`);
+  assert.equal(m.snapshot, id);
+  assert.equal(m.previous_snapshot, "2026-12-19-bbbbbbbbbb");
+  assert.deepEqual(m.sha, { full: "c".repeat(40), short: "c".repeat(10) });
+  assert.equal(m.candidate.ref, "#13801");
+  assert.equal(m.candidate.base_snapshot, "2026-12-19-bbbbbbbbbb");
+  assert.equal(m.manifest_url, PAGES + `candidates/${id}/index.json`);
+  assert.equal(m.catalog_url, PAGES + `candidates/${id}/compare/`);
+  assert.equal(m.latest_pages, null);
+  assert.deepEqual(m.screens.map((s) => s.id), ["title"]);
+  const t = m.screens[0];
+  assert.deepEqual(Object.keys(t.cells), ["bryce/landscape", "bryce/desktop"]);
+  const c = t.cells["bryce/landscape"];
+  assert.equal(c.url, PAGES + `candidates/${id}/assets/${hashes["title|bryce/landscape"]}.webp`);
+  assert.equal(c.sha256, hashes["title|bryce/landscape"]);
+  assert.deepEqual([c.width, c.height], [2556, 1179]);
+  assert.equal(c.changed_since_previous, null, "no measured diff vs the baseline: unknown, not 'changed'");
+  assert.deepEqual(m.not_captured, [], "only the cells the candidate shot are expected");
+  assert.equal(t.json_url, PAGES + `candidates/${id}/screens/title.json`);
+  const one = readJSON(path.join(site, "candidates", id, "screens", "title.json"));
+  assert.equal(one.kind, "candidate");
+  assert.deepEqual(one.screen, t);
+  // the latest manifest is untouched by candidates
+  assert.equal(latest.snapshot, "2026-12-19-bbbbbbbbbb");
+  // agent_manifest.py on its own writes candidates too
+  fs.rmSync(path.join(site, "candidates", id, "index.json"));
+  run("agent_manifest.py", ["--site", site]);
+  assert.ok(fs.existsSync(path.join(site, "candidates", id, "index.json")));
 });

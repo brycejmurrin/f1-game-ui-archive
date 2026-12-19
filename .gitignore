@@ -11,3 +11,11 @@ __pycache__/
 /site/latest/screens/
 /site/latest/ui-rules.json
 /site/latest/status.json
+/site/latest/changes/
+/site/latest/lint/
+/site/latest/compare/
+/site/latest/flow-map/
+/site/latest/review/
+/site/latest/digest/
+/site/candidates/*/index.json
+/site/candidates/*/screens/
