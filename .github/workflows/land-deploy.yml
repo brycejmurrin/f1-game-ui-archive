@@ -47,7 +47,8 @@ jobs:
             // Must match deploy-pages.yml's on.push.paths (tests/land-deploy.test.mjs checks).
             const DEPLOY_PATHS = [/^site\//, /^scripts\/build-compare-site\.py$/,
               /^scripts\/build-archive-index\.py$/,
-              /^scripts\/build-flow-map\.py$/, /^scripts\/snapshot_order\.py$/, /^scripts\/screen_history\.py$/, /^scripts\/review_pages\.py$/, /^\.github\/workflows\/deploy-pages\.yml$/];
+              /^scripts\/build-flow-map\.py$/, /^scripts\/snapshot_order\.py$/, /^scripts\/screen_history\.py$/, /^scripts\/review_pages\.py$/,
+              /^scripts\/prune_snapshots\.py$/, /^config\/retention\.json$/, /^\.github\/workflows\/deploy-pages\.yml$/];
             const CI = ['check.yml', 'test.yml'];
 
             const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: BRANCH });

@@ -1,0 +1,4 @@
+{
+  "_doc": "Archive retention (#21, Bryce 2026-12-19: keep only the most current snapshot). scripts/prune_snapshots.py keeps the newest keep_snapshots snapshots and the images they reference; deploy-pages.yml applies it to the Pages artifact. Older snapshots stay in git history. Must be >= 1: capture reuses the newest snapshot's images and diffs against it.",
+  "keep_snapshots": 1
+}
