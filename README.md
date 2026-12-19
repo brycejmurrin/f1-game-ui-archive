@@ -13,21 +13,27 @@ This repository only **reads** f1-game (public API + live Pages). It never pushe
 ## Structure
 
 ```
-config/ui-paths.json          UI-affecting path rules for f1-game (include minus exclude globs)
-state/last-capture.json       SHA + stats of the most recent archived snapshot
+config/ui-paths.json          UI-affecting path rules for f1-game (include minus exclude globs), capture inputs
+config/dom-owners.json        Generated: f1-game DOM-owner files that count as UI (scripts/sync-dom-owners.mjs)
+state/last-capture.json       SHA + stats of the most recent archived snapshot, its plan mode + PT day, last full-capture day
 scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it against last-capture
-scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/
+scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/, site/screens/
+scripts/screen_history.py     Per-screen history pages (called by build-archive-index.py)
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
 scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs the previous snapshot; see below)
 scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
 scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
+scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
+config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
 scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
 config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the newest snapshot's compare site
+  screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
+                              screens.json
   assets/                     Content-addressed images (<sha256>.webp), shared across snapshots.
                               Automated snapshots (publish.py) write their images here and the
                               capture job commits them; deploy-pages.yml also packs manual
@@ -37,6 +43,8 @@ site/                         What GitHub Pages serves
     digest/                   Review digest: digest.md, digest.json, sheets/*.jpg, index.html (phone page)
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
+    changes/                  What changed vs the previous snapshot: index.html + changes.json
+                              (changes/vs-<older-sid>/ for pairs listed in config/snapshot-diff.json)
     flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots get the same set
                               from scripts/build-flow-map.py (pure Python + Pillow, no browser); the
                               landing page shows each flow-map button when its file exists
@@ -47,17 +55,19 @@ site/                         What GitHub Pages serves
 .github/workflows/check.yml             PR checks (actionlint, node --check, py_compile, JSON validation)
 .github/workflows/test.yml              Unit tests (node --test tests/*.test.mjs)
 .github/workflows/land.yml              Merges `land`-labelled PRs once green
-.github/workflows/land-deploy.yml       Dispatches deploy-pages.yml after a Land run when site/ changed
+.github/workflows/land-deploy.yml       After a Land run: dispatches Check + Test on main's tip if it has no Check run, and deploy-pages.yml when site/ changed
 ```
 
 ## How UI-change detection works
 
 1. `detect-ui-changes.yml` runs on `repository_dispatch` (type `f1-game-pages-deployed`, payload `{ "sha": "<40-hex>" }`) and on manual `workflow_dispatch`. f1-game's `pages.yml` sends `f1-game-pages-deployed` after verify-live (proved by run 50411148951), so a UI-affecting f1-game deploy starts a run on its own; manual dispatch remains for reruns.
-2. `scripts/detect-ui-changes.mjs` takes the SHA from the dispatch (`client_payload.sha` or the `sha` input) when one is given; it must be a full 40-hex commit SHA or the run fails. Otherwise it resolves the **live deployed SHA** of https://brycejmurrin.github.io/f1-game/ from the `apex-sha` meta tag in the live shell, falling back to the latest successful `github-pages` deployment, the latest successful `pages.yml` run on `claude/f1-game-project-26h3ng`, then the branch tip.
+2. `scripts/detect-ui-changes.mjs` takes the SHA from the dispatch (`client_payload.sha` or the `sha` input) when one is given; it must be a full 40-hex commit SHA or the run fails. Otherwise it resolves the **live deployed SHA** of https://brycejmurrin.github.io/f1-game/ from the `apex-sha` meta tag in the live shell, falling back to the latest successful `github-pages` deployment, then the latest successful `pages.yml` run on `claude/f1-game-project-26h3ng`. If all three fail it reads the branch tip but treats it as **unverified** (the tip is usually ahead of what is live): `ui_changed=false`, the three errors in `deployed_sha_errors`, and only a `force_capture` dispatch shoots it.
 3. If that SHA equals `last_captured_sha` in `state/last-capture.json`, nothing changed.
-4. Otherwise it computes the net file diff between the two commits (recursive git trees, exact even past the Compare API's 300-file cap) and keeps files matching `config/ui-paths.json` `include` but not `exclude`: CSS, HTML shells, `js/ui`, `js/garage`, `js/overlay`, `js/learn-drills`, the Data Hub modules, js/ files whose name has a UI word (`hud-layout.js`, `career-ui.js`, `race-settings.js`; whole hyphen-separated words, not substrings), locales, fonts, icons and `learn/`; minus docs, tests, tools, workflows, native app shells, `js/agent`, etc. `tests/detect.test.mjs` pins real paths both ways.
+4. Otherwise it computes the net file diff between the two commits (recursive git trees, exact even past the Compare API's 300-file cap) and keeps files matching `config/ui-paths.json` `include` but not `exclude`: CSS, HTML shells, `js/ui`, `js/garage`, `js/overlay`, `js/learn-drills`, the Data Hub modules, js/ files whose name has a UI word (`hud-layout.js`, `career-ui.js`, `race-settings.js`; whole hyphen-separated words, not substrings), locales, fonts, icons and `learn/`; `assets/stills` (track hero images); minus docs, tests, tools, workflows, native app shells, `js/agent`, the unshipped `assets/atlases`, etc. A file also counts when `config/dom-owners.json` lists it: every f1-game file that names an id inside a player-visible shell container, generated from f1-game's `tests/data/dom-ownership-baseline.json` by `node scripts/sync-dom-owners.mjs` (minus the canvas host and harness owners in `ui-paths.json` `domOwners`; the baseline is shrink-only, so the list is a union over syncs). `tests/detect.test.mjs` pins real paths both ways and checks the list against a fixture copy of the baseline.
+   - **Capture inputs** (`ui-paths.json` `captureInputs`): Bryce's settings export (`tests/data/settings-live-export-*.json`), the screen catalog and shooter (`tools/ui/menu-screens.mjs`, `layout-audit.mjs`, ...), `tools/shot/hud-mock.mjs`. They ship nothing to the live site but change what the archive shoots, so a change sets `ui_changed=true` with `full_capture=true`, listed as `capture_input_files` (not `matched_files`); `plan.mjs` then plans a full capture.
+   - **Never wedges:** a failing compare call only loses `compare_status` (the tree diff does the work). A `last_captured_sha` that is no longer reachable (404 on its tree), or no diff at all (trees and compare both fail), reports `ui_changed=true`, `full_capture=true` with the reason, so the capture re-bases `state/last-capture.json` instead of every later run failing.
 5. If any UI files matched, it keeps ONE open issue labeled `ui-change-detected`: it edits the open one (whatever SHA it tracked) to the new SHA, the compare URL and the matched files, and opens a new issue only when none is open.
-6. The `capture` job then checks out f1-game at that SHA, records a re-capture plan (`scripts/capture/plan.mjs`, informational only), shoots it with `scripts/capture/capture.mjs`, builds the snapshot with `scripts/capture/publish.py` (images into `site/assets/`, `state/last-capture.json` updated, landing pages rebuilt), commits `site/` and `state/` to `main`, dispatches `deploy-pages.yml`, comments the snapshot link plus thumbnails of a few screens that changed since the previous snapshot (from `site/assets/` via the Pages URL) on the issue, and closes it. A partial capture (layout-audit exits non-zero or any cell is skipped) fails the job: nothing is published, the state does not move, the reason (skipped cells, or the failed step) is commented on the issue and the issue stays open, so the next run retries the SHA.
+6. The `capture` job then checks out f1-game at that SHA, plans the re-capture with `scripts/capture/plan.mjs` and shoots it with `scripts/capture/capture.mjs --plan plan.json`. The plan is **full** (every screen) when a shared file changed (`index.html`, shared CSS, a `js/` file no container owns in f1-game's `tests/data/dom-ownership-baseline.json`, locales, ...), on the first run after 00:00 PT (daily safety net: `state/last-capture.json` `last_full_pt_day` is an earlier Pacific day), on `force_capture`, or when the detector result asks for one (`full_capture`: capture inputs changed, last captured SHA unreachable, no diff); otherwise it is **selective**: only the screens whose owning container's files changed are shot. Every other screen is reused from the previous snapshot, provided its pair exists there in every configured form with all images in `site/assets/`; a screen without them (new screen, new form, missing asset) is re-shot. `scripts/capture/publish.py` then builds the snapshot (a same-day re-capture of the same SHA gets a `-r2` suffix rather than failing; new images into `site/assets/`, reused screens' compare entries pointing at the previous snapshot's content-addressed images, so every snapshot shows the full set), updates `state/last-capture.json` (including `plan: { mode, pt_day }`; only a full run moves `last_full_pt_day`, so a selective run that finishes after midnight does not count as the day's full capture) and rebuilds the landing pages, then commits `site/` and `state/` to `main`, dispatches `deploy-pages.yml`, comments the snapshot link plus thumbnails of a few screens that changed since the previous snapshot (from `site/assets/` via the Pages URL) on the issue, and closes it. A partial capture (layout-audit exits non-zero or any cell is skipped) fails the job: nothing is published, the state does not move, the reason (skipped cells, or the failed step) is commented on the issue and the issue stays open, so the next run retries the SHA.
 7. Bursts collapse to the newest SHA: the detect job runs in concurrency group `detect-ui-changes` and the capture job in `capture-ui` (both `cancel-in-progress: false`, so a running capture is never cancelled and GitHub keeps only the newest pending one). When a capture starts, its gate step (`detect-ui-changes.mjs --should-capture`, pure decision `decideCaptureSkip`) skips it if a newer dispatched run of the workflow is already queued or running; that run re-resolves the live SHA and diffs it against `last_captured_sha`, so it captures everything the skipped one would have.
 
 ### Measured runtime
@@ -74,7 +84,26 @@ First end-to-end automated run: [run 50411148951](https://github.com/brycejmurri
 | Whole run (queued to done) | | 13 min 43 s | hard timeout 25 min |
 | Pages deploy (separate run) | `deploy-pages.yml` | 23 s | |
 
+That run shot everything. A selective run shoots only the planned screens (x the configured cells, at about the same ~2.8 s/shot) and reuses the rest; publish time is unchanged. The first run of each Pacific day, and any run whose previous snapshot lacks a form now in `config/capture.json` (e.g. right after portrait cells were added), is full.
+
 Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (the portrait form added since) scales the capture line roughly linearly.
+
+## What changed since the last snapshot
+
+Every snapshot after the first has a **changes page**, `snapshots/<id>/changes/`, linked from its landing-page row ("What changed (N changed cells)") and from the top of its compare site. It lists only the screen x cell images (screen id x form x profile) that changed against the previous snapshot, biggest change first. Each one opens in **Wipe** (drag sideways or use the slider; a vertical swipe still scrolls the page), **Overlay** (fade slider), **Before**, **After** and **Heatmap**, with the changed regions boxed. Unchanged, new, gone and 3D-canvas cells are collapsed into counts underneath. Form and profile chips filter the list. Built for touch at 852x393 / 393x852 (iPhone 15).
+
+`scripts/build-snapshot-diff.py` builds it (Pillow + numpy, about 20 s for the three seed snapshots). `publish.py` runs it for every new automated snapshot, before the landing pages are rebuilt; without arguments it backfills every snapshot that lacks a current `changes/changes.json` (`--force` recomputes). Results live next to the page in `changes.json` (schema under "For agents"), with `contact.webp`; `history.json` carries the counts under `changes`. To diff a snapshot against an older one too, add `{ "snapshot": "<id>", "base": "<older id>" }` to `config/snapshot-diff.json`; that builds `changes/vs-<older id>/`, linked from the main changes page.
+
+**Noise threshold.** The same rule the compare site and `scripts/capture/stability.py` use, plus a fringe filter:
+
+1. A pixel differs when its max RGB channel difference is over **30**.
+2. It only counts as changed when at least **4 of the 9 pixels** in its 3x3 block differ. A 1-px anti-aliasing fringe or WebP edge ringing has at most 3, so it drops out; a moved or restyled element is solid and stays. On the seed snapshots this takes e.g. `career-new` desktop from 1.2 % raw to 0.09 %.
+3. A cell is **changed** when more than **0.1 %** of its pixels count, `stability.py`'s same-SHA noise bound (`config/capture.json` `selftest.max_pct`). A size change always counts.
+4. Screens under `unstable` in `config/capture.json` (3D canvas, noisy run to run on software GL) are never reported as changed: when they differ they are listed as "3D-canvas (not compared)".
+
+Byte-identical images (same content hash) short-circuit to 0 %. When one side only has a thumbnail (single-profile screens of manual snapshots ship thumbnails only), both are compared at thumbnail size and the page says so. Changed regions are the counted pixels grouped on a 16 px grid (blocks up to two apart merge, so a changed label is one box), at most 12 boxes, largest first.
+
+**Images.** Heatmaps (the after image greyed, counted changes red, filtered-out noise faint blue) are stored once in `site/assets/<sha256>.webp`; before/after point into the same store, and a manual snapshot's `compare/web/` image is copied there when a changed cell needs it. `--pack-site` keeps every asset a kept snapshot's `changes/**/index.html` references. Tests: `tests/snapshot-diff.test.mjs` (fixture images: identical, AA fringe, real change with exact box, region merging, size change, an end-to-end two-snapshot site through the landing page and the pack step, and agent mode on a candidate dir).
 
 ## For agents
 
@@ -91,23 +120,54 @@ branch, PR head or working tree), under `site/candidates/<id>/` or `candidates/<
 3. Drill in with `digest.json`, crop with `review-crop.py`, file findings (see the reference below).
 
 **Job 2: test a new UI design idea.**
-1. Capture the candidate (f1-game branch/PR/working tree) into `candidates/<id>/` (see *Candidate capture* below).
+1. Capture the candidate (f1-game branch/PR/working tree) into `candidates/<id>/` (see *Candidate capture* below the table).
 2. `python3 scripts/review-compare.py <latest-id> <candidate-id> --digest` prints every changed (screen, cell),
    writes A | B side-by-side sheets to `review-compare/<a>..<b>/`, and writes `candidates/<id>/digest/`
    (digest.md, digest.json, contact sheets). `--screen <id>` / `--cell bryce/landscape` narrow it.
 3. Read the candidate's `digest.md`, the sheets, and its lint deltas. Check that the intended screens changed,
    that nothing else did, and that the change works on `bryce/landscape` and portrait. Then flag problems.
 
-| Tool | What it gives you | Status |
+Entry points an agent can run from a checkout or fetch from Pages. Each review tool adds its rows here. Image paths in the screen-history JSON are relative to the site root (in `changes.json`, to that file): `site/<path>` in a checkout, `https://brycejmurrin.github.io/f1-game-ui-archive/<path>` live.
+
+| Job | Run / fetch | Output |
 |---|---|---|
-| `scripts/review-digest.py <id>` (or `--all`) | `digest/` per snapshot or candidate: md summary, json, contact sheets, phone page | here; publish.py runs it |
-| `scripts/review-compare.py A B [--digest]` | change list + side-by-side sheets for any two snapshots or candidates | here |
-| `scripts/review-crop.py <id> <screen> <cell> --box` | full-resolution crop | here |
-| Deterministic race HUD (`scripts/capture/hud.mjs`) | screens `hudmock-<set>-<cam>`: f1-game hud-mock, 5 cameras, default+bryce, landscape+desktop. Use these for HUD review; `hud`, `hudbuttons`, `hudtouch` are on the unstable list | in capture |
-| Snapshot diff (`diff.json`) | richer per-screen diff; the digest attaches it under `screens.<id>.diff` | snapshot-diff worker |
-| UI lint (`lint.json`) | layout findings; the digest attaches them under `screens.<id>.lint` | ui-lint worker |
-| Screen history | one screen across snapshots | screen-history worker |
-| Candidate capture | `candidates/<id>/` from an f1-game branch, PR head or working tree | candidate-capture worker |
+| When did screen X last change, and what did it look like before? | `python3 scripts/screen_history.py <screen> [--cell default/landscape] [--json]` | Per cell: versions oldest first and `last_change` = `good` (last snapshot + f1-game SHA with the old image), `bad` (first with the new one), `before`/`after` image paths, `commits_url` (f1-game compare good...bad). Schema `apex-screen-history/1`. Unknown id exits 2 and suggests similar ids |
+| Which screens changed most recently? | `python3 scripts/screen_history.py --list [--json]` or `screens/index.json` | Screens newest change first, with version/change counts |
+| Place a candidate design against a screen's history | `python3 scripts/screen_history.py <screen> --candidate candidates/<id>/ --json` | `candidate.cells[cell]`: `matches_v` (archived version it equals, or null = new image), `same_as_latest`, `latest` image path |
+| Cheap visual read | add `--sheet out.png` (needs Pillow) | Contact sheet: one row per cell, every version's thumbnail labelled with version, f1-game SHA and capture time (PT); the candidate last, in blue |
+| Same data without a checkout | `screens/<screen>/history.json`, `screens/index.json` on Pages | Built by `build-archive-index.py` on every publish and deploy |
+| What changed in snapshot `<id>` vs the previous one | already built: `site/snapshots/<id>/changes/changes.json` (live: `https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/<id>/changes/changes.json`); rebuild with `python3 scripts/build-snapshot-diff.py --snapshot <id> --force` | `changes.json`, then `contact.webp` (one image: the 24 biggest changes as before / after / heatmap strips), then each row's `crops` |
+| Test a UI idea: candidate vs baseline | `python3 scripts/build-snapshot-diff.py --candidate candidates/<id> [--baseline latest\|<snapshot id>\|DIR] [--out DIR] [--fail-on-change]` | stdout brief (counts, top 20 changed cells with boxes and crop paths, added / removed keys), then `<out>/changes.json`, `<out>/contact.webp` |
+| Look for issues in snapshot `<id>` (Job 1) | `site/snapshots/<id>/digest/digest.md` (rebuild: `python3 scripts/review-digest.py <id>` or `--all`; publish.py runs it) | `digest/`: md summary, `digest.json`, contact sheets per cell, phone page (see *Reference: digest files*) |
+| Compare any two snapshots or candidates (Job 2) | `python3 scripts/review-compare.py A B [--digest] [--screen <id>] [--cell bryce/landscape]` | Every changed (screen, cell), A \| B side-by-side sheets in `review-compare/<a>..<b>/`; `--digest` also writes the candidate's `digest/` |
+| Close look at one screen | `python3 scripts/review-crop.py <id> <screen> <cell> --box x0,y0,x1,y1 [--scale 2] --out crop.png` | Full-resolution crop (`--box` takes a digest `bbox` as is) |
+
+`--candidate` / `--baseline` take any manifest: a dir with `compare/index.html` (`site/snapshots/<id>/`, `candidates/<id>/`), a compare `index.html`, or a `build-compare-site.py --manifest` JSON; a snapshot id also works. `--baseline` defaults to the latest snapshot. `--out` defaults to `<candidate>/changes/`, images go to `<out>/assets/` (`--store` to change). `--fail-on-change` exits 1 when any cell changed. Needs Pillow + numpy.
+
+**`changes.json` schema `apex-ui-diff/1`.** Every image path is relative to the `changes.json` file itself.
+
+```
+schema "apex-ui-diff/1" · version (algorithm; results recompute when it changes)
+snapshot, base            candidate / baseline name (snapshot id or dir name)
+baseline_path, candidate_path   absolute manifest paths (agent mode; null for site snapshots)
+threshold 30, min_neighbors 4, max_pct 0.1, unstable_screens [..]   the noise rule used
+counts {changed, unchanged, added, removed, unstable}   cells; screens_changed: distinct screen ids changed
+contact "contact.webp" | null
+rows[]  one per cell, biggest pct first:
+  key "<screen id>|<form>|<profile>", id, screen, label, area, form (portrait|landscape|desktop), profile (default|bryce)
+  status changed | unchanged | added | removed | unstable (3D-canvas screen that differs; never "changed")
+  pct      % of pixels counted as changed (after the fringe filter); raw_pct before it
+  size [w, h] compared size; resized true if the size changed; res full|thumb; note (e.g. "compared at thumbnail size")
+  boxes [[x, y, w, h], ..]  changed regions in px of `size`, largest first (max 12)
+  before, after, heat       image paths (changed rows; added/removed rows carry after/before when already stored)
+  crops [..]                before|after side-by-side crops of the 3 largest regions (changed rows)
+```
+
+Other inputs the digest uses or points at:
+
+- Deterministic race HUD (`scripts/capture/hud.mjs`): screens `hudmock-<set>-<cam>` (f1-game hud-mock, 5 cameras, default+bryce, landscape+desktop). Use these for HUD review; `hud`, `hudbuttons`, `hudtouch` are on the unstable list.
+- UI lint (`lint.json`): layout findings; the digest attaches them under `screens.<id>.lint` (ui-lint worker).
+- Candidate capture: `candidates/<id>/` from an f1-game branch, PR head or working tree (candidate-capture worker).
 
 ### Reference: digest files
 
@@ -146,6 +206,17 @@ Since: first seen in <id> (changed <pct>% vs <baseline id>)" -f 'labels[]=review
 Flag real UI defects: clipped or overlapping text, unreadable contrast, a wrong screen, a broken layout, or a
 regression vs the baseline. Don't flag 3D-scene noise (unstable screens, or a red box spanning the background).
 
+## Screen history (find when a screen changed)
+
+[`site/screens/`](https://brycejmurrin.github.io/f1-game-ui-archive/screens/) follows ONE screen through every retained snapshot. The landing page links it ("Screen history").
+
+- **Index** (`screens/`): search box (name, id, area), a thumbnail of each screen's latest image (default/landscape first), and its version count; sort A–Z, by most recently changed, or by most versions.
+- **Screen page** (`screens/<screen-id>/`): one tab per cell (profile/viewport, e.g. `default/portrait`) and a filmstrip, oldest first, of each *distinct* image of that cell. Consecutive snapshots with the same image content hash fold into one entry with a date range (Pacific). Each entry shows the f1-game commit link and a link to that snapshot's compare site (deep-linked to the pair). A snapshot that lacks the screen does not start a new entry; an image that returns after a change is tagged `revert`.
+- **Compare**: tap a thumbnail (or its A / B buttons) to pick two entries, then view them side by side (stacked on a portrait phone for landscape shots) or as a wipe (drag on the image or use the slider; touch works). For each selected entry the page says which snapshot it **first appeared in** (capture and commit time, commit), how long it lasted, and where the previous image was last seen. State is in the URL hash (`#cell=default/landscape&a=1&b=2&mode=wipe`), so a link reopens the same comparison.
+- **Machine-readable** (see [For agents](#for-agents)): `screens/<screen>/history.json` (schema `apex-screen-history/1`), `screens/index.json`, and the CLI `python3 scripts/screen_history.py`, which reads `site/` in a checkout directly (no build needed).
+
+How it is built: `scripts/build-archive-index.py` calls `screen_history.build()`, so it runs wherever the index is rebuilt: in `publish.py` (automated snapshots) and in `deploy-pages.yml` after `--pack-site` (manual and automated snapshots alike). It reads each snapshot's `meta.json` and the manifest embedded in `compare/index.html` (`<script id="apex-data">`). An image's identity is its sha256: the file name of a content-addressed `site/assets/<sha256>.webp`, else the hash of the `compare/web/` file, which is the name `--pack-site` gives it, so the history is the same before and after packing. Single-profile screens that only have a thumbnail compare by thumbnail hash. Pages are regenerated from scratch each build (screens dropped by retention disappear) and are not committed (`.gitignore`). Tests: `tests/screen-history.test.mjs`.
+
 ## Adding a snapshot by hand
 
 The capture job above is the normal path. By hand (for example with screenshots taken elsewhere):
@@ -154,7 +225,7 @@ The capture job above is the normal path. By hand (for example with screenshots 
 2. Build the compare site with `scripts/build-compare-site.py --mode linked` and copy `linked/index.html` + `linked/web/` to `site/snapshots/<YYYY-MM-DD>-<shortsha>/compare/`, and the flow map files to `.../flow-map/`. Commit the snapshot with its `web/` images as-is; do not pack them by hand (see step 5).
 3. Write `site/snapshots/<YYYY-MM-DD>-<shortsha>/meta.json` (same shape as the seed snapshot).
 4. Update `state/last-capture.json` to the new SHA, snapshot id, capture time and stats.
-5. Run `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB), rebuilds the index and publishes `site/`. Git keeps every snapshot in full.
+5. Run `python3 scripts/build-snapshot-diff.py --snapshot <id>` (needs Pillow + numpy) and `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB), re-renders each kept snapshot's compare and flow-map pages with the current templates (their data and images unchanged, so page fixes reach old snapshots), rebuilds the index and publishes `site/`. Full compare frames are stored at native capture resolution (`--max-dim 2560`; the @3x phone shots are 2556 px), thumbnails at 360 px. Git keeps every snapshot in full.
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the open `ui-change-detected` issue.
 
@@ -169,17 +240,18 @@ node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ [--screens 
 python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: pixel noise report
 ```
 
-Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
+Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Flow-map edges come from f1-game's own `SCREENS` catalog at that SHA: `scripts/capture/flow-edges.mjs` reads each screen's `open()` route as steps and links a screen to the one whose route is its longest prefix (one route per screen, so a spanning tree of nodes - 1 edges; the hand-made seed also drew back edges); the capture exits 3 when the catalog is missing or too few routes read (`tool_contract.flow_edges`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
 
 ## Landing a PR
 
-No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks on new labels, pushes, each finished `Check` run, every 30 minutes, and on manual dispatch. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `deploy-pages.yml` if `main` changed the Pages site since the last successful deploy. Land never checks out or runs PR code.
+No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks when each `Check` or `Test capture scripts` run finishes (so after every push), when `land-request.yml` finishes (it runs on a `land` label, removal of `hold`, or ready-for-review), every 30 minutes, and on manual dispatch. Land does not use `pull_request_target`: GitHub blocks that event in public repositories by default since 2026-12-02, so `land-request.yml` runs instead, on `pull_request` with a read-only token, and does nothing; Land follows it on `workflow_run`, which reads `land.yml` from `main`. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `check.yml` and `test.yml` on `main` when its tip has no Check run yet (so Land merges and snapshot commits are tested on `main` too), and `deploy-pages.yml` if `main` changed the Pages site since the last successful deploy. Land never checks out or runs PR code.
 
 ## Local check
 
 ```bash
 node scripts/detect-ui-changes.mjs          # prints JSON; uses GITHUB_TOKEN/GH_TOKEN if set
+node scripts/sync-dom-owners.mjs --check    # is config/dom-owners.json current with f1-game's baseline?
 python3 scripts/build-archive-index.py
 ```
 
-PRs also run `check.yml` (`actionlint`, `node --check scripts/*.mjs`, `py_compile scripts/*.py`, JSON validation of `config/` and `state/`); Land requires it to pass.
+PRs also run `check.yml` (`actionlint`, `node --check scripts/*.mjs`, `py_compile scripts/*.py`, JSON validation of `config/` and `state/`); Land requires it to pass. Every `uses:` in `.github/workflows/` is pinned to a full commit SHA (Dependabot keeps them current); `tests/workflow.test.mjs` enforces that, a `timeout-minutes` on every job, and no persisted token in any job that can write `contents`.

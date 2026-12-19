@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { plan, readChanged, ptDate, lastCaptureDate, dailyFullReason } from "../scripts/capture/plan.mjs";
+import { plan, readChanged, ptDate, lastCaptureDate, lastFullDate, dailyFullReason } from "../scripts/capture/plan.mjs";
 
 const SCREENS = [
   { id: "title", root: "#overlay" },
@@ -72,7 +72,7 @@ test("ptDate is the Pacific calendar date on both sides of midnight", () => {
 test("the first capture after PT midnight is full; later ones that day are not", () => {
   const s = at("2026-12-18 11:58 PM PT");
   assert.equal(due(s, "2026-12-19T07:59:00Z"), null);                   // 11:59 PM PT Dec 18
-  assert.match(due(s, "2026-12-19T08:00:00Z"), /first capture of 2026-12-19 PT \(last capture 2026-12-18 PT\)/);
+  assert.match(due(s, "2026-12-19T08:00:00Z"), /first capture of 2026-12-19 PT \(last full capture 2026-12-18 PT\)/);
   assert.equal(due(at("2026-12-19 12:00 AM PT"), "2026-12-19T08:01:00Z"), null);
   assert.equal(due(at("2026-12-19 12:01 AM PT"), "2026-12-20T07:59:00Z"), null); // 11:59 PM PT same day
   // the UTC date flips at 16:00 PT, which must not count as a new day
@@ -99,7 +99,7 @@ test("an ISO captured_at wins over the label; no readable time means full", () =
   assert.equal(lastCaptureDate({ captured_at: "2026-12-19T07:30:00Z", captured_at_pt: "junk" }), "2026-12-18");
   assert.equal(lastCaptureDate(at("2026-12-18 12:48 PM PT")), "2026-12-18");
   for (const s of [null, {}, at("Dec 18, 2026"), at("2026-12-18 12:48 PM UTC")]) {
-    assert.match(due(s, "2026-12-18T20:00:00Z"), /no readable last capture time/, JSON.stringify(s));
+    assert.match(due(s, "2026-12-18T20:00:00Z"), /no readable last full capture day/, JSON.stringify(s));
   }
 });
 
@@ -110,4 +110,31 @@ test("plan: the daily safety net forces a full capture over the selective rules"
   assert.equal(r.screens.length, SCREENS.length);
   assert.match(r.reasons["*"], /daily safety net/);
   assert.equal(plan(["js/garage/setup.js"], SCREENS, BASE, { daily: null }).mode, "some");
+});
+
+// Selective re-capture (#5 §5): publish.py records { plan: { mode, pt_day }, last_full_pt_day }.
+test("only a full run counts as the day's full capture: a selective run past midnight does not", () => {
+  // full run planned 11:50 PM Dec 18, selective run published 00:10 AM Dec 19 (captured_at says Dec 19)
+  const s = { captured_at_pt: "2026-12-19 12:10 AM PT", plan: { mode: "selective", pt_day: "2026-12-19" }, last_full_pt_day: "2026-12-18" };
+  assert.equal(lastFullDate(s), "2026-12-18");
+  assert.match(due(s, "2026-12-19T08:20:00Z"), /first capture of 2026-12-19 PT \(last full capture 2026-12-18 PT\)/);
+  // a full run whose plan was made at 11:50 PM Dec 18 but finished after midnight is still Dec 18's
+  const f = { captured_at_pt: "2026-12-19 12:05 AM PT", plan: { mode: "full", pt_day: "2026-12-18" }, last_full_pt_day: "2026-12-18" };
+  assert.match(due(f, "2026-12-19T08:10:00Z"), /first capture of 2026-12-19/);
+  assert.equal(due({ ...f, last_full_pt_day: "2026-12-19" }, "2026-12-19T09:00:00Z"), null);
+});
+
+test("lastFullDate: legacy states (no plan) were full; a selective plan without the field is not", () => {
+  assert.equal(lastFullDate(at("2026-12-18 03:46 PM PT")), "2026-12-18");
+  assert.equal(lastFullDate({ ...at("2026-12-18 03:46 PM PT"), plan: { mode: "selective", pt_day: "2026-12-18" } }), null);
+  assert.equal(lastFullDate({ ...at("2026-12-18 03:46 PM PT"), plan: { mode: "full", pt_day: "2026-12-18" } }), "2026-12-18");
+  assert.equal(lastFullDate({ last_full_pt_day: "junk", ...at("2026-12-17 01:00 PM PT") }), "2026-12-17");
+});
+
+test("DST day boundary via last_full_pt_day (fall back 2026-11-01, spring forward 2026-03-08)", () => {
+  const sel = (day) => ({ captured_at_pt: "x", plan: { mode: "selective", pt_day: day }, last_full_pt_day: day });
+  assert.equal(due(sel("2026-11-01"), "2026-11-02T07:59:00Z"), null);          // 11:59 PM PST Nov 1
+  assert.match(due(sel("2026-11-01"), "2026-11-02T08:00:00Z"), /2026-11-02/);
+  assert.equal(due(sel("2026-03-08"), "2026-03-09T06:59:00Z"), null);          // 11:59 PM PDT Mar 8
+  assert.match(due(sel("2026-03-08"), "2026-03-09T07:00:00Z"), /2026-03-09/);
 });

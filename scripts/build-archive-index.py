@@ -5,6 +5,7 @@ Writes:
   site/history.json        newest-first list of snapshots
   site/index.html          landing page (latest snapshot hero + history)
   site/latest/index.html   redirects to the newest snapshot's compare site
+  site/screens/            per-screen history pages (scripts/screen_history.py)
 
 No external dependencies (Python 3 standard library only).
 """
@@ -12,16 +13,40 @@ import argparse
 import html
 import json
 import os
+import base64
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
+import screen_history  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 SNAP = SITE / "snapshots"
 REPO_URL = "https://github.com/brycejmurrin/f1-game-ui-archive"
+
+
+DESCRIPTION = "Snapshots of the live f1-game UI: Default vs Bryce's settings, compared screen by screen."
+
+
+def _touch_icon_png(n=180):
+    """A tiny apple-touch-icon (no image library): red square with a white racing stripe."""
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    red, white = b"\xe1\x06\x00", b"\xff\xff\xff"
+    rows = b"".join(b"\x00" + (white if 0.40 * n <= y < 0.60 * n else red) * n for y in range(n))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+HEAD_META = (f'<meta name="description" content="{html.escape(DESCRIPTION)}">\n'
+             '<meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">\n'
+             '<meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">\n'
+             '<meta name="apple-mobile-web-app-title" content="Apex UI">\n'
+             '<link rel="apple-touch-icon" href="data:image/png;base64,' + base64.b64encode(_touch_icon_png()).decode() + '">\n')
 
 
 def load_snapshots(snap=None):
@@ -140,6 +165,25 @@ def flow_files(m):
     return out
 
 
+def changes_info(m):
+    """build-snapshot-diff.py's result for this snapshot vs the previous one, when it has one on disk."""
+    d = m.get("_path")
+    p = Path(d) / "changes" / "changes.json" if d is not None else None
+    if not p or not p.is_file():
+        return None
+    try:
+        c = json.loads(p.read_text())
+    except ValueError:
+        return None
+    return {"path": "changes/", "base": c.get("base"), "screens_changed": c.get("screens_changed", 0), **(c.get("counts") or {})}
+
+
+def changes_link(sid, ch, tpl):
+    if not ch:
+        return ""
+    return tpl.format(f"./snapshots/{e(sid)}/changes/", e(f'{ch["changed"]} changed cell{"" if ch["changed"] == 1 else "s"}'))
+
+
 def flow_link(sid, fm, key, tpl):
     """A flow-map link only when the snapshot has that rendering (fm is flow_files())."""
     return tpl.format(f"./snapshots/{e(sid)}/{e(fm[key])}") if fm.get(key) else ""
@@ -169,9 +213,11 @@ def hero(m):
 </ul>
 <div class="btns">
 <a class="btn" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
+{changes_link(sid, changes_info(m), '<a class="btn secondary" href="{}">What Changed Since Last Snapshot ({})</a>')}
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
 {digest_link(m, '<a class="btn secondary" href="{}">What Changed (Review Digest)</a>')}
+<a class="btn secondary" href="./screens/">Screen history (find when a screen changed)</a>
 </div>
 </section>"""
 
@@ -193,6 +239,7 @@ def history_item(m, latest=False):
 <p class="meta">{e(m.get("backend", ""))} &middot; commit <a href="https://github.com/{e(src)}/commit/{e(sha)}"><code>{e(short)}</code></a> &middot; {" &middot; ".join(bits)}</p>
 <div class="links">
 <a href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Compare site</a>
+{changes_link(sid, changes_info(m), '<a href="{}">What changed ({})</a>')}
 {flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
 {flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
 {digest_link(m, '<a href="{}">Digest</a>')}
@@ -212,7 +259,7 @@ def build_index(snaps):
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Apex UI Archive — f1-game live UI snapshots</title>
-<script>(function(){{try{{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark"){{document.documentElement.setAttribute("data-theme",t);}}}}catch(e){{}}}})();</script>
+{HEAD_META}<script>(function(){{try{{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark"){{document.documentElement.setAttribute("data-theme",t);}}}}catch(e){{}}}})();</script>
 <style>{CSS}</style>
 </head>
 <body>
@@ -228,7 +275,7 @@ def build_index(snaps):
 {items}
 </ol>
 </section>
-<footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./history.json">history.json</a></footer>
+<footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./screens/">Screen history</a> &middot; <a href="./history.json">history.json</a></footer>
 </main>
 <script>{JS}</script>
 </body>
@@ -246,7 +293,7 @@ def build_latest(snaps):
 <meta http-equiv="refresh" content="0; url={e(target)}">
 <link rel="canonical" href="{e(target)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Latest Apex UI snapshot</title></head>
+{HEAD_META}<title>Latest Apex UI snapshot</title></head>
 <body><p>Latest snapshot: <a href="{e(target)}">{e(target)}</a></p></body></html>
 """
 
@@ -266,13 +313,18 @@ def main():
             "compare": f"snapshots/{sid}/" + m.get("compare", {}).get("path", "compare/"),
             "flow_map_html": f"snapshots/{sid}/{fm['html']}" if fm.get("html") else None,
             "flow_map_png": f"snapshots/{sid}/{fm['png']}" if fm.get("png") else None,
+            "changes": f"snapshots/{sid}/changes/" if changes_info(m) else None,
         }
+        if changes_info(m):
+            d["changes"] = changes_info(m)
         history.append(d)
     site.mkdir(parents=True, exist_ok=True)
     (site / "history.json").write_text(json.dumps({"count": len(history), "latest": snaps[0]["_dir"] if snaps else None, "snapshots": history}, indent=2) + "\n")
     (site / "index.html").write_text(build_index(snaps))
     (site / "latest").mkdir(exist_ok=True)
     (site / "latest" / "index.html").write_text(build_latest(snaps))
+    sh = screen_history.build(site, snaps)
+    print(f"built screen history: {sh['screens']} screen(s), {sh['versions']} version(s)")
     print(f"built index for {len(snaps)} snapshot(s); latest={snaps[0]['_dir'] if snaps else None}")
 
 
