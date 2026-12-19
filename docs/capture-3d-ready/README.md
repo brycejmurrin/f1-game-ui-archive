@@ -86,3 +86,41 @@ Per-cell scene stats (this PR):
 | photostudio | bryce/portrait | 12.2 s | 356 | 59.6% | 28.9 | - |
 | photostudio | default/desktop | 18.2 s | 408 | 44.1% | 39.6 | - |
 | photostudio | bryce/desktop | 12.4 s | 408 | 29.4% | 69.3 | - |
+
+## Photo Studio and the garage exterior (run 50536461902, #77)
+
+The `photostudio` recipe (f1-game `openPhotoStudio`) draws with headless off until one soft present, then
+turns headless back on, so the shot was whatever frame that present caught. At that point the garage exterior
+(`__apex.garagePrebuild().exterior`, js/garage/exterior.js) is usually still `loading`, and the bay draws its
+bright fallback floor (js/garage/scene.js `exteriorFallbackMesh`). Once the exterior is `ready`, the next frame
+takes the exterior's lighting and the mirror floor and is much darker. Run 50536461902 (landscape b7) presented
+after the load, twice: `not ready after 30s / 60s (frame mostly black (63.2%))`. A drawn frame failed
+`blank_max_pct` 60, and headless held that same frame through the retry.
+
+Local, f1-game 966c1a554b, ios-iphone-landscape: 39.8-41.7 % near-black while the exterior loads, 62.7-64.1 %
+once it is ready (with and without the archive's determinism). The value stays the same over 80 more frames,
+and the darkening comes exactly when the status flips to `ready`. photostudiocircuit draws the track world, and
+its frame is the same either way (23 % -> 22 %).
+
+Fix: `photostudio*` has `settle` (exterior not loading / failed; waited for **without** painting, because a
+paint every second during the load stretched it from 10-15 s to over 60 s and 3 of 12 cells ran out of time),
+then `reveal_scene` + `freeze_scene` paint the settled scene and await f1-game's present. homeReady, which the
+home scene clears when the exterior arrives, is painted for only after settle. photostudiocircuit is revealed
+and frozen too, with its default thresholds.
+
+Thresholds (exterior settled, presented frame, same scene grid; "undrawn" = the same frame with #game /
+#game-soft hidden):
+
+| cell | drawn: frame / scene black / luma | undrawn: frame / scene black / luma |
+|---|---|---|
+| ios-iphone-landscape | 62.7 % / 82.4 % / 9.3 | 75.1 % / 100 % / 12.1 |
+| ios-iphone-portrait | 46.2 % / 78.1 % / 9.3 | 59.6 % / 100 % / 12.2 |
+| desktop-1440x900 | 59.3 % / 76.9 % / 14.8 | 76.7 % / 100 % / 12.4 |
+| bryce-standalone | 47.1 % / 66.9 % / 26.4 | 67.7 % / 100 % / 11.9 |
+| bryce-portrait | 40.6 % / 65.7 % / 22.7 | 59.6 % / 100 % / 12.2 |
+| desktop-macbook-pro-16-m4 | 60.2 % / 78 % / 14.9 | 77.6 % / 100 % / 12.4 |
+
+Scene black % separates drawn from undrawn (82.4 or less vs 100), so `scene_black_max_pct` is 90. Luma does
+not, because the dark bay is darker than the page behind it, so `scene_min_luma` 6 only rejects a black clear.
+Whole-frame black overlaps across cells (portrait undrawn 59.6 is below landscape drawn 62.7), so
+`blank_max_pct` is 70 and the scene grid decides.

@@ -81,10 +81,12 @@ test("patchPage: a timed-out recipe call prints the open screen's open_why page 
   assert.match(errs.join("\n"), /photostudio page state: \{"source":"home"\}/);
 });
 
-test("config: photostudiocircuit = photostudio*'s readiness + repick of SUBJECT circuit; dataresults waits like datalive", () => {
+test("config: photostudiocircuit = photostudio*'s studio signals + repick of SUBJECT circuit; dataresults waits like datalive", () => {
   const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8")).readiness;
   const pc = readinessFor(cfg, "photostudiocircuit"), ps = readinessFor(cfg, "photostudio");
-  for (const k of ["ready", "stable", "scene", "max_ms", "open_timeout_ms", "open_why"]) assert.deepEqual(pc[k], ps[k], k);
+  for (const k of ["ready", "stable", "scene", "reveal_scene", "freeze_scene", "open_timeout_ms", "open_why"]) assert.deepEqual(pc[k], ps[k], k);
+  // the circuit subject draws the track world, not the bay: no garage-exterior wait, default scene thresholds
+  assert.equal(pc.settle, null); assert.equal(pc.scene_min_luma, 12); assert.equal(pc.scene_black_max_pct, 80); assert.equal(pc.blank_max_pct, 60);
   assert.equal(ps.repick, null, "the garage studio picks nothing");
   assert.equal(pc.repick.value, "circuit");
   assert.match(pc.repick.select, /#ps-subject$/);

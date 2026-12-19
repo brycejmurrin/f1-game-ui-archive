@@ -38,6 +38,14 @@
 //              GaragePrebuild firstFrame) is also painted while that signal is false, at most every
 //              `reveal_every_ms`: headless, the game never draws, so the signal never comes (#74
 //              garage "not ready ... (ready signal)" in random cells, run 50490410050).
+//   settle:    (photostudio*) a JS expression that must also hold, for something that comes WITHOUT
+//              frames: the studio's garage exterior loads on a headless page by itself. It is waited for
+//              without painting (a paint every `reveal_every_ms` while it loaded starved the load: the
+//              exterior took 60 s+ instead of 10-15 s locally, and 3 of 12 cells ran out of time), and
+//              the frame-stamped `ready` is only painted for once it holds. A frame painted before
+//              `settle` held can predate what it waited for, so the scene is painted again before the
+//              first stability check unless the last paint came after `settle` held. `settle_why`: a
+//              short in-page diagnosis for the skip reason, like ready_why.
 //              The scene is painted once before the first stability check, and again only after a
 //              check that found it black / not drawn (at most every `reveal_every_ms`): repainting
 //              before EVERY check left a frame still landing during the two shots on a slow CI host
@@ -107,7 +115,7 @@ export function networkTracker() {
 }
 
 /** In-page facts for one readiness poll. Self-contained (runs in the page). */
-export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null, sel = null }) {
+export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null, sel = null, settle = null, settleWhy = null }) {
   const root = (rootSel && document.querySelector(rootSel)) || document.body;
   const shown = (el) => {
     const r = el.getBoundingClientRect();
@@ -139,6 +147,13 @@ export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null,
   if (why && custom !== true) {
     try { readyWhy = String((0, eval)(why)).slice(0, 160); } catch (e) { readyWhy = "error: " + String(e && e.message || e).slice(0, 80); }
   }
+  let settled = null, settledWhy = null;
+  if (settle) {
+    try { settled = !!(0, eval)(settle); } catch (e) { settled = "error: " + String(e && e.message || e).slice(0, 80); }
+    if (settled !== true && settleWhy) {
+      try { settledWhy = String((0, eval)(settleWhy)).slice(0, 160); } catch (e) { settledWhy = "error: " + String(e && e.message || e).slice(0, 80); }
+    }
+  }
   // 3D scene sample points: grid points (CSS px) whose topmost element is a canvas
   let scenePts = null;
   if (scene > 0) {
@@ -163,7 +178,7 @@ export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null,
     fonts: fontsLoading.length === 0, fontsLoading: fontsLoading.slice(0, 3),
     inflight: net ? net.inflight : 0,
     idleMs: net ? Math.round(performance.now() - net.last) : 1e9,
-    custom, readyWhy, ...(sel ? { selected } : {}),
+    custom, readyWhy, ...(sel ? { selected } : {}), ...(settle ? { settled, ...(settledWhy ? { settleWhy: settledWhy } : {}) } : {}),
   };
 }
 
@@ -214,7 +229,7 @@ export async function revealScene({ frames = 3, cap_ms = 6000, freeze = false, p
     ...(freeze ? { frozen, presented, ...(presentWhy ? { present_why: presentWhy } : {}) } : {}) };
 }
 
-const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null, ready_why: null, reveal_every_ms: 1000, shot_timeout_ms: 60000,
+const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null, ready_why: null, reveal_every_ms: 1000, settle: null, settle_why: null, shot_timeout_ms: 60000,
   freeze_scene: false, present_timeout_ms: 45000, ready_selector: null, open_timeout_ms: 0, open_why: null, repick: null,
   network: true, stable: false, stable_gap_ms: 400, stable_max_pct: 0.1, blank_max_pct: 60,
   scene: false, reveal_scene: false, reveal_frames: 3, scene_grid: 24, scene_min_points: 12, scene_black_max_pct: 80, scene_min_luma: 12 };
@@ -243,6 +258,7 @@ export function conditions(facts, spec, sinceOpenMs) {
     network: !spec.network || (facts.inflight === 0 && facts.idleMs >= spec.network_idle_ms),
     ready: (!spec.ready || facts.custom === true) && (!spec.ready_selector || facts.selected === true),
     min: sinceOpenMs >= spec.min_ms,
+    ...(spec.settle ? { settle: facts.settled === true } : {}),
   };
 }
 
@@ -256,6 +272,7 @@ export function describeNotReady(conds, facts, stable) {
   if (!conds.ready && facts.custom !== true && facts.custom != null) out.push(`ready signal${typeof facts.custom === "string" ? " " + facts.custom : ""}${facts.readyWhy ? ": " + facts.readyWhy : ""}`);
   if (!conds.ready && "selected" in facts && facts.selected !== true) out.push(`ready selector${typeof facts.selected === "string" ? " " + facts.selected : " not matched"}`);
   if (!conds.min) out.push("min time");
+  if (conds.settle === false) out.push(`settling${typeof facts.settled === "string" ? " " + facts.settled : ""}${facts.settleWhy ? ": " + facts.settleWhy : ""}`);
   if (stable && !stable.ok) out.push(stable.why);
   return out.join("; ");
 }
@@ -358,8 +375,8 @@ export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) =
 export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const t0 = now(), base = openAt ?? t0, deadline = t0 + spec.max_ms;
   const first = {};
-  const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0, why: spec.ready_why, sel: spec.ready_selector })})`;
-  let facts = null, conds = null, stable = null, reveal = null, paintedAt = -Infinity;
+  const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0, why: spec.ready_why, sel: spec.ready_selector, settle: spec.settle, settleWhy: spec.settle_why })})`;
+  let facts = null, conds = null, stable = null, reveal = null, paintedAt = -Infinity, settledAt = null;
   const paint = async () => {
     paintedAt = now();
     const freeze = spec.freeze_scene ? { freeze: true, present_ms: Math.max(1000, Math.min(spec.present_timeout_ms, deadline - now())) } : {};
@@ -371,8 +388,10 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
     const t = now();
     conds = conditions(facts, spec, t - base);
     for (const [k, v] of Object.entries(conds)) if (v && first[k] == null) first[k] = t - base;
+    settledAt = conds.settle === false ? null : settledAt ?? t;
     // a frame-stamped ready signal (the garage's firstFrame) needs a drawn frame: paint, then poll again
-    if (spec.reveal_scene && spec.ready && !conds.ready && t - paintedAt >= spec.reveal_every_ms && t < deadline) {
+    // (only once `settle` holds: painting while it loads starves it; see header)
+    if (spec.reveal_scene && spec.ready && !conds.ready && conds.settle !== false && t - paintedAt >= spec.reveal_every_ms && t < deadline) {
       await paint();
       continue;
     }
@@ -381,7 +400,9 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
       // paint before the first check, then only after a check that found the scene black / not
       // drawn: a repaint before every check can land mid-check and never settle (see header)
       const undrawn = stable && !stable.ok && !stable.shotError && !/not settled/.test(stable.why);
-      if (spec.reveal_scene && (!reveal || (undrawn && t - paintedAt >= spec.reveal_every_ms))) {
+      // settle: the last paint predates it, so it may not show what `settle` waited for
+      const stale = !!spec.settle && paintedAt < settledAt;
+      if (spec.reveal_scene && (!reveal || stale || (undrawn && t - paintedAt >= spec.reveal_every_ms))) {
         await paint(); facts = await evaluate(src);   // scene points with #game shown
       }
       // a frozen scene whose frame f1-game presented holds still by construction: one shot, judged for "drawn"
