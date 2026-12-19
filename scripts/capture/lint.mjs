@@ -260,7 +260,7 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
     box: box === undefined ? pickBox(boxes, f) : box, detail });
   if (raw?.error) out.push({ rule: "probeError", sev: "info", el: "", text: "", box: null, detail: String(raw.error).slice(0, 160) });
   const st = raw?.state || {};
-  for (const el of st.loading || []) add("capturedLoading", { el: String(el) }, `still loading after ${st.busy_wait_ms ?? "?"} ms`, null);
+  if (st.ready && st.ready.ok === false) add("capturedLoading", { el: st.ready.screen || "" }, `not ready after ${Math.round((st.ready.wait_ms ?? 0) / 1000)}s: ${st.ready.why || "?"}`, null);
   if (st.rotate_gate && !st.rotate_gate.passed) add("rotateGate", { el: "#rotate-device" }, st.rotate_gate.why || "RACE IN PORTRAIT did not lift the gate", null);
   for (const f of probe.clipped || []) {
     const p = f.past || {};
