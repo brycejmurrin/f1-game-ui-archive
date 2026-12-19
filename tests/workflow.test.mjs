@@ -14,9 +14,7 @@ const read = (f) => fs.readFileSync(path.join(DIR, f), "utf8");
 
 // Temporary exemptions, each owned by an open PR that removes it:
 //  - probe*.yml: Land startup_failure probes, deleted by #44.
-//  - detect-ui-changes.yml: rewritten (matrix capture, unprivileged capture job, pins,
-//    timeouts) by the workflow-fixes capture PR, stacked on #23 to avoid a conflict.
-const EXEMPT = (f) => /^probe\d+\.yml$/.test(f) || f === "detect-ui-changes.yml";
+const EXEMPT = (f) => /^probe\d+\.yml$/.test(f);
 
 /** { name: blockText } for each job under the top-level `jobs:` key. */
 function jobs(text) {
@@ -53,6 +51,7 @@ test("every job sets timeout-minutes (#39.5)", () => {
   const bad = [];
   for (const f of FILES.filter((f) => !EXEMPT(f))) {
     for (const [name, body] of Object.entries(jobs(read(f)))) {
+      if (/^ {4}uses: /m.test(body)) continue; // calls a reusable workflow: its jobs carry the timeouts
       if (!/^ {4}timeout-minutes:\s*\d+/m.test(body)) bad.push(`${f}: ${name}`);
     }
   }
@@ -95,4 +94,25 @@ test("Check and Test can be dispatched, so land-deploy can test GITHUB_TOKEN pus
   for (const f of ["check.yml", "test.yml"]) assert.match(read(f), /^ {2}workflow_dispatch:/m, f);
   const ld = read("land-deploy.yml");
   for (const f of ["check.yml", "test.yml"]) assert.ok(ld.includes(`'${f}'`), `land-deploy.yml must dispatch ${f}`);
+});
+
+test("detect and the capture gate read state/last-capture.json from main, not the event SHA (#33)", () => {
+  const detect = jobs(read("detect-ui-changes.yml")).detect;
+  assert.match(detect, /uses: actions\/checkout@\S+.*\n\s+with:\n\s+ref: main\n/, "detect job checks out main");
+  const cap = read("capture-snapshot.yml");
+  const gate = jobs(cap).gate;
+  assert.match(gate, /ref: main/);
+  assert.match(gate, /DETECT_DEPLOYED_SHA: \$\{\{ inputs\.sha \}\}\n[\s\S]*?run: node scripts\/detect-ui-changes\.mjs \|/, "gate re-runs the detector");
+  assert.match(gate, /\[ "\$last" = "\$SHA" \]/, "gate recognises a SHA main already archived");
+});
+
+test("f1-game code runs only in jobs without a write token (#37)", () => {
+  const j = jobs(read("capture-snapshot.yml"));
+  assert.match(j.shoot, /capture\/capture\.mjs/);
+  assert.match(j.shoot, /^ {4}permissions:\n {6}contents: read\n(?! {6})/m, "shoot is contents: read only");
+  for (const [name, body] of Object.entries(j)) {
+    if (/contents: write/.test(body)) {
+      assert.doesNotMatch(body, /capture\.mjs|npm ci|npx |layout-audit/, `${name} holds a write token and must not run f1-game code`);
+    }
+  }
 });

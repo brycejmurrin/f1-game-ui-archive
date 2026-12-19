@@ -229,3 +229,38 @@ print(json.dumps({"vps": m.VPS, "desc": list(m.VP_DESC),
   assert.match(r.chips, /3 portrait \/ 3 landscape \/ 3 desktop<\/b> by viewport/);
   assert.doesNotMatch(r.none, /by viewport/);
 });
+
+// #33: a re-run, a retried dispatch or a queued duplicate of one SHA must never mint a
+// second snapshot, nor fail red after a full capture.
+test("publish is idempotent per SHA: state already names it -> prints that id, writes nothing, exit 0", () => {
+  const c = fakeCapture();
+  const sha = JSON.parse(fs.readFileSync(path.join(c.cap, "capture.json"), "utf8")).sha;
+  const state = `{"last_captured_sha": "${sha}", "snapshot_id": "2026-12-17-${sha.slice(0, 10)}"}\n`;
+  fs.writeFileSync(c.state, state);
+  const r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), `2026-12-17-${sha.slice(0, 10)}`);
+  assert.match(r.stderr, /already published/);
+  assert.deepEqual(fs.readdirSync(path.join(c.site, "snapshots")), [], "no new snapshot dir");
+  assert.equal(fs.readFileSync(c.state, "utf8"), state, "state untouched");
+});
+
+test("publish is idempotent per SHA: a snapshot dir for the SHA exists (state moved on) -> that id, exit 0", () => {
+  const c = fakeCapture();
+  const sha = JSON.parse(fs.readFileSync(path.join(c.cap, "capture.json"), "utf8")).sha;
+  fs.mkdirSync(path.join(c.site, "snapshots", `2026-12-16-${sha.slice(0, 10)}`));
+  const r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), `2026-12-16-${sha.slice(0, 10)}`);
+  assert.deepEqual(fs.readdirSync(path.join(c.site, "snapshots")), [`2026-12-16-${sha.slice(0, 10)}`]);
+});
+
+test("publish twice on one capture dir: one snapshot, same id, exit 0 both times",
+  { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
+  const c = fakeCapture();
+  const a = publish(c), b = publish(c);
+  assert.equal(a.status, 0, a.stderr);
+  assert.equal(b.status, 0, b.stderr);
+  assert.equal(b.stdout.trim(), a.stdout.trim());
+  assert.equal(fs.readdirSync(path.join(c.site, "snapshots")).length, 1);
+});

@@ -1,0 +1,111 @@
+// scripts/capture/merge.mjs: joining the per-form capture jobs (#40).
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { mergeSummaries, mergeFlows, mergeSteps, overBudget } from "../scripts/capture/merge.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SHA = "a".repeat(40);
+const part = (form, o = {}) => ({
+  sha: SHA, commit_time_ms: 1, screens: ["title", "settings"], shots: 4, skipped: [], layout_audit_exit: 0, seconds: 300,
+  cells: [{ profile: "default", form }, { profile: "bryce", form }], determinism: { seed: 1 }, _form: form,
+  hud: { exits: { default: 0, bryce: 0 }, seconds: 60, shots: 20, page_errors: [], _form: form }, ...o,
+});
+
+test("disjoint forms: union of cells, summed shots, wall time = slowest part, per-part seconds kept", () => {
+  const m = mergeSummaries([part("landscape"), part("desktop", { seconds: 410 }), part("portrait")]);
+  assert.equal(m.sha, SHA);
+  assert.deepEqual(m.cells.map((c) => c.form), ["landscape", "landscape", "desktop", "desktop", "portrait", "portrait"]);
+  assert.equal(m.shots, 12);
+  assert.equal(m.seconds, 410);
+  assert.deepEqual(m.screens, ["title", "settings"]);
+  assert.deepEqual(m.parts.desktop, { seconds: 410, hud_seconds: 60, shots: 4 });
+  assert.equal(m.hud.shots, 60);
+  assert.deepEqual(Object.keys(m.hud.exits).sort(), ["desktop/bryce", "desktop/default", "landscape/bryce", "landscape/default", "portrait/bryce", "portrait/default"]);
+});
+
+test("skips are concatenated and a non-zero layout-audit exit wins, so publish.py still refuses", () => {
+  const m = mergeSummaries([part("landscape"), part("desktop", { layout_audit_exit: 1, skipped: [{ screen: "x" }] }), part("portrait", { skipped: [{ screen: "y" }] })]);
+  assert.equal(m.layout_audit_exit, 1);
+  assert.deepEqual(m.skipped, [{ screen: "x" }, { screen: "y" }]);
+});
+
+test("parts of different SHAs are never merged", () => {
+  assert.throws(() => mergeSummaries([part("landscape"), part("desktop", { sha: "b".repeat(40) })]), /disagree on the SHA/);
+});
+
+test("flow maps: nodes unioned by id, edges deduplicated", () => {
+  const f = mergeFlows([
+    { build: 1, nodes: [{ id: "title" }, { id: "hudmock-a" }], edges: [{ from: "title", to: "settings" }] },
+    { build: 1, nodes: [{ id: "title" }, { id: "hudmock-b" }], edges: [{ from: "title", to: "settings" }] },
+  ]);
+  assert.deepEqual(f.nodes.map((n) => n.id), ["title", "hudmock-a", "hudmock-b"]);
+  assert.equal(f.edges.length, 1);
+  assert.equal(f.build, 1);
+});
+
+test("steps: a step failed if it failed in any part (failure comment names it)", () => {
+  const s = mergeSteps([{ capture: { outcome: "success" }, deps: { outcome: "success" } }, { capture: { outcome: "failure" } }, null]);
+  assert.equal(s.capture.outcome, "failure");
+  assert.equal(s.deps.outcome, "success");
+});
+
+test("budget guard flags a part over 70% of its job timeout", () => {
+  const m = mergeSummaries([part("landscape", { seconds: 1000 }), part("desktop")]);
+  assert.deepEqual(overBudget(m, 25), ["landscape: 1060s of a 25-min job"]);
+  assert.deepEqual(overBudget(m, 40), []);
+});
+
+function writePart(dir, form, o = {}) {
+  const d = path.join(dir, `capture-part-${form}`);
+  for (const prof of ["default", "bryce"]) {
+    fs.mkdirSync(path.join(d, "images", prof, form), { recursive: true });
+    fs.writeFileSync(path.join(d, "images", prof, form, "title.png"), form);
+  }
+  const { _form, hud, ...cap } = part(form, o);
+  fs.writeFileSync(path.join(d, "capture.json"), JSON.stringify({ ...cap, hud: { ...hud, _form: undefined } }));
+  fs.writeFileSync(path.join(d, "ui-flow-map.json"), JSON.stringify({ nodes: [{ id: "title" }], edges: [] }));
+  fs.writeFileSync(path.join(d, "steps.json"), JSON.stringify({ capture: { outcome: "success" } }));
+  return d;
+}
+
+test("CLI: merges three part dirs into one capture dir publish.py can read", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "merge-"));
+  const parts = ["landscape", "desktop", "portrait"].map((f) => writePart(dir, f));
+  const out = path.join(dir, "capture");
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/merge.mjs"), "--out", out, ...parts], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const cap = JSON.parse(fs.readFileSync(path.join(out, "capture.json"), "utf8"));
+  assert.equal(cap.shots, 12);
+  assert.deepEqual(Object.keys(cap.parts), ["landscape", "desktop", "portrait"]);
+  for (const f of ["landscape", "desktop", "portrait"]) assert.equal(fs.readFileSync(path.join(out, "images/bryce", f, "title.png"), "utf8"), f);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(out, "ui-flow-map.json"), "utf8")).nodes.length, 1);
+});
+
+test("CLI: a part with no capture.json fails the merge, or with --allow-partial is reported as skipped", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "merge-"));
+  const ok = writePart(dir, "landscape");
+  const dead = path.join(dir, "capture-part-portrait");
+  fs.mkdirSync(dead);
+  fs.writeFileSync(path.join(dead, "steps.json"), JSON.stringify({ deps: { outcome: "failure" } }));
+  const run = (...a) => spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/merge.mjs"), "--out", path.join(dir, "out" + a.length), ...a, ok, dead], { encoding: "utf8" });
+  assert.equal(run().status, 2);
+  const r = run("--allow-partial");
+  assert.equal(r.status, 0, r.stderr);
+  const cap = JSON.parse(fs.readFileSync(path.join(dir, "out1", "capture.json"), "utf8"));
+  assert.deepEqual(cap.skipped, [{ part: "capture-part-portrait", reason: "no capture.json (job failed early)" }]);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "out1", "steps.json"), "utf8")).deps.outcome, "failure");
+});
+
+test("the workflow's form matrix covers every form in config/capture.json (cells and HUD cells)", () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
+  const forms = new Set([...cfg.cells, ...(cfg.hud?.cells || [])].map((c) => c.form));
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/capture-snapshot.yml"), "utf8");
+  const m = wf.match(/^\s+form: \[([^\]]+)\]/m);
+  assert.ok(m, "capture-snapshot.yml has a form matrix");
+  assert.deepEqual(m[1].split(",").map((s) => s.trim()).sort(), [...forms].sort());
+});

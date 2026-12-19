@@ -7,8 +7,12 @@ Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/u
 meta.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store),
 updates state/last-capture.json and rebuilds the landing pages. Never deletes anything.
 Prints the snapshot id on stdout.
+
+Idempotent per SHA (#33): when state/last-capture.json already names this SHA, or a
+site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothing and
+exits 0, so a re-run or a queued duplicate never mints a second snapshot for one SHA.
 """
-import argparse, datetime, json, os, subprocess, sys
+import argparse, datetime, glob, json, os, subprocess, sys
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -22,6 +26,19 @@ def git(d, *a):
 
 def pt_label(dt):
     return dt.astimezone(PT).strftime("%a %b %-d, %Y, %-I:%M %p PT")
+
+
+def existing_snapshot(site, state_path, sha):
+    """The snapshot id already published for `sha`, or None."""
+    try:
+        with open(state_path) as f:
+            state = json.load(f)
+        if state.get("last_captured_sha") == sha and state.get("snapshot_id"):
+            return state["snapshot_id"]
+    except (OSError, ValueError):
+        pass
+    hits = sorted(os.path.basename(d) for d in glob.glob(os.path.join(site, "snapshots", f"*-{sha[:10]}")) if os.path.isdir(d))
+    return hits[-1] if hits else None
 
 
 def main():
@@ -41,6 +58,11 @@ def main():
                  f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
     sha = cap["sha"]
     short = sha[:10]
+    done = existing_snapshot(args.site, args.state, sha)
+    if done:
+        print(f"publish: {short} is already published as {done}; nothing to do", file=sys.stderr)
+        print(done)
+        return
     subject = git(args.f1_game, "log", "-1", "--format=%s")
     commit_utc = datetime.datetime.fromtimestamp(int(git(args.f1_game, "log", "-1", "--format=%ct")), datetime.timezone.utc)
     now = datetime.datetime.now(datetime.timezone.utc)
