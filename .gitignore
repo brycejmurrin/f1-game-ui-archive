@@ -5,3 +5,5 @@ issue-body.md
 /plan.json
 __pycache__/
 /site/screens/
+/candidates/
+/.candidate-src/

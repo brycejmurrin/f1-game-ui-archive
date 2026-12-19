@@ -196,7 +196,7 @@ Other inputs the digest uses or points at:
 
 - Deterministic race HUD (`scripts/capture/hud.mjs`): screens `hudmock-<set>-<cam>` (f1-game hud-mock, 5 cameras, default+bryce, landscape+desktop). Use these for HUD review; `hud`, `hudbuttons`, `hudtouch` are on the unstable list.
 - UI lint (`lint.json`): layout findings; the digest attaches them under `screens.<id>.lint`. Check a capture with `scripts/ui-lint.py` (rows above).
-- Candidate capture: `candidates/<id>/` from an f1-game branch, PR head or working tree (candidate-capture worker).
+- Candidate capture: `candidates/<id>/` from an f1-game branch, PR head or working tree (see "Candidate capture" below).
 
 ### Reference: digest files
 
@@ -236,6 +236,21 @@ Since: first seen in <id> (changed <pct>% vs <baseline id>)" -f 'labels[]=review
 
 Flag real UI defects: clipped or overlapping text, unreadable contrast, a wrong screen, a broken layout, or a
 regression vs the baseline. Don't flag 3D-scene noise (unstable screens, or a red box spanning the background).
+
+### Candidate capture (try a UI design idea before it ships)
+
+`scripts/capture-candidate.mjs` captures an **unshipped** f1-game UI through the same path as the scheduled snapshots (`capture.mjs` with `config/capture.json`, then `publish.py --candidate`) and compares it with the baseline snapshot (default: `state/last-capture.json`).
+
+| Want | Command |
+| --- | --- |
+| Capture your f1-game working tree (uncommitted edits count) | `node scripts/capture-candidate.mjs --f1-game ../f1-game` |
+| Capture a branch, PR number or SHA (read-only clone into `.candidate-src/`) | `node scripts/capture-candidate.mjs --ref 13801` |
+| Choose screens | `--screens title,settings` · `--screens all` · default `changed`: only screens whose files changed vs the baseline's f1-game SHA (detector path rules + `plan.mjs`) |
+| Choose cells | `--cells default/landscape,desktop` (profile/form, form, profile or viewport name) |
+| See the plan without a browser | `--dry-run` |
+| Publish to the site (`site/candidates/<id>/`, kept out of snapshot history, the index and state) | `--publish`, or ask a session that may dispatch runs to start `capture-candidate.yml` with `ref` |
+
+Output: `candidates/<id>/` (gitignored) with `meta.json` (a snapshot's `meta.json` plus `candidate: {ref, sha, dirty, base_snapshot, base_sha, changed_files, screen_selection}`), `compare/index.html`, `flow-map/`, `assets/` and the raw `capture/`. It then runs the review tools above against the baseline (`ui-lint.py --baseline <id> --candidate <dir>`, `build-snapshot-diff.py --candidate <dir> --baseline <id>`, and `review-compare.py <id> <dir> --digest`, written to `<dir>/review/`). The candidate's lint page counts findings as new against the baseline snapshot. Lint crops and compare images stay in the candidate's own `assets/`. Exit 6: partial capture (still written and recorded).
 
 ## Screen history (find when a screen changed)
 
