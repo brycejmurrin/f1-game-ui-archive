@@ -7,3 +7,5 @@ __pycache__/
 /site/screens/
 /candidates/
 /.candidate-src/
+/site/latest/index.json
+/site/latest/screens/

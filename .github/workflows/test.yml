@@ -132,6 +132,9 @@ jobs:
           if [ "$hud" -gt 0 ]; then
             python3 -c "from PIL import Image; im = Image.open('run-a/images/bryce/landscape/hudmock-shipped-chase.png'); assert im.size == (852, 393), im.size; im = Image.open('run-a/images/default/desktop/hudmock-all-on-cockpit.png'); assert im.size == (1280, 800), im.size"
           fi
+          # Lint coverage is honest (#76): every shot is a lint cell or a not_linted entry; every gallery shot is linted.
+          jq -e '.shots == '"$got"' and (.cells | length) + .cells_without_lint == .shots and (.not_linted | length) == .cells_without_lint' run-a/lint.json
+          jq -e '[.not_linted[] | select(.screen | startswith("hudmock") | not)] | length == 0' run-a/lint.json
       - name: Stability (same SHA twice)
         run: python3 scripts/capture/stability.py run-a run-b --max-pct "${{ steps.cfg.outputs.max_pct }}" --json stability.json
       - name: Publish into a scratch copy

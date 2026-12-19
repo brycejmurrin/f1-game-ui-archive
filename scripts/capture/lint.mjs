@@ -15,7 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const LINT_VERSION = 1;
+export const LINT_VERSION = 2;   // 2: coverage over the final shots (not_linted), smallTap -> below_house_floor count, stable keys
 export const PROBE_MARKER = "const PROBE = (rootSel) => {";
 
 /** Source text of layout-audit.mjs's in-page PROBE arrow, or null if the marker is gone. */
@@ -227,6 +227,7 @@ export const RULES = {
   overlap: { sev: "warn", label: "Overlapping controls", src: "archive" },
   tap44: { sev: "warn", label: "Tap target under 44 px (touch)", src: "archive" },
   contrast: { sev: "warn", label: "Low text contrast", src: "archive" },
+  // Not emitted since lint v2 (counted per cell as below_house_floor); kept so older lint.json still renders.
   smallTap: { sev: "info", label: "Tap target under the house floor", src: "layout-audit" },
   truncated: { sev: "info", label: "Ellipsised text", src: "layout-audit" },
   deepScroll: { sev: "info", label: "Very long scroll", src: "layout-audit" },
@@ -277,13 +278,18 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
   for (const f of probe.starved || []) add("starved", f, `${f.h}px tall, ${f.hidden}px hidden`);
   for (const pair of probe.hudOverlap || []) add("hudOverlap", { el: String(pair) }, String(pair), null);
   for (const m of probe.maps || []) if (m.blank || m.cropped) add("mapBlank", m, m.blank ? "drew nothing" : `outline runs off the edge (${m.longestEdgeRunPct}%)`);
+  // Tap targets (#76): the house floor (f1-game --tap-paint / ui-scale, 74 px on phones) is a design
+  // goal, not a defect. Findings are only under 24 px (WCAG 2.2 target size, any pointer) and, on a
+  // touch screen, under 44 px. Everything else layout-audit lists as smallTaps is counted per cell
+  // (belowHouseFloor), never a finding.
   const tiny = new Set((probe.tinyTaps || []).map((f) => `${f.el}|${f.w}|${f.h}|${f.text}`));
   const coarse = arc.coarse !== false;   // unknown pointer: judge as touch (the archive is phone first)
+  let belowHouseFloor = 0;
   for (const f of probe.smallTaps || []) {
-    const size = `${f.w}x${f.h}px`;
-    if (tiny.has(`${f.el}|${f.w}|${f.h}|${f.text}`)) add("tinyTap", f, size);
-    else if (coarse && Math.min(f.w, f.h) < 44) add("tap44", f, size);
-    else add("smallTap", f, `${size} (floor ${probe.thresholds?.smallTaps?.floor ?? probe.tapFloor ?? "?"}px)`);
+    const size = `${f.w}x${f.h}px`, min = Math.min(Number(f.w) || 0, Number(f.h) || 0);
+    if (tiny.has(`${f.el}|${f.w}|${f.h}|${f.text}`) || min < TAP_WCAG) add("tinyTap", f, size);
+    else if (coarse && min < TAP_TOUCH) add("tap44", f, size);
+    else belowHouseFloor++;
   }
   for (const f of probe.truncated || []) add("truncated", f, "text-overflow: ellipsis");
   for (const f of probe.deepScroll || []) add("deepScroll", f, `${f.screens} screens of scroll`);
@@ -296,7 +302,7 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
   // De-duplicate (same rule/el/text) and cap each rule; the cap is recorded, never silent.
   const seen = new Set(), per = {}, capped = {};
   const kept = [];
-  for (const f of out) {
+  for (const f of collapseClipped(out)) {
     const k = findingKey(f);
     if (seen.has(k)) continue;
     seen.add(k);
@@ -304,34 +310,87 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
     if (per[f.rule] > maxPerRule) { capped[f.rule] = (capped[f.rule] || 0) + 1; continue; }
     kept.push(f);
   }
-  return { findings: kept, capped };
+  return { findings: kept, capped, belowHouseFloor };
 }
 
-/** Identity of a finding across snapshots (position-free: boxes move when unrelated UI changes). */
-export function findingKey(f) {
-  return `${f.rule}|${f.el}|${norm(f.text)}`;
+/** Tap target floors (CSS px): WCAG 2.2 AA target size, and the touch floor (Apple HIG / Material 48dp). */
+export const TAP_WCAG = 24, TAP_TOUCH = 44;
+
+const inside = (a, b) => a && b && a[0] >= b[0] - 1 && a[1] >= b[1] - 1 && a[0] + a[2] <= b[0] + b[2] + 1 && a[1] + a[3] <= b[1] + b[3] + 1;
+const clippedBy = (f) => (/^past (\S+)/.exec(f.detail || "") || [])[1] || "";
+
+/**
+ * One clipped box reports every descendant again (#hud-sectors -> div.sec-row -> span.sec-val).
+ * A clipped finding whose box lies inside another clipped finding's box, clipped by the same element,
+ * folds into it as `children` (the outer one stays, at the worse severity of the two).
+ */
+export function collapseClipped(findings) {
+  const cl = findings.filter((f) => f.rule === "clipped" && f.box);
+  if (cl.length < 2) return findings;
+  // Biggest first, so a child always finds its outermost parent.
+  const order = [...cl].sort((a, b) => b.box[2] * b.box[3] - a.box[2] * a.box[3]);
+  const parent = new Map();
+  for (let i = 0; i < order.length; i++) {
+    const f = order[i];
+    for (let j = 0; j < i; j++) {
+      const g = order[j];
+      if (parent.has(g) || clippedBy(g) !== clippedBy(f) || !inside(f.box, g.box)) continue;
+      if (g.box[2] * g.box[3] === f.box[2] * f.box[3] && g.el === f.el) continue;
+      parent.set(f, g);
+      break;
+    }
+  }
+  if (!parent.size) return findings;
+  const rank = (s) => SEVERITIES.indexOf(s);
+  const out = [];
+  for (const f of findings) {
+    if (parent.has(f)) continue;
+    const kids = [...parent].filter(([, g]) => g === f).map(([k]) => k);
+    if (!kids.length) { out.push(f); continue; }
+    const sev = kids.reduce((s, k) => (rank(k.sev) < rank(s) ? k.sev : s), f.sev);
+    out.push({ ...f, sev, children: kids.length, detail: `${f.detail} (+${kids.length} inside)` });
+  }
+  return out;
 }
 
 /**
- * Gallery manifest + raw lint dir -> lint.json document. readRaw(relPath) returns parsed JSON or null.
- * cells: archive slots (profile x form -> viewport) as in config/capture.json.
+ * Identity of a finding across snapshots (#76): position-free (boxes move when unrelated UI changes)
+ * and free of live values. An element with an id is unique, so it keys on the id alone: a readout such
+ * as #hud-gap-ahead "▲ STR 110.6s" / "▲ PER 123.7s" is one finding. Other descriptors (tag.class) need
+ * the text to tell siblings apart; digits in it collapse to "#", and a text with no word in it is dropped.
  */
-export function buildLint({ manifest, cells, readRaw, sha = null, maxPerRule }) {
-  const byVp = new Map(cells.map((c) => [c.viewport, c]));
-  const out = [];
-  let missing = 0;
-  for (const c of manifest.cells || []) {
-    const slot = byVp.get(c.viewport);
-    if (!slot || !c.shot || c.skipped) continue;
-    const rel = c.shot.replace(/^shots\//, "lint/").replace(/\.png$/, ".json");
-    const raw = readRaw(rel);
-    if (!raw) { missing++; continue; }
-    const { findings, capped } = lintCell(raw, { maxPerRule });
-    out.push({ screen: c.screen, profile: slot.profile, form: slot.form, viewport: c.viewport,
+export function stableText(text) {
+  const t = norm(text).replace(/[+-]?\d+(?:[.,:]\d+)*/g, "#");
+  return /\p{L}{2,}/u.test(t) ? t : "";
+}
+
+export function findingKey(f) {
+  const el = String(f.el || "");
+  return /^#[^\s.]+$/.test(el) ? `${f.rule}|${el}` : `${f.rule}|${el}|${stableText(f.text)}`;
+}
+
+/**
+ * Shots + their raw lint facts -> lint.json document (#76: coverage is the FINAL shot list).
+ * shots: capture.mjs's shots after retries and the HUD run, each { screen, profile, form, lint? } where
+ * lint is the raw lint file for that shot (absolute or as readRaw takes it), or null when the tool that
+ * shot it ran without lint. readRaw(lint) returns parsed JSON or null. Every shot is either a lint cell
+ * or one entry of not_linted (with the reason); cells_without_lint = shots - linted cells.
+ */
+export function buildLint({ shots, readRaw, sha = null, maxPerRule }) {
+  const out = [], notLinted = [];
+  let belowFloor = 0;
+  for (const s of shots || []) {
+    const id = { screen: s.screen, profile: s.profile, form: s.form };
+    const raw = s.lint ? readRaw(s.lint) : null;
+    if (!raw) { notLinted.push({ ...id, reason: s.lint ? "no lint facts written" : (s.lintOff || "shot without lint") }); continue; }
+    const { findings, capped, belowHouseFloor } = lintCell(raw, { maxPerRule });
+    belowFloor += belowHouseFloor || 0;
+    out.push({ ...id, ...(s.viewport ? { viewport: s.viewport } : {}),
       vw: raw.archive?.vw ?? null, vh: raw.archive?.vh ?? null, coarse: raw.archive?.coarse ?? null,
-      findings, ...(Object.keys(capped).length ? { capped } : {}) });
+      findings, ...(belowHouseFloor ? { below_house_floor: belowHouseFloor } : {}), ...(Object.keys(capped).length ? { capped } : {}) });
   }
   const counts = { error: 0, warn: 0, info: 0 };
   for (const c of out) for (const f of c.findings) counts[f.sev]++;
-  return { version: LINT_VERSION, sha, rules: RULES, counts, cells_without_lint: missing, cells: out };
+  return { version: LINT_VERSION, sha, rules: RULES, counts, shots: (shots || []).length, cells_without_lint: notLinted.length,
+    not_linted: notLinted, below_house_floor: belowFloor, cells: out };
 }
