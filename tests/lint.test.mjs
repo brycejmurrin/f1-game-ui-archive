@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { extractProbe, checkLintContract, lintCell, buildLint, findingKey, pickBox, probeDescs, PROBE_MARKER, archiveProbe, contrastNeed, inkFits } from "../scripts/capture/lint.mjs";
+import { extractProbe, checkLintContract, lintCell, buildLint, findingKey, pickBox, probeDescs, PROBE_MARKER, archiveProbe, contrastNeed, inkFits, typicalRatio } from "../scripts/capture/lint.mjs";
 import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -527,6 +527,9 @@ test("archiveProbe in Chromium records the v3 facts: sticky footer, tabindex twi
   <div id="cut" style="position:absolute;left:0;top:470px;width:60px;height:20px;overflow:hidden;white-space:nowrap"><span id="cut-n">A VERY LONG LABEL</span></div>
   <button id="dis" disabled style="position:absolute;left:0;top:500px;width:90px;height:40px;background:#333;color:#555;border:0">OFF</button>
   <button id="grad" style="position:absolute;left:100px;top:500px;width:120px;height:40px;background:linear-gradient(#000,#fff);color:#fff;border:0">RESUME</button>
+  <button id="primary" style="position:absolute;left:0;top:550px;width:120px;height:40px;background:linear-gradient(135deg in oklab, #f08070 0%, #8a1a12 100%);color:#fff;border:0;font-size:14px">RACE SETUP</button>
+  <div style="position:absolute;left:130px;top:550px;width:280px;height:40px;background:linear-gradient(90deg, #f08070 0 3px, #161a22 3px)"><span id="striped" style="display:block;color:#fff;font-size:14px">DAILY TIME TRIAL</span></div>
+  <div style="position:absolute;left:130px;top:440px;width:280px;height:40px;background:linear-gradient(90deg, #f08070 0 3px, #161a22 3px)"><span id="beside" style="margin-left:40px;color:#fff;font-size:14px">BESIDE</span></div>
 </main></body>`);
     const out = await page.evaluate(archiveProbe, { root: "#root", descs: probeDescs({ clipped: [
       { el: "#energy-n", by: "#energy", text: "4.0 MJ" }, { el: "#cut-n", by: "#cut", text: "A VERY LONG LABEL" }] }) });
@@ -557,7 +560,15 @@ test("archiveProbe in Chromium records the v3 facts: sticky footer, tabindex twi
     assert.equal(out.contrast.find((c) => c.el === "#dis")?.disabled, true);
     assert.equal(cf["#dis"], undefined);
     assert.ok(cf["#grad"], "white on the gradient's white stop");
-    assert.match(cf["#grad"].detail, /worst gradient stop \(best 2\d(\.\d+)?:1\)/);
+    assert.match(cf["#grad"].detail, /worst gradient stop; median 1:1, best 21:1/);
+    assert.equal(cf["#grad"].sev, "warn", "black-to-white: half the button fails");
+    // #117 finding 9 shape: a smooth two-stop primary gradient, white text fails on the light half: WARN.
+    assert.equal(cf["#primary"]?.sev, "warn");
+    // A 3 px light accent stripe on a dark 280 px card, under the start of a full-width label: fails on ~1 % of
+    // the stretch the text spans: info. Text that starts after the stripe is not judged by it at all.
+    assert.equal(out.contrast.find((c) => c.el === "#beside"), undefined);
+    assert.equal(cf["#striped"]?.sev, "info");
+    assert.match(cf["#striped"].detail, /only at the worst gradient stop: [0-2]% of the background; median 17\.\d+:1/);
     // #117 #hud-energy-n: the box overflows (padding / a hidden pseudo-element) but every glyph is inside.
     assert.equal(out.boxes["#energy-n"][0].bare, true);
     assert.ok(out.boxes["#energy"][0].box, "the clipping container is measured too");
@@ -621,4 +632,44 @@ test("clipped by at most 1 px on every side is counted, not listed; 2 px or more
   ] } });
   assert.deepEqual(findings.map((f) => f.el), ["#two", "#hud-sectors", "#nopast"], "unknown overflow is kept");
   assert.deepEqual(suppressed, { clipped_subpixel: 1 });
+});
+
+test("gradient contrast is area-weighted (#117 follow-up): finding 9's buttons and GAS stay warn; a minor stop alone is info", () => {
+  assert.equal(typicalRatio([[2.5, 0.5], [7.03, 0.5]]), 2.5, "smooth two-stop: the light half is half the button");
+  assert.equal(typicalRatio([[3.08, 0.01], [14.05, 0.99]]), 14.05);
+  assert.equal(typicalRatio([[2, 0.3], [4, 0.3], [9, 0.4]]), 4);
+  const btn = (el, text, ratio, best) => ({ el, text, ratio, best, need: 4.5, fontPx: 14, cssPx: 20, scale: 0.7, weight: 800, shadow: false,
+    gradient: true, stops: [[ratio, 0.5], [best, 0.5]], box: [0, 0, 120, 44] });
+  const contrast = [
+    btn("#sel-go", "RACE SETUP", 2.5, 7.03), btn("#cs-done", "CLOSE GARAGE", 2.5, 7.03), btn("#pm-resume", "RESUME", 2.57, 7.23),
+    btn("#rs-go", "START QUALIFYING", 2.5, 7.03), btn("#res-next", "RACE AGAIN", 2.5, 7.03),
+    { el: "#btn-throttle", text: "GAS", ratio: 2.5, need: 3, fontPx: 28.8, cssPx: 17.1, scale: 1.68, weight: 800, shadow: false, box: [0, 0, 87, 87] },
+    { el: "span", text: "DAILY TIME TRIAL SUZUKA", ratio: 3.08, best: 14.05, need: 4.5, fontPx: 16.6, cssPx: 16.6, scale: 1, weight: 700, shadow: false,
+      gradient: true, stops: [[3.08, 0.012], [14.05, 0.988]], box: [0, 0, 200, 20] },
+  ];
+  const { findings } = lintCell({ archive: { contrast } });
+  const sev = Object.fromEntries(findings.map((f) => [f.el, f.sev]));
+  for (const el of ["#sel-go", "#cs-done", "#pm-resume", "#rs-go", "#res-next", "#btn-throttle"]) assert.equal(sev[el], "warn", el);
+  assert.equal(sev.span, "info");
+  assert.match(findings.find((f) => f.el === "span").detail, /only at the worst gradient stop: 1% of the background; median 14\.05:1/);
+  // Older facts (no `stops`) are judged as before: worst stop, warn.
+  const old = lintCell({ archive: { contrast: [{ ...contrast[6], stops: undefined }] } }).findings[0];
+  assert.equal(old.sev, "warn");
+});
+
+test("build-lint-page.py: the same finding in several cells of a screen is one card with cell chips (#117 follow-up)", () => {
+  const code = `import importlib.util, json, sys
+sp = importlib.util.spec_from_file_location("b", sys.argv[1]); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+f = lambda ratio: {"rule": "contrast", "sev": "warn", "el": "#btn-throttle", "text": "GAS", "detail": ratio + " (needs 3:1, 28px)", "box": None}
+cells = [{"screen": "hud", "profile": p, "form": fm, "vw": 852, "vh": 393, "findings": [f("2.5:1")]} for p in ("default", "bryce") for fm in ("landscape", "portrait")]
+cells.append({"screen": "hud", "profile": "bryce", "form": "desktop", "vw": 1280, "vh": 800, "findings": [f("4.1:1")]})
+doc = {"cells": cells, "counts": {"error": 0, "warn": 5, "info": 0}, "rules": {"contrast": {"label": "Low text contrast", "sev": "warn"}}}
+print(m.render(doc, m.summarize(doc, [], None, "x"), [], "x", "a/", None))`;
+  const r = spawnSync("python3", ["-I", "-c", code, path.join(SCRIPTS, "build-lint-page.py")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const cards = r.stdout.match(/<article class="f /g) || [];
+  assert.equal(cards.length, 2, "2.5:1 in four cells -> one card; a different ratio stays its own card");
+  assert.match(r.stdout, /data-cells=4/);
+  assert.match(r.stdout, /\+3 more cells, same finding:/);
+  assert.equal((r.stdout.match(/class="cchip"/g) || []).length, 3);
 });
