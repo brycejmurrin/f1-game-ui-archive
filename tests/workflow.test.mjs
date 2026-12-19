@@ -281,3 +281,76 @@ test("capture-candidate.yml: read-only capture uploads, archive-only publish pus
   assert.doesNotMatch(j.publish, /github\.com\/brycejmurrin\/f1-game|--f1-game|--src|working-directory|npm |npx |capture-candidate\.mjs|capture\.mjs|playwright/, "publish never fetches or runs f1-game code");
   assert.match(j.report, /needs: \[capture, publish\]/);
 });
+
+// ---- A no-op (already archived) capture run ends green (#77) ---------------------------
+// Run 50547888264 failed in Summary: `jq ... capture/capture.json` exits 2 when the gate
+// found main already archived the SHA and nothing was shot. Steps that run on that path
+// (the publish job's unconditional steps) or on always()/failure() must guard every read
+// of a file a skipped or failed step would have written.
+
+const OPTIONAL_FILES = /(?:capture\/[\w.-]+|plan\.json|gate\.(?:md|json)|comment\.md|batches\.json|detect-result\.json)/;
+
+/** Does this run line read an optional file with cat/jq/head without a guard? */
+function unguardedRead(line) {
+  const reads = new RegExp(String.raw`(?:^|[\s;|{(])(?:cat|head(?:\s+-c\s+\d+)?|jq(?:\s+-\w+)*\s+'[^']*')\s+` + OPTIONAL_FILES.source);
+  if (!reads.test(line)) return false;
+  return !/\[\s+-[sf]\s+/.test(line) && !/\|\|\s*(?:true|:)\b/.test(line);
+}
+
+test("steps that run without a capture never read capture/plan/gate files unguarded (#77)", () => {
+  const bad = [];
+  for (const f of FILES.filter((f) => !EXEMPT(f))) {
+    const text = read(f);
+    for (const [job, body] of Object.entries(jobs(text))) {
+      for (const step of steps(body)) {
+        const cond = step.match(/^ {8}if:\s*(.*)$/m)?.[1] || "";
+        // publish runs on the already-archived path: every step not gated on `already != 'true'` counts.
+        const noCapture = /always\(\)|failure\(\)|cancelled\(\)/.test(cond) ||
+          (f === "capture-snapshot.yml" && job === "publish" && !/already != 'true'/.test(cond));
+        if (!noCapture) continue;
+        const run = step.match(/^ {6}[- ] {1,2}run:[\s\S]*/m)?.[0] || "";
+        for (const line of run.split("\n")) if (unguardedRead(line)) bad.push(`${f} ${job}: ${line.trim()}`);
+      }
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("unguardedRead flags the #77 summary line and passes its guarded form", () => {
+  assert.ok(unguardedRead("jq '{sha, shots, seconds, parts, skipped}' capture/capture.json 2>/dev/null"));
+  assert.ok(unguardedRead("cat plan.json 2>/dev/null | head -c 4000"));
+  assert.ok(!unguardedRead("if [ -s capture/capture.json ]; then jq '{sha}' capture/capture.json || true; fi"));
+  assert.ok(!unguardedRead("cat gate.md 2>/dev/null || true"));
+  assert.ok(!unguardedRead("prev=$(jq -r '.snapshot_id // \"\"' state/last-capture.json)"));
+});
+
+test("capture-snapshot Summary exits 0 under bash -e with no capture files (already archived, #77)", async () => {
+  const { spawnSync } = await import("node:child_process");
+  const os = await import("node:os");
+  const body = jobs(read("capture-snapshot.yml")).publish;
+  const step = steps(body).find((s) => /name: Summary\b/.test(s));
+  assert.ok(step, "publish job has a Summary step");
+  const script = step.split(/\n {8}run: \|\n/)[1].split("\n").map((l) => l.replace(/^ {10}/, "")).join("\n")
+    .replace(/\$\{\{[^}]*\}\}/g, "");
+  const run = (setup) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "summary-"));
+    setup(dir);
+    const out = path.join(dir, "summary.md");
+    const r = spawnSync("bash", ["-e", "-c", script], { cwd: dir, env: { ...process.env, GITHUB_STEP_SUMMARY: out }, encoding: "utf8" });
+    const md = fs.existsSync(out) ? fs.readFileSync(out, "utf8") : "";
+    fs.rmSync(dir, { recursive: true, force: true });
+    return { status: r.status, stderr: r.stderr, md };
+  };
+  const empty = run(() => {});
+  assert.equal(empty.status, 0, empty.stderr);
+  assert.match(empty.md, /### Capture/);
+  const full = run((d) => {
+    fs.mkdirSync(path.join(d, "capture"));
+    fs.writeFileSync(path.join(d, "capture/capture.json"), JSON.stringify({ sha: "abc", shots: 3, seconds: 9, parts: [], skipped: [] }));
+    fs.writeFileSync(path.join(d, "plan.json"), '{"plan":1}');
+    fs.writeFileSync(path.join(d, "gate.md"), "gate says ok\n");
+  });
+  assert.equal(full.status, 0, full.stderr);
+  for (const s of ["gate says ok", '{"plan":1}']) assert.ok(full.md.includes(s), s);
+  if (spawnSync("jq", ["--version"]).status === 0) assert.match(full.md, /"shots": 3/);
+});
