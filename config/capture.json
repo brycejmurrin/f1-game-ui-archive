@@ -130,7 +130,10 @@
   },
   "jobs": 2,
   "determinism": {
-    "fixed_time": "commit",
+    "_doc": "Pinned page environment (scripts/capture/hook.mjs). fixed_time is one constant instant (2026-01-01 12:00 America/Los_Angeles), not the commit time, so day-derived UI (title's Daily Time Trial track/weather, week keys) is the same in every snapshot and only real UI changes show (#36); \"commit\" is still accepted. timezone_id/locale pin the browser's zone and language whatever the host's. Seed and clock reset at the start of every screen, so a screen shot alone matches the same screen in a full run (#38).",
+    "fixed_time": 1767297600000,
+    "timezone_id": "America/Los_Angeles",
+    "locale": "en-US",
     "seed": 26,
     "reduced_motion": true,
     "freeze_animations": true
@@ -140,6 +143,7 @@
       "tools/ui/layout-audit.mjs",
       "tools/ui/menu-screens.mjs",
       "tools/ui/menu-capture.mjs",
+      "tools/ui/ui-reset.mjs",
       "tests/data/dom-ownership-baseline.json"
     ],
     "flags": [
@@ -148,6 +152,7 @@
       "--viewports=",
       "--jobs=",
       "--out=",
+      "--force",
       "--list"
     ],
     "exports": {
@@ -155,10 +160,20 @@
         "SCREENS",
         "VIEWPORTS",
         "seedOwnerProfile"
+      ],
+      "tools/ui/ui-reset.mjs": [
+        "resetOverlays"
       ]
     },
     "manifest_keys": [
-      "cells"
+      "cells",
+      "screens"
+    ],
+    "manifest_cell_keys": [
+      "screen",
+      "viewport",
+      "shot",
+      "skipped"
     ]
   },
   "selftest": {

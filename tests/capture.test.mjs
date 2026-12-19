@@ -4,8 +4,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseArgs, checkContract, parseScreenList, normalise, areaFor } from "../scripts/capture/capture.mjs";
-import { pageDeterminism, patchPlaywright } from "../scripts/capture/hook.mjs";
+import { parseArgs, checkContract, parseScreenList, normalise, areaFor, checkManifest, selectCells, hookConfig, runFailure, runnerImage } from "../scripts/capture/capture.mjs";
+import { pageDeterminism, patchPlaywright, patchPage, wrapContextOptions } from "../scripts/capture/hook.mjs";
+import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -85,13 +86,23 @@ test("pageDeterminism fixes the clock and seeds Math.random", () => {
   }
 });
 
+// A Page stub: records evaluate()d function names and screenshot options.
+function fakePage(seen = {}) {
+  seen.calls ??= [];
+  return {
+    async evaluate(fn) { seen.calls.push(typeof fn === "function" ? fn.name || "anon" : String(fn)); },
+    async screenshot(o) { seen.calls.push(["screenshot", o]); },
+    async close() {},
+  };
+}
+
 // A Playwright BrowserType stub: records what reaches each Browser/Context. No browser starts.
 function fakePlaywright() {
   const seen = { initScripts: 0, contextOpts: [] };
   const browser = () => ({
     async newContext(opts) {
       seen.contextOpts.push(opts);
-      return { async addInitScript() { seen.initScripts++; }, async newPage() { return { async close() {} }; }, async close() {} };
+      return { async addInitScript() { seen.initScripts++; }, async newPage() { return fakePage(seen); }, async close() {} };
     },
     async newPage(opts) { return (await this.newContext(opts)).newPage(); },
     async close() {},
@@ -126,21 +137,24 @@ test("patchPlaywright still covers launch()", async () => {
 });
 
 // A stand-in f1-game checkout whose layout-audit writes a manifest and then exits as told.
-function fakeF1Game(exitCode) {
+// opts: help/list = replacement source for that branch; cells = manifest cells override (JS expr).
+function fakeF1Game(exitCode, opts = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fake-f1-"));
   fs.mkdirSync(path.join(dir, "tools/ui"), { recursive: true });
   fs.writeFileSync(path.join(dir, "tools/ui/layout-audit.mjs"), `
 import fs from "node:fs"; import path from "node:path";
 const a = process.argv.slice(2);
-if (a.includes("--help")) { console.log("--gallery --screens= --viewports= --jobs= --out= --list"); process.exit(0); }
-if (a.includes("--list")) { console.log("screens: title, garage"); process.exit(0); }
+${opts.top || ""}
+if (a.includes("--help")) { ${opts.help || 'console.log("--gallery --screens= --viewports= --jobs= --out= --list"); process.exit(0);'} }
+if (a.includes("--list")) { ${opts.list || 'console.log("screens: title, garage"); process.exit(0);'} }
+fs.writeFileSync(path.join(path.dirname(new URL(import.meta.url).pathname), "ran-gallery"), a.join(" "));
 const out = a.find((x) => x.startsWith("--out=")).slice(6);
 fs.mkdirSync(path.join(out, "shots"), { recursive: true });
 fs.writeFileSync(path.join(out, "shots/t.png"), "png");
-fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify({ build: "b", screens: [{ id: "title", name: "Title" }], cells: [
+fs.writeFileSync(path.join(out, "manifest.json"), JSON.stringify({ build: "b", screens: [{ id: "title", name: "Title" }], cells: ${opts.cells || `[
   { screen: "title", viewport: "vp", shot: "shots/t.png", skipped: null },
-  ...(${exitCode} ? [{ screen: "garage", viewport: "vp", shot: null, skipped: "Timeout" }] : []),
-] }));
+  ${exitCode} ? { screen: "garage", viewport: "vp", shot: null, skipped: "Timeout" } : { screen: "garage", viewport: "vp", shot: "shots/t.png", skipped: null },
+]`} }));
 process.exit(${exitCode});
 `);
   const cfg = path.join(dir, "capture-config.json");
@@ -149,10 +163,11 @@ process.exit(${exitCode});
   return { dir, cfg };
 }
 
-function runCapture(f1, cfg, out) {
+function runCapture(f1, cfg, out, ...extra) {
   return spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/capture.mjs"), "--f1-game", f1, "--out", out,
-    "--config", cfg, "--no-hook", "--sha", "a".repeat(40)], { encoding: "utf8" });
+    "--config", cfg, "--no-hook", "--sha", "a".repeat(40), ...extra], { encoding: "utf8" });
 }
+const ranGallery = (dir) => fs.existsSync(path.join(dir, "tools/ui/ran-gallery"));
 
 test("capture fails closed when layout-audit reports a partial gallery (and still records what ran)", () => {
   const { dir, cfg } = fakeF1Game(1);
@@ -168,4 +183,188 @@ test("capture exits 0 on a complete gallery", () => {
   const { dir, cfg } = fakeF1Game(0);
   const r = runCapture(dir, cfg, path.join(dir, "out"));
   assert.equal(r.status, 0, r.stderr);
+});
+
+// ---- #34: a crashed layout-audit is "could not run", not "contract changed" / "not in catalog"
+
+test("capture: layout-audit --help crashing is exit 7 with the stack, not a contract change", () => {
+  const { dir, cfg } = fakeF1Game(0, { top: 'throw new Error("boom: Cannot find package playwright");' });
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/capture.mjs"), "--f1-game", dir, "--config", cfg, "--contract-only"], { encoding: "utf8" });
+  assert.equal(r.status, 7, r.stderr);
+  assert.match(r.stderr, /boom: Cannot find package playwright/);
+  assert.match(r.stderr, /could not run/);
+  assert.doesNotMatch(r.stderr, /no longer lists|contract changed/);
+});
+
+test("capture: layout-audit --list failing is exit 7, not 'not in this SHA's catalog'", () => {
+  const { dir, cfg } = fakeF1Game(0, { list: 'console.error("list exploded"); process.exit(1);' });
+  const r = runCapture(dir, cfg, path.join(dir, "out"));
+  assert.equal(r.status, 7, r.stderr);
+  assert.match(r.stderr, /list exploded/);
+  assert.doesNotMatch(r.stderr, /not in this SHA's catalog/);
+  const r2 = runCapture(...Object.values(fakeF1Game(0, { list: 'console.log("weird"); process.exit(0);' })), "/tmp/unused-out");
+  assert.equal(r2.status, 7, r2.stderr);
+  assert.match(r2.stderr, /no "screens:" line/);
+});
+
+test("runFailure: ok runs are null; failures carry status and output tail", () => {
+  assert.equal(runFailure("x", { status: 0, stdout: "", stderr: "" }), null);
+  const m = runFailure("x", { status: 1, stdout: "", stderr: Array.from({ length: 30 }, (_, i) => `l${i}`).join("\n") });
+  assert.match(m, /exited 1/);
+  assert.match(m, /l29/);
+  assert.doesNotMatch(m, /\bl5\b/, "only the tail");
+  assert.match(runFailure("x", { error: new Error("ENOENT"), status: null }), /failed to start: ENOENT/);
+});
+
+// ---- #36: timezone, locale and a constant clock
+
+test("hookConfig pins timezone, locale and a constant instant (commit time only when asked)", () => {
+  const det = { fixed_time: 1767297600000, seed: 26, reduced_motion: true, freeze_animations: true, timezone_id: "America/Los_Angeles", locale: "en-US" };
+  const h = hookConfig(det, { f1Game: "/f", commitTime: 5 });
+  assert.equal(h.fixedTimeMs, 1767297600000, "commit time is ignored for a constant fixed_time");
+  assert.equal(h.timezoneId, "America/Los_Angeles");
+  assert.equal(h.locale, "en-US");
+  assert.equal(hookConfig({ fixed_time: "commit" }, { commitTime: 5 }).fixedTimeMs, 5);
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
+  assert.equal(typeof cfg.determinism.fixed_time, "number", "archive config uses a constant instant");
+  assert.ok(cfg.determinism.timezone_id && cfg.determinism.locale);
+});
+
+test("patchPlaywright: every context gets the configured timezoneId and locale", async () => {
+  const { pw, seen } = fakePlaywright();
+  patchPlaywright(pw, { reducedMotion: true, timezoneId: "America/Los_Angeles", locale: "en-US" });
+  const b = await pw.chromium.launch();
+  await b.newContext({ viewport: { width: 1, height: 1 }, locale: "de-DE" });
+  await b.newPage();
+  for (const o of seen.contextOpts) {
+    assert.equal(o.timezoneId, "America/Los_Angeles");
+    assert.equal(o.locale, "en-US", "the archive's locale wins over a caller's");
+  }
+  assert.deepEqual(wrapContextOptions({}, { a: 1 }), { a: 1 }, "nothing pinned when unconfigured");
+});
+
+test("runnerImage records ImageOS/ImageVersion when present", () => {
+  assert.equal(runnerImage({}), null);
+  assert.deepEqual(runnerImage({ ImageOS: "ubuntu24", ImageVersion: "20261215.1" }), { os: "ubuntu24", version: "20261215.1" });
+});
+
+// ---- #38: per-screen reseed, fonts.ready, WAAPI frozen
+
+test("pageDeterminism: __archiveReseed restarts Math.random and the clock", () => {
+  const ctx = vm.createContext({ Math: Object.create(Math), Date });
+  ctx.globalThis = ctx;
+  vm.runInContext(`(${pageDeterminism})({ seed: 26, t0: 1767297600000, freeze: false })`, ctx);
+  const first = vm.runInContext("[Math.random(), Math.random(), Math.random(), Math.random(), Math.random()]", ctx);
+  vm.runInContext("for (let i = 0; i < 17; i++) Math.random()", ctx);
+  assert.equal(vm.runInContext("__archiveReseed()", ctx), 2);
+  assert.deepEqual(vm.runInContext("[Math.random(), Math.random(), Math.random(), Math.random(), Math.random()]", ctx), first);
+  assert.ok(Math.abs(vm.runInContext("Date.now()", ctx) - 1767297600000) < 1000, "clock back at t0");
+});
+
+test("patchPage: resetOverlays (screen start) reseeds first; screenshots settle and disable animations", async () => {
+  const seen = {};
+  const page = patchPage({ freezeAnimations: true }, fakePage(seen));
+  await page.evaluate(function resetOverlays() {});
+  await page.evaluate(function other() {});
+  await page.screenshot({ path: "x.png", timeout: 5 });
+  assert.equal(seen.calls[1], "resetOverlays");
+  assert.notEqual(seen.calls[0], "resetOverlays", "a reseed evaluate runs before resetOverlays");
+  assert.equal(seen.calls[2], "other", "other evaluates are not reseeded");
+  assert.equal(seen.calls[3], "settleForShot");
+  assert.deepEqual(seen.calls[4], ["screenshot", { animations: "disabled", caret: "hide", path: "x.png", timeout: 5 }]);
+  assert.equal(patchPage({}, page), page, "idempotent");
+});
+
+test("patchPlaywright: pages from a patched context are patched", async () => {
+  const { pw, seen } = fakePlaywright();
+  patchPlaywright(pw, { freezeAnimations: true, seed: 1 });
+  const ctx = await (await pw.chromium.launch()).newContext({});
+  const page = await ctx.newPage();
+  await page.evaluate(function resetOverlays() {});
+  assert.equal(seen.calls.length, 2, "reseed + resetOverlays");
+});
+
+test("config contract names ui-reset's resetOverlays, the hook's per-screen anchor", () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
+  assert.deepEqual(cfg.tool_contract.exports["tools/ui/ui-reset.mjs"], ["resetOverlays"]);
+});
+
+// ---- #41: small fixes
+
+test("capture: empty --screens captures nothing and never spawns the gallery", () => {
+  const { dir, cfg } = fakeF1Game(0);
+  for (const flag of [["--screens="], ["--screens", ""], ["--screens", " "]]) {
+    const out = path.join(dir, "out-empty");
+    const r = runCapture(dir, cfg, out, ...flag);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stderr, /nothing to capture/);
+    assert.ok(!ranGallery(dir), `gallery ran for ${JSON.stringify(flag)}`);
+    assert.ok(!fs.existsSync(path.join(out, "capture.json")));
+  }
+  assert.equal(parseArgs(["--screens="]).screens, "");
+});
+
+test("selectCells: a --forms/--profiles typo throws before anything runs", () => {
+  const cells = [{ profile: "default", form: "landscape" }, { profile: "bryce", form: "desktop" }];
+  assert.equal(selectCells(cells, { forms: ["desktop"] }).length, 1);
+  assert.throws(() => selectCells(cells, { forms: ["lanscape"] }), /no cells match --forms lanscape.*default\/landscape/);
+  const { dir, cfg } = fakeF1Game(0);
+  const r = runCapture(dir, cfg, path.join(dir, "out"), "--forms", "lanscape");
+  assert.equal(r.status, 2, r.stderr);
+  assert.ok(!ranGallery(dir));
+});
+
+test("capture: --sha that is not the checkout HEAD is refused (both SHAs named)", () => {
+  const { dir, cfg } = fakeF1Game(0);
+  const g = (...a) => spawnSync("git", ["-C", dir, ...a], { encoding: "utf8" });
+  g("init", "-q"); g("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "x");
+  const head = g("rev-parse", "HEAD").stdout.trim();
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/capture.mjs"), "--f1-game", dir, "--config", cfg, "--contract-only", "--sha", "deadbeef"], { encoding: "utf8" });
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /deadbeef/);
+  assert.ok(r.stderr.includes(head));
+  const ok = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/capture.mjs"), "--f1-game", dir, "--config", cfg, "--contract-only", "--sha", head.slice(0, 10)], { encoding: "utf8" });
+  assert.equal(ok.status, 0, ok.stderr);
+});
+
+test("config contract lists --force (capture passes it) and the manifest keys normalise reads", () => {
+  const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
+  assert.ok(cfg.tool_contract.flags.includes("--force"));
+  assert.deepEqual(cfg.tool_contract.manifest_cell_keys.sort(), ["screen", "shot", "skipped", "viewport"]);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "contract-"));
+  assert.deepEqual(checkContract(dir, { flags: ["--force"] }, "--gallery"), ["layout-audit --help no longer lists --force"]);
+});
+
+test("checkManifest: renamed manifest keys are contract errors", () => {
+  const contract = { manifest_keys: ["cells", "screens"], manifest_cell_keys: ["screen", "viewport", "shot", "skipped"] };
+  assert.deepEqual(checkManifest({ screens: [], cells: [{ screen: "a", viewport: "v", shot: "s", skipped: null }] }, contract), []);
+  assert.deepEqual(checkManifest({ screens: [], cells: [{ screen: "a", viewport: "v", png: "s", skipped: null }] }, contract),
+    ["layout-audit manifest cells no longer have shot"]);
+  assert.deepEqual(checkManifest({ rows: [] }, contract), ["layout-audit manifest no longer has cells", "layout-audit manifest no longer has screens"]);
+});
+
+test("capture: a manifest with renamed cell keys exits 3, not N skips", () => {
+  const { dir, cfg } = fakeF1Game(0, { cells: '[{ screen: "title", viewport: "vp", png: "shots/t.png", skipped: null }]' });
+  const c = JSON.parse(fs.readFileSync(cfg, "utf8"));
+  c.tool_contract.manifest_cell_keys = ["screen", "viewport", "shot", "skipped"];
+  fs.writeFileSync(cfg, JSON.stringify(c));
+  const r = runCapture(dir, cfg, path.join(dir, "out"), "--screens", "title");
+  assert.equal(r.status, 3, r.stderr);
+  assert.match(r.stderr, /no longer have shot/);
+});
+
+test("normalise: every screen x cell missing from the manifest is a skip (shots + skipped == screens x cells)", () => {
+  const cells = [{ profile: "default", form: "landscape", viewport: "a" }, { profile: "bryce", form: "desktop", viewport: "b" }];
+  const manifest = { cells: [{ screen: "title", viewport: "a", shot: "t.png", skipped: null }] };
+  const { shots, skipped } = normalise(manifest, cells, ["title", "garage"]);
+  assert.equal(shots.length + skipped.length, 4);
+  assert.ok(skipped.every((s) => s.reason === "not in manifest"));
+});
+
+test("capture: a manifest missing a cell fails as partial (exit 6)", () => {
+  const { dir, cfg } = fakeF1Game(0, { cells: '[{ screen: "title", viewport: "vp", shot: "shots/t.png", skipped: null }]' });
+  const r = runCapture(dir, cfg, path.join(dir, "out"), "--screens", "title,garage");
+  assert.equal(r.status, 6, r.stderr);
+  const cap = JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8"));
+  assert.deepEqual(cap.skipped, [{ screen: "garage", profile: "default", form: "landscape", reason: "not in manifest" }]);
 });

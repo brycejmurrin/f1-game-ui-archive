@@ -2,8 +2,13 @@
 //
 // f1-game's layout-audit.mjs owns WHAT to shoot and HOW to reach each screen; this
 // archive only adds what f1-game has no flag for, without editing the checkout:
-//   1. determinism: every browser context gets reducedMotion, a fixed clock, a
-//      seeded Math.random and (optionally) zero-length CSS animations/transitions;
+//   1. determinism: every browser context gets reducedMotion, a pinned timezone and
+//      locale, a fixed clock, a seeded Math.random and (optionally) zero-length CSS
+//      animations/transitions. The gallery shoots every screen of a viewport in ONE page,
+//      so the seed and clock are reset at the start of EACH screen (when the tool runs
+//      ui-reset's resetOverlays), not only per page load: a screen then renders the same
+//      whether it is shot alone or after other screens (#38). Every page.screenshot waits
+//      for document.fonts.ready, finishes Web Animations and hides the caret;
 //   2. extra viewports: cells the archive needs that f1-game's VIEWPORTS catalog
 //      lacks (Bryce's settings on desktop) are appended to that same array;
 //   3. owner seed (hud.mjs only): tools/shot/hud-mock.mjs has no profile flag, so for the
@@ -11,20 +16,24 @@
 //      (f1-game tools/lib/bryce-phone.mjs, the same store layout-audit's bryce-* cells boot on).
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
-//   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, extraViewports[], ownerWindow? }
+//   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
+//     extraViewports[], ownerWindow? }
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
 
-/** Runs in the page before any game script. Keep it self-contained. */
+/** Runs in the page before any game script. Keep it self-contained.
+ *  Exposes globalThis.__archiveReseed(): seed and clock back to their start values. */
 export function pageDeterminism({ t0, seed, freeze }) {
   if (globalThis.__archiveDeterminism) return;
   globalThis.__archiveDeterminism = true;
+  const resets = [];
   if (typeof t0 === "number") {
     const RealDate = Date;
-    const off = t0 - RealDate.now();
+    let off = 0;
+    resets.push(() => { off = t0 - RealDate.now(); });
     class FixedDate extends RealDate {
       constructor(...a) { if (a.length === 0) super(RealDate.now() + off); else super(...a); }
       static now() { return RealDate.now() + off; }
@@ -32,7 +41,8 @@ export function pageDeterminism({ t0, seed, freeze }) {
     globalThis.Date = FixedDate;
   }
   if (typeof seed === "number") {
-    let s = seed >>> 0;
+    let s = 0;
+    resets.push(() => { s = seed >>> 0; });
     Math.random = () => {
       s = (s + 0x6d2b79f5) >>> 0;
       let t = s;
@@ -41,6 +51,8 @@ export function pageDeterminism({ t0, seed, freeze }) {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
+  globalThis.__archiveReseed = () => { for (const r of resets) r(); return resets.length; };
+  globalThis.__archiveReseed();
   if (freeze) {
     const add = () => {
       if (document.getElementById("archive-freeze")) return;
@@ -57,13 +69,56 @@ export function pageDeterminism({ t0, seed, freeze }) {
   }
 }
 
-function wrapContextOptions(c, opts = {}) {
-  return c.reducedMotion ? { reducedMotion: "reduce", ...opts } : opts;
+/** In-page, right before a screenshot: web fonts loaded, finite Web Animations at their end state
+ *  (CSS !important does not reach element.animate(); infinite ones are left to Playwright's
+ *  animations: "disabled"). */
+export async function settleForShot() {
+  if (document.fonts?.ready) await document.fonts.ready;
+  for (const a of document.getAnimations?.() || []) {
+    try { a.finish(); } catch { /* infinite: animations:"disabled" handles it */ }
+  }
+}
+
+/** The f1-game function every layout tool evaluates once at the start of each screen
+ *  (tools/ui/ui-reset.mjs; also in config tool_contract.exports so a rename fails the contract). */
+export const SCREEN_START_FN = "resetOverlays";
+
+/** Per-screen reseed + screenshot settle, on one Page. Idempotent. */
+export function patchPage(c, page) {
+  if (!page || page.__archivePatched) return page;
+  page.__archivePatched = true;
+  const evaluate = page.evaluate.bind(page);
+  page.evaluate = async (fn, ...a) => {
+    if (typeof fn === "function" && fn.name === SCREEN_START_FN) await evaluate(() => globalThis.__archiveReseed?.());
+    return evaluate(fn, ...a);
+  };
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async (o = {}) => {
+    if (c.freezeAnimations) await evaluate(settleForShot).catch(() => {});
+    else await evaluate(() => document.fonts?.ready).catch(() => {});
+    return screenshot(c.freezeAnimations ? { animations: "disabled", caret: "hide", ...o } : o);
+  };
+  return page;
+}
+
+/** Context options the archive pins (#36): caller options win, except that timezone and locale
+ *  are the archive's when set, since day-derived UI and i18n follow them. */
+export function wrapContextOptions(c, opts = {}) {
+  const o = { ...(c.reducedMotion ? { reducedMotion: "reduce" } : {}), ...opts };
+  if (c.timezoneId) o.timezoneId = c.timezoneId;
+  if (c.locale) o.locale = c.locale;
+  return o;
 }
 
 async function prepContext(c, ctx) {
   await ctx.addInitScript(pageDeterminism, { t0: c.fixedTimeMs ?? null, seed: c.seed ?? null, freeze: !!c.freezeAnimations });
   if (c.ownerSeed) await ctx.addInitScript(c.ownerSeed.fn, c.ownerSeed.entries);
+  if (!ctx.__archivePatched) {
+    ctx.__archivePatched = true;
+    for (const p of ctx.pages?.() || []) patchPage(c, p);
+    const newPage = ctx.newPage.bind(ctx);
+    ctx.newPage = async (...a) => patchPage(c, await newPage(...a));
+  }
   return ctx;
 }
 

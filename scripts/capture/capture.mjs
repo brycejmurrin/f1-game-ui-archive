@@ -17,6 +17,10 @@
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
 //   The race HUD (config "hud", scripts/capture/hud.mjs) runs with screens=all or the pseudo-screen "hudmock".
+//   An empty --screens captures nothing (exit 0, no output); everything is --screens all.
+// Exit codes: 1 error  2 bad arguments (unknown --forms/--profiles, --sha != checkout HEAD)
+//   3 f1-game tool contract changed (flags, exports, manifest keys)  4 no manifest
+//   5 no shots  6 partial capture  7 layout-audit could not run (crash, missing deps, old Node)
 import { spawnSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -35,7 +39,7 @@ export function parseArgs(argv) {
     switch (key) {
       case "f1-game": o.f1Game = path.resolve(val()); break;
       case "out": o.out = path.resolve(val()); break;
-      case "screens": o.screens = val(); break;
+      case "screens": o.screens = val().trim(); break;
       case "config": o.config = path.resolve(val()); break;
       case "sha": o.sha = val(); break;
       case "jobs": o.jobs = Number(val()); break;
@@ -64,6 +68,51 @@ export function checkContract(f1Game, contract, helpText) {
   return bad;
 }
 
+/** A spawnSync result that did not exit 0: the command, how it ended and the tail of its output. */
+export function runFailure(label, r, tail = 20) {
+  if (!r.error && r.status === 0) return null;
+  const how = r.error ? `failed to start: ${r.error.message}` : r.signal ? `killed by ${r.signal}` : `exited ${r.status}`;
+  const out = `${r.stderr || ""}\n${r.stdout || ""}`.trim().split("\n").slice(-tail).join("\n  ");
+  return `${label} ${how}\n  ${out || "(no output)"}`;
+}
+
+/** Keys the archive reads from layout-audit's gallery manifest (config tool_contract.manifest_keys /
+ *  manifest_cell_keys). Returns problems; a renamed key is a contract change, not N skipped cells. */
+export function checkManifest(manifest, contract = {}) {
+  const bad = [];
+  for (const k of contract.manifest_keys || []) if (!(k in (manifest || {}))) bad.push(`layout-audit manifest no longer has ${k}`);
+  const missing = new Set();
+  for (const c of manifest?.cells || []) for (const k of contract.manifest_cell_keys || []) if (!(k in c)) missing.add(k);
+  for (const k of missing) bad.push(`layout-audit manifest cells no longer have ${k}`);
+  return bad;
+}
+
+/** Config cells for --forms/--profiles. Throws (exit 2) when a filter matches nothing, so a typo
+ *  never reaches layout-audit as an empty --viewports= (which it reads as "its defaults"). */
+export function selectCells(cfgCells, { forms, profiles } = {}) {
+  const cells = cfgCells.filter((c) => (!forms || forms.includes(c.form)) && (!profiles || profiles.includes(c.profile)));
+  if (!cells.length) {
+    const e = new Error(`no cells match --forms ${forms?.join(",") ?? "(any)"} / --profiles ${profiles?.join(",") ?? "(any)"}; `
+      + `config has ${cfgCells.map((c) => `${c.profile}/${c.form}`).join(", ")}`);
+    e.exitCode = 2;
+    throw e;
+  }
+  return cells;
+}
+
+/** Pinned page environment handed to hook.mjs (also used by hud.mjs), from config "determinism". */
+export function hookConfig(det = {}, { f1Game, commitTime } = {}) {
+  return {
+    f1Game,
+    fixedTimeMs: det.fixed_time === "commit" ? commitTime ?? null : (typeof det.fixed_time === "number" ? det.fixed_time : null),
+    seed: det.seed ?? null,
+    reducedMotion: !!det.reduced_motion,
+    freezeAnimations: !!det.freeze_animations,
+    timezoneId: det.timezone_id || null,
+    locale: det.locale || null,
+  };
+}
+
 /** "screens: a, b, c" line of `layout-audit --list`. */
 export function parseScreenList(listText) {
   const line = listText.split("\n").find((l) => l.startsWith("screens:"));
@@ -82,8 +131,10 @@ export function areaFor(id) {
   return "Mode Flows";
 }
 
-/** Map layout-audit gallery manifest cells to archive slots. */
-export function normalise(manifest, cells) {
+/** Map layout-audit gallery manifest cells to archive slots. With `screens`, every
+ *  (screen, cell) pair the manifest does not mention is a skip ("not in manifest"), so
+ *  shots + skipped always covers screens x cells. */
+export function normalise(manifest, cells, screens = null) {
   const byVp = new Map(cells.map((c) => [c.viewport, c]));
   const shots = [], skipped = [];
   for (const c of manifest.cells || []) {
@@ -92,7 +143,18 @@ export function normalise(manifest, cells) {
     if (c.shot && !c.skipped) shots.push({ screen: c.screen, profile: slot.profile, form: slot.form, src: c.shot });
     else skipped.push({ screen: c.screen, profile: slot.profile, form: slot.form, reason: String(c.skipped || "no shot") });
   }
+  if (screens) {
+    const seen = new Set([...shots, ...skipped].map((x) => `${x.screen}\0${x.profile}\0${x.form}`));
+    for (const screen of screens) for (const c of cells) {
+      if (!seen.has(`${screen}\0${c.profile}\0${c.form}`)) skipped.push({ screen, profile: c.profile, form: c.form, reason: "not in manifest" });
+    }
+  }
   return { shots, skipped };
+}
+
+/** GitHub runner image (ImageOS/ImageVersion), so a pixel diff across runs can be traced to it. */
+export function runnerImage(env = process.env) {
+  return env.ImageOS || env.ImageVersion ? { os: env.ImageOS || null, version: env.ImageVersion || null } : null;
 }
 
 function git(dir, ...args) {
@@ -114,8 +176,22 @@ async function main() {
     process.exit(o.help ? 0 : 2);
   }
   const cfg = JSON.parse(fs.readFileSync(o.config, "utf8"));
+  const head = git(o.f1Game, "rev-parse", "HEAD");
+  if (o.sha && head && !head.startsWith(o.sha.toLowerCase())) {
+    console.error(`--sha ${o.sha} but the f1-game checkout is at ${head}: refusing to label one commit with another`);
+    process.exit(2);
+  }
+  if (o.screens === "") { console.error("--screens is empty: nothing to capture (use --screens all for everything)"); return; }
+  const cells = selectCells(cfg.cells, o);
   const audit = path.join(o.f1Game, "tools/ui/layout-audit.mjs");
+  const engines = () => { try { return JSON.parse(fs.readFileSync(path.join(o.f1Game, "package.json"), "utf8")).engines?.node; } catch { return null; } };
+  const cannotRun = (msg) => {
+    console.error(`layout-audit could not run (not a contract change):\n  ${msg}\n  node ${process.version}; f1-game engines.node ${engines() ?? "?"}`);
+    process.exit(7);
+  };
   const help = spawnSync(process.execPath, [audit, "--help"], { cwd: o.f1Game, encoding: "utf8" });
+  const helpFail = runFailure(`node ${path.relative(o.f1Game, audit)} --help`, help);
+  if (helpFail && fs.existsSync(audit)) cannotRun(helpFail);
   const bad = checkContract(o.f1Game, cfg.tool_contract || {}, (help.stdout || "") + (help.stderr || ""));
   const hudRuns = cfg.hud ? planHud(cfg.hud, { profiles: o.profiles, forms: o.forms }) : [];
   if (cfg.hud) bad.push(...checkHudContract(o.f1Game, cfg.hud, hudRuns, checkContract));
@@ -127,11 +203,13 @@ async function main() {
   if (o.contractOnly) return;
   if (!o.out) throw new Error("--out is required");
 
-  const sha = o.sha || git(o.f1Game, "rev-parse", "HEAD");
+  const sha = o.sha || head;
   const commitTime = Number(git(o.f1Game, "log", "-1", "--format=%ct")) * 1000 || null;
-  const cells = cfg.cells.filter((c) => (!o.forms || o.forms.includes(c.form)) && (!o.profiles || o.profiles.includes(c.profile)));
   const list = spawnSync(process.execPath, [audit, "--list"], { cwd: o.f1Game, encoding: "utf8" });
+  const listFail = runFailure(`node ${path.relative(o.f1Game, audit)} --list`, list);
+  if (listFail) cannotRun(listFail);
   const catalog = parseScreenList(list.stdout || "");
+  if (!catalog.length) cannotRun(`--list printed no "screens:" line, so the catalog is unknown:\n  ${(list.stdout || "").trim().split("\n").slice(-20).join("\n  ")}`);
   let want = !o.screens || o.screens === "all" ? (cfg.screens === "all" ? catalog : cfg.screens) : o.screens.split(",");
   const wantHud = !!cfg.hud && (!o.screens || o.screens === "all" ? cfg.screens === "all" : want.includes(HUD));
   want = want.filter((s) => s !== HUD);
@@ -142,15 +220,7 @@ async function main() {
 
   const raw = path.join(o.out, "raw");
   fs.mkdirSync(raw, { recursive: true });
-  const det = cfg.determinism || {};
-  const hookCfg = {
-    f1Game: o.f1Game,
-    fixedTimeMs: det.fixed_time === "commit" ? commitTime : (typeof det.fixed_time === "number" ? det.fixed_time : null),
-    seed: det.seed ?? null,
-    reducedMotion: !!det.reduced_motion,
-    freezeAnimations: !!det.freeze_animations,
-    extraViewports: cfg.extra_viewports || [],
-  };
+  const hookCfg = { ...hookConfig(cfg.determinism, { f1Game: o.f1Game, commitTime }), extraViewports: cfg.extra_viewports || [] };
   const env = { ...process.env };
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
@@ -159,6 +229,7 @@ async function main() {
     // Without the hook, archive-only viewports do not exist in the catalog.
     const extra = new Set((cfg.extra_viewports || []).map((v) => v.name));
     cells.splice(0, cells.length, ...cells.filter((c) => !extra.has(c.viewport)));
+    if (!cells.length && screens.length) throw Object.assign(new Error("--no-hook leaves no cells (all selected cells are archive-only viewports)"), { exitCode: 2 });
   }
   const t0 = Date.now();
   const code = !screens.length ? 0 : await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
@@ -168,7 +239,9 @@ async function main() {
   if (!screens.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
   if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
   const manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
-  const { shots, skipped } = normalise(manifest, cells);
+  const badManifest = screens.length ? checkManifest(manifest, cfg.tool_contract) : [];
+  if (badManifest.length) { console.error(`f1-game tool contract changed:\n  - ${badManifest.join("\n  - ")}`); process.exit(3); }
+  const { shots, skipped } = normalise(manifest, cells, screens);
   for (const s of shots) {
     const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
@@ -189,7 +262,7 @@ async function main() {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, cells,
     shots: shots.length, skipped, unstable: cfg.unstable || {}, layout_audit_exit: code, seconds,
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
-    determinism: o.hook ? hookCfg && { ...hookCfg, f1Game: undefined } : null,
+    determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
   };
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
@@ -204,5 +277,5 @@ async function main() {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
+  main().catch((e) => { console.error(e.exitCode ? e.message : e.stack || String(e)); process.exit(e.exitCode || 1); });
 }
