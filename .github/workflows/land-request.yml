@@ -21,6 +21,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
-      - run: echo "Land will consider PR #${PR} when this run completes."
+      - run: echo "Land will consider PR ${PR} when this run completes."
         env:
           PR: ${{ github.event.pull_request.number }}
