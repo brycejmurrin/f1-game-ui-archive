@@ -90,6 +90,13 @@ def merge_compare(data, carried, order, vps):
     return data
 
 
+def step(label, since):
+    """Log how long a publish sub-step took (the publish job's log shows where its minutes go, #77)."""
+    now = datetime.datetime.now().timestamp()
+    print(f"publish: {label} {now - since:.1f}s", file=sys.stderr)
+    return now
+
+
 def git(d, *a):
     return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True).stdout.strip()
 
@@ -200,6 +207,7 @@ def main():
         base_flow["nodes"].sort(key=lambda n: rank.get(n["id"], len(order)))
     comp = os.path.join(snap, "compare")
     os.makedirs(comp)
+    t = datetime.datetime.now().timestamp()
     bcs = load_script("build-compare-site")
     if cap["shots"]:
         manifest = os.path.join(args.capture, "compare-manifest.json")
@@ -212,6 +220,7 @@ def main():
                         "--asset-store", args.asset_store or os.path.join(args.site, "assets"), "--asset-url", args.asset_url],
                        check=True, stdout=subprocess.DEVNULL)
         data = read_compare(os.path.join(comp, "index.html"))
+        t = step("compare site (build-compare-site.py)", t)
     else:  # every screen reused: the previous page's settings, none of its entries
         data = dict(prev_data, pairs=[], singles=[])
     if carried:
@@ -240,6 +249,7 @@ def main():
             bfm.write_all(flow, os.path.join(snap, "flow-map"), png=True)
         finally:
             sys.stdout = out
+    t = step("flow map", t)
     flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "svg", "json", "mmd")
                   if os.path.isfile(os.path.join(snap, "flow-map", f"ui-flow-map.{ext}"))}
     # UI lint (capture.mjs lint.json -> lint/ page, thumbnails, new vs previous snapshot). Best effort:
@@ -254,6 +264,7 @@ def main():
                          "--prev", base_lint if cand.get("base_snapshot") and os.path.isfile(base_lint) else ""]
         r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-lint-page.py"), "--lint", os.path.join(args.capture, "lint.json"),
                             "--images", args.capture, "--snapshot", snap, "--site", args.site, *lint_args], capture_output=True, text=True)
+        t = step("lint page (build-lint-page.py)", t)
         if r.returncode == 0:
             lint = json.loads(r.stdout.strip().splitlines()[-1])
         else:
@@ -346,8 +357,10 @@ def main():
     # What changed since the previous snapshot: heatmaps into site/assets/, snapshots/<sid>/changes/.
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-snapshot-diff.py"), "--site", args.site,
                     "--snapshot", sid], check=True, stdout=subprocess.DEVNULL)
+    t = step("what changed (build-snapshot-diff.py)", t)
     # Review digest (digest/: summary, digest.json, contact sheets of what changed). Never blocks publishing.
     r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "review-digest.py"), snap], stdout=subprocess.DEVNULL)
+    t = step("review digest (review-digest.py, reads changes.json)", t)
     if r.returncode:
         print(f"publish: review-digest.py exited {r.returncode}; snapshot published without a digest", file=sys.stderr)
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],

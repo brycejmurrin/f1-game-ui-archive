@@ -196,9 +196,30 @@ def measure(path_a, path_b, threshold=THRESHOLD, dim=MEASURE_DIM):
     return pct, [round(xs.min() / w, 4), round(ys.min() / h, 4), round((xs.max() + 1) / w, 4), round((ys.max() + 1) / h, 4)]
 
 
-def compare_images(cur, prev, min_pct=MIN_PCT):
-    """Per (screen, cell): status new | changed | same, pct and bbox vs prev; plus removed keys."""
+def measured_from_changes(doc):
+    """{(screen, "profile/form"): (changed, pct, bbox)} from a build-snapshot-diff.py changes.json, so the
+    digest reuses the publish's one diff pass instead of decoding and measuring every pair again (#77).
+    changed: the diff's verdict (unstable screens count as changed here; the digest sorts them apart)."""
     out = {}
+    for r in (doc or {}).get("rows") or []:
+        if r.get("status") not in ("changed", "unstable", "unchanged") or r.get("pct") is None:
+            continue
+        bbox = None
+        w, h = (r.get("size") or [0, 0])[:2]
+        boxes = r.get("boxes") or []
+        if boxes and w and h:
+            x0 = min(b[0] for b in boxes); y0 = min(b[1] for b in boxes)
+            x1 = max(b[0] + b[2] for b in boxes); y1 = max(b[1] + b[3] for b in boxes)
+            bbox = [round(x0 / w, 4), round(y0 / h, 4), round(min(x1, w) / w, 4), round(min(y1, h) / h, 4)]
+        out[(r["screen"], f"{r['profile']}/{r['form']}")] = (r["status"] != "unchanged", round(float(r["pct"]), 2), bbox)
+    return out
+
+
+def compare_images(cur, prev, min_pct=MIN_PCT, measured=None):
+    """Per (screen, cell): status new | changed | same, pct and bbox vs prev; plus removed keys.
+    measured: {key: (changed, pct, bbox)} already known (measured_from_changes); other keys are measured here."""
+    out = {}
+    measured = measured or {}
     for k, r in cur.items():
         p = prev.get(k)
         if p is None:
@@ -206,7 +227,11 @@ def compare_images(cur, prev, min_pct=MIN_PCT):
             continue
         res = {"status": "same", "pct": 0.0, "bbox": None, "prev": p, "hash_changed": r["hash"] != p["hash"]}
         if res["hash_changed"]:
-            if r["local"] and p["local"]:
+            if k in measured:
+                changed, res["pct"], res["bbox"] = measured[k]
+                if changed:
+                    res["status"] = "changed"
+            elif r["local"] and p["local"]:
                 pct, bbox = measure(r["local"], p["local"])
                 res["pct"], res["bbox"] = pct, bbox
                 if pct >= min_pct:

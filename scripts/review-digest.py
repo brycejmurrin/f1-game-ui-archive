@@ -79,7 +79,15 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
     archived = rl.is_archived(site, snap)
     cur = rl.images(site, snap)
     prev = rl.images(site, prev_dir) if prev_dir else {}
-    res, removed = rl.compare_images(cur, prev)
+    # One diff pass (#77): when build-snapshot-diff.py already diffed this snapshot against the same
+    # baseline (publish), take its verdicts instead of decoding and measuring every pair again.
+    changes = None
+    if prev_id and os.path.isfile(os.path.join(snap, "changes", "changes.json")):
+        with open(os.path.join(snap, "changes", "changes.json")) as f:
+            changes = json.load(f)
+        if changes.get("snapshot") != sid or changes.get("base") != prev_id:
+            changes = None
+    res, removed = rl.compare_images(cur, prev, measured=rl.measured_from_changes(changes) if changes else None)
     out_dir = out_dir or os.path.join(snap, "digest")
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir)
@@ -157,7 +165,9 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
         "method": {"threshold": rl.THRESHOLD, "measure_dim": rl.MEASURE_DIM, "min_pct": rl.MIN_PCT,
                    "bbox": "fractions [x0, y0, x1, y1] of the image",
                    "unstable": "screens listed in config/capture.json 'unstable' (3D canvas noise run to run): "
-                               "their changes are counted apart and sorted after stable changes"},
+                               "their changes are counted apart and sorted after stable changes",
+                   "source": ("changes/changes.json (build-snapshot-diff.py: full size, 3x3 fringe filter, "
+                              f"max_pct {changes.get('max_pct')})") if changes else "measured here (review_lib.measure)"},
         "counts": {"screens": len(screens), "images": len(cur), "changed_screens": n_changed,
                    "unstable_changed_screens": n_unstable, "new_screens": n_new,
                    "same_screens": len(screens) - n_changed - n_unstable - n_new, "removed_screens": len(removed_screens),
