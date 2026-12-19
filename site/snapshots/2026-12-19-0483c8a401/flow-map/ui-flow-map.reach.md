@@ -1,0 +1,91 @@
+# How to reach each screen — 1695
+
+Depth = screens from title; taps = UI steps along the way. ⟨test hook⟩ marks a route only the test catalog takes.
+
+- **Title / main menu** (`title`), depth 0, 0 taps: (root)
+- **Career hub** (`career`), depth 1, 1 taps: Career modes
+- **F1 data hub** (`datahub`), depth 1, 1 taps: DATA HUB
+- **Garage** (`garage`), depth 1, 2 taps: Garage › ENGINE
+- **How to play** (`howtoplay`), depth 1, 1 taps: HOW TO PLAY
+- **Photo Studio** (`photostudio`), depth 1, 1 taps: Photo Studio
+- **Season setup** (`season-setup`), depth 1, 2 taps: Season › CUSTOMISE
+- **Circuit select** (`select`), depth 1, 2 taps: Race › pick a circuit
+- **Settings** (`settings`), depth 1, 1 taps: SETTINGS
+- **Track designer** (`trackdesigner`), depth 1, 1 taps: Track designer
+- **VS friend lobby** (`vsfriend`), depth 1, 1 taps: Race a Friend
+- **Music & sound** (`audioset`), depth 2, 2 taps: SETTINGS › MUSIC & SOUND…
+- **Career guide** (`careerguide`), depth 2, 2 taps: Career modes › HOW CAREER WORKS
+- **Career hub (season)** (`careerhub`), depth 2, 2 taps: Career modes › Start a career here
+- **Data hub — export** (`dataexport`), depth 2, 2 taps: DATA HUB › EXPORT
+- **Data hub — live** (`datalive`), depth 2, 2 taps: DATA HUB › LIVE
+- **Data hub — results** (`dataresults`), depth 2, 2 taps: DATA HUB › RESULTS
+- **Data hub — schedule** (`dataschedule`), depth 2, 2 taps: DATA HUB › SCHEDULE
+- **Data hub — standings** (`datastandings`), depth 2, 2 taps: DATA HUB › STANDINGS
+- **Data hub — telemetry** (`datatelemetry`), depth 2, 2 taps: DATA HUB › TELEMETRY
+- **Garage — livery tab** (`garagelivery`), depth 2, 3 taps: Garage › ENGINE › LIVERY
+- **Garage — team tab** (`garageteam`), depth 2, 3 taps: Garage › ENGINE › TEAM
+- **Garage — wheels tab (last)** (`garagewheels`), depth 2, 3 taps: Garage › ENGINE › WHEELS
+- **Photo Studio — circuit** (`photostudiocircuit`), depth 2, 2 taps: Photo Studio › Subject: CIRCUIT
+- **Race settings** (`racesettings`), depth 2, 3 taps: Race › pick a circuit › RACE SETUP
+- **Settings — accessibility** (`settingsa11y`), depth 2, 2 taps: SETTINGS › ACCESSIBILITY…
+- **Settings — appearance** (`settingsappearance`), depth 2, 2 taps: SETTINGS › APPEARANCE…
+- **Settings — controls** (`settingscontrols`), depth 2, 2 taps: SETTINGS › CONTROLS…
+- **About & credits** (`settingscredits`), depth 2, 2 taps: SETTINGS › ABOUT & CREDITS…
+- **Settings — HUD & camera** (`settingsdisplay`), depth 2, 2 taps: SETTINGS › HUD & CAMERA…
+- **Settings — driving aids** (`settingsdriving`), depth 2, 2 taps: SETTINGS › DRIVING AIDS…
+- **Saves & Data** (`settingsfiles`), depth 2, 2 taps: SETTINGS › SAVES & DATA…
+- **Graphics** (`settingsgraphics`), depth 2, 2 taps: SETTINGS › GRAPHICS…
+- **Progress** (`settingsprogress`), depth 2, 2 taps: SETTINGS › PROGRESS…
+- **Visual Studio** (`settingsvisual`), depth 2, 2 taps: SETTINGS › VISUAL STUDIO…
+- **Circuit detail** (`trackdetail`), depth 2, 3 taps: Race › pick a circuit › CIRCUIT DETAIL
+- **Advanced input & handling** (`advanced`), depth 3, 3 taps: SETTINGS › CONTROLS… › ADVANCED INPUT & HANDLING…
+- **Benchmark** (`bench`), depth 3, 3 taps: SETTINGS › GRAPHICS… › BENCHMARK
+- **Career history** (`careerhistory`), depth 3, 3 taps: Career modes › Start a career here › SEASON BY SEASON
+- **Career contract offers** (`careeroffers`), depth 3, 3 taps: Career modes › Start a career here › GO RACING
+- **My Team identity** (`customize`), depth 3, 4 taps: Garage › ENGINE › TEAM › MY TEAM
+- **Duel rival picker** (`duelpicker`), depth 3, 5 taps: Race › pick a circuit › RACE SETUP › FIELD › DUEL
+- **Pre-race loading** (`loading`), depth 3, 4 taps: Race › pick a circuit › RACE SETUP › START RACE
+- **Qualifying** (`quali`), depth 3, 6 taps: Race › pick a circuit › RACE SETUP › FIELD › Session: QUALIFYING › START RACE
+- **Spotify player** (`spotify`), depth 3, 3 taps: SETTINGS › MUSIC & SOUND… › ♫ OPEN PLAYER…
+- **Team picker** (`teampicker`), depth 3, 4 taps: Garage › ENGINE › TEAM › Team card
+- **Race HUD (survey shell)** (`hud`), depth 4, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts)
+- **In-race HUD — button steering** (`hudbuttons`), depth 5, 5 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Steering: BUTTONS
+- **In-race HUD — manual gears** (`hudmanual`), depth 5, 5 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Gears: MANUAL
+- **Race HUD (mock) — all-on, chase camera** (`hudmock-all-on-chase`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — all-on, cockpit camera** (`hudmock-all-on-cockpit`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — all-on, helmet camera** (`hudmock-all-on-helmet`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — all-on, hood camera** (`hudmock-all-on-hood`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — all-on, tv camera** (`hudmock-all-on-tv`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — shipped, chase camera** (`hudmock-shipped-chase`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — shipped, cockpit camera** (`hudmock-shipped-cockpit`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — shipped, helmet camera** (`hudmock-shipped-helmet`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — shipped, hood camera** (`hudmock-shipped-hood`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **Race HUD (mock) — shipped, tv camera** (`hudmock-shipped-tv`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)
+- **In-race HUD — touch steering** (`hudtouch`), depth 5, 5 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Steering: TOUCH
+- **Pause menu** (`pause`), depth 5, 5 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause
+- **Results** (`results`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (Finish the race)
+- **Results — season round** (`resultsseason`), depth 5, 4 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (Finish a season race)
+- **Camera tuner** (`cameratuner`), depth 6, 9 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › CAMERA TUNER…
+- **Flyby shot editor** (`flybyeditor`), depth 6, 9 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › FLYBY SHOT EDITOR…
+- **Survey pause (no race)** (`hudpause`), depth 6, 5 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › (variant)
+- **Lighting tuner** (`lightingtuner`), depth 6, 9 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › LIGHTING TUNER…
+- **Free camera — photo controls** (`photocontrols`), depth 6, 6 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › PHOTO
+- **Practice** (`settingspractice`), depth 6, 6 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › PRACTICE
+- **Session review** (`settingsreview`), depth 6, 6 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › REVIEW
+- **Pit strategy** (`settingsstrategy`), depth 6, 6 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › STRATEGY
+- **Championship standings** (`standings`), depth 6, 6 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › STANDINGS
+- **Lighting tuner — free camera** (`lightingtunerfly`), depth 7, 10 taps: Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › LIGHTING TUNER… › 📷 FREE CAMERA
+
+## Title doors not captured
+
+- CONTINUE (`#mb-continue`, Home)
+- Daily time trial (`#mb-daily`, Home)
+- Evening run (`#mb-evening`, Home)
+- Weekly cup (`#mb-weekly`, Home)
+- Time Trial (`#mb-tt`, Play)
+- Practice (`#mb-practice`, Play)
+- Watch (`#mb-watch`, Watch & Explore)
+- LEARN (`#mb-learn`, Watch & Explore)
+- STANDINGS (`#mb-standings`, Utilities)
+- Use as controller: this phone steers a game on another screen (`#mb-phonepad`, Utilities)
+- Phone controller: steer this game with a phone (`#mb-steerphone`, Utilities)

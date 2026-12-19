@@ -140,7 +140,8 @@ test("#32.5/#30 flow-map page: 44px targets, labelled search, aria-pressed, link
   assert.match(html, /<input id="q" [^>]*aria-label="Search screens"/);
   assert.match(html, /\.tabs button,button\.chip\{min-height:44px\}/);
   assert.doesNotMatch(html, /min-height:32px/);
-  assert.match(html, /id="tCards" class="on" type="button" aria-pressed="true"/);
+  assert.match(html, /id="tOutline" class="on" type="button" aria-pressed="true"/);
+  assert.match(html, /id="tCards" type="button" aria-pressed="false"/);
   assert.match(html, /setAttribute\("aria-pressed"/);
   assert.match(html, /<a href="\.\.\/\.\.\/\.\.\/">&larr; Archive<\/a><a href="\.\.\/compare\/">Compare<\/a>/);
   const js = html.slice(html.lastIndexOf("<script>") + 8, html.lastIndexOf("</script>"));

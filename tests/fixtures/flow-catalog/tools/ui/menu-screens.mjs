@@ -4,6 +4,7 @@ async function pickCircuit(p, circuit) { await p.click(`#c-${circuit}`); }
 export async function openGarageTab(p, tab) {
   await p.click("#mb-garage");
   await p.waitForSelector(`#cs-tab-${tab}`, { state: "attached", timeout: 15000 });
+  await p.evaluate(id => document.getElementById(id).click(), `cs-tab-${tab}`);
 }
 export const SCREENS = [
   { id: "title", name: "Title", root: "#overlay", open: async () => {} },

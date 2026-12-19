@@ -250,6 +250,13 @@ export function flowEdges(recipes, extraEdges = []) {
   return edges;
 }
 
+/** Flow map v2 ghost doors (flow-edges.mjs ghostDoors: { id: "ghost:mb-x", door: "#mb-x" }) minus the
+ *  doors a recipe edge now names (trigger or path): those are captured screens now. */
+export function dropGhosts(ghosts, edges) {
+  const used = new Set(edges.flatMap((e) => [e.trigger, ...(e.path || [])]));
+  return (ghosts || []).filter((g) => !used.has(g.door));
+}
+
 /** Flow-map node fields for an extra screen (merged over capture.mjs's defaults). */
 export function nodeFor(r) {
   return { id: r.id, label: r.title, category: r.area, bryceShaped: false, source: "archive-recipe", recipeFrom: r.from };
