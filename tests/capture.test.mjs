@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseArgs, checkContract, parseScreenList, normalise, areaFor, checkManifest, selectCells, hookConfig, runFailure, runnerImage, selectScreens, previousSnapshot, pairForms, readCompareData, selectHud, hudScreenIds } from "../scripts/capture/capture.mjs";
-import { pageDeterminism, patchPlaywright, patchPage, wrapContextOptions } from "../scripts/capture/hook.mjs";
+import { parseArgs, checkContract, parseScreenList, normalise, areaFor, checkManifest, selectCells, hookConfig, runFailure, runnerImage, selectScreens, previousSnapshot, pairForms, readCompareData, selectHud, hudScreenIds, retryPlan, mergeRetry } from "../scripts/capture/capture.mjs";
+import { pageDeterminism, patchPlaywright, patchPage, wrapContextOptions, callLogNote, settleAfterReset } from "../scripts/capture/hook.mjs";
 import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -474,7 +474,92 @@ test("capture: a manifest missing a cell fails as partial (exit 6)", () => {
   const r = runCapture(dir, cfg, path.join(dir, "out"), "--screens", "title,garage");
   assert.equal(r.status, 6, r.stderr);
   const cap = JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8"));
-  assert.deepEqual(cap.skipped, [{ screen: "garage", profile: "default", form: "landscape", reason: "not in manifest" }]);
+  assert.deepEqual(cap.skipped, [{ screen: "garage", profile: "default", form: "landscape", reason: "not in manifest", first_reason: "not in manifest" }]);
+  assert.deepEqual(cap.retried, [{ screen: "garage", profile: "default", form: "landscape", first: "not in manifest", outcome: "skipped: not in manifest" }]);
+});
+
+// layout-audit that skips garage on its first gallery run only (a slow-runner timeout), exiting 1 as it does on a skip.
+const FLAKY_ONCE = `(() => {
+  const f = path.join(path.dirname(new URL(import.meta.url).pathname), "gallery-runs");
+  const n = fs.existsSync(f) ? Number(fs.readFileSync(f, "utf8")) : 0;
+  fs.writeFileSync(f, String(n + 1));
+  globalThis.__code = n ? 0 : 1;
+  const title = { screen: "title", viewport: "vp", shot: "shots/t.png", skipped: null };
+  const garage = n ? { screen: "garage", viewport: "vp", shot: "shots/t.png", skipped: null } : { screen: "garage", viewport: "vp", shot: null, skipped: "page.click: Timeout 12000ms exceeded." };
+  return a.some((x) => x === "--screens=garage") ? [garage] : [title, garage];
+})()`;
+
+test("capture: a skipped cell is retried once, alone, and a shot on retry completes the capture", () => {
+  const { dir, cfg } = fakeF1Game("globalThis.__code", { cells: FLAKY_ONCE });
+  const out = path.join(dir, "out");
+  const r = runCapture(dir, cfg, out);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stderr, /retrying 1 skipped cell\(s\) once, one viewport at a time: vp \[garage\]/);
+  assert.match(fs.readFileSync(path.join(dir, "tools/ui/ran-gallery"), "utf8"), /--screens=garage --viewports=vp --jobs=1/, "retry shoots only the skipped cell, serially");
+  const cap = JSON.parse(fs.readFileSync(path.join(out, "capture.json"), "utf8"));
+  assert.equal(cap.shots, 2);
+  assert.deepEqual(cap.skipped, []);
+  assert.equal(cap.layout_audit_exit, 0, "publish.py gates on this: the retry recovered every skip");
+  assert.equal(cap.layout_audit_first_exit, 1);
+  assert.deepEqual(cap.retried, [{ screen: "garage", profile: "default", form: "landscape", first: "page.click: Timeout 12000ms exceeded.", outcome: "shot" }]);
+  assert.ok(fs.existsSync(path.join(out, "images/default/landscape/garage.png")));
+});
+
+test("capture --no-retry leaves a skipped cell skipped (exit 6)", () => {
+  const { dir, cfg } = fakeF1Game("globalThis.__code", { cells: FLAKY_ONCE });
+  const r = runCapture(dir, cfg, path.join(dir, "out"), "--no-retry");
+  assert.equal(r.status, 6, r.stderr);
+  assert.doesNotMatch(r.stderr, /retrying/);
+});
+
+test("retryPlan groups skipped cells by viewport; mergeRetry swaps shots in and keeps both reasons", () => {
+  const cells = [{ profile: "default", form: "desktop", viewport: "d" }, { profile: "bryce", form: "desktop", viewport: "b" }];
+  const sk = (screen, profile, reason = "Timeout") => ({ screen, profile, form: "desktop", reason });
+  const skipped = [sk("a", "default"), sk("b", "default"), sk("a", "bryce"), sk("a", "default")];
+  assert.deepEqual(retryPlan(skipped, cells), [{ viewport: "d", screens: ["a", "b"] }, { viewport: "b", screens: ["a"] }]);
+  assert.deepEqual(retryPlan([sk("a", "nobody")], cells), [], "a skip outside the selected cells is not retried");
+  const first = { shots: [{ screen: "t", profile: "default", form: "desktop", src: "shots/t.png" }], skipped: [sk("a", "default"), sk("a", "bryce")] };
+  const m = mergeRetry(first, { shots: [{ screen: "a", profile: "default", form: "desktop", src: "/r/shots/a.png" }], skipped: [sk("a", "bryce", "boom")] });
+  assert.deepEqual(m.shots.map((s) => s.src), ["shots/t.png", "/r/shots/a.png"]);
+  assert.deepEqual(m.skipped, [{ ...sk("a", "bryce", "boom"), first_reason: "Timeout" }]);
+  assert.deepEqual(m.retried.map((r) => r.outcome), ["shot", "skipped: boom"]);
+  assert.equal(first.shots.length, 1, "first pass not mutated");
+});
+
+test("callLogNote keeps the first line and the tail of Playwright's call log", () => {
+  const e = new Error("page.click: Timeout 12000ms exceeded.\nCall log:\n  - waiting for locator('#mb-settings')\n  - <div id=\"photo-studio\"> intercepts pointer events\n");
+  const n = callLogNote("click", "#mb-settings", e);
+  assert.match(n, /^archive hook: click\(#mb-settings\) timed out\n  page\.click: Timeout 12000ms exceeded\./);
+  assert.match(n, /photo-studio.*intercepts pointer events/);
+});
+
+test("patchPage logs the call log of a timed-out click and rethrows; other calls pass through", async () => {
+  const errs = [];
+  const orig = console.error;
+  console.error = (m) => errs.push(String(m));
+  try {
+    const page = patchPage({}, {
+      async evaluate() {}, async screenshot() {},
+      async click(sel) { if (sel === "#slow") throw new Error("page.click: Timeout 12000ms exceeded.\nCall log:\n  - element is not stable"); return "clicked"; },
+    });
+    assert.equal(await page.click("#ok"), "clicked");
+    await assert.rejects(page.click("#slow"), /Timeout 12000ms/);
+  } finally { console.error = orig; }
+  assert.equal(errs.length, 1);
+  assert.match(errs[0], /click\(#slow\) timed out[\s\S]*element is not stable/);
+});
+
+test("settleAfterReset waits for f1-game's quit tail (MenuTeardown.quitRenderHold) before the margin", async () => {
+  let hold = 3;
+  const ctx = vm.createContext({
+    performance, setTimeout, requestAnimationFrame: (f) => setTimeout(f, 0),
+    __apex: { info: () => ({ state: "menu" }) },
+  });
+  vm.runInContext("var MenuTeardown = { quitRenderHold: () => globalThis.__hold() > 0 };", ctx);
+  ctx.__hold = () => hold--;
+  const fn = vm.runInContext(`(${settleAfterReset.toString()})`, ctx);
+  await fn(0);
+  assert.ok(hold < 0, "polled until the hold released");
 });
 
 test("patchPage: a race start cancelled by a late settings write is retried once (selftest hudmanual flake)", async () => {

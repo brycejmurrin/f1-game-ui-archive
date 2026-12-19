@@ -8,7 +8,8 @@
 //      so the seed and clock are reset at the start of EACH screen (when the tool runs
 //      ui-reset's resetOverlays), not only per page load: a screen then renders the same
 //      whether it is shot alone or after other screens (#38). Every page.screenshot waits
-//      for document.fonts.ready, finishes Web Animations and hides the caret;
+//      for document.fonts.ready, finishes Web Animations and hides the caret. A click/wait that
+//      times out prints Playwright's call log (layout-audit keeps only its first line);
 //   2. extra viewports: cells the archive needs that f1-game's VIEWPORTS catalog
 //      lacks (Bryce's settings on desktop) are appended to that same array;
 //   3. owner seed (hud.mjs only): tools/shot/hud-mock.mjs has no profile flag, so for the
@@ -83,7 +84,15 @@ export async function settleForShot() {
  *  (where f1-game's deferred teardown writes run), then a fixed margin. */
 export async function settleAfterReset(ms) {
   const t0 = performance.now();
-  while (globalThis.__apex?.info && globalThis.__apex.info().state !== "menu" && performance.now() - t0 < 5000) {
+  // MenuTeardown is a top-level const in f1-game (global lexical scope, not a window property).
+  // quitRenderHold() stays true from quitToMenu's beginQuit until its deferred tail (MenuQuitTail
+  // .afterOverlay: flow, session, season reload — all read by entrySettings) has run and endQuit
+  // cleared it. A race started before that is cancelled as "Race start settings changed".
+  // eslint-disable-next-line no-undef
+  const mt = () => { try { return typeof MenuTeardown !== "undefined" ? MenuTeardown : null; } catch { return null; } };
+  const busy = () => (globalThis.__apex?.info && globalThis.__apex.info().state !== "menu")
+    || !!mt()?.quitRenderHold?.();
+  while (busy() && performance.now() - t0 < 10000) {
     await new Promise((r) => setTimeout(r, 50));
   }
   for (let i = 0; i < 2; i++) {
@@ -98,6 +107,13 @@ export const SCREEN_START_FN = "resetOverlays";
 
 /** f1-game js/race/session-entry.js: a start whose settings changed mid-start is cancelled. */
 export const RACE_START_CANCELLED = /Race start settings changed/;
+
+/** One stderr note for a timed-out page call: method, target and the tail of Playwright's call log. */
+export function callLogNote(method, target, e, tail = 8) {
+  const lines = String(e?.message || e).split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  const what = typeof target === "string" ? target : typeof target === "function" ? `fn ${target.name || "anonymous"}` : "";
+  return `archive hook: ${method}(${what}) timed out\n  ${[lines[0], ...lines.slice(1).slice(-tail)].join("\n  ")}`;
+}
 
 /** Per-screen reseed + screenshot settle (+ one retry of a cancelled race start), on one Page. Idempotent. */
 export function patchPage(c, page) {
@@ -126,6 +142,19 @@ export function patchPage(c, page) {
       return evaluate(fn, ...a);
     }
   };
+  // layout-audit keeps only the first line of a cell's error ("page.click: Timeout 12000ms
+  // exceeded."). Playwright's call log under it says WHY (not visible, not stable, another element
+  // intercepts pointer events): print it so a skipped cell's cause is in the job log.
+  for (const m of ["click", "selectOption", "waitForSelector", "waitForFunction"]) {
+    const orig = page[m]?.bind(page);
+    if (!orig) continue;
+    page[m] = async (...a) => {
+      try { return await orig(...a); } catch (e) {
+        if (/Timeout \d+ms exceeded/.test(String(e?.message))) console.error(callLogNote(m, a[0], e));
+        throw e;
+      }
+    };
+  }
   const screenshot = page.screenshot.bind(page);
   page.screenshot = async (o = {}) => {
     if (c.freezeAnimations) await evaluate(settleForShot).catch(() => {});
