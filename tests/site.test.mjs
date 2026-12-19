@@ -230,13 +230,66 @@ print(json.dumps({"vps": m.VPS, "desc": list(m.VP_DESC),
   assert.doesNotMatch(r.none, /by viewport/);
 });
 
-test("a same-day re-capture of the same SHA (force_capture) publishes as -r2 instead of failing (#49)",
+// #33: a re-run, a retried dispatch or a queued duplicate of one SHA must never mint a
+// second snapshot, nor fail red after a full capture.
+test("publish is idempotent per SHA: state already names it -> prints that id, writes nothing, exit 0", () => {
+  const c = fakeCapture();
+  const sha = JSON.parse(fs.readFileSync(path.join(c.cap, "capture.json"), "utf8")).sha;
+  const state = `{"last_captured_sha": "${sha}", "snapshot_id": "2026-12-17-${sha.slice(0, 10)}"}\n`;
+  fs.writeFileSync(c.state, state);
+  const r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), `2026-12-17-${sha.slice(0, 10)}`);
+  assert.match(r.stderr, /already published/);
+  assert.deepEqual(fs.readdirSync(path.join(c.site, "snapshots")), [], "no new snapshot dir");
+  assert.equal(fs.readFileSync(c.state, "utf8"), state, "state untouched");
+});
+
+test("publish is idempotent per SHA: a snapshot dir for the SHA exists (state moved on) -> that id, exit 0", () => {
+  const c = fakeCapture();
+  const sha = JSON.parse(fs.readFileSync(path.join(c.cap, "capture.json"), "utf8")).sha;
+  fs.mkdirSync(path.join(c.site, "snapshots", `2026-12-16-${sha.slice(0, 10)}`));
+  const r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), `2026-12-16-${sha.slice(0, 10)}`);
+  assert.deepEqual(fs.readdirSync(path.join(c.site, "snapshots")), [`2026-12-16-${sha.slice(0, 10)}`]);
+});
+
+test("a rolled-back state is repointed at the SHA's existing snapshot, so the schedule stops re-capturing it (#57)", () => {
+  const c = fakeCapture();
+  const sha = JSON.parse(fs.readFileSync(path.join(c.cap, "capture.json"), "utf8")).sha;
+  const sid = `2026-12-16-${sha.slice(0, 10)}`;
+  fs.mkdirSync(path.join(c.site, "snapshots", sid));
+  fs.writeFileSync(path.join(c.site, "snapshots", sid, "meta.json"), JSON.stringify({ stats: { pairs: 7 } }));
+  fs.writeFileSync(c.state, JSON.stringify({ last_captured_sha: "f".repeat(40), snapshot_id: "2026-12-15-ffffffffff", last_full_pt_day: "2026-12-15" }));
+  const r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout.trim(), sid);
+  const st = JSON.parse(fs.readFileSync(c.state, "utf8"));
+  assert.equal(st.last_captured_sha, sha);
+  assert.equal(st.snapshot_id, sid);
+  assert.deepEqual(st.stats, { pairs: 7 });
+  assert.equal(st.last_full_pt_day, "2026-12-15", "other state fields kept");
+  assert.deepEqual(fs.readdirSync(path.join(c.site, "snapshots")), [sid], "no new snapshot");
+});
+
+test("publish twice on one capture dir: one snapshot, same id, exit 0 both times",
+  { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
+  const c = fakeCapture();
+  const a = publish(c), b = publish(c);
+  assert.equal(a.status, 0, a.stderr);
+  assert.equal(b.status, 0, b.stderr);
+  assert.equal(b.stdout.trim(), a.stdout.trim());
+  assert.equal(fs.readdirSync(path.join(c.site, "snapshots")).length, 1);
+});
+
+test("--recapture (force_capture) of an archived SHA publishes as -r2 instead of being dropped (#49)",
   { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
   const c = fakeCapture();
   const first = publish(c);
   assert.equal(first.status, 0, first.stderr);
   const sid = first.stdout.trim();
-  const again = publish(c);
+  const again = publish(c, ["--recapture"]);
   assert.equal(again.status, 0, `second publish of the same SHA must not fail:\n${again.stderr}`);
   assert.equal(again.stdout.trim(), `${sid}-r2`);
   assert.equal(JSON.parse(fs.readFileSync(c.state, "utf8")).snapshot_id, `${sid}-r2`);
