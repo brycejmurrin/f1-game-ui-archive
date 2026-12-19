@@ -259,3 +259,20 @@ test("patchPage: only the open screen with a floor gets it (photostudiocircuit),
   await retry.waitForFunction(() => true, null, { timeout: 90000 });
   assert.deepEqual(got, [180000, 15000, 360000]);
 });
+
+test("tagScreenOpens: an archive recipe screen keeps its own id while it runs its parent's open() (watch read as title, run 50502125592)", async () => {
+  const parent = { id: "title", open: async () => {} };
+  const recipe = { id: "watch", open: async (p) => { await parent.open(p); p.inner = p.__archiveScreen; } };
+  const screens = tagScreenOpens([parent, recipe]);
+  const p = {};
+  await screens[1].open(p);
+  assert.equal(p.inner, "watch", "the parent's open inside the recipe does not relabel the page");
+  assert.equal(p.__archiveScreen, "watch"); assert.equal(p.__archiveOpening, 0);
+  await screens[0].open(p);
+  assert.equal(p.__archiveScreen, "title", "the next screen's own open labels it again");
+  const bad = tagScreenOpens([{ id: "x", open: async () => { throw new Error("route broke"); } }]);
+  await assert.rejects(bad[0].open(p), /route broke/);
+  assert.equal(p.__archiveOpening, 0, "a failed open does not leave the page marked as opening");
+  await screens[0].open(p);
+  assert.equal(p.__archiveScreen, "title");
+});

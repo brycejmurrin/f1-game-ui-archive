@@ -483,3 +483,16 @@ test("config: the race-view tuners freeze their scene; datalive has a done selec
   assert.equal(readinessFor(cfg, "photostudiocircuit", 2).open_timeout_ms, 360000, "the retry pass scales it like every budget");
   assert.equal(readinessFor(cfg, "title").open_timeout_ms, 0);
 });
+
+test("freeze_scene screens: a visor outline over a black world (scene luma 15-20) is not drawn; real frames are (run 50502125592)", () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8")).readiness;
+  for (const s of ["cameratuner", "lightingtuner", "lightingtunerfly", "flybyeditor", "photocontrols", "pausephoto"]) {
+    const spec = readinessFor(cfg, s);
+    assert.equal(spec.freeze_scene, true, s);
+    for (const [blackPct, luma] of [[71.3, 16.4], [73.7, 15.1], [53.2, 18.3], [65.6, 19.5]]) assert.equal(judgeScene({ points: 400, blackPct, luma }, spec).ok, false, `${s} ${luma}`);
+    for (const [blackPct, luma] of [[10.6, 45.7], [31.7, 45.9], [24.7, 64.8]]) assert.equal(judgeScene({ points: 400, blackPct, luma }, spec).ok, true, `${s} ${luma}`);
+  }
+  assert.equal(readinessFor(cfg, "photostudio").scene_min_luma, 12, "not a frozen race view: default");
+  const w = readinessFor(cfg, "watch");
+  assert.equal(w.ready_selector, '#dh-panel:not([aria-busy="true"])'); assert.ok(w.max_ms >= 60000);
+});

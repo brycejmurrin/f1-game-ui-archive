@@ -209,15 +209,25 @@ const OWN_FNS = new Set(["passRotateGate", "undoShotState", "settleForShot", "se
   "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
 
 /** Wrap each catalog screen's open() so the page knows which screen is opening, and when
- *  (readiness: per-screen budgets, ready time measured from open()). Idempotent. */
+ *  (readiness: per-screen budgets, ready time measured from open()). Idempotent. The OUTERMOST
+ *  open wins: an archive recipe screen (extra-screens.mjs) runs its parent's open() inside its
+ *  own, and that inner call used to relabel the page as the parent (watch read as title, so it
+ *  got title's 15 s budget: run 50502125592). */
 export function tagScreenOpens(screens) {
   for (const s of screens) {
     if (!s || s.__archiveTagged || typeof s.open !== "function") continue;
     const orig = s.open;
     s.__archiveTagged = true;
     s.open = function (p, ...r) {
-      if (p && typeof p === "object") { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); }
-      return orig.call(this, p, ...r);
+      if (!p || typeof p !== "object") return orig.call(this, p, ...r);
+      if (!p.__archiveOpening) { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); }
+      p.__archiveOpening = (p.__archiveOpening || 0) + 1;
+      const done = () => { p.__archiveOpening = Math.max(0, (p.__archiveOpening || 1) - 1); };
+      let out;
+      try { out = orig.call(this, p, ...r); } catch (e) { done(); throw e; }
+      if (out && typeof out.then === "function") return out.then((v) => { done(); return v; }, (e) => { done(); throw e; });
+      done();
+      return out;
     };
   }
   return screens;
@@ -474,5 +484,6 @@ if (cfg) {
     const ms = await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href);
     const { injectScreens } = await import("./extra-screens.mjs");
     injectScreens(ms.SCREENS, cfg.extraScreens);
+    if (cfg.shotState) tagScreenOpens(ms.SCREENS);   // the recipes too (tagged above before they existed)
   }
 }
