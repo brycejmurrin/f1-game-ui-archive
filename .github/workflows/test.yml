@@ -36,7 +36,7 @@ jobs:
       - run: node --test tests/*.test.mjs
       - run: python3 -m py_compile scripts/*.py scripts/capture/*.py
       - name: Config parses
-        run: node -e "JSON.parse(require('fs').readFileSync('config/capture.json','utf8'))"
+        run: node -e "for (const f of ['config/capture.json','config/extra-screens.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"
 
   # The real-browser self-test is slow and flaky, so a PR runs it only when it changes
   # capture code. Push to main and workflow_dispatch always run it. When it doesn't run, the

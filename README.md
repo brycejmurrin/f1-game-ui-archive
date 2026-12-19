@@ -31,9 +31,10 @@ scripts/build-snapshot-diff.py What changed since the previous snapshot: per scr
 config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
 scripts/ui-lint.py            Agent CLI: UI lint pass/fail for one capture, or new/fixed vs a baseline
 scripts/build-lint-page.py    Builds a snapshot's UI lint page + summary (diff vs previous, thumbnails)
-scripts/capture/              capture.mjs (shoot), hook.mjs, lint.mjs (UI lint rules), plan.mjs,
+scripts/capture/              capture.mjs (shoot), hook.mjs, extra-screens.mjs (recipe screens), lint.mjs (UI lint rules), plan.mjs,
                               publish.py (build snapshot), stability.py
 config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
+config/extra-screens.json     Archive recipe screens f1-game's catalog never shoots (UI clicks from a catalog screen)
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
@@ -305,6 +306,12 @@ python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: p
 ```
 
 Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Flow-map edges come from f1-game's own `SCREENS` catalog at that SHA: `scripts/capture/flow-edges.mjs` reads each screen's `open()` route as steps and links a screen to the one whose route is its longest prefix (one route per screen, so a spanning tree of nodes - 1 edges; the hand-made seed also drew back edges); the capture exits 3 when the catalog is missing or too few routes read (`tool_contract.flow_edges`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
+
+### Extra screens (archive recipes)
+
+f1-game's catalog never shoots most title doors, the pause menu's other doors and folds, the select screen's chips, the career hub's doors or the live HUD (review #75). `config/extra-screens.json` describes those 23 screens as **recipes**: start from a catalog screen (`from`, its own `open()` route), click real controls (selectors from f1-game's `index.html` and `js/ui/*`), wait for `ready`. `scripts/capture/extra-screens.mjs` turns each into a `SCREENS` entry and `hook.mjs` appends them at capture time (as it does extra viewports), so layout-audit shoots them in every cell like its own screens. They are in `plan.mjs`'s catalog (planned by root), batched by `batches.mjs`, merged, published, and drawn in the flow map as real nodes with an edge from their start screen (trigger = the door, e.g. `#mb-daily`, which replaces flow map v2's ghost door). f1-game is never edited.
+
+A recipe **never fails a capture**. A selector id that is in neither `index.html` nor `js/**`, or a start screen gone from the catalog, drops that screen before shooting; a step or readiness wait that times out skips the cell with `recipe broken: <id> step N (...)`. Either way it lands in `capture.json` `extra_screens.broken` (and `meta.json` `capture.extra_screens`), so a game change shows up as a broken recipe instead of a red run or a silently missing screen. `only: "touch" | "fine" | "landscape" | "portrait"` screens (USE AS CONTROLLER on phones, PHONE CONTROLLER on desktop, the live HUD, which waits behind the rotate prompt in portrait) are `not_applicable` in the other cells. `--no-extra` turns them off. Tests: `tests/extra-screens.test.mjs`; samples: `docs/extra-screens/`.
 
 ## UI lint
 

@@ -15,6 +15,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mergeExtra } from "./extra-screens.mjs";
 
 const HUD = "hudmock";
 const isHud = (screen) => screen === HUD || String(screen).startsWith(`${HUD}-`);
@@ -53,6 +54,7 @@ export function mergeSummaries(parts) {
     catalog: [...new Set(parts.flatMap((p) => p.catalog || []))],
     started_at: parts.map((p) => p.started_at).filter(Boolean).sort()[0] ?? first.started_at,
     selection: mergeSelection(parts.map((p) => p.selection ?? null)),
+    extra_screens: mergeExtra(parts.map((p) => p.extra_screens ?? null)),
     parts: Object.fromEntries(parts.map((p, i) => [p._part || p._form || String(i), { seconds: p.seconds || 0, hud_seconds: p.hud?.seconds ?? null, shots: p.shots || 0 }])),
   };
 }

@@ -19,6 +19,8 @@
 //   - anything else (index.html, other css, a js/ file no container lists, locales, fonts,
 //     icons, ...) re-shoots everything: it is shared.
 //   - a screen whose root is not a known container is always re-shot.
+//   - archive recipe screens (config/extra-screens.json, extra-screens.mjs) are in the catalog and
+//     planned the same way, by their root (--no-extra leaves them out).
 //   - safety net (#5 §5 item 5): the first capture after 00:00 Pacific each day is a full
 //     capture whatever changed, so a DOM-ownership mapping gap cannot hide a change for more
 //     than a day. "First" = the last FULL capture in --state (default state/last-capture.json,
@@ -28,6 +30,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import * as extras from "./extra-screens.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const PT_ZONE = "America/Los_Angeles";
@@ -133,6 +136,15 @@ export function plan(changed, screens, baseline, { full = false, daily = null } 
   return { mode: list.length === all.length ? "all" : (list.length ? "some" : "none"), screens: list, reasons };
 }
 
+/** {id, root} of the recipe screens this checkout can run (extra-screens.mjs checkRecipes). */
+export function extraPlanScreens(f1, screens, file = extras.DEFAULT_CONFIG) {
+  let doc;
+  try { doc = extras.loadExtras(file); } catch { return []; }
+  if (extras.validateConfig(doc).length) return [];
+  const { ok } = extras.checkRecipes(doc.screens, { catalog: screens.map((s) => s.id), ids: extras.knownIds(f1) });
+  return extras.planScreens(ok, screens);
+}
+
 async function main() {
   const argv = process.argv.slice(2);
   const get = (k) => { const i = argv.findIndex((a) => a === k || a.startsWith(k + "=")); if (i < 0) return null; return argv[i].includes("=") ? argv[i].split("=").slice(1).join("=") : argv[i + 1]; };
@@ -149,6 +161,8 @@ async function main() {
   const changed = changedText ? readChanged(changedText) : [];
   const fullReason = argv.includes("--full") || !changedPath || (changedText && detectorFullReason(changedText));
   const screens = ms.SCREENS.map((s) => ({ id: s.id, root: s.root }));
+  // Archive recipe screens (config/extra-screens.json) are planned like catalog screens, by root.
+  if (!argv.includes("--no-extra")) screens.push(...extraPlanScreens(f1, screens));
   const out = plan(changed, screens, baseline, { full: fullReason || false, daily: dailyFullReason(state, now) });
   const doc = { ...out, full: out.mode === "all", pt_day: ptDate(now), catalog: screens.map((s) => s.id) };
   process.stdout.write(JSON.stringify(doc, null, 1) + "\n");

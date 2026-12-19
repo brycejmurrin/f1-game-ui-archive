@@ -18,6 +18,8 @@
 //   4. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
 //      archive checks in lint.mjs run in the page and land in <gallery>/lint/<cell>.json.
 //      Read-only and best effort: a lint failure is recorded, never fails the shot.
+//   5. extra screens (cfg.extraScreens): config/extra-screens.json recipes appended to SCREENS
+//      (extra-screens.mjs injectScreens), so the gallery shoots them like catalog screens.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
@@ -298,5 +300,12 @@ if (cfg) {
       if (ms.VIEWPORTS.some(([n]) => n === v.name)) continue;
       ms.VIEWPORTS.push([v.name, v.context, v.why, v.insets, v.mark]);
     }
+  }
+  // 5. archive recipe screens (config/extra-screens.json, extra-screens.mjs): appended to SCREENS
+  //    the same way, each on its catalog parent's open() route plus UI clicks.
+  if (cfg.extraScreens?.length) {
+    const ms = await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href);
+    const { injectScreens } = await import("./extra-screens.mjs");
+    injectScreens(ms.SCREENS, cfg.extraScreens);
   }
 }
