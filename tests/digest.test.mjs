@@ -1,0 +1,158 @@
+// node --test tests/*.test.mjs — review tools (review-digest.py, review-compare.py, review-crop.py) on a
+// two-snapshot fixture site. Spawns python3 with Pillow + numpy (as the capture job has).
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPTS = path.join(ROOT, "scripts");
+const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
+
+function run(args, opts = {}) {
+  const r = spawnSync("python3", args, { encoding: "utf8", env: PYENV, ...opts });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  return r.stdout;
+}
+
+/** Fixture site: snapshot A (older) and B (newer). In B: "settings" has a red box drawn on it, "title" is
+ * pixel-identical but re-encoded (different bytes), "garage" is new, "old-screen" is gone, cell bryce/portrait
+ * is new; A has cells (default+bryce/desktop) that B did not capture. Optional lint.json / diff.json in B. */
+function fixture({ lint = true } = {}) {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "digest-site-"));
+  run(["-c", `
+import hashlib, io, json, os, sys
+from PIL import Image, ImageDraw
+site = sys.argv[1]; lint = sys.argv[2] == "1"
+store = os.path.join(site, "assets"); os.makedirs(store)
+def put(im, q=80):
+    b = io.BytesIO(); im.save(b, "WEBP", quality=q); b = b.getvalue()
+    n = hashlib.sha256(b).hexdigest() + ".webp"
+    open(os.path.join(store, n), "wb").write(b); return "../../../assets/" + n
+def screen(color, box=False, size=(852, 393)):
+    im = Image.new("RGB", size, color)
+    d = ImageDraw.Draw(im); d.rectangle([20, 20, 200, 80], fill=(255, 255, 255))
+    if box: d.rectangle([600, 200, 800, 380], fill=(255, 0, 0))
+    return im
+def pair(scr, vp, a, b, order):
+    return {"screen": scr, "label": scr.title(), "area": "Main", "viewport": vp, "order": order, "pctChanged": 5.0,
+            "img": {"default": a, "bryce": b, "defaultThumb": a, "bryceThumb": b}}
+def snap(sid, commit, pairs, singles, extra=None):
+    d = os.path.join(site, "snapshots", sid); os.makedirs(os.path.join(d, "compare"))
+    json.dump({"snapshot_id": sid, "sha": sid[11:] * 4, "commit_date_utc": commit, "commit_subject": "x"}, open(os.path.join(d, "meta.json"), "w"))
+    data = {"pairs": pairs, "singles": singles}
+    open(os.path.join(d, "compare", "index.html"), "w").write(
+        '<html><script id="apex-data" type="application/json">' + json.dumps(data) + '</script></html>')
+    for rel, doc in (extra or {}).items():
+        os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True); json.dump(doc, open(os.path.join(d, rel), "w"))
+gray, blue = (60, 60, 70), (20, 40, 90)
+snap("2026-12-18-aaaaaaaaaa", "2026-12-18T01:00:00Z", [
+    pair("title", "landscape", put(screen(gray)), put(screen(gray)), 0),
+    pair("settings", "landscape", put(screen(blue)), put(screen(blue)), 1),
+    pair("old-screen", "landscape", put(screen(gray)), put(screen(gray)), 2),
+    pair("title", "desktop", put(screen(gray, size=(640, 400))), put(screen(gray, size=(640, 400))), 0),
+], [])
+extra = {"lint/lint.json": {"findings": [{"screen": "settings", "rule": "overlap", "message": "button overlaps title"}]},
+         "diff/diff.json": {"screens": {"settings": {"pct": 4.2}}}} if lint else None
+snap("2026-12-18-bbbbbbbbbb", "2026-12-18T09:00:00Z", [
+    pair("title", "landscape", put(screen(gray), q=95), put(screen(gray), q=95), 0),
+    pair("settings", "landscape", put(screen(blue, box=True)), put(screen(blue)), 1),
+    pair("garage", "landscape", put(screen(blue)), put(screen(blue)), 3),
+], [{"screen": "title", "label": "Title", "area": "Main", "viewport": "portrait", "order": 0, "single": "bryce",
+     "img": {"bryceThumb": put(screen(gray, size=(393, 852)))}}], extra)
+`, site, lint ? "1" : "0"]);
+  return site;
+}
+
+test("review-digest: changed / new / same / gone per screen and cell, sheets, lint + diff feature-detect", () => {
+  const site = fixture();
+  const out = run([path.join(SCRIPTS, "review-digest.py"), "--all", "--site", site]);
+  assert.match(out, /2026-12-18-aaaaaaaaaa: First snapshot/);
+  const dir = path.join(site, "snapshots", "2026-12-18-bbbbbbbbbb", "digest");
+  const d = JSON.parse(fs.readFileSync(path.join(dir, "digest.json"), "utf8"));
+  assert.equal(d.previous, "2026-12-18-aaaaaaaaaa");
+  const s = d.screens;
+  assert.equal(s.settings.status, "changed");
+  assert.equal(s.settings.cells["default/landscape"].status, "changed");
+  assert.equal(s.settings.cells["bryce/landscape"].status, "same", "bryce image did not change");
+  const c = s.settings.cells["default/landscape"];
+  assert.ok(c.pct > 5 && c.pct < 20, `pct ${c.pct}`);
+  assert.ok(c.bbox[0] > 0.6 && c.bbox[1] > 0.4, `bbox ${c.bbox}`);
+  assert.match(c.url, /^https:\/\/brycejmurrin\.github\.io\/f1-game-ui-archive\/assets\/[0-9a-f]{64}\.webp$/);
+  assert.match(c.prev_url, /assets\/[0-9a-f]{64}\.webp$/);
+  assert.notEqual(c.hash, c.prev_hash);
+  assert.equal(s.title.status, "same", "re-encoded identical pixels are not a change");
+  assert.equal(s.title.cells["default/landscape"].prev_hash !== s.title.cells["default/landscape"].hash, true);
+  assert.deepEqual(s.title.new_cells, ["bryce/portrait"]);
+  assert.equal(s.garage.status, "new");
+  assert.deepEqual(d.removed.screens, ["old-screen"]);
+  assert.deepEqual(d.cells_not_captured, ["default/desktop", "bryce/desktop"], "an uncaptured cell is not reported as gone screens");
+  assert.equal(d.cells["bryce/portrait"].new_cell, true);
+  assert.equal(d.counts.changed_screens, 1);
+  assert.equal(d.counts.new_screens, 1);
+  // lint + diff from other workers
+  assert.equal(d.sources.lint, "lint/lint.json");
+  assert.equal(s.settings.lint[0].rule, "overlap");
+  assert.equal(d.sources.diff, "diff/diff.json");
+  assert.equal(s.settings.diff[0].pct, 4.2);
+  // sheets: changed first, then new; phone-width JPEG
+  const sheets = d.cells["default/landscape"].sheets;
+  assert.equal(sheets.length, 1);
+  assert.deepEqual(sheets[0].screens, ["settings", "garage"]);
+  const size = JSON.parse(run(["-c", "import sys,json; from PIL import Image; im=Image.open(sys.argv[1]); print(json.dumps([im.format, *im.size]))",
+    path.join(dir, sheets[0].file)]));
+  assert.deepEqual(size.slice(0, 2), ["JPEG", 1179]);
+  assert.deepEqual(d.cells["bryce/landscape"].sheets.map((x) => x.screens), [["garage"]]);
+  const md = fs.readFileSync(path.join(dir, "digest.md"), "utf8");
+  assert.match(md, /1 of 3 screens changed vs 2026-12-18-aaaaaaaaaa; biggest: settings [\d.]+% \(default\/landscape\); 1 new screens; 1 screens gone; new cells bryce\/portrait; not captured this time: default\/desktop, bryce\/desktop\./);
+  assert.match(md, /Lint: 1 findings/);
+  assert.match(md, /settings: button overlaps title/);
+  assert.match(fs.readFileSync(path.join(dir, "index.html"), "utf8"), /sheets\/default-landscape-1\.jpg/);
+});
+
+test("review-digest without lint/diff files says so; a re-run replaces digest/", () => {
+  const site = fixture({ lint: false });
+  const sid = path.join(site, "snapshots", "2026-12-18-bbbbbbbbbb");
+  fs.mkdirSync(path.join(sid, "digest", "sheets"), { recursive: true });
+  fs.writeFileSync(path.join(sid, "digest", "sheets", "stale.jpg"), "x");
+  run([path.join(SCRIPTS, "review-digest.py"), sid]);
+  const d = JSON.parse(fs.readFileSync(path.join(sid, "digest", "digest.json"), "utf8"));
+  assert.deepEqual(d.sources, { lint: null, diff: null });
+  assert.equal(d.screens.settings.lint, undefined);
+  assert.ok(!fs.existsSync(path.join(sid, "digest", "sheets", "stale.jpg")));
+  assert.match(fs.readFileSync(path.join(sid, "digest", "digest.md"), "utf8"), /no lint\.json/);
+});
+
+test("review-compare lists changes between two arbitrary snapshots and writes a side-by-side sheet", () => {
+  const site = fixture();
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), "cmp-"));
+  const txt = run([path.join(SCRIPTS, "review-compare.py"), "2026-12-18-aaaaaaaaaa", "2026-12-18-bbbbbbbbbb", "--site", site, "--out", out]);
+  assert.match(txt, /1 changed, 3 new, 2 gone/);
+  assert.match(txt.split("\n")[1], /changed .*default\/landscape\s+settings/, "biggest change listed first");
+  assert.ok(fs.existsSync(path.join(out, "compare-1.jpg")));
+  const js = JSON.parse(run([path.join(SCRIPTS, "review-compare.py"), "2026-12-18-aaaaaaaaaa", "2026-12-18-bbbbbbbbbb",
+    "--site", site, "--screen", "settings", "--json", "--out", out]));
+  assert.deepEqual(js.map((r) => [r.cell, r.status]), [["default/landscape", "changed"], ["bryce/landscape", "same"]]);
+  assert.match(js[0].url_a, /assets\/[0-9a-f]{64}\.webp$/);
+});
+
+test("review-crop cuts a fractional box at full resolution", () => {
+  const site = fixture();
+  const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "crop-")), "c.png");
+  const txt = run([path.join(SCRIPTS, "review-crop.py"), "2026-12-18-bbbbbbbbbb", "settings", "default/landscape",
+    "--box", "0.5,0.5,1,1", "--out", out, "--site", site]);
+  assert.match(txt, /426x197/);
+  assert.ok(fs.existsSync(out));
+});
+
+test("landing page links a snapshot's digest only when it has one", () => {
+  const site = fixture();
+  run([path.join(SCRIPTS, "review-digest.py"), "2026-12-18-bbbbbbbbbb", "--site", site]);
+  run([path.join(SCRIPTS, "build-archive-index.py"), "--site", site]);
+  const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
+  assert.match(html, /snapshots\/2026-12-18-bbbbbbbbbb\/digest\//);
+  assert.doesNotMatch(html, /snapshots\/2026-12-18-aaaaaaaaaa\/digest\//);
+});

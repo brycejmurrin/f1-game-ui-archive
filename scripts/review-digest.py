@@ -1,0 +1,287 @@
+#!/usr/bin/env python3
+"""Write a review digest for one archive snapshot: what changed since the previous snapshot, cheap to read.
+
+  python3 scripts/review-digest.py SNAPSHOT [--site site] [--prev ID|none] [--per-sheet 12] [--max-sheets 3]
+  python3 scripts/review-digest.py --all [--site site]      # backfill every snapshot (oldest first)
+
+SNAPSHOT is an id (2026-12-18-b6020dde34) or a path to site/snapshots/<id>. Writes site/snapshots/<id>/digest/:
+  digest.md      short human summary (start here)
+  digest.json    per screen id: cells, content hashes, status vs previous (new/changed/same), % changed,
+                 bbox of the change, image URLs (current + previous), lint findings and snapshot-diff data
+                 when those workers' files exist in the snapshot
+  sheets/*.jpg   contact sheets of the new/changed screens per cell (profile/viewport), ~12 labelled
+                 screens per 1179px-wide image (iPhone width at 3x), biggest change first, change outlined red
+  index.html     the summary + sheets as a phone page
+
+publish.py runs it for every new snapshot. Pillow + numpy. Re-runnable: replaces digest/ wholesale.
+"""
+import argparse, datetime, glob, html, json, os, shutil, sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import review_lib as rl  # noqa: E402
+
+
+def find_extra(snap, name):
+    """Feature-detect another worker's output (lint.json, diff.json) anywhere in the snapshot but digest/."""
+    hits = sorted(p for p in glob.glob(os.path.join(snap, "**", name), recursive=True)
+                  if os.sep + "digest" + os.sep not in p)
+    for p in hits:
+        try:
+            with open(p) as f:
+                return os.path.relpath(p, snap), json.load(f)
+        except (OSError, ValueError):
+            continue
+    return None, None
+
+
+def by_screen(doc, list_keys=("findings", "issues", "results", "screens", "items")):
+    """Group a lint/diff document's records by screen id. Accepts a list of records, {key: [records]},
+    or {key: {screen_id: data}}; a record names its screen as screen / screen_id / screenId / id."""
+    out = {}
+    if isinstance(doc, dict):
+        for k in list_keys:
+            if k in doc:
+                doc = doc[k]
+                break
+    if isinstance(doc, dict):
+        for sid, v in doc.items():
+            out.setdefault(sid, []).extend(v if isinstance(v, list) else [v])
+        return out
+    for r in doc if isinstance(doc, list) else []:
+        if isinstance(r, dict):
+            sid = r.get("screen") or r.get("screen_id") or r.get("screenId") or r.get("id")
+            if isinstance(sid, str):
+                out.setdefault(sid.split("__")[0], []).append(r)
+    return out
+
+
+def caption(res):
+    if res["status"] == "new":
+        return "new"
+    if res["pct"] is None:
+        return "changed (not measured)"
+    return f"{res['pct']}% changed"
+
+
+def build(site, sid, prev_id=None, per_sheet=12, max_sheets=3, now=None):
+    snap = os.path.join(site, "snapshots", sid)
+    with open(os.path.join(snap, "meta.json")) as f:
+        meta = json.load(f)
+    cur = rl.snapshot_images(site, sid)
+    prev = rl.snapshot_images(site, prev_id) if prev_id else {}
+    res, removed = rl.compare_images(cur, prev)
+    out_dir = os.path.join(snap, "digest")
+    shutil.rmtree(out_dir, ignore_errors=True)
+    os.makedirs(out_dir)
+
+    lint_src, lint_doc = find_extra(snap, "lint.json")
+    diff_src, diff_doc = find_extra(snap, "diff.json")
+    lint = by_screen(lint_doc) if lint_doc is not None else {}
+    sdiff = by_screen(diff_doc) if diff_doc is not None else {}
+
+    cells_cur = rl.cells_sorted(k[1] for k in cur)
+    cells_prev = set(k[1] for k in prev)
+    sheets_meta = {}
+    for cell in cells_cur:
+        items = [(cur[k], res[k]) for k in cur if k[1] == cell and res[k]["status"] != "same"]
+        items.sort(key=lambda t: (t[1]["status"] == "new", -(t[1]["pct"] if t[1]["pct"] is not None else 101), t[0]["order"], t[0]["screen"]))
+        title = f"{sid[11:]} · {cell} · " + (f"vs {prev_id[11:]}" if prev_id else "first snapshot")
+        # A first snapshot has nothing to compare: one overview sheet per cell is enough.
+        cap = max_sheets if prev_id else min(max_sheets, 1)
+        sheets = rl.contact_sheets([(r, caption(x), x["bbox"]) for r, x in items], title, per_sheet, cap)
+        files = []
+        start = 0
+        for i, (im, n) in enumerate(sheets):
+            name = f"sheets/{cell.replace('/', '-')}-{i + 1}.jpg"
+            rl.save_jpeg(im, os.path.join(out_dir, name))
+            files.append({"file": name, "url": f"{rl.PAGES_BASE}snapshots/{sid}/digest/{name}",
+                          "screens": [r["screen"] for r, _ in items[start:start + n]]})
+            start += n
+        sheets_meta[cell] = {"images": sum(1 for k in cur if k[1] == cell),
+                             "changed": sum(1 for _, x in items if x["status"] == "changed"),
+                             "new": sum(1 for _, x in items if x["status"] == "new"),
+                             "new_cell": bool(prev_id) and cell not in cells_prev,
+                             "sheets": files, "not_on_sheets": [r["screen"] for r, _ in items[start:]]}
+
+    screens = {}
+    for (scr, cell), r in sorted(cur.items(), key=lambda kv: (kv[1]["order"], kv[0][0])):
+        x = res[(scr, cell)]
+        s = screens.setdefault(scr, {"label": r["label"], "area": r["area"], "status": "same", "max_pct": 0.0, "cells": {}})
+        p = x["prev"] or {}
+        s["cells"][cell] = {
+            "status": x["status"], "pct": x["pct"], "bbox": x["bbox"], "hash": r["hash"], "url": r["url"],
+            "local": os.path.relpath(r["local"], os.path.dirname(site)) if r["local"] else None,
+            "thumb_only": r["thumb_only"], "prev_hash": p.get("hash"), "prev_url": p.get("url"),
+            "default_vs_bryce_pct": r.get("pair_pct"),
+        }
+        if x["pct"] is not None and x["pct"] > s["max_pct"]:
+            s["max_pct"], s["max_cell"] = x["pct"], cell
+    for scr, s in screens.items():
+        st = [c["status"] for c in s["cells"].values()]
+        # new: no cell existed before; changed: some cell's pixels changed; a screen that only gained cells stays same
+        s["status"] = "new" if all(x == "new" for x in st) else "changed" if "changed" in st else "same"
+        s["new_cells"] = [c for c, v in s["cells"].items() if v["status"] == "new"] if s["status"] != "new" else []
+        s["changed"] = s["status"] != "same"
+        if scr in lint:
+            s["lint"] = lint[scr]
+        if scr in sdiff:
+            s["diff"] = sdiff[scr]
+    gone = {}
+    for scr, cell in removed:
+        gone.setdefault(scr, []).append(cell)
+    removed_screens = sorted(s for s in gone if s not in screens)
+
+    n_changed = sum(1 for s in screens.values() if s["status"] == "changed")
+    n_new = sum(1 for s in screens.values() if s["status"] == "new")
+    now = now or datetime.datetime.now(datetime.timezone.utc)
+    digest = {
+        "snapshot": sid, "previous": prev_id, "sha": meta.get("sha"), "commit_subject": meta.get("commit_subject"),
+        "captured_at_pt": meta.get("captured_at_pt"), "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "pages": f"{rl.PAGES_BASE}snapshots/{sid}/", "compare": f"{rl.PAGES_BASE}snapshots/{sid}/compare/",
+        "method": {"threshold": rl.THRESHOLD, "measure_dim": rl.MEASURE_DIM, "min_pct": rl.MIN_PCT,
+                   "bbox": "fractions [x0, y0, x1, y1] of the image"},
+        "counts": {"screens": len(screens), "images": len(cur), "changed_screens": n_changed, "new_screens": n_new,
+                   "same_screens": len(screens) - n_changed - n_new, "removed_screens": len(removed_screens),
+                   "removed_images": len(removed)},
+        "sources": {"lint": lint_src, "diff": diff_src},
+        "cells": sheets_meta,
+        "removed": {"screens": removed_screens, "images": [f"{s}|{c}" for s, c in removed]},
+        "cells_not_captured": rl.missing_cells(cur, prev),
+        "screens": screens,
+    }
+    with open(os.path.join(out_dir, "digest.json"), "w") as f:
+        json.dump(digest, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+    md = summary_md(digest)
+    with open(os.path.join(out_dir, "digest.md"), "w") as f:
+        f.write(md)
+    with open(os.path.join(out_dir, "index.html"), "w") as f:
+        f.write(page(digest))
+    return digest
+
+
+def top_changes(d, n=10):
+    rows = []
+    for scr, s in d["screens"].items():
+        for cell, c in s["cells"].items():
+            if c["status"] == "changed":
+                rows.append((c["pct"] if c["pct"] is not None else 101, scr, cell))
+    return sorted(rows, key=lambda r: (-r[0], r[1], r[2]))[:n]
+
+
+def headline(d):
+    c = d["counts"]
+    if not d["previous"]:
+        return f"First snapshot: {c['screens']} screens, {c['images']} images. Nothing to compare against."
+    bits = [f"{c['changed_screens']} of {c['screens']} screens changed vs {d['previous']}"]
+    top = top_changes(d, 1)
+    if top:
+        pct, scr, cell = top[0]
+        bits.append(f"biggest: {scr} {'?' if pct > 100 else pct}% ({cell})")
+    if c["new_screens"]:
+        bits.append(f"{c['new_screens']} new screens")
+    if c["removed_screens"]:
+        bits.append(f"{c['removed_screens']} screens gone")
+    new_cells = [k for k, v in d["cells"].items() if v["new_cell"]]
+    if new_cells:
+        bits.append("new cells " + ", ".join(new_cells))
+    if d.get("cells_not_captured"):
+        bits.append("not captured this time: " + ", ".join(d["cells_not_captured"]))
+    return "; ".join(bits) + "."
+
+
+def summary_md(d):
+    c = d["counts"]
+    L = [f"# Review digest · {d['snapshot']}", "",
+         headline(d), "",
+         f"- Compare site: {d['compare']}",
+         f"- Commit: `{(d.get('sha') or '')[:10]}` {d.get('commit_subject') or ''}",
+         f"- Previous snapshot: {d['previous'] or 'none'}",
+         f"- Images: {c['images']} across {len(d['cells'])} cells; screens new {c['new_screens']}, "
+         f"changed {c['changed_screens']}, same {c['same_screens']}, gone {c['removed_screens']}"]
+    lint_n = sum(len(s.get("lint", [])) for s in d["screens"].values())
+    L.append(f"- Lint: {lint_n} findings from `{d['sources']['lint']}`" if d["sources"]["lint"] else "- Lint: no lint.json in this snapshot")
+    if d["sources"]["diff"]:
+        L.append(f"- Snapshot-diff data: `{d['sources']['diff']}` (per-screen under `screens.<id>.diff`)")
+    top = top_changes(d)
+    if top:
+        L += ["", "## Biggest changes", "", "| screen | cell | % changed |", "|---|---|---|"]
+        L += [f"| {scr} | {cell} | {'?' if pct > 100 else pct} |" for pct, scr, cell in top]
+    L += ["", "## Contact sheets", ""]
+    for cell, v in d["cells"].items():
+        tag = " (new cell)" if v["new_cell"] else ""
+        if not v["sheets"]:
+            L.append(f"- {cell}{tag}: no changes ({v['images']} images)")
+            continue
+        L.append(f"- {cell}{tag}: {v['changed']} changed, {v['new']} new of {v['images']}: " +
+                 ", ".join(f"[{s['file']}]({s['file']})" for s in v["sheets"]) +
+                 (f"; not on sheets: {', '.join(v['not_on_sheets'][:20])}{' …' if len(v['not_on_sheets']) > 20 else ''}" if v["not_on_sheets"] else ""))
+    if d["removed"]["screens"]:
+        g = d["removed"]["screens"]
+        L += ["", f"## Gone since previous ({len(g)})", "", ", ".join(g[:40]) + (f" … (+{len(g) - 40}, see digest.json)" if len(g) > 40 else "")]
+    if lint_n:
+        L += ["", "## Lint findings", ""]
+        for scr, s in d["screens"].items():
+            for f in s.get("lint", [])[:5]:
+                msg = f.get("message") or f.get("rule") or json.dumps(f)[:120] if isinstance(f, dict) else str(f)
+                L.append(f"- {scr}: {msg}")
+    return "\n".join(L) + "\n"
+
+
+def page(d):
+    e = html.escape
+    parts = []
+    for cell, v in d["cells"].items():
+        for s in v["sheets"]:
+            parts.append(f'<figure><a href="{e(s["file"])}"><img loading="lazy" src="{e(s["file"])}" alt="{e(cell)} contact sheet"></a>'
+                         f'<figcaption>{e(cell)} · {e(", ".join(s["screens"]))}</figcaption></figure>')
+    top = "".join(f"<li><b>{e(scr)}</b> · {e(cell)} · {'?' if pct > 100 else pct}%</li>" for pct, scr, cell in top_changes(d))
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<title>Review digest {e(d['snapshot'])}</title>
+<style>
+:root{{--bg:#0b0b0d;--text:#f2f2f4;--muted:#a0a0aa;--line:#2c2c33}}
+@media (prefers-color-scheme: light){{:root{{--bg:#f4f4f6;--text:#141417;--muted:#5b5b66;--line:#d6d6dc}}}}
+body{{margin:0;background:var(--bg);color:var(--text);font:15px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+ padding:env(safe-area-inset-top) max(12px,env(safe-area-inset-right)) env(safe-area-inset-bottom) max(12px,env(safe-area-inset-left))}}
+main{{max-width:1200px;margin:0 auto}} h1{{font-size:1.2rem;overflow-wrap:anywhere}} a{{color:#ff5a4f}}
+.meta{{color:var(--muted)}} figure{{margin:14px 0}} img{{width:100%;height:auto;display:block;border:1px solid var(--line);border-radius:8px}}
+figcaption{{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}} .grid{{display:grid;gap:8px}}
+@media (min-width:800px){{.grid{{grid-template-columns:1fr 1fr}}}}
+</style></head><body><main>
+<h1>Review digest · {e(d['snapshot'])}</h1>
+<p>{e(headline(d))}</p>
+<p class="meta"><a href="../compare/">Compare site</a> · <a href="digest.json">digest.json</a> · <a href="digest.md">digest.md</a> · <a href="../../../">Archive</a></p>
+{f"<h2>Biggest changes</h2><ol>{top}</ol>" if top else ""}
+<div class="grid">{"".join(parts) or "<p>No new or changed screens.</p>"}</div>
+</main></body></html>
+"""
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("snapshot", nargs="?")
+    ap.add_argument("--site", default=None)
+    ap.add_argument("--prev", default=None, help="previous snapshot id (default: the one before it; 'none' for no baseline)")
+    ap.add_argument("--per-sheet", type=int, default=12)
+    ap.add_argument("--max-sheets", type=int, default=3, help="contact sheets per cell (the rest are listed by name)")
+    ap.add_argument("--all", action="store_true", help="(re)build the digest of every snapshot")
+    args = ap.parse_args()
+    if args.all:
+        site = os.path.abspath(args.site or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site"))
+        ids = rl.snapshots_oldest_first(site)
+    elif args.snapshot:
+        site, sid, _ = rl.resolve_snapshot(args.snapshot, args.site)
+        ids = [sid]
+    else:
+        ap.error("give a SNAPSHOT or --all")
+    for sid in ids:
+        prev = None if args.prev == "none" else (args.prev or rl.previous_snapshot(site, sid))
+        d = build(site, sid, prev, args.per_sheet, args.max_sheets)
+        print(f"{sid}: {headline(d)}")
+
+
+if __name__ == "__main__":
+    main()

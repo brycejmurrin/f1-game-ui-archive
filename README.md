@@ -17,6 +17,9 @@ scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it a
 scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
+scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs the previous snapshot; see below)
+scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
+scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
 scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
 config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
 site/                         What GitHub Pages serves
@@ -29,6 +32,7 @@ site/                         What GitHub Pages serves
                               snapshots' compare/web/ into it on the Pages runner
   snapshots/<YYYY-MM-DD>-<sha>/
     meta.json                 Snapshot metadata
+    digest/                   Review digest: digest.md, digest.json, sheets/*.jpg, index.html (phone page)
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
     flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots get the same set
@@ -69,6 +73,47 @@ First end-to-end automated run: [run 50411148951](https://github.com/brycejmurri
 | Pages deploy (separate run) | `deploy-pages.yml` | 23 s | |
 
 Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (the portrait form added since) scales the capture line roughly linearly.
+
+## Review a snapshot with Claude
+
+Every snapshot has `site/snapshots/<id>/digest/`, written by `scripts/review-digest.py` (publish.py runs it;
+backfill or rebuild with `python3 scripts/review-digest.py --all`). It compares each image with the previous
+snapshot's image of the same screen and cell (cell = profile/viewport, e.g. `bryce/landscape`). Bryce: open
+**What Changed (Review Digest)** on the landing page. An agent with no other context runs this recipe:
+
+1. **Read `digest/digest.md`** (Pages: `https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/<id>/digest/digest.md`,
+   or the file in a checkout). Its first line says how many screens changed, the biggest change, new and
+   missing cells. The newest snapshot id is `site/history.json[0].id` (or `state/last-capture.json` `snapshot_id`).
+2. **Look at the contact sheets** it lists (`digest/sheets/<profile>-<viewport>-<n>.jpg`). Each is 1179 px wide
+   (iPhone width at 3x) with up to 12 labelled, numbered screens: changed screens first, biggest % first, then
+   new ones; the changed region is outlined red. Read the cells in the order the digest lists them; start with
+   `bryce/landscape` when present (Bryce plays on an iPhone 15, landscape). A sheet is one image read; at most
+   3 per cell, the rest are named in `not_on_sheets`.
+3. **Drill into `digest/digest.json`** for a screen: `screens.<id>.cells.<cell>` has `status`
+   (`new` / `changed` / `same`), `pct` (% of pixels changed vs the previous snapshot), `bbox` (changed region,
+   fractions `[x0, y0, x1, y1]`), `url` and `prev_url` (full images on Pages), `hash`/`prev_hash` (content
+   sha256), and `default_vs_bryce_pct`. `screens.<id>.lint` and `.diff` appear when the ui-lint / snapshot-diff
+   tools wrote `lint.json` / `diff.json` into the snapshot (`sources` says which file). `removed.screens` and
+   `cells_not_captured` say what is missing. Screens whose ids were renamed show as one gone + one new.
+4. **Fetch a crop** to check a detail at full resolution (images are stored at 1280 px longest side):
+   `python3 scripts/review-crop.py <id> <screen> <cell> --box 0.6,0.4,1,1 --scale 2 --out crop.png`
+   (`--box` takes the digest's `bbox` directly). Without a checkout, download `url` and crop it with Pillow:
+   `im.crop((x0*W, y0*H, x1*W, y1*H))`.
+5. **Compare any two snapshots** (not just neighbours):
+   `python3 scripts/review-compare.py <older-id> <newer-id> [--screen settings] [--cell bryce/landscape] [--json]`
+   prints the change list and writes `review-compare/<a>..<b>/compare-<n>.jpg` (A | B rows).
+6. **File a finding** as one issue per problem in this repo, label `review-flag`:
+   ```bash
+   gh api repos/brycejmurrin/f1-game-ui-archive/issues -f title="review-flag: <screen> <cell>: <what is wrong>" \
+     -f body="Snapshot <id> (f1-game <short sha>) · screen <screen> · cell <cell> · bbox <x0,y0,x1,y1>
+   Image: <url> (previous: <prev_url>) · digest: https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/<id>/digest/
+   What is wrong / expected: ...
+   Since: first seen in <id> (changed <pct>% vs <previous id>)" -f 'labels[]=review-flag'
+   ```
+   Search first (`gh api -X GET search/issues -f q='repo:brycejmurrin/f1-game-ui-archive label:review-flag <screen>'`)
+   and comment on an open issue for the same screen instead of filing a duplicate. Flag real UI defects
+   (clipped/overlapping text, unreadable contrast, wrong screen, broken layout, regressions vs the previous
+   snapshot), not rendering noise in the 3D background (it changes every capture; the red box often spans it).
 
 ## Adding a snapshot by hand
 

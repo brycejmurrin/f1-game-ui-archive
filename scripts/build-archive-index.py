@@ -145,6 +145,14 @@ def flow_link(sid, fm, key, tpl):
     return tpl.format(f"./snapshots/{e(sid)}/{e(fm[key])}") if fm.get(key) else ""
 
 
+def digest_link(m, tpl):
+    """Link to the snapshot's review digest (scripts/review-digest.py) when it has one on disk."""
+    d = m.get("_path")
+    if d is None or not (Path(d) / "digest" / "index.html").is_file():
+        return ""
+    return tpl.format(f"./snapshots/{e(m['_dir'])}/digest/")
+
+
 def hero(m):
     sid = m["_dir"]
     st = m.get("stats", {})
@@ -163,6 +171,7 @@ def hero(m):
 <a class="btn" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
+{digest_link(m, '<a class="btn secondary" href="{}">What Changed (Review Digest)</a>')}
 </div>
 </section>"""
 
@@ -186,6 +195,7 @@ def history_item(m, latest=False):
 <a href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Compare site</a>
 {flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
 {flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
+{digest_link(m, '<a href="{}">Digest</a>')}
 <a href="./snapshots/{e(sid)}/meta.json">JSON manifest</a>
 </div>
 </li>"""

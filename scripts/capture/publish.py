@@ -110,6 +110,10 @@ def main():
     with open(args.state, "w") as f:
         json.dump(state, f, indent=2)
         f.write("\n")
+    # Review digest (digest/: summary, digest.json, contact sheets of what changed). Never blocks publishing.
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "review-digest.py"), snap], stdout=subprocess.DEVNULL)
+    if r.returncode:
+        print(f"publish: review-digest.py exited {r.returncode}; snapshot published without a digest", file=sys.stderr)
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],
                    check=True, stdout=subprocess.DEVNULL)
     print(sid)
