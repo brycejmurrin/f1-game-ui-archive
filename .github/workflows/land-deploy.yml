@@ -1,7 +1,9 @@
 name: Land deploy
 
 # A merge made by Land's GITHUB_TOKEN triggers no push workflows, so neither
-# deploy-pages.yml nor Check/Test would run for it. After each Land run this
+# deploy-pages.yml nor Check/Test would run for it. (A merge made with LAND_TOKEN
+# is a user's push and starts them itself; the checks below then find those runs
+# and dispatch nothing.) After each Land run this
 #   1. dispatches check.yml and test.yml on main when main's tip has no Check run
 #      (queued, running or done) yet, so every merge is tested on main, not only
 #      on its PR (#35). Land's 30-min cron sweep runs this too, so snapshot commits
@@ -51,8 +53,9 @@ jobs:
             const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: BRANCH });
             const tip = branch.commit.sha;
 
-            // 1. CI on main. A tip pushed by a person already has a push-triggered Check
-            //    run; a Land merge or a snapshot commit has none until this dispatches it.
+            // 1. CI on main. A tip pushed by a person, or merged by Land with LAND_TOKEN, already
+            //    has a push-triggered Check run (and Test, when its paths match); a GITHUB_TOKEN
+            //    merge or a snapshot commit has none until this dispatches it.
             //    Any run at the tip counts (even queued), so repeat sweeps dispatch once.
             const { data: ci } = await github.rest.actions.listWorkflowRuns(
               { owner, repo, workflow_id: 'check.yml', head_sha: tip, per_page: 1 });
@@ -87,5 +90,11 @@ jobs:
               else if ((cmp.files || []).length >= 300) deploy = 'compare truncated at 300 files';
               else { core.info(`no deploy paths changed between ${last.head_sha.slice(0, 7)} and ${tip.slice(0, 7)}`); return; }
             }
+            // A merge made with LAND_TOKEN is a push by a user and starts deploy-pages itself:
+            // don't double it while that run is queued or running (a failed one is retried).
+            const { data: atTip } = await github.rest.actions.listWorkflowRuns(
+              { owner, repo, workflow_id: 'deploy-pages.yml', head_sha: tip, per_page: 20 });
+            const live = atTip.workflow_runs.find((r) => r.status !== 'completed');
+            if (live) { core.info(`deploy-pages is already ${live.status} at ${tip.slice(0, 7)} (${live.html_url}); not dispatching`); return; }
             await github.rest.actions.createWorkflowDispatch({ owner, repo, workflow_id: 'deploy-pages.yml', ref: BRANCH });
             core.notice(`dispatched deploy-pages.yml on ${BRANCH} at ${tip.slice(0, 7)}: ${deploy}`);

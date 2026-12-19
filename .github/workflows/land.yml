@@ -27,9 +27,19 @@ name: Land
 # Then PUT pulls/{n}/merge with merge_method=merge and sha=<the gated head SHA>,
 # so a push after the gate makes the merge fail instead of landing unchecked code.
 #
-# This file holds no `actions: write`: a GITHUB_TOKEN merge triggers no push
-# workflows, so land-deploy.yml (workflow_run on Land)
-# starts deploy-pages.yml when merged changes touch the site.
+# MERGE TOKEN. secrets.LAND_TOKEN (fine-grained: Contents, Pull requests and
+# Workflows write on this repo only) is used for pulls.merge and nothing else:
+# every read and the gate use GITHUB_TOKEN. It is needed because a GITHUB_TOKEN
+# may not write workflow files, so its merge is refused (403) when the merge
+# commit's .github/workflows differ from the PR head's. When the secret is
+# absent, or the merge with it fails with 401 (expired/revoked), Land merges
+# with GITHUB_TOKEN as before. The token never reaches PR code: Land still
+# never checks out or runs it. Its value is never logged.
+#
+# This file holds no `actions: write`. A GITHUB_TOKEN merge triggers no push
+# workflows; a LAND_TOKEN merge does (Check, Test, deploy-pages). Either way
+# land-deploy.yml (workflow_run on Land) fills in what did not start: CI on
+# main's tip, and deploy-pages when merged changes touch the site.
 
 on:
   # CI finished (a push, or a label applied before CI finished: Check, and the
@@ -70,12 +80,27 @@ jobs:
       - uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           LAND_PR: ${{ github.event.inputs.pr || '' }}
+          LAND_TOKEN: ${{ secrets.LAND_TOKEN }}
         with:
           script: |
             const { owner, repo } = context.repo;
             const SELF = 'land';                       // this job's check-run name, ignored by the gate
             const OK = new Set(['success', 'skipped', 'neutral']);
             const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+            // The merge-only client (see MERGE TOKEN above). Log whether it is set, never its value.
+            let merger = process.env.LAND_TOKEN ? getOctokit(process.env.LAND_TOKEN) : null;
+            core.info(`merge token: ${merger ? 'LAND_TOKEN' : 'GITHUB_TOKEN (LAND_TOKEN not set)'}`);
+            async function merge(args) {
+              if (merger) {
+                try { return await merger.rest.pulls.merge(args); }
+                catch (e) {
+                  if (e.status !== 401) throw e;
+                  core.warning('LAND_TOKEN was rejected (401: expired or revoked); merging with GITHUB_TOKEN');
+                  merger = null;
+                }
+              }
+              return github.rest.pulls.merge(args);
+            }
 
             async function getPr(number) {
               // mergeable_state is computed lazily; poll briefly while it is unknown.
@@ -116,15 +141,15 @@ jobs:
               if (why) { core.info(`#${number}: not landing: ${why}`); return; }
               const sha = pr.head.sha;
               try {
-                const { data } = await github.rest.pulls.merge({ owner, repo, pull_number: number, merge_method: 'merge', sha });
+                const { data } = await merge({ owner, repo, pull_number: number, merge_method: 'merge', sha });
                 core.notice(`#${number}: merged ${sha.slice(0, 7)} as ${data.sha}`);
                 await core.summary.addRaw(`Merged #${number} (${sha}) → ${data.sha}\n`).write();
               } catch (e) {
                 // 405 not mergeable / 409 head moved or already merged: a later event retries.
                 if (e.status === 405 || e.status === 409) { core.info(`#${number}: merge refused (${e.status}): ${e.message}`); return; }
-                // A GITHUB_TOKEN may not write workflow files. Its merge is refused when the merge
-                // commit's .github/workflows content differs from the PR head's (main changed a
-                // workflow file the PR also carries). Merging main into the branch fixes it.
+                // Without LAND_TOKEN: a GITHUB_TOKEN may not write workflow files, so its merge is
+                // refused when the merge commit's .github/workflows content differs from the PR
+                // head's (main changed a workflow file the PR also carries). Merging main in fixes it.
                 if (/without `?workflows`? permission/.test(e.message || '')) {
                   core.warning(`#${number}: merge refused: ${e.message}. Update the branch with main (merge main in last) so its workflow files match what the merge would produce; Land retries on the next event.`);
                   return;
