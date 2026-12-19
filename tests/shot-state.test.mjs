@@ -6,6 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { passRotateGate, undoShotState, prepareShot, patchPage, tagScreenOpens } from "../scripts/capture/hook.mjs";
+import { revealScene } from "../scripts/capture/readiness.mjs";
 import { shotStateConfig, shotStatePath, collectShotState, readySummary, retryEnv } from "../scripts/capture/capture.mjs";
 import { lintCell, RULES } from "../scripts/capture/lint.mjs";
 
@@ -196,4 +197,18 @@ test("lint: a cell recorded not ready, or on the rotate gate, is flagged", () =>
   assert.match(findings[0].detail, /not ready after 20s: loading/);
   assert.ok(RULES.capturedLoading && RULES.rotateGate);
   assert.deepEqual(lintCell({ state: { rotate_gate: { passed: true }, ready: { ok: true } } }).findings, [], "ready and a passed gate are not findings");
+});
+
+test("revealScene's undo: the between-cell undoShotState hides #game again (#74 row 4)", () => {
+  const game = { style: { visibility: "hidden" } };
+  const heads = [];
+  return withDom({ document: { getElementById: (id) => (id === "game" ? game : null), body: body() }, __apex: { headless: (v) => heads.push(v) } }, async () => {
+    const r = await revealScene({ frames: 2 });
+    assert.equal(r.revealed, true);
+    assert.equal(game.style.visibility, "visible");
+    assert.deepEqual(heads, [false, true]);
+    assert.equal(undoShotState(), true);
+    assert.equal(game.style.visibility, "hidden", "the next cell gets the gallery's hidden #game back");
+    assert.equal(undoShotState(), false);
+  });
 });

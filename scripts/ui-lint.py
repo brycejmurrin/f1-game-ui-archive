@@ -10,7 +10,8 @@ under site/snapshots/. Findings come from the capture step itself (scripts/captu
 so every capture (snapshot, candidate, local run) has them.
 
 Exit: 0 pass, 1 fail, 2 bad input (no lint data: capture was run with lint off or pre-lint).
-Fail = any finding at or above --fail-on (default error) in single mode; any NEW finding at or
+A capture dir's screenshots also feed the minimap check (minimapBlank); findings that are the intended HUD
+layout are marked n/a and never fail. Fail = any finding at or above --fail-on (default error) in single mode; any NEW finding at or
 above --fail-on in baseline/candidate mode. --fail-on none never fails.
 --json prints a machine report instead of text (schema in README "For agents").
 """
@@ -51,6 +52,9 @@ def load(arg):
     for c in doc["cells"]:
         for f in c.get("findings", []):
             f.pop("status", None)  # a published lint.json carries its own diff; recompute
+    if (path.parent / "images").is_dir():  # a capture dir: the minimap check reads its screenshots
+        blp.add_canvas_findings(doc, str(path.parent))
+    blp.mark_na(doc)
     return doc, path
 
 
@@ -58,11 +62,12 @@ def flat(doc):
     for c in doc["cells"]:
         for f in c.get("findings", []):
             yield {"screen": c["screen"], "profile": c["profile"], "form": c["form"],
-                   **{k: f.get(k) for k in ("rule", "sev", "el", "text", "detail", "box", "status")}}
+                   **{k: f.get(k) for k in ("rule", "sev", "el", "text", "detail", "box", "status", "na") if k != "na" or f.get(k)}}
 
 
-def at_or_above(sev, level):
-    return level != "none" and RANK.get(sev, 9) <= RANK[level]
+def at_or_above(sev, level, na=None):
+    """Counts toward --fail-on. An n/a finding (intended layout, build-lint-page INTENDED_HUD) never does."""
+    return not na and level != "none" and RANK.get(sev, 9) <= RANK[level]
 
 
 def report(cur, base=None, fail_on="error"):
@@ -75,11 +80,11 @@ def report(cur, base=None, fail_on="error"):
     if base is not None:
         new = [r for r in rows if r["status"] == "new"]
         unchanged = [r for r in rows if r["status"] == "still"]
-        failing = [r for r in new if at_or_above(r["sev"], fail_on)]
+        failing = [r for r in new if at_or_above(r["sev"], fail_on, r.get("na"))]
     else:
         new, unchanged = [], []
-        failing = [r for r in rows if at_or_above(r["sev"], fail_on)]
-    count = lambda rs: {s: sum(r["sev"] == s for r in rs) for s in RANK}
+        failing = [r for r in rows if at_or_above(r["sev"], fail_on, r.get("na"))]
+    count = lambda rs: {s: sum(r["sev"] == s and not r.get("na") for r in rs) for s in RANK}
     out = {"mode": "diff" if base is not None else "single", "fail_on": fail_on, "pass": not failing,
            "cells": len(cur["cells"]), "sha": cur.get("sha"), "counts": count(rows)}
     if base is not None:
@@ -93,6 +98,7 @@ def report(cur, base=None, fail_on="error"):
 
 def line(r):
     t = f' "{r["text"][:40]}"' if r.get("text") else ""
+    t += f' (n/a: {r["na"]})' if r.get("na") else ""
     return f'  [{r["sev"]}] {r["screen"]} {r["profile"]}/{r["form"]} {r["rule"]} {r["el"]}{t} - {r.get("detail") or ""}'
 
 

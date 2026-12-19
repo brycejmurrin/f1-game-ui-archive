@@ -145,6 +145,7 @@
         "review": "snapshots/2026-12-19-78ae42e329/review/",
         "flow_map_html": "snapshots/2026-12-19-78ae42e329/flow-map/ui-flow-map.html",
         "flow_map_png": "snapshots/2026-12-19-78ae42e329/flow-map/ui-flow-map.png",
+        "flow_map_webp": null,
         "changes": "snapshots/2026-12-19-78ae42e329/changes/"
       },
       "changes": {
