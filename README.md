@@ -17,18 +17,21 @@ scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it a
 scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
+scripts/review_pages.py       Writes each snapshot's review/index.html shell (called by build-archive-index.py)
 scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
 config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the newest snapshot's compare site
+  review/                     Shared phone review app (review.mjs, review-core.mjs, review.css)
   assets/                     Content-addressed images (<sha256>.webp), shared across snapshots.
                               Automated snapshots (publish.py) write their images here and the
                               capture job commits them; deploy-pages.yml also packs manual
                               snapshots' compare/web/ into it on the Pages runner
   snapshots/<YYYY-MM-DD>-<sha>/
     meta.json                 Snapshot metadata
+    review/index.html         Phone review page (shell for site/review/)
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
     flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots get the same set
@@ -69,6 +72,21 @@ First end-to-end automated run: [run 50411148951](https://github.com/brycejmurri
 | Pages deploy (separate run) | `deploy-pages.yml` | 23 s | |
 
 Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (the portrait form added since) scales the capture line roughly linearly.
+
+## Reviewing a snapshot on a phone
+
+Every snapshot has a phone review page at `snapshots/<id>/review/` (the landing page's **Review latest** button opens the newest). One screen at a time, full-bleed, built for an iPhone in either orientation:
+
+- **Swipe** left/right (or arrow keys, or the `‹` `›` buttons) to move; the bar on top shows `n / N`.
+- **Tap** the image to toggle Default / Bryce. The mode button switches tap to Before / After (before = the same screen in the previous snapshot in `history.json`). Space / up / down also toggle; `m` switches mode.
+- **Pinch** to zoom, drag to pan while zoomed; `1×` (or double-click, or `0`) resets.
+- **Chips:** Changed / All, and Any form / Landscape / Portrait / Desktop.
+- **Flag** opens a prefilled GitHub new-issue form in this repo (title `review: <screen> <profile/form> @ <snapshot>`, label `review-flag`, image links, the f1-game commit, a prompt to describe the problem). No token and no server: GitHub asks you to sign in. Seen / flagged marks are kept per browser in `localStorage` (`apexReview:<snapshot>`); a private window simply starts fresh.
+- **Deep links:** `snapshots/<id>/review/#screen=<screen>&cell=<profile>/<form>` (for example `#screen=settings&cell=bryce/landscape`) opens that screen; the hash follows you as you swipe, so the address bar is always a shareable link.
+
+"Changed" comes from a snapshot-diff changes file when the snapshot has one (`changes.json`, `diff/changes.json` or `compare/changes.json`; any of a few shapes, see `parseChanges` in `site/review/review-core.mjs`). Without it a screen counts as changed when its content-addressed image differs from the previous snapshot's, or it is new; with no previous snapshot every screen is shown.
+
+How it is built: the app is static and shared, `site/review/` (`review.mjs` UI, `review-core.mjs` pure logic, `review.css`), and reads the snapshot's own `compare/index.html` data at runtime, so it works before and after the Pages pack step. `scripts/review_pages.py` writes the small per-snapshot shell; `build-archive-index.py` calls it for every snapshot on each run, so `publish.py` and `deploy-pages.yml` cover new snapshots and old ones are backfilled. Tests: `tests/review.test.mjs`. Screenshots from a local iPhone 15 check: `docs/review-mode/`.
 
 ## Adding a snapshot by hand
 

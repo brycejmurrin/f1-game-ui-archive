@@ -31,7 +31,8 @@ export function buildItems(data, compareBase) {
     const key = itemKey(e.screen, form);
     const img = e.img || e.src || {};
     const imgs = {};
-    for (const p of PROFILES) if (img[p]) imgs[p] = new URL(img[p], compareBase).href;
+    // Full image; some single-profile entries only carry a thumbnail, which beats nothing.
+    for (const p of PROFILES) { const u = img[p] || img[`${p}Thumb`]; if (u) imgs[p] = new URL(u, compareBase).href; }
     if (!Object.keys(imgs).length) return;
     const prev = byKey.get(key);
     if (prev) { Object.assign(prev.imgs, imgs); return; }
@@ -71,12 +72,13 @@ export function buildHash(screen, cell) {
   return "#" + q.toString().replace(/%2F/gi, "/");
 }
 
-/** Index of the item a deep link names, or -1. Prefers the cell's form; else the first form of that screen. */
-export function findItem(items, screen, cell) {
+/** Index of the item a deep link names, or -1. Prefers the cell's form; else (unless strict) the screen's first form. */
+export function findItem(items, screen, cell, strict = false) {
   if (!screen) return -1;
   const { form } = parseCell(cell);
   const exact = form ? items.findIndex((it) => it.screen === screen && it.form === form) : -1;
-  return exact >= 0 ? exact : items.findIndex((it) => it.screen === screen);
+  if (exact >= 0 || (strict && form)) return exact;
+  return items.findIndex((it) => it.screen === screen);
 }
 
 /**

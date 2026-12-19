@@ -36,6 +36,9 @@ test("buildItems: one item per screen x form, ordered, full images resolved agai
   assert.equal(it[2].imgs.default, "https://x.github.io/a/snapshots/S/compare/web/default/desktop/hud.webp");
   assert.equal(it[2].imgs.bryce, undefined);
   assert.ok(!("defaultThumb" in it[3].imgs));
+  assert.equal(it[3].imgs.default, `https://x.github.io/a/assets/${"a".repeat(64)}.webp`, "full image preferred over thumb");
+  const thumbOnly = C.buildItems({ singles: [{ screen: "t", viewport: "landscape", img: { defaultThumb: "web/t.thumb.webp" } }] }, BASE);
+  assert.equal(thumbOnly[0].imgs.default, BASE + "web/t.thumb.webp", "thumb-only single still reviewable");
 });
 
 test("cells and hashes round-trip; deep link finds the screen and form", () => {
@@ -49,6 +52,8 @@ test("cells and hashes round-trip; deep link finds the screen and form", () => {
   const it = items();
   assert.equal(C.findItem(it, "title", "bryce/portrait"), 1);
   assert.equal(C.findItem(it, "title", "desktop"), 0, "missing form falls back to the screen's first form");
+  assert.equal(C.findItem(it, "title", "desktop", true), -1, "strict: the form must match");
+  assert.equal(C.findItem(it, "title", "", true), 0, "strict without a form: first form");
   assert.equal(C.findItem(it, "nope", ""), -1);
   assert.equal(C.findItem(it, null, ""), -1);
 });

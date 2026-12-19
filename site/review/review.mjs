@@ -61,7 +61,7 @@ function openFromHash() {
   const { screen, cell } = C.parseHash(location.hash);
   if (!screen) return false;
   const want = C.parseCell(cell);
-  let j = C.findItem(S.items, screen, cell);
+  let j = C.findItem(S.items, screen, cell, true);
   if (j < 0) { // Not in the current filter: widen to all forms / all screens.
     S.changedOnly = false; S.form = null; refilter();
     j = C.findItem(S.items, screen, cell);
@@ -112,7 +112,9 @@ function render() {
   $("img").alt = `${it.label} — ${pic.profile} ${it.form}`;
   const who = pic.profile === "bryce" ? "Bryce" : "Default";
   const tag = $("tag"); tag.hidden = false;
-  tag.textContent = pic.when === "before" ? `${who} · BEFORE (${S.prevId || "previous"})` : `${who}${S.mode === "time" ? " · AFTER" : ""}`;
+  const noBefore = S.mode === "time" && S.when === "before" && pic.when === "after";
+  tag.textContent = pic.when === "before" ? `${who} · BEFORE (${S.prevId || "previous"})`
+    : `${who}${S.mode === "time" ? (noBefore ? " · AFTER (no before: new screen)" : " · AFTER") : ""}`;
   tag.className = "tag" + (pic.when === "before" ? " before" : "");
   const ttl = $("ttl"); ttl.textContent = "";
   const b = document.createElement("b"); b.textContent = it.label; ttl.appendChild(b);
