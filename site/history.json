@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2026-12-19-9aa04f4513",
+  "latest": "2026-12-19-933d5b72ad",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-19-9aa04f4513",
+      "snapshot_id": "2026-12-19-933d5b72ad",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "9aa04f4513c0c88a926e1c91a3c7c9aa3aabe21a",
-      "short_sha": "9aa04f4513",
-      "commit_subject": "Merge pull request #13977 from brycejmurrin/train/20261219T2227-13970-13974-13971",
-      "commit_date_utc": "2026-12-19T22:47:04Z",
-      "commit_date_pt": "Sat Dec 19, 2026, 2:47 PM PT",
-      "captured_at_pt": "Sat Dec 19, 2026, 3:06 PM PT",
-      "captured_at_utc": "2026-12-19T23:06:12.986596Z",
+      "sha": "933d5b72adb39d59c24cf62f242c620d6e455ef9",
+      "short_sha": "933d5b72ad",
+      "commit_subject": "Merge pull request #13979 from brycejmurrin/train/20261219T2247-13969-13972",
+      "commit_date_utc": "2026-12-19T23:07:19Z",
+      "commit_date_pt": "Sat Dec 19, 2026, 3:07 PM PT",
+      "captured_at_pt": "Sat Dec 19, 2026, 3:31 PM PT",
+      "captured_at_utc": "2026-12-19T23:31:30.373311Z",
       "date_label": "Dec 19, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -62,13 +62,13 @@
         "extra_screen_cells": 132,
         "extra_screens_broken": 0,
         "dom_cells": 550,
-        "lint_total": 823,
-        "lint_new": 12,
-        "lint_errors": 49
+        "lint_total": 816,
+        "lint_new": 22,
+        "lint_errors": 42
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 526,
+        "seconds": 633,
         "cells": [
           {
             "profile": "default",
@@ -103,7 +103,7 @@
         ],
         "skipped": [],
         "determinism": {
-          "fixedTimeMs": 1767297600000,
+          "fixedTimeMs": 1797364800000,
           "seed": 26,
           "reducedMotion": true,
           "freezeAnimations": true,
@@ -142,7 +142,7 @@
             "waitMs": 20000
           },
           "readiness": {
-            "_doc": "Before each gallery shot the screen must be READY (scripts/capture/readiness.mjs): no loading indicator in its root, fonts loaded, visible images decoded, no fetch/XHR for network_idle_ms, the screen's own f1-game signal (ready: a JS expression), min_ms since its open() started, and for stable:true screens two CSS-scale frames stable_gap_ms apart that differ in <= stable_max_pct % of pixels with <= blank_max_pct % near-black, and for scene:true screens the visible 3D scene drawn (the grid points where the topmost element is the canvas: <= scene_black_max_pct % near-black and mean luma >= scene_min_luma, so a black scene behind a big panel is not shot; #74 row 4). reveal_scene:true (tuner / free-camera screens, whose content is the race's 3D view): the gallery boots headless with #game hidden, so the hook shows #game and turns headless off before the wait, and the between-cell reset restores both. settle (photostudio*): a JS expression for something that arrives WITHOUT frames (the studio's garage exterior); it is waited for without painting, and a frame painted before it held is painted again before the check (settle_why names it in the skip reason). max_ms is the budget for the wait after the screen's open() returns (its own recipe waits come first); past it the cell is skipped as 'not ready after Ns (...)' and capture.mjs's retry pass runs it alone with every budget x retry_scale. enforce:false only records (measuring). screens: exact id or 'prefix*' (longest prefix wins). Ready times land in capture.json 'ready'.",
+            "_doc": "Before each gallery shot the screen must be READY (scripts/capture/readiness.mjs): no loading indicator in its root, fonts loaded, visible images decoded, no fetch/XHR for network_idle_ms, the screen's own f1-game signal (ready: a JS expression), min_ms since its open() started, and for stable:true screens two CSS-scale frames stable_gap_ms apart that differ in <= stable_max_pct % of pixels with <= blank_max_pct % near-black, and for scene:true screens the visible 3D scene drawn (the grid points where the topmost element is the canvas: <= scene_black_max_pct % near-black and mean luma >= scene_min_luma, so a black scene behind a big panel is not shot; #74 row 4). reveal_scene:true (tuner / free-camera screens, whose content is the race's 3D view): the gallery boots headless with #game hidden, so the hook shows #game and turns headless off before the wait, and the between-cell reset restores both. settle (photostudio*): a JS expression for something that arrives WITHOUT frames (the studio's garage exterior); it is waited for without painting, and a frame painted before it held is painted again before the check (settle_why names it in the skip reason). max_ms is the budget for the wait after the screen's open() returns (its own recipe waits come first); past it the cell is skipped as 'not ready after Ns (...)' and capture.mjs's retry pass runs it alone with every budget x retry_scale. enforce:false only records (measuring). pre_shot (scripts/capture/pre-shot.mjs; #117): steps that re-assert a state the game drops before the shot (an armed confirm, an open fold, the scroll top), run after the wait and again right before the screenshot; a step that cannot reach its state skips the cell. hold_clock: the page clock stands at t0 while the screen's open() runs (a seed taken from Date.now() on open). motion_sensor: a phone at rest sends deviceorientation readings from open() to the next screen (touch cells). screens: exact id or 'prefix*' (longest prefix wins). Ready times land in capture.json 'ready'.",
             "enforce": true,
             "retry_scale": 2,
             "default": {
@@ -242,12 +242,80 @@
                 "max_ms": 60000
               },
               "careergarage": {
-                "_why": "archive recipe: the career hub GARAGE opens the same 3D garage, so the same rule as garage*",
-                "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); return !!(g && g.firstFrame); })()",
-                "ready_why": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); if (!g) return 'no __apex.garagePrebuild()'; const c = document.getElementById('carsetup'); return 'firstFrame null, cover ' + g.cover + ', exterior ' + (g.exterior && g.exterior.status) + ', #carsetup ' + (c ? (c.hidden ? 'hidden' : 'shown') : 'missing') + ', blockers ' + (g.blockers || []).join('/'); })()",
+                "_why": "archive recipe: the career hub GARAGE opens the same 3D garage, so the same rule as garage*, except that the garage must have drawn THIS visit for the CAREER team: a career-door first frame (GaragePrebuild firstFrame.from 'career'; it keeps the page's previous visit's stamp until this visit draws, js/garage/prebuild.js timed()), and the room built for the career team (GarageScene.debug().key, js/garage/scene.js roomKeyStrings: geom starts with team.id + '|') = __apex.careerState().team. #117 finding 23: the published B/L and B/Dt cells showed the Red Bull bay and car (B/Dt: a frame of the pit straight) under the GARAGE ALPINE sheet, i.e. a frame drawn before the career team's scene. Not reproduced locally (f1-game 966c1a554b, garage then careergarage in one page, the old and the new rule both shoot the Alpine bay), so this closes the race rather than a repro",
+                "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); const cs = window.__apex && __apex.careerState && __apex.careerState(); const room = typeof GarageScene !== 'undefined' && GarageScene.debug ? String(GarageScene.debug().key || '') : ''; return !!(g && g.firstFrame && g.firstFrame.from === 'career' && cs && cs.team && room.startsWith(cs.team + '|')); })()",
+                "ready_why": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); if (!g) return 'no __apex.garagePrebuild()'; const cs = __apex.careerState && __apex.careerState(); const room = typeof GarageScene !== 'undefined' && GarageScene.debug ? String(GarageScene.debug().key || '') : ''; const c = document.getElementById('carsetup'); return 'firstFrame ' + (g.firstFrame ? 'from ' + g.firstFrame.from + ' (visit ' + g.firstFrame.visit + ')' : 'null') + ', room built for ' + (room.split('|')[0] || '-') + ', career team ' + (cs && cs.team) + ', cover ' + g.cover + ', exterior ' + (g.exterior && g.exterior.status) + ', #carsetup ' + (c ? (c.hidden ? 'hidden' : 'shown') : 'missing'); })()",
                 "stable": true,
                 "reveal_scene": true,
                 "max_ms": 60000
+              },
+              "pauserestart": {
+                "_why": "archive recipe: RESTART RACE armed ('TAP AGAIN'). f1-game js/ui/pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (Dom.armSlot), and the cell is measured and shot ~50 s after the recipe armed it (in-race HUD pose + readiness), so every cell showed the disarmed sheet (#74, #117). pre_shot (scripts/capture/pre-shot.mjs) arms it again right before the measure and again before the shot: el.click() only when it is not .armed, in the same task as the check. pause-opts.js onPauseClick reads an UNTRUSTED click on an unarmed guarded button as a first press (arm(); the expired-arm double-tap path needs isTrusted), but on an ARMED one as the confirming press: hence 'unless'. The guard keeps it to a pause sheet that is up with CONFIRM QUIT on (confirmMode 'off' lets a first press through to the restart)",
+                "pre_shot": [
+                  {
+                    "selector": "#pm-restart",
+                    "action": "click",
+                    "unless": ".armed",
+                    "guard": "!document.getElementById('pausemenu').hidden && typeof PauseOpts !== 'undefined' && PauseOpts.confirmMode() === 'on'"
+                  }
+                ]
+              },
+              "pausequit": {
+                "_why": "archive recipe: QUIT TO MENU armed; the same ARM_MAX_MS expiry and the same guarded re-arm as pauserestart",
+                "pre_shot": [
+                  {
+                    "selector": "#pm-quit",
+                    "action": "click",
+                    "unless": ".armed",
+                    "guard": "!document.getElementById('pausemenu').hidden && typeof PauseOpts !== 'undefined' && PauseOpts.confirmMode() === 'on'"
+                  }
+                ]
+              },
+              "pauseinputs": {
+                "_why": "archive recipe: REVIEW INPUTS open. Open when the recipe's wait passes, then closed by the archive's own in-race HUD pose: hud.mjs poseRaceHud calls __apex.refreshHud(true), GameHud updateHud runs HudInputs.frame(), and with the INPUTS HUD off (shipped default) frame() -> reset() sets review.open = false (f1-game js/ui/hud-inputs.js). A paused race runs no HUD tick of its own (js/ui/hud.js), so a player's fold stays open. pre_shot opens it again (details.open = true, as the summary tap does; its toggle repaints the chart) while the pause sheet is up",
+                "pre_shot": [
+                  {
+                    "selector": "#pausemenu details.input-review",
+                    "action": "open",
+                    "guard": "!document.getElementById('pausemenu').hidden"
+                  }
+                ]
+              },
+              "careergo": {
+                "_why": "archive recipe: Race Settings from the career hub, shot at the top as it opens. Shot alone (f1-game 966c1a554b, bryce-standalone and bryce-portrait) it opens at scrollTop 0, but in the gallery's shared page #rs-body (landscape) and the sheet (portrait) kept the scroll an earlier screen of the page left in the same dialog (racesettings / duelpicker / hudlive open its FIELD fold), so published cells opened ~350 px down with the title above the sheet (#117 finding 6). pre_shot puts both scrollers back at the top before the measure and the shot; pre_shot[].steps[].from records how far down they were",
+                "pre_shot": [
+                  {
+                    "selector": "#race-settings .sheet, #rs-body",
+                    "action": "scroll_top"
+                  }
+                ]
+              },
+              "settingspractice": {
+                "_why": "SETTINGS > PRACTICE from the live race's pause card: opens at the top when shot alone, but the gallery's shared page reuses #pm-settings-body, whose scroll an earlier settings screen left (published cells ~350 px down). pre_shot: back to the top, as the panel opens for a player",
+                "pre_shot": [
+                  {
+                    "selector": "#pmsettings .sheet, #pm-settings-body",
+                    "action": "scroll_top"
+                  }
+                ]
+              },
+              "trackdesigner": {
+                "_why": "a first visit RANDOMISEs a circuit from blank()'s seed, Date.now() at open (f1-game js/editor/designer.js blank() + open()); the archive clock runs on from t0 in real time after each screen's reseed, so every cell drew another circuit. hold_clock: the page clock stands at t0 while open() runs (hook.mjs pageDeterminism __archiveClockHold), so the seed, and the circuit, are the same in every cell and run",
+                "hold_clock": true
+              },
+              "hudmanual": {
+                "_why": "MANUAL needs TILT on a phone (BUTTONS forces automatic gears: game.js refreshGearsBtn). The recipe picks TILT + MANUAL, and enableTilt() falls back to BUTTONS when no deviceorientation reading arrives within 1.5 s unless headless (js/game.js enableTilt); the emulated phones have no sensor and the archive turns headless off for the race frame, so portrait cells (bryce-portrait in the snapshot; locally both portrait cells) were shot on BUTTONS with no shift paddles (#117). motion_sensor: a phone at rest, as every phone the game runs on reports (touch cells only, from the screen's open() to the next screen start); calibrate() levels it",
+                "motion_sensor": {
+                  "beta": 30,
+                  "gamma": 0,
+                  "every_ms": 50
+                }
+              },
+              "steerphone": {
+                "_why": "archive recipe: PHONE CONTROLLER on desktop opens SETTINGS > CONTROLS and starts pairing (platform-session.js wirePhone): 'Loading\u2026' while the net bundle loads, then PhonePad.host prepares the WebRTC invite ('Preparing\u2026') and paints the QR + room code (#pm-phonepad-pair shown, js/net/phone-pairing-ui.js), or a first pairing fails (the button reads STEER THIS GAME WITH A PHONE again, the status says why). The recipe waited only for the panel, so the shot was 'Loading\u2026' (#117). ready: pairing settled either way",
+                "ready": "(() => { const pair = document.getElementById('pm-phonepad-pair'), st = document.getElementById('pm-phonepad-status'), btn = document.getElementById('pm-phonepad'); const t = st ? st.textContent.trim() : ''; if (pair && !pair.hidden) return true; return !!btn && /STEER THIS GAME/i.test(btn.textContent) && !!t && !/^(Loading|Preparing)/i.test(t); })()",
+                "ready_why": "(() => { const st = document.getElementById('pm-phonepad-status'), btn = document.getElementById('pm-phonepad'); return 'pairing: ' + JSON.stringify((st && st.textContent.trim()) || '') + ', button ' + JSON.stringify((btn && btn.textContent.trim()) || ''); })()",
+                "max_ms": 30000
               },
               "pausephoto": {
                 "_why": "archive recipe: the in-race Photo Studio over the race's free camera, like photocontrols",
@@ -300,57 +368,57 @@
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50550421800",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50552638766",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "steerphone",
-            "pausemessages",
-            "hudlive",
-            "weekly",
-            "selectcar",
-            "pausephoto",
-            "pauserestart",
-            "careergo",
+            "daily",
+            "timetrial",
+            "careergarage",
             "learn",
-            "phonepad",
-            "pauseinputs",
             "selectseason",
             "selectclassics",
-            "careergarage",
-            "titlecontinue",
-            "evening",
-            "practice",
+            "weekly",
+            "pausephoto",
+            "selectcar",
+            "steerphone",
             "pausequit",
-            "timetrial",
-            "daily",
-            "watch",
+            "pausemessages",
+            "practice",
+            "titlecontinue",
+            "hudlive",
+            "pauserestart",
+            "pauseinputs",
+            "careergo",
+            "evening",
+            "phonepad",
             "pausehowto",
+            "watch",
             "pausecheckpoints"
           ],
           "shot": [
-            "steerphone",
-            "pausemessages",
-            "hudlive",
-            "weekly",
-            "selectcar",
-            "careergo",
-            "pauserestart",
-            "pausephoto",
+            "daily",
+            "timetrial",
+            "careergarage",
             "learn",
             "selectseason",
             "selectclassics",
-            "careergarage",
-            "pauseinputs",
-            "titlecontinue",
-            "evening",
-            "practice",
+            "weekly",
+            "selectcar",
+            "pausephoto",
+            "steerphone",
             "pausequit",
-            "timetrial",
-            "daily",
-            "watch",
+            "pausemessages",
+            "practice",
+            "titlecontinue",
+            "hudlive",
+            "careergo",
+            "pauserestart",
+            "pauseinputs",
+            "evening",
             "pausehowto",
+            "watch",
             "pausecheckpoints",
             "phonepad"
           ],
@@ -398,23 +466,23 @@
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-19-9aa04f4513/meta.json",
-        "compare": "snapshots/2026-12-19-9aa04f4513/compare/",
-        "review": "snapshots/2026-12-19-9aa04f4513/review/",
-        "flow_map_html": "snapshots/2026-12-19-9aa04f4513/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-19-9aa04f4513/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-19-9aa04f4513/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-19-9aa04f4513/changes/"
+        "meta": "snapshots/2026-12-19-933d5b72ad/meta.json",
+        "compare": "snapshots/2026-12-19-933d5b72ad/compare/",
+        "review": "snapshots/2026-12-19-933d5b72ad/review/",
+        "flow_map_html": "snapshots/2026-12-19-933d5b72ad/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-19-933d5b72ad/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-19-933d5b72ad/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-19-933d5b72ad/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-19-c74a2f7ef8",
-        "screens_changed": 35,
-        "changed": 125,
-        "unchanged": 349,
+        "base": "2026-12-19-9aa04f4513",
+        "screens_changed": 45,
+        "changed": 175,
+        "unchanged": 297,
         "added": 0,
         "removed": 0,
-        "unstable": 76
+        "unstable": 78
       }
     }
   ]
