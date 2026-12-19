@@ -93,7 +93,7 @@ test("lintCell: each rule gets its severity; boxes come from the archive lookup"
   assert.equal(by["tinyTap:#tiny"].sev, "error");
   assert.equal(by["tap44:#small"].sev, "warn");
   assert.deepEqual(by["tap44:#small"].box, [7, 8, 40, 40]);
-  assert.equal(by["smallTap:#ok44"].sev, "info", "over 44 but under the house floor");
+  assert.equal(by["smallTap:#ok44"], undefined, "over 44 px on touch: under the house floor is not a finding (#76)");
   assert.equal(by["mapBlank:#sel-preview-map"].sev, "warn");
   assert.equal(by["mapBlank:#track-detail-canvas"], undefined);
   assert.equal(by["contrast:p.lo"].sev, "warn");
@@ -107,8 +107,9 @@ test("lintCell: each rule gets its severity; boxes come from the archive lookup"
 test("lintCell: a fine-pointer (desktop) cell never gets the 44 px touch rule", () => {
   const raw = structuredClone(RAW);
   raw.archive.coarse = false;
-  const rules = lintCell(raw).findings.filter((f) => f.el === "#small").map((f) => f.rule);
-  assert.deepEqual(rules, ["smallTap"]);
+  const r = lintCell(raw);
+  assert.deepEqual(r.findings.filter((f) => f.el === "#small").map((f) => f.rule), [], "40 px with a mouse: over the 24 px WCAG floor");
+  assert.equal(r.belowHouseFloor, 2, "#small and #ok44 are counted, not listed");
 });
 
 test("lintCell: probe failure is a finding, duplicates collapse, each rule is capped and the cap counted", () => {
@@ -122,29 +123,79 @@ test("lintCell: probe failure is a finding, duplicates collapse, each rule is ca
 });
 
 test("findingKey ignores position; pickBox falls back to the first match; probeDescs lists named elements", () => {
-  assert.equal(findingKey({ rule: "clipped", el: "#a", text: "  Hello   world " }), "clipped|#a|Hello world");
+  assert.equal(findingKey({ rule: "clipped", el: "span.a", text: "  Hello   world " }), "clipped|span.a|Hello world");
+  assert.equal(findingKey({ rule: "clipped", el: "#a", text: "Hello" }), "clipped|#a", "an id is unique: no text in the key");
   assert.deepEqual(pickBox({ "#x": [{ box: [1, 1, 1, 1], text: "" }] }, { el: "#x", text: "zzz" }), [1, 1, 1, 1]);
   assert.equal(pickBox({}, { el: "#x" }), null);
   assert.deepEqual(probeDescs(RAW.probe).slice(0, 3), ["#pm-open-driving", "path", "#far"]);
 });
 
-test("buildLint maps gallery cells to archive slots and counts severities", () => {
-  const manifest = { cells: [
-    { screen: "settings", viewport: "ios-iphone-landscape", shot: "shots/settings__ios-iphone-landscape.png" },
-    { screen: "settings", viewport: "bryce-standalone", shot: "shots/settings__bryce-standalone.png" },
-    { screen: "title", viewport: "ios-iphone-landscape", shot: null, skipped: "boom" },
-    { screen: "title", viewport: "not-an-archive-cell", shot: "shots/title__x.png" },
-  ] };
-  const cells = [{ profile: "default", form: "landscape", viewport: "ios-iphone-landscape" }, { profile: "bryce", form: "landscape", viewport: "bryce-standalone" }];
+test("buildLint covers the FINAL shots: retries and HUD cells count, unlinted ones are listed with a reason (#76)", () => {
+  const shots = [
+    { screen: "settings", profile: "default", form: "landscape", viewport: "ios-iphone-landscape", lint: "/raw/lint/settings__a.json" },
+    { screen: "customize", profile: "bryce", form: "desktop", lint: "/raw-retry1-0/lint/customize__b.json" },   // shot on retry
+    { screen: "hudmock-shipped-chase", profile: "default", form: "landscape", lint: "/raw-hud/default/lint/c.json" },
+    { screen: "settings", profile: "bryce", form: "landscape", lint: "/raw/lint/settings__missing.json" },
+    { screen: "title", profile: "bryce", form: "landscape", lint: null, lintOff: "lint off: probe renamed" },
+  ];
   const read = [];
-  const doc = buildLint({ manifest, cells, sha: "ab".repeat(20), readRaw: (rel) => { read.push(rel); return rel.includes("bryce") ? null : RAW; } });
-  assert.deepEqual(read, ["lint/settings__ios-iphone-landscape.json", "lint/settings__bryce-standalone.json"]);
-  assert.equal(doc.cells.length, 1);
-  assert.equal(doc.cells_without_lint, 1);
-  assert.deepEqual([doc.cells[0].profile, doc.cells[0].form, doc.cells[0].vw, doc.cells[0].coarse], ["default", "landscape", 852, true]);
-  const n = doc.cells[0].findings.length;
+  const doc = buildLint({ shots, sha: "ab".repeat(20), readRaw: (f) => { read.push(f); return f.includes("missing") ? null : RAW; } });
+  assert.deepEqual(read, shots.slice(0, 4).map((s) => s.lint), "a shot without a lint file is not read");
+  assert.equal(doc.shots, 5);
+  assert.equal(doc.cells.length, 3, "retry and HUD shots are linted");
+  assert.equal(doc.cells_without_lint, 2, "shots - linted cells");
+  assert.equal(doc.cells.length + doc.cells_without_lint, doc.shots);
+  assert.deepEqual(doc.not_linted.map((x) => [x.screen, x.reason]), [["settings", "no lint facts written"], ["title", "lint off: probe renamed"]]);
+  assert.deepEqual([doc.cells[0].profile, doc.cells[0].form, doc.cells[0].viewport, doc.cells[0].vw, doc.cells[0].coarse], ["default", "landscape", "ios-iphone-landscape", 852, true]);
+  assert.equal(doc.cells[0].below_house_floor, 1, "#ok44 is counted per cell");
+  assert.equal(doc.below_house_floor, 3);
+  const n = doc.cells.reduce((k, c) => k + c.findings.length, 0);
   assert.equal(doc.counts.error + doc.counts.warn + doc.counts.info, n);
   assert.ok(doc.rules.contrast.label);
+  assert.equal(doc.version, 2);
+});
+
+test("smallTap thresholds (#76): <24 px is tinyTap on any pointer, 24-43 px is tap44 on touch only, >=44 px is never a finding", () => {
+  const tap = (w, h, coarse) => {
+    const { findings, belowHouseFloor } = lintCell({ probe: { smallTaps: [{ el: "#t", w, h, text: "T" }], tinyTaps: [] }, archive: { coarse } });
+    return [findings.map((f) => f.rule).join(",") || "-", belowHouseFloor];
+  };
+  assert.deepEqual(tap(20, 60, true), ["tinyTap", 0]);
+  assert.deepEqual(tap(20, 60, false), ["tinyTap", 0], "under the WCAG floor with a mouse too");
+  assert.deepEqual(tap(43, 60, true), ["tap44", 0]);
+  assert.deepEqual(tap(43, 60, false), ["-", 1]);
+  assert.deepEqual(tap(44, 44, true), ["-", 1], "44 px on a phone is fine");
+  assert.deepEqual(tap(70, 52, true), ["-", 1], "under the 74 px house floor: counted only");
+  assert.deepEqual(tap(24, 30, false), ["-", 1]);
+});
+
+test("findingKey is stable across live values (#76): timers and driver codes do not churn new/fixed", () => {
+  const k = (el, text, rule = "clipped") => findingKey({ rule, el, text });
+  assert.equal(k("#hud-gap-ahead", "▲ STR 110.6s"), k("#hud-gap-ahead", "▲ PER 123.7s"));
+  assert.equal(k("span.sec-val", "23.456"), k("span.sec-val", "1:02.003"), "numbers only: keyed on el");
+  assert.equal(k("div.lap", "LAP 3/57"), k("div.lap", "LAP 12/57"));
+  assert.notEqual(k("button.opt", "Soft"), k("button.opt", "Hard"), "siblings keep their words");
+  assert.notEqual(k("#a", "x"), k("#a", "x", "contrast"));
+  // A finding whose live text changed between two cells of the same element dedupes to one.
+  const { findings } = lintCell({ probe: { clipped: [
+    { el: "#hud-gaps", by: "#hud", past: { left: 70 }, text: "▲ STR 110.6s" },
+    { el: "#hud-gaps", by: "#hud", past: { left: 70 }, text: "▲ PER 123.7s" }] }, archive: {} });
+  assert.equal(findings.length, 1);
+});
+
+test("collapseClipped: a clipped box's descendants fold into it as children (#76 cascade)", () => {
+  const f = (el, box, by = "#hud", text = "S1") => ({ el, by, past: { right: 50 }, text, box });
+  const raw = { probe: { clipped: [
+    f("span.sec-val", [1300, 30, 20, 10]), f("#hud-sectors", [1293, 26, 38, 48]), f("div.sec-row", [1295, 28, 34, 14]),
+    f("span.sec-lbl", [1296, 29, 10, 10]), f("#other", [1293, 26, 38, 48], "#panel", "Other"),
+  ] }, archive: { boxes: {} } };
+  for (const c of raw.probe.clipped) raw.archive.boxes[c.el] = [{ box: c.box, text: c.text, w: c.box[2], h: c.box[3] }];
+  const { findings } = lintCell(raw);
+  const by = Object.fromEntries(findings.map((x) => [x.el, x]));
+  assert.deepEqual(Object.keys(by).sort(), ["#hud-sectors", "#other"]);
+  assert.equal(by["#hud-sectors"].children, 3);
+  assert.match(by["#hud-sectors"].detail, /\(\+3 inside\)$/);
+  assert.equal(by["#other"].children, undefined, "clipped by another element: not folded");
 });
 
 // ---- build-lint-page.py ------------------------------------------------------------------------
@@ -302,4 +353,49 @@ test("ui-lint.py: baseline vs candidate passes on old problems, fails on a new o
   assert.equal(r.code, 1);
   assert.match(r.out, /NEW: 1 error[\s\S]*offscreen #x[\s\S]*FAIL: 1 new finding/);
   assert.equal(cli(["--baseline", b]).code, 2, "argparse error: needs both");
+});
+
+test("diff: a cell the previous snapshot did not lint is 'not compared', never new; the python key matches findingKey (#76)", () => {
+  const prev = { cells: [cell("settings", [F("clipped", "#hud-gap-ahead", "error", "▲ STR 110.6s"), F("clipped", "span.v", "error", "12.3")])] };
+  const cur = { sha: "s", cells: [
+    cell("settings", [F("clipped", "#hud-gap-ahead", "error", "▲ PER 123.7s"), F("clipped", "span.v", "error", "45.6")]),
+    cell("hudmock-shipped-chase", [F("contrast", "#btn-throttle", "warn", "GAS")]),
+  ] };
+  const r = py(`
+m = load("build-lint-page")
+cur, prev = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+doc, fixed = m.diff(cur, prev)
+s = m.summarize(doc, fixed, False, "sid", "prev")
+print(json.dumps({"status": [f["status"] for c in doc["cells"] for f in c["findings"]], "fixed": len(fixed), "new": s["new"], "unc": s["not_compared"],
+  "keys": [m.finding_key(c, f) for c in cur["cells"] for f in c["findings"]]}))
+`, [JSON.stringify(cur), JSON.stringify(prev)]);
+  assert.deepEqual(r.status, ["still", "still", "unc"], "live values do not churn; the HUD cell was never linted before");
+  assert.deepEqual([r.fixed, r.new, r.unc], [0, 0, 1]);
+  const js = cur.cells.flatMap((c) => c.findings.map((f) => `${c.screen}|${c.profile}|${c.form}|${findingKey(f)}`));
+  assert.deepEqual(r.keys, js, "build-lint-page.py finding_key == lint.mjs findingKey");
+});
+
+test("lint coverage across the pipeline: lintSidecar finds first-pass and retry facts; merge counts unlinted parts (#76)", async () => {
+  const { lintSidecar } = await import("../scripts/capture/capture.mjs");
+  const { mergeLint } = await import("../scripts/capture/merge.mjs");
+  assert.equal(lintSidecar("/o/raw/shots/settings__ios.png"), "/o/raw/lint/settings__ios.json");
+  assert.equal(lintSidecar("/o/raw-retry1-0/shots/customize__x.png"), "/o/raw-retry1-0/lint/customize__x.json", "a retried shot's lint sits in its own raw dir");
+  const doc = (n, missing) => ({ version: 2, counts: { error: n, warn: 0, info: 0 }, shots: 3, cells_without_lint: missing, not_linted: [], below_house_floor: 4, cells: [{ screen: "s", findings: [] }] });
+  const m = mergeLint([doc(1, 0), null, doc(2, 1)], [{ part: "desktop-b2", shots: 7, reason: "lint off: x" }, { part: "landscape-b9", shots: 0, reason: "no lint.json" }]);
+  assert.deepEqual([m.shots, m.cells_without_lint, m.below_house_floor, m.counts.error], [13, 8, 8, 3]);
+  assert.deepEqual(m.not_linted, [{ part: "desktop-b2", cells: 7, reason: "lint off: x" }]);
+});
+
+test("--pack-site's GC keeps assets any page of a kept snapshot references (lint thumbnails), collects the rest", () => {
+  const site = tmp("lint-pack-");
+  const thumb = "a".repeat(64) + ".webp", stray = "b".repeat(64) + ".webp";
+  fs.mkdirSync(path.join(site, "assets"), { recursive: true });
+  for (const n of [thumb, stray]) fs.writeFileSync(path.join(site, "assets", n), "x");
+  const d = path.join(site, "snapshots", "2026-12-19-cccccccccc");
+  fs.mkdirSync(path.join(d, "lint"), { recursive: true });
+  fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify({ snapshot_id: "2026-12-19-cccccccccc", captured_at_utc: "2026-12-19T12:00:00.000000Z" }));
+  fs.writeFileSync(path.join(d, "lint", "index.html"), `<img src="../../../assets/${thumb}">`);
+  const r = spawnSync("python3", [path.join(SCRIPTS, "build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fs.readdirSync(path.join(site, "assets")), [thumb]);
 });
