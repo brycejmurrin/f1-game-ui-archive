@@ -8,10 +8,13 @@ name: Capture snapshot
 #            (#33): skip when a newer deploy is queued or main's state shows no UI change
 #            since this SHA's base; `already` when main already archived this SHA, so a
 #            re-run or a duplicate dispatch only redeploys Pages and closes the issue.
-#            Plans the selective re-capture once (plan.mjs, #25) for all shoot jobs.
-#   shoot    one job per form (#40): f1-game code runs here, with a read-only token that
-#            is not persisted in .git/config (#37). capture.mjs --plan reuses unchanged
-#            screens from main's previous snapshot. Uploads capture-part-<form>.
+#            Plans the selective re-capture once (plan.mjs, #25) for all shoot jobs and
+#            splits it into form x screen batches (batches.mjs, #57).
+#   shoot    one job per form x batch (#40, #57): f1-game code runs here, with a read-only
+#            token that is not persisted in .git/config (#37). capture.mjs --plan --screens
+#            shoots the batch; skipped screens are re-shot once in the job with a fresh
+#            browser. Uploads capture-part-<form>-<batch>. A red batch is fixed with
+#            "Re-run failed jobs": the green batches' parts stay, then publish runs.
 #   publish  the only job with a write token; runs archive code only (f1-game is fetched
 #            for `git log`, never executed). Merges the parts (one selection, merge.mjs),
 #            publish.py (idempotent per SHA), push, Pages + CI dispatch, close the issue.
@@ -32,7 +35,7 @@ permissions: {}
 env:
   SHA: ${{ inputs.sha }}
   CAPTURE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-  SHOOT_TIMEOUT: 25
+  SHOOT_TIMEOUT: 15
 
 jobs:
   gate:
@@ -47,6 +50,8 @@ jobs:
       already: ${{ steps.decide.outputs.already }}
       snapshot_id: ${{ steps.decide.outputs.snapshot_id }}
       reason: ${{ steps.decide.outputs.reason }}
+      matrix: ${{ steps.batches.outputs.matrix }}
+      parts: ${{ steps.batches.outputs.parts }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
@@ -120,6 +125,18 @@ jobs:
           if [ "$FORCE" = true ]; then extra=(--full); fi
           node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json "${extra[@]}" | tee plan.json
 
+      # Form x screen batch (#57): capture.mjs's own selection over main's previous snapshot,
+      # chunked by config/capture.json batch.screens; the race HUD is a batch of its own.
+      - name: Split into shoot batches
+        id: batches
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        shell: bash
+        run: |
+          node scripts/capture/batches.mjs --plan plan.json > batches.json
+          echo "matrix=$(jq -c .matrix batches.json)" >> "$GITHUB_OUTPUT"
+          echo "parts=$(jq -r '.parts | join(",")' batches.json)" >> "$GITHUB_OUTPUT"
+          jq -r '.matrix.include[] | "\(.form)-\(.batch): \(.screens)"' batches.json
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
         with:
@@ -127,21 +144,27 @@ jobs:
           path: |
             detect-result.json
             plan.json
+            batches.json
 
   shoot:
-    name: Shoot ${{ matrix.form }}
+    name: Shoot ${{ matrix.form }} ${{ matrix.batch }}
     needs: gate
     if: needs.gate.outputs.skip != 'true' && needs.gate.outputs.already != 'true'
     runs-on: ubuntu-latest
-    # 2 viewports per job = one layout-audit wave (#40). Keep in step with SHOOT_TIMEOUT.
-    timeout-minutes: 25
+    # One batch (<= batch.screens screens x 2 viewports, or the HUD) plus one in-job re-shoot.
+    # Keep in step with SHOOT_TIMEOUT.
+    timeout-minutes: 15
     permissions:
       contents: read
+    env:
+      PART: capture-part-${{ matrix.form }}-${{ matrix.batch }}
+      FORM: ${{ matrix.form }}
+      SCREENS: ${{ matrix.screens }}
     strategy:
-      # Let every form finish so the failure comment lists all skipped cells.
+      # Let every batch finish: the failure comment lists all skipped cells, and
+      # "Re-run failed jobs" re-shoots only the red ones.
       fail-fast: false
-      matrix:
-        form: [landscape, desktop, portrait]
+      matrix: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
@@ -185,29 +208,47 @@ jobs:
         with:
           name: gate-detect-result
 
-      # The gate's plan; reuse is judged over every configured form (capture.mjs), so the three
-      # parts agree on which screens come from the previous snapshot in main's site/.
+      # The gate's plan; reuse is judged over every configured form and the whole catalog
+      # (capture.mjs), so every batch agrees on which screens come from main's previous snapshot.
+      # A batch with skipped cells re-shoots just those screens once, in a fresh capture.mjs
+      # (fresh browser); still skipped after that fails the job, never a partial publish.
       - name: Capture
         id: capture
-        run: node scripts/capture/capture.mjs --f1-game f1-game --out "capture-part-${{ matrix.form }}" --sha "$SHA" --forms "${{ matrix.form }}" --plan plan.json
+        shell: bash
+        run: |
+          shoot() { node scripts/capture/capture.mjs --f1-game f1-game --out "$1" --sha "$SHA" --forms "$FORM" --screens "$2" --plan plan.json; }
+          if shoot "$PART" "$SCREENS"; then exit 0; fi
+          if [ ! -f "$PART/capture.json" ]; then
+            echo "::warning title=Re-shooting a batch::$PART wrote no capture.json; re-shooting the whole batch once"
+            rm -rf "$PART"
+            shoot "$PART" "$SCREENS"
+            exit $?
+          fi
+          again=$(node scripts/capture/merge.mjs --retry-list "$PART")
+          if [ -z "$again" ]; then exit 1; fi
+          echo "::warning title=Re-shooting skipped screens::$PART: $again"
+          shoot "$PART-retry" "$again" || true
+          node scripts/capture/merge.mjs --retry-into "$PART" "$PART-retry"
 
       - name: Record step outcomes for the failure comment
         if: always()
         env:
           STEPS_JSON: ${{ toJSON(steps) }}
-        run: mkdir -p "capture-part-${{ matrix.form }}" && printf '%s' "$STEPS_JSON" > "capture-part-${{ matrix.form }}/steps.json"
+        run: mkdir -p "$PART" && printf '%s' "$STEPS_JSON" > "$PART/steps.json"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
-          name: capture-part-${{ matrix.form }}
+          name: ${{ env.PART }}
           path: |
-            capture-part-${{ matrix.form }}/capture.json
-            capture-part-${{ matrix.form }}/ui-flow-map.json
-            capture-part-${{ matrix.form }}/steps.json
-            capture-part-${{ matrix.form }}/images/
+            ${{ env.PART }}/capture.json
+            ${{ env.PART }}/ui-flow-map.json
+            ${{ env.PART }}/steps.json
+            ${{ env.PART }}/images/
           if-no-files-found: ignore
           retention-days: 7
+          # "Re-run failed jobs" uploads the red batch's part again under the same name.
+          overwrite: true
 
   publish:
     name: Publish snapshot, redeploy Pages, close the issue
@@ -243,10 +284,14 @@ jobs:
         with:
           name: gate-detect-result
 
-      - name: Merge the per-form captures
+      # Every part the gate planned must be here (a re-run of failed jobs keeps the green
+      # batches' parts from the earlier attempt); together they must shoot the whole selection.
+      - name: Merge the shoot batches
         id: merge
         if: needs.gate.outputs.already != 'true'
-        run: node scripts/capture/merge.mjs --out capture --timeout-minutes "$SHOOT_TIMEOUT" parts/capture-part-*
+        env:
+          PARTS: ${{ needs.gate.outputs.parts }}
+        run: node scripts/capture/merge.mjs --out capture --timeout-minutes "$SHOOT_TIMEOUT" --expect "$PARTS" parts/capture-part-*
 
       # Archive code only: f1-game is fetched for `git log` (publish.py); nothing from it is
       # executed in this job. plan.json is the gate's (downloaded above).
@@ -393,9 +438,10 @@ jobs:
       - name: Comment the failure reason
         env:
           GH_TOKEN: ${{ github.token }}
+          PARTS: ${{ needs.gate.outputs.parts }}
         run: |
           mkdir -p parts
-          for f in landscape desktop portrait; do mkdir -p "parts/capture-part-$f"; done
+          for p in ${PARTS//,/ }; do mkdir -p "parts/capture-part-$p"; done
           node scripts/capture/merge.mjs --out capture --allow-partial parts/capture-part-*
           STEPS_JSON=$(cat capture/steps.json) node scripts/detect-ui-changes.mjs --capture-failed --capture-json capture/capture.json > comment.md
           cat comment.md >> "$GITHUB_STEP_SUMMARY"

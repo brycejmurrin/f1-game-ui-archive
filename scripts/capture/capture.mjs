@@ -20,6 +20,7 @@
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
 //     reused from the previous snapshot's site/assets/ images, or re-shot when they are missing)
+//     with --screens: shoot only those of the plan's shots (one batch; "hudmock" = the race HUD)
 //   --site DIR (default site/)  --state FILE (default state/last-capture.json): where the previous snapshot is
 //   The race HUD (config "hud", scripts/capture/hud.mjs) runs with screens=all or the pseudo-screen "hudmock".
 import { spawnSync, spawn } from "node:child_process";
@@ -230,6 +231,10 @@ async function main() {
   const cells = cfg.cells.filter((c) => (!o.forms || o.forms.includes(c.form)) && (!o.profiles || o.profiles.includes(c.profile)));
   const list = spawnSync(process.execPath, [audit, "--list"], { cwd: o.f1Game, encoding: "utf8" });
   const catalog = parseScreenList(list.stdout || "");
+  // --plan with --screens: one shoot batch of capture-snapshot.yml. The selection is judged over
+  // the whole catalog, as in every other batch, then only this batch's screens are shot.
+  const batch = o.plan && o.screens ? new Set(o.screens.split(",")) : null;
+  if (batch) o.screens = null;
   let want = !o.screens || o.screens === "all" ? (cfg.screens === "all" ? catalog : cfg.screens) : o.screens.split(",");
   let wantHud = !!cfg.hud && (!o.screens || o.screens === "all" ? cfg.screens === "all" : want.includes(HUD));
   want = want.filter((s) => s !== HUD);
@@ -241,7 +246,6 @@ async function main() {
   let selection = null, screens = universe;
   const hudIds = wantHud ? hudScreenIds(cfg.hud) : [];
   if (o.plan) {
-    if (o.screens) throw new Error("--plan and --screens are exclusive");
     let planDoc = null;
     try { planDoc = JSON.parse(fs.readFileSync(o.plan, "utf8")); } catch (e) { console.error(`unreadable plan ${o.plan} (${e.message}): full capture`); }
     const prev = previousSnapshot(o.site || path.join(ROOT, "site"), o.state || path.join(ROOT, "state/last-capture.json"));
@@ -264,6 +268,7 @@ async function main() {
     console.error(`plan: ${mode} (${sel.why || "selective"}); shoot ${sel.shoot.length}${wantHud ? " + race HUD" : ""}, reuse ${reuse.length}` +
       (selection.reuse_from ? ` from ${selection.reuse_from}` : "") + (fb.length ? `; re-shoot for lack of previous images: ${fb.map(([k]) => k).join(", ")}` : ""));
     screens = sel.shoot;
+    if (batch) { screens = screens.filter((s) => batch.has(s)); if (!batch.has(HUD)) wantHud = false; }
   }
 
   const raw = path.join(o.out, "raw");

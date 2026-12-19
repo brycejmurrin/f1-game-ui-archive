@@ -74,9 +74,9 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The capture itself lives in capture-snapshot.yml (gate -> one shoot job per form ->
-  # publish), so f1-game code runs in jobs without a write token (#37) and each form fits
-  # its timeout (#40). This job holds `capture-ui` for that whole workflow: captures
+  # The capture itself lives in capture-snapshot.yml (gate -> shoot jobs per form x screen
+  # batch -> publish), so f1-game code runs in jobs without a write token (#37) and each
+  # batch fits its timeout (#40, #57). This job holds `capture-ui` for that whole workflow: captures
   # never overlap and are never cancelled mid-run; a burst queues only the newest pending
   # capture, and the gate skips it when a newer run is already queued (#5 §7).
   capture:
