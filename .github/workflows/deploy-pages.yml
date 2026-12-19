@@ -8,7 +8,12 @@ on:
       - "scripts/build-compare-site.py"
       - "scripts/build-archive-index.py"
       - "scripts/screen_history.py"
+      - "scripts/agent_manifest.py"
+      - "config/ui-paths.json"
+      - "config/dom-owners.json"
       - "scripts/review_pages.py"
+      - "scripts/gallery.py"
+      - "scripts/review_lib.py"
       - "scripts/build-flow-map.py"
       - "scripts/snapshot_order.py"
       - "scripts/prune_snapshots.py"
@@ -20,6 +25,8 @@ permissions:
   contents: read
   pages: write
   id-token: write
+  actions: read   # latest/status.json: capture runs
+  issues: read    # latest/status.json: the rolling ui-change-detected issue
 
 concurrency:
   group: pages
@@ -56,6 +63,13 @@ jobs:
             cat pack-report.json
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+      # Live pipeline status for agents (latest/status.json, read by latest/apex-shot.mjs): last
+      # capture, live f1-game sha, running/queued captures, last failure. Built here, never
+      # committed; pipeline-status.yml redeploys only when it changes. Never fails the deploy.
+      - name: Pipeline status
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/pipeline_status.mjs --out site/latest/status.json || echo "::warning title=status.json::pipeline_status.mjs failed; status.json not updated"
       # Size guard (#21): measure the packed site as the tar upload-pages-artifact
       # builds. Warns above 700 MiB; above 950 MiB it fails here, before upload.
       - name: Storage guard

@@ -39,7 +39,16 @@ ul.stats li{background:var(--panel2);border-radius:10px;padding:6px 10px;font-si
 .btns{display:flex;flex-direction:column;gap:10px}
 a.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:12px;
  background:var(--accent);color:var(--accentText);text-decoration:none;font-weight:600;text-align:center}
-a.btn.review{min-height:60px;font-size:1.15rem;flex-basis:100%}
+a.btn.browse{min-height:64px;font-size:1.2rem;margin:10px 0 8px}
+.snapline{margin:0}
+details.more{margin-top:12px;border-top:1px solid var(--line);padding-top:4px}
+details.more>summary,details.hist>summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600;list-style:none}
+details>summary::-webkit-details-marker{display:none}
+details.more>summary::after,details.hist>summary::after{content:"\25BE";margin-left:8px;color:var(--muted)}
+details[open]>summary::after{content:"\25B4"}
+details.more ul.stats{margin-top:6px}
+.wide details.more{border-top:none;padding-top:0}
+.wide details.more>summary{display:none}
 a.btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 ol.history{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
 ol.history li{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -52,7 +61,7 @@ a.lint.warn::before{background:#f5a623}a.lint.bad::before{background:#ff4d61}
  color:var(--text);text-decoration:none;border:1px solid var(--line);font-size:.92rem}
 code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.9em}
 footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
-@media (min-width:640px){.btns{flex-direction:row;flex-wrap:wrap}.btns a.btn{flex:1 1 200px}}
+@media (min-width:640px){.btns{flex-direction:row;flex-wrap:wrap}.btns a.btn{flex:1 1 160px}}
 </style>
 </head>
 <body>
@@ -63,61 +72,51 @@ footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
 </header>
 <section class="card hero" aria-labelledby="latestTitle">
 <div class="kicker">Latest snapshot</div>
-<h2 id="latestTitle">821d4d3bd2 &middot; Dec 19, 2026 PT</h2>
-<p class="meta">Captured Sat Dec 19, 2026, 2:00 AM PT &middot; three WebGL2 &middot; f1-game commit <a href="https://github.com/brycejmurrin/f1-game/commit/821d4d3bd2662861088945f4e490ca090984e378"><code>821d4d3bd2</code></a></p>
+<a class="btn browse" id="browse" href="./latest/gallery/">Browse screenshots</a>
+<p class="meta snapline" id="latestTitle"><code>0483c8a401</code> &middot; Sat Dec 19, 2026, 3:23 AM PT &middot; 209 pairs &middot; 14 screens changed</p>
+<details class="more" id="moreTools">
+<summary>More tools</summary>
 <ul class="stats">
 <li><b>209</b> pairs</li>
 <li><b>418</b> screenshots</li>
 <li><b>73</b> flow nodes</li>
-<li><b>62</b> flow edges</li>
+<li><b>85</b> flow edges</li>
 <li><b>200</b> changed pairs</li>
 <li><b>9</b> identical pairs</li>
 <li><b>63 portrait / 73 landscape / 73 desktop</b> by viewport</li>
 </ul>
+<p class="meta">three WebGL2 &middot; f1-game commit <a href="https://github.com/brycejmurrin/f1-game/commit/0483c8a401b77563ecf4fcaafd2ace11b7761c0d"><code>0483c8a401</code></a></p>
 <div class="btns">
-<a class="btn review" href="./snapshots/2026-12-19-821d4d3bd2/review/">Review latest</a>
-<a class="btn secondary" href="./snapshots/2026-12-19-821d4d3bd2/compare/">Open Interactive Compare Site</a>
-<a class="btn secondary" href="./snapshots/2026-12-19-821d4d3bd2/changes/">What Changed Since Last Snapshot (44 changed cells)</a>
-<a class="btn secondary" href="./snapshots/2026-12-19-821d4d3bd2/flow-map/ui-flow-map.html">Open Interactive UI Flow Map</a>
-<a class="btn secondary" href="./snapshots/2026-12-19-821d4d3bd2/flow-map/ui-flow-map.png">View Flow Map PNG</a>
-<a class="btn secondary" href="./snapshots/2026-12-19-821d4d3bd2/digest/">What Changed (Review Digest)</a>
-<a class="btn secondary lint bad" href="./snapshots/2026-12-19-821d4d3bd2/lint/" title="UI lint: 340 errors + warnings (57 errors), 47 new since the previous snapshot">UI lint: 47 new / 340 findings</a>
-<a class="btn secondary" href="./screens/">Screen history (find when a screen changed)</a>
+<a class="btn secondary" href="./snapshots/2026-12-19-0483c8a401/compare/">Compare</a>
+<a class="btn secondary" href="./snapshots/2026-12-19-0483c8a401/changes/">What changed (24 changed cells)</a>
+<a class="btn secondary" href="./snapshots/2026-12-19-0483c8a401/review/">Review</a>
+<a class="btn secondary" href="./snapshots/2026-12-19-0483c8a401/flow-map/ui-flow-map.html">Flow map</a>
+<a class="btn secondary" href="./snapshots/2026-12-19-0483c8a401/flow-map/ui-flow-map.png">Flow map PNG</a>
+<a class="btn secondary" href="./snapshots/2026-12-19-0483c8a401/digest/">Digest</a>
+<a class="btn secondary lint warn" href="./snapshots/2026-12-19-0483c8a401/lint/" title="UI lint: 301 errors + warnings (18 errors), 0 new since the previous snapshot">UI lint: 0 new / 301 findings</a>
+<a class="btn secondary" href="./screens/">Screen history</a>
 </div>
+</details>
 </section>
-<section aria-labelledby="histTitle">
-<h2 id="histTitle">Snapshot history (2)</h2>
+<details class="hist">
+<summary id="histTitle">Snapshot history (1)</summary>
 <ol class="history">
 <li>
-<div class="row"><span class="id">2026-12-19-821d4d3bd2 <span class="kicker">latest</span></span><span class="meta">Sat Dec 19, 2026, 2:00 AM PT</span></div>
-<p class="meta">three WebGL2 &middot; commit <a href="https://github.com/brycejmurrin/f1-game/commit/821d4d3bd2662861088945f4e490ca090984e378"><code>821d4d3bd2</code></a> &middot; 209 pairs &middot; 418 shots &middot; 73 nodes &middot; 62 edges</p>
+<div class="row"><span class="id">2026-12-19-0483c8a401 <span class="kicker">latest</span></span><span class="meta">Sat Dec 19, 2026, 3:23 AM PT</span></div>
+<p class="meta">three WebGL2 &middot; commit <a href="https://github.com/brycejmurrin/f1-game/commit/0483c8a401b77563ecf4fcaafd2ace11b7761c0d"><code>0483c8a401</code></a> &middot; 209 pairs &middot; 418 shots &middot; 73 nodes &middot; 85 edges</p>
 <div class="links">
-<a href="./snapshots/2026-12-19-821d4d3bd2/review/">Review</a>
-<a href="./snapshots/2026-12-19-821d4d3bd2/compare/">Compare site</a>
-<a href="./snapshots/2026-12-19-821d4d3bd2/changes/">What changed (44 changed cells)</a>
-<a href="./snapshots/2026-12-19-821d4d3bd2/flow-map/ui-flow-map.html">Flow map</a>
-<a href="./snapshots/2026-12-19-821d4d3bd2/flow-map/ui-flow-map.png">Flow PNG</a>
-<a href="./snapshots/2026-12-19-821d4d3bd2/digest/">Digest</a>
-<a class="lint bad" href="./snapshots/2026-12-19-821d4d3bd2/lint/" title="UI lint: 340 errors + warnings (57 errors), 47 new since the previous snapshot">47 new / 340 lint</a>
-<a href="./snapshots/2026-12-19-821d4d3bd2/meta.json">JSON manifest</a>
-</div>
-</li>
-<li>
-<div class="row"><span class="id">2026-12-19-6a1a31b212</span><span class="meta">Sat Dec 19, 2026, 1:48 AM PT</span></div>
-<p class="meta">three WebGL2 &middot; commit <a href="https://github.com/brycejmurrin/f1-game/commit/6a1a31b21220077fa44089d530f498eda5886ba9"><code>6a1a31b212</code></a> &middot; 209 pairs &middot; 418 shots &middot; 73 nodes &middot; 62 edges</p>
-<div class="links">
-<a href="./snapshots/2026-12-19-6a1a31b212/review/">Review</a>
-<a href="./snapshots/2026-12-19-6a1a31b212/compare/">Compare site</a>
-<a href="./snapshots/2026-12-19-6a1a31b212/changes/">What changed (169 changed cells)</a>
-<a href="./snapshots/2026-12-19-6a1a31b212/flow-map/ui-flow-map.html">Flow map</a>
-<a href="./snapshots/2026-12-19-6a1a31b212/flow-map/ui-flow-map.png">Flow PNG</a>
-<a href="./snapshots/2026-12-19-6a1a31b212/digest/">Digest</a>
-<a class="lint warn" href="./snapshots/2026-12-19-6a1a31b212/lint/" title="UI lint: 308 errors + warnings (60 errors)">308 lint</a>
-<a href="./snapshots/2026-12-19-6a1a31b212/meta.json">JSON manifest</a>
+<a href="./snapshots/2026-12-19-0483c8a401/review/">Review</a>
+<a href="./snapshots/2026-12-19-0483c8a401/compare/">Compare site</a>
+<a href="./snapshots/2026-12-19-0483c8a401/changes/">What changed (24 changed cells)</a>
+<a href="./snapshots/2026-12-19-0483c8a401/flow-map/ui-flow-map.html">Flow map</a>
+<a href="./snapshots/2026-12-19-0483c8a401/flow-map/ui-flow-map.png">Flow PNG</a>
+<a href="./snapshots/2026-12-19-0483c8a401/digest/">Digest</a>
+<a class="lint warn" href="./snapshots/2026-12-19-0483c8a401/lint/" title="UI lint: 301 errors + warnings (18 errors), 0 new since the previous snapshot">0 new / 301 lint</a>
+<a href="./snapshots/2026-12-19-0483c8a401/meta.json">JSON manifest</a>
 </div>
 </li>
 </ol>
-</section>
+</details>
 <footer><a href="https://github.com/brycejmurrin/f1-game-ui-archive">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./screens/">Screen history</a> &middot; <a href="./history.json">history.json</a></footer>
 </main>
 <script>
@@ -131,6 +130,9 @@ footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
  function label(){ if(b){ b.textContent=isDark()?"\u2600\ufe0f":"\ud83c\udf19"; b.setAttribute("aria-label", isDark()?"Switch to light theme":"Switch to dark theme"); } }
  if(b){ b.addEventListener("click", function(){ var next=isDark()?"light":"dark"; apply(next); try{localStorage.setItem(key,next);}catch(e){} label(); }); }
  label();
+ // Desktop keeps the tool row open (gallery first); phones get one "More tools" disclosure.
+ var more=document.getElementById("moreTools");
+ if(more&&window.matchMedia&&window.matchMedia("(min-width: 900px)").matches){root.classList.add("wide");more.open=true;}
 })();
 </script>
 </body>
