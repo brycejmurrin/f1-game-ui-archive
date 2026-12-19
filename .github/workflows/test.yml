@@ -6,9 +6,18 @@ on:
   push:
     branches: [main]
     paths: ["scripts/**", "config/**", "tests/**", ".github/workflows/test.yml"]
+  # Land merges and snapshot commits are pushed with GITHUB_TOKEN, which starts no
+  # push workflows; land-deploy.yml and the capture publish job dispatch this
+  # instead so every commit on main gets tested (#35).
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# A new push to a PR supersedes its running self-test; runs on main are never cancelled.
+concurrency:
+  group: test-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   unit:
@@ -16,8 +25,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       # Pillow + numpy: snapshot-diff and publish tests run on real images (they skip without them).
@@ -32,8 +43,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - name: Read self-test config
@@ -50,7 +63,7 @@ jobs:
           git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
           for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "${{ steps.cfg.outputs.sha }}" && break; sleep $((i * 10)); done
           git -C f1-game checkout -q FETCH_HEAD
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: f1-game/node_modules
           key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
@@ -89,7 +102,7 @@ jobs:
           python3 scripts/capture/publish.py run-a --f1-game f1-game
           test -f site/snapshots/*-b3bb25537f/compare/index.html
           git status --short | head
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()
         with:
           name: capture-selftest

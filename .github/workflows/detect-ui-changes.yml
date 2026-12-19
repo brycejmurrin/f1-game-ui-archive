@@ -136,15 +136,24 @@ jobs:
         if: steps.gate.outputs.skip != 'true'
         run: pip install --quiet pillow numpy
 
-      - name: Plan (selective re-capture, recorded only)
+      # Which screens to re-shoot (#5 §5). Full on a shared-file change, the first run after
+      # 00:00 PT, or force_capture; capture.mjs reuses every other screen from the previous snapshot.
+      # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json, which
+      # capture.mjs treats as a full capture instead of failing the run.
+      - name: Plan (selective re-capture)
         id: plan
         if: steps.gate.outputs.skip != 'true'
-        run: node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json | tee plan.json
+        env:
+          FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
+        run: |
+          extra=()
+          if [ "$FORCE" = true ]; then extra=(--full); fi
+          node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json "${extra[@]}" | tee plan.json
 
       - name: Capture
         id: capture
         if: steps.gate.outputs.skip != 'true'
-        run: node scripts/capture/capture.mjs --f1-game f1-game --out capture --sha "$SHA"
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out capture --sha "$SHA" --plan plan.json
 
       - name: Publish snapshot
         id: publish
