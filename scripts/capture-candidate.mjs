@@ -106,13 +106,13 @@ export function candidateId({ sha, dirty, ref, now = new Date() }) {
   return `${t}-${sha.slice(0, 10)}${dirty ? "-dirty" : ""}${tag}`;
 }
 
-/** Review tools on main (ui-lint, snapshot diff) plus review-compare once it lands; run the ones present. */
+/** Review tools on main (ui-lint, snapshot diff, review-compare + digest); run the ones present. */
 export function reviewCommands(root, { baseSnapshot, candidateDir }) {
   const rel = path.relative(root, candidateDir) || ".";
   const tools = [
     { file: "scripts/ui-lint.py", cmd: ["python3", "scripts/ui-lint.py", "--baseline", baseSnapshot, "--candidate", rel] },
     { file: "scripts/build-snapshot-diff.py", cmd: ["python3", "scripts/build-snapshot-diff.py", "--candidate", rel, "--baseline", baseSnapshot] },
-    { file: "scripts/review-compare.py", cmd: ["python3", "scripts/review-compare.py", baseSnapshot, rel] },
+    { file: "scripts/review-compare.py", cmd: ["python3", "scripts/review-compare.py", baseSnapshot, rel, "--out", path.join(rel, "review"), "--digest"] },
   ];
   return tools.map((t) => ({ ...t, present: fs.existsSync(path.join(root, t.file)) }));
 }

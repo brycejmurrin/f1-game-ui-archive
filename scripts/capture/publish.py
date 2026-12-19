@@ -342,6 +342,10 @@ def main():
     # What changed since the previous snapshot: heatmaps into site/assets/, snapshots/<sid>/changes/.
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-snapshot-diff.py"), "--site", args.site,
                     "--snapshot", sid], check=True, stdout=subprocess.DEVNULL)
+    # Review digest (digest/: summary, digest.json, contact sheets of what changed). Never blocks publishing.
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "review-digest.py"), snap], stdout=subprocess.DEVNULL)
+    if r.returncode:
+        print(f"publish: review-digest.py exited {r.returncode}; snapshot published without a digest", file=sys.stderr)
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],
                    check=True, stdout=subprocess.DEVNULL)
     print(sid)

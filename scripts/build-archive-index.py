@@ -220,6 +220,14 @@ def flow_link(sid, fm, key, tpl):
     return tpl.format(f"./snapshots/{e(sid)}/{e(fm[key])}") if fm.get(key) else ""
 
 
+def digest_link(m, tpl):
+    """Link to the snapshot's review digest (scripts/review-digest.py) when it has one on disk."""
+    d = m.get("_path")
+    if d is None or not (Path(d) / "digest" / "index.html").is_file():
+        return ""
+    return tpl.format(f"./snapshots/{e(m['_dir'])}/digest/")
+
+
 def hero(m):
     sid = m["_dir"]
     st = m.get("stats", {})
@@ -240,6 +248,7 @@ def hero(m):
 {changes_link(sid, changes_info(m), '<a class="btn secondary" href="{}">What Changed Since Last Snapshot ({})</a>')}
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
+{digest_link(m, '<a class="btn secondary" href="{}">What Changed (Review Digest)</a>')}
 {lint_badge(sid, lint_summary(m), hero=True)}
 <a class="btn secondary" href="./screens/">Screen history (find when a screen changed)</a>
 </div>
@@ -267,6 +276,7 @@ def history_item(m, latest=False):
 {changes_link(sid, changes_info(m), '<a href="{}">What changed ({})</a>')}
 {flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
 {flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
+{digest_link(m, '<a href="{}">Digest</a>')}
 {lint_badge(sid, lint_summary(m))}
 <a href="./snapshots/{e(sid)}/meta.json">JSON manifest</a>
 </div>

@@ -6,6 +6,8 @@ Automated archive of the **live deployed UI** of [brycejmurrin/f1-game](https://
 
 - Seed snapshot: [`2026-12-18-03d0825dd1`](https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-03d0825dd1/compare/) — 255 Default vs Bryce pairs (519 screenshots), [UI flow map](https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-03d0825dd1/flow-map/ui-flow-map.html) with 94 nodes / 141 edges, captured Fri Dec 18, 2026, 3:28 AM PT on three WebGL2.
 
+**Agents:** start at [For agents](#for-agents) (find issues in the latest snapshot, or test a UI idea against it).
+
 This repository only **reads** f1-game (public API + live Pages). It never pushes to or modifies f1-game.
 
 ## Structure
@@ -19,6 +21,9 @@ scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site
 scripts/screen_history.py     Per-screen history pages (called by build-archive-index.py)
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
+scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs the previous snapshot; see below)
+scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
+scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
 scripts/review_pages.py       Writes each snapshot's review/index.html shell (called by build-archive-index.py)
 scripts/flag-screen.py        Writes a review-flag issue for one screen (agents: pipe to gh api)
 scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
@@ -41,6 +46,7 @@ site/                         What GitHub Pages serves
                               snapshots' compare/web/ into it on the Pages runner
   snapshots/<YYYY-MM-DD>-<sha>/
     meta.json                 Snapshot metadata
+    digest/                   Review digest: digest.md, digest.json, sheets/*.jpg, index.html (phone page)
     review/index.html         Phone review page (shell for site/review/)
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
@@ -124,6 +130,26 @@ Byte-identical images (same content hash) short-circuit to 0 %. When one side on
 
 ## For agents
 
+Start here. You need a checkout of this repo (`python3` + Pillow + numpy) or just the Pages URLs.
+The archive holds f1-game's live UI as **snapshots**: every screen, shot per **cell** = profile x form
+(`default|bryce` x `portrait|landscape|desktop`; Bryce plays on an iPhone 15, so `bryce/landscape`
+852x393 matters most). A **candidate** is the same manifest shape for UI that is not live yet (an f1-game
+branch, PR head or working tree), under `site/candidates/<id>/` or `candidates/<id>/`.
+
+**Job 1: look for issues in the latest snapshot.**
+1. Latest id: `site/history.json[0].id` (or `state/last-capture.json` `snapshot_id`).
+2. Read `site/snapshots/<id>/digest/digest.md` (Pages: `.../snapshots/<id>/digest/digest.md`). The first line
+   says what changed vs the previous snapshot. Then look at the contact sheets it lists.
+3. Drill in with `digest.json`, crop with `review-crop.py`, file findings (see the reference below).
+
+**Job 2: test a new UI design idea.**
+1. Capture the candidate (f1-game branch/PR/working tree) into `candidates/<id>/` (see *Candidate capture* below the table).
+2. `python3 scripts/review-compare.py <latest-id> <candidate-id> --digest` prints every changed (screen, cell),
+   writes A | B side-by-side sheets to `review-compare/<a>..<b>/`, and writes `candidates/<id>/digest/`
+   (digest.md, digest.json, contact sheets). `--screen <id>` / `--cell bryce/landscape` narrow it.
+3. Read the candidate's `digest.md`, the sheets, and its lint deltas. Check that the intended screens changed,
+   that nothing else did, and that the change works on `bryce/landscape` and portrait. Then flag problems.
+
 Entry points an agent can run from a checkout or fetch from Pages. Each review tool adds its rows here. Image paths in the screen-history JSON are relative to the site root (in `changes.json`, to that file): `site/<path>` in a checkout, `https://brycejmurrin.github.io/f1-game-ui-archive/<path>` live.
 
 | Job | Run / fetch | Output |
@@ -139,6 +165,9 @@ Entry points an agent can run from a checkout or fetch from Pages. Each review t
 | Did my design idea add UI problems? (UI lint) | `python3 scripts/ui-lint.py --baseline <manifest> --candidate <manifest> [--json] [--fail-on ...]` | NEW / FIXED / UNCHANGED findings; exit 1 only on a **new** finding at or above `--fail-on` |
 | What changed in snapshot `<id>` vs the previous one | already built: `site/snapshots/<id>/changes/changes.json` (live: `https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/<id>/changes/changes.json`); rebuild with `python3 scripts/build-snapshot-diff.py --snapshot <id> --force` | `changes.json`, then `contact.webp` (one image: the 24 biggest changes as before / after / heatmap strips), then each row's `crops` |
 | Test a UI idea: candidate vs baseline | `python3 scripts/build-snapshot-diff.py --candidate candidates/<id> [--baseline latest\|<snapshot id>\|DIR] [--out DIR] [--fail-on-change]` | stdout brief (counts, top 20 changed cells with boxes and crop paths, added / removed keys), then `<out>/changes.json`, `<out>/contact.webp` |
+| Look for issues in snapshot `<id>` (Job 1) | `site/snapshots/<id>/digest/digest.md` (rebuild: `python3 scripts/review-digest.py <id>` or `--all`; publish.py runs it) | `digest/`: md summary, `digest.json`, contact sheets per cell, phone page (see *Reference: digest files*) |
+| Compare any two snapshots or candidates (Job 2) | `python3 scripts/review-compare.py A B [--digest] [--screen <id>] [--cell bryce/landscape]` | Every changed (screen, cell), A \| B side-by-side sheets in `review-compare/<a>..<b>/`; `--digest` also writes the candidate's `digest/` |
+| Close look at one screen | `python3 scripts/review-crop.py <id> <screen> <cell> --box x0,y0,x1,y1 [--scale 2] --out crop.png` | Full-resolution crop (`--box` takes a digest `bbox` as is) |
 
 UI lint: `<manifest>` is a `lint.json`, a `capture.json`, a capture `--out` dir, a snapshot or candidate dir (`<dir>/lint/lint.json`), or a snapshot id under `site/snapshots/`. Lint facts are recorded by `scripts/capture/capture.mjs` itself, so any capture (snapshot, candidate, local run) can be linted. No browser is needed, only the standard library. A finding is identified by screen, cell, rule, element and text, so it still matches if it only moved. `--json` gives `{mode, pass, failing, fail_on, cells, sha, counts}`. Single mode adds `findings`; diff mode adds `baseline_sha`, `new`, `fixed`, `unchanged` and `counts_new|fixed|unchanged`. Each finding is `{screen, profile, form, rule, sev, el, text, detail, box}`, with `box` in CSS px. Rules and severities are listed under "UI lint".
 
@@ -163,6 +192,51 @@ rows[]  one per cell, biggest pct first:
   crops [..]                before|after side-by-side crops of the 3 largest regions (changed rows)
 ```
 
+Other inputs the digest uses or points at:
+
+- Deterministic race HUD (`scripts/capture/hud.mjs`): screens `hudmock-<set>-<cam>` (f1-game hud-mock, 5 cameras, default+bryce, landscape+desktop). Use these for HUD review; `hud`, `hudbuttons`, `hudtouch` are on the unstable list.
+- UI lint (`lint.json`): layout findings; the digest attaches them under `screens.<id>.lint`. Check a capture with `scripts/ui-lint.py` (rows above).
+- Candidate capture: `candidates/<id>/` from an f1-game branch, PR head or working tree (see "Candidate capture" below).
+
+### Reference: digest files
+
+`site/snapshots/<id>/digest/` (rebuild all with `python3 scripts/review-digest.py --all`) compares each image with
+the baseline's image of the same screen and cell. Bryce: **What Changed (Review Digest)** on the landing page.
+
+- `digest.md`: a headline ("8 of 63 screens changed vs ... (+3 unstable, likely 3D noise); biggest: ..."), the
+  biggest changes, and the sheets per cell.
+- `sheets/<profile>-<viewport>-<n>.jpg`: 1179 px wide (iPhone width at 3x), up to 12 numbered screens per sheet.
+  Order: stable changes (biggest % first), then unstable-screen changes (labelled "unstable"), then new
+  screens. The changed region is outlined red. At most 3 sheets per cell; the rest are named in `not_on_sheets`.
+- `digest.json` `screens.<id>`: `status` (`new` / `changed` / `same`), `unstable` (reason, when the screen is in
+  `config/capture.json` `unstable`: a 3D canvas that renders differently run to run, so its pixel change is
+  usually noise), `lint`, `diff`. Per cell under `cells.<cell>`: `pct` (% pixels changed vs the baseline),
+  `bbox` (changed region, fractions `[x0, y0, x1, y1]`), `url` / `prev_url` (full images on Pages),
+  `hash` / `prev_hash` (sha256) and `default_vs_bryce_pct`. Also `removed.screens` and `cells_not_captured`.
+  A renamed screen id shows as one gone and one new.
+- Crop: `python3 scripts/review-crop.py <id> <screen> <cell> --box 0.6,0.4,1,1 --scale 2 --out crop.png`
+  (`--box` takes `bbox` as is; stored images are 1280 px on the longest side). Without a checkout, download
+  `url` and crop it with Pillow: `im.crop((x0*W, y0*H, x1*W, y1*H))`.
+
+### Reference: filing a finding
+
+One issue per problem in this repo, with the label `review-flag`. Search first and comment on an open issue for the same screen
+instead of filing a duplicate:
+`gh api -X GET search/issues -f q='repo:brycejmurrin/f1-game-ui-archive label:review-flag <screen>'`
+
+`scripts/flag-screen.py` (in the table above) writes the issue in the review page's template; or file it by hand:
+
+```bash
+gh api repos/brycejmurrin/f1-game-ui-archive/issues -f title="review-flag: <screen> <cell>: <what is wrong>" \
+  -f body="Snapshot or candidate <id> (f1-game <short sha or branch>) · screen <screen> · cell <cell> · bbox <x0,y0,x1,y1>
+Image: <url> (baseline: <prev_url>) · digest: <digest url or path>
+What is wrong / expected: ...
+Since: first seen in <id> (changed <pct>% vs <baseline id>)" -f 'labels[]=review-flag'
+```
+
+Flag real UI defects: clipped or overlapping text, unreadable contrast, a wrong screen, a broken layout, or a
+regression vs the baseline. Don't flag 3D-scene noise (unstable screens, or a red box spanning the background).
+
 ### Candidate capture (try a UI design idea before it ships)
 
 `scripts/capture-candidate.mjs` captures an **unshipped** f1-game UI through the same path as the scheduled snapshots (`capture.mjs` with `config/capture.json`, then `publish.py --candidate`) and compares it with the baseline snapshot (default: `state/last-capture.json`).
@@ -176,7 +250,7 @@ rows[]  one per cell, biggest pct first:
 | See the plan without a browser | `--dry-run` |
 | Publish to the site (`site/candidates/<id>/`, kept out of snapshot history, the index and state) | `--publish`, or ask a session that may dispatch runs to start `capture-candidate.yml` with `ref` |
 
-Output: `candidates/<id>/` (gitignored) with `meta.json` (a snapshot's `meta.json` plus `candidate: {ref, sha, dirty, base_snapshot, base_sha, changed_files, screen_selection}`), `compare/index.html`, `flow-map/`, `assets/` and the raw `capture/`. It then runs the review tools above against the baseline (`ui-lint.py --baseline <id> --candidate <dir>`, `build-snapshot-diff.py --candidate <dir> --baseline <id>`, and `review-compare.py` once it exists). The candidate's lint page counts findings as new against the baseline snapshot. Lint crops and compare images stay in the candidate's own `assets/`. Exit 6: partial capture (still written and recorded).
+Output: `candidates/<id>/` (gitignored) with `meta.json` (a snapshot's `meta.json` plus `candidate: {ref, sha, dirty, base_snapshot, base_sha, changed_files, screen_selection}`), `compare/index.html`, `flow-map/`, `assets/` and the raw `capture/`. It then runs the review tools above against the baseline (`ui-lint.py --baseline <id> --candidate <dir>`, `build-snapshot-diff.py --candidate <dir> --baseline <id>`, and `review-compare.py <id> <dir> --digest`, written to `<dir>/review/`). The candidate's lint page counts findings as new against the baseline snapshot. Lint crops and compare images stay in the candidate's own `assets/`. Exit 6: partial capture (still written and recorded).
 
 ## Screen history (find when a screen changed)
 

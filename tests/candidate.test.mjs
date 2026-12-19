@@ -84,10 +84,10 @@ test("reviewCommands feature-detects tools by file", () => {
   const t = reviewCommands(dir, { baseSnapshot: "2026-12-18-b6020dde34", candidateDir: path.join(dir, "candidates/x") });
   const rc = t.find((x) => x.file === "scripts/review-compare.py");
   assert.ok(rc.present);
-  assert.deepEqual(rc.cmd.slice(-2), ["2026-12-18-b6020dde34", "candidates/x"]);
+  assert.deepEqual(rc.cmd.slice(2, 4), ["2026-12-18-b6020dde34", "candidates/x"]);
   assert.ok(t.filter((x) => x.file !== "scripts/review-compare.py").every((x) => !x.present));
   const real = reviewCommands(ROOT, { baseSnapshot: "b", candidateDir: path.join(ROOT, "candidates/x") });
-  for (const f of ["scripts/ui-lint.py", "scripts/build-snapshot-diff.py"]) assert.ok(real.find((x) => x.file === f).present, `${f} on main`);
+  for (const f of ["scripts/ui-lint.py", "scripts/build-snapshot-diff.py", "scripts/review-compare.py"]) assert.ok(real.find((x) => x.file === f).present, `${f} on main`);
 });
 
 // publish.py --candidate on a tiny fake capture: snapshot meta.json shape + candidate block,
