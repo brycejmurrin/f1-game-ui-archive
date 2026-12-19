@@ -361,3 +361,138 @@ test("checkStable / waitReady: a screenshot that fails is a failed check with it
   const never = await waitReady({ evaluate: async () => ready, shoot: async () => { throw new Error("Timeout 60000ms exceeded."); }, root: "#x", spec, openAt: null, now: k2.now, sleep: k2.sleep });
   assert.equal(never.ok, false); assert.match(never.why, /screenshot failed: Timeout 60000ms exceeded/);
 });
+
+// ---- freeze_scene (run 50497969959: the race-view tuners never settled on CI) ---------------
+
+test("revealScene freeze: freezes the live race, waits for f1-game's soft present, then holds the frame; undo keeps the prior freeze", async () => {
+  const saved = { document: globalThis.document, apex: globalThis.__apex, raf: globalThis.requestAnimationFrame, undo: globalThis.__archiveShotUndo, glx: globalThis.GLX };
+  const game = { style: { visibility: "hidden" } };
+  const calls = [];
+  let frozen = false;
+  globalThis.document = { getElementById: (id) => (id === "game" ? game : null) };
+  globalThis.__apex = {
+    headless: (v) => calls.push(`headless ${v}`),
+    info: () => ({ track: "monza", state: "race" }),
+    freeze: (v) => { if (v === undefined) return frozen; calls.push(`freeze ${v}`); frozen = v; return v; },
+    awaitPresent: async (ms) => { calls.push(`present ${ms}`); return 7; },
+  };
+  globalThis.GLX = { softPresentState: () => ({ on: true, gen: 6 }) };
+  globalThis.requestAnimationFrame = (f) => setTimeout(f, 1);
+  delete globalThis.__archiveShotUndo;
+  try {
+    const r = await revealScene({ frames: 2, freeze: true, present_ms: 5000 });
+    assert.equal(r.revealed, true); assert.equal(r.frozen, true); assert.equal(r.presented, 7);
+    assert.deepEqual(calls, ["freeze true", "headless false", "present 5000", "headless true"], "frozen first, rendered, presented, then held");
+    assert.equal(globalThis.__archiveShotUndo.scene.frozen, false, "the race was running before: undo unfreezes it");
+    calls.length = 0;
+    await revealScene({ frames: 1, freeze: true, present_ms: 5000 });
+    assert.equal(globalThis.__archiveShotUndo.scene.frozen, false, "a repaint does not overwrite the first state");
+
+    // no soft present (headed / old tree): nothing awaited, said why, render still goes off again
+    globalThis.GLX = { softPresentState: () => ({ on: false }) };
+    calls.length = 0;
+    const off = await revealScene({ frames: 1, freeze: true, present_ms: 5000 });
+    assert.equal(off.presented, null); assert.equal(off.present_why, "soft present off");
+    assert.equal(calls.includes("headless true"), true);
+    // a present that times out: null + the error, render off again
+    globalThis.GLX = { softPresentState: () => ({ on: true }) };
+    globalThis.__apex.awaitPresent = async () => { throw new Error("awaitSoftPresent timeout after 5000 ms"); };
+    calls.length = 0;
+    const late = await revealScene({ frames: 1, freeze: true, present_ms: 5000 });
+    assert.equal(late.presented, null); assert.match(late.present_why, /timeout/); assert.equal(calls.at(-1), "headless true");
+    // off-race (garage, menus): never frozen
+    globalThis.__apex.info = () => ({ track: null, state: "menu" });
+    delete globalThis.__archiveShotUndo;
+    calls.length = 0;
+    const menu = await revealScene({ frames: 1, freeze: true, present_ms: 5000 });
+    assert.equal(menu.frozen, null); assert.equal(calls.some((c) => c.startsWith("freeze")), false);
+    assert.equal("frozen" in globalThis.__archiveShotUndo.scene, false);
+    // without freeze the record keeps its old shape
+    assert.deepEqual(Object.keys(await revealScene({ frames: 1 })).sort(), ["frames", "ms", "revealed", "was"]);
+  } finally {
+    Object.assign(globalThis, { document: saved.document, __apex: saved.apex, requestAnimationFrame: saved.raf });
+    if (saved.undo === undefined) delete globalThis.__archiveShotUndo; else globalThis.__archiveShotUndo = saved.undo;
+    if (saved.glx === undefined) delete globalThis.GLX; else globalThis.GLX = saved.glx;
+  }
+});
+
+test("checkStable single: one shot, judged only for drawn (no settle diff)", async () => {
+  const lit = png(20, 10, panel(grad)), blk = png(20, 10, () => [0, 0, 0]);
+  const spec = readinessFor({ default: { stable_gap_ms: 10 } }, "x");
+  let shots = 0;
+  const r = await checkStable(async () => { shots++; return lit; }, spec, async () => { throw new Error("no gap sleep in single mode"); }, null, { single: true });
+  assert.equal(r.ok, true); assert.equal(r.changedPct, null); assert.equal(shots, 1);
+  const black = await checkStable(async () => blk, spec, async () => {}, null, { single: true });
+  assert.equal(black.ok, false); assert.match(black.why, /mostly black/);
+});
+
+test("waitReady freeze_scene: a presented frame is checked with ONE shot; an unpresented one falls back to the two-shot settle", async () => {
+  const lit = png(20, 10, panel(grad)), lit2 = png(20, 10, (x, y) => (x < 10 ? [200, 200, 200] : grad(x, y)));
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10, max_ms: 5000 }, screens: { cameratuner: { stable: true, scene: true, reveal_scene: true, freeze_scene: true } } }, "cameratuner");
+  assert.equal(spec.freeze_scene, true); assert.equal(spec.present_timeout_ms, 45000);
+  const run = async (presented, frames) => {
+    const k = clock(), srcs = [];
+    let shots = 0;
+    const r = await waitReady({ evaluate: async (s) => { srcs.push(s); return s.includes("revealScene") ? { revealed: true, frames: 3, frozen: true, presented } : { ...ready, scenePts }; },
+      shoot: async () => frames[Math.min(shots++, frames.length - 1)], root: "#camtune", spec, openAt: 1000, now: k.now, sleep: k.sleep });
+    return { r, shots, srcs };
+  };
+  // presented: a moving pair would fail a settle check, but the frame is finished, so one shot decides
+  const one = await run(12, [lit, lit2]);
+  assert.equal(one.r.ok, true); assert.equal(one.shots, 1); assert.equal(one.r.stable.changedPct, null);
+  assert.equal(one.r.reveal.presented, 12);
+  assert.match(one.srcs.find((s) => s.includes("revealScene")), /"freeze":true,"present_ms":5000/, "present wait capped by what is left of max_ms");
+  // not presented (no soft present): two shots that must match, as before
+  const two = await run(null, [lit, lit2, lit, lit]);
+  assert.equal(two.r.ok, true); assert.ok(two.shots >= 4, String(two.shots));
+});
+
+test("ready_selector: a positive done signal that must match (datalive), named when it does not", async () => {
+  const k = clock();
+  const spec = readinessFor({ default: { poll_ms: 50, max_ms: 400 }, screens: { datalive: { ready_selector: "#datahub .dh-tabbody[data-state]" } } }, "datalive");
+  assert.equal(conditions({ ...ready, selected: true }, spec, 0).ready, true);
+  assert.equal(conditions({ ...ready, selected: false }, spec, 0).ready, false);
+  assert.equal(conditions({ ...ready }, readinessFor({}, "x"), 0).ready, true, "no selector configured: not required");
+  let src = null;
+  const r = await waitReady({ evaluate: async (s) => { src = s; return { ...ready, selected: false }; }, root: "#datahub", spec, openAt: null, now: k.now, sleep: k.sleep });
+  assert.equal(r.ok, false); assert.equal(r.why, "ready selector not matched");
+  assert.match(src, /"sel":"#datahub \.dh-tabbody\[data-state\]"/);
+  // in the page: querySelector decides; a bad selector is reported, not thrown
+  const saved = globalThis.document;
+  globalThis.document = { querySelector: (q) => { if (q === "#x") return null; if (q === "bad[") throw new Error("not a valid selector"); return q === "#ok" ? {} : null; },
+    querySelectorAll: () => [], body: { querySelectorAll: () => [] }, fonts: { status: "loaded" } };
+  try {
+    assert.equal(readyFacts({ root: "#x", sel: "#ok" }).selected, true);
+    assert.equal(readyFacts({ root: "#x", sel: "#missing" }).selected, false);
+    assert.match(readyFacts({ root: "#x", sel: "bad[" }).selected, /^error: not a valid selector/);
+    assert.equal("selected" in readyFacts({ root: "#x" }), false);
+  } finally { globalThis.document = saved; }
+});
+
+test("config: the race-view tuners freeze their scene; datalive has a done selector and a longer budget; photostudio recipes get a timeout floor", () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8")).readiness;
+  for (const s of ["cameratuner", "lightingtuner", "lightingtunerfly", "flybyeditor", "photocontrols"]) {
+    const spec = readinessFor(cfg, s);
+    assert.equal(spec.freeze_scene, true, s); assert.equal(spec.reveal_scene, true, s); assert.equal(spec.scene, true, s);
+  }
+  for (const s of ["garage", "garagewheels", "photostudio", "settings"]) assert.equal(readinessFor(cfg, s).freeze_scene, false, `${s}: not a live race view`);
+  const dl = readinessFor(cfg, "datalive");
+  assert.match(dl.ready_selector, /dh-tabbody\[data-state\]/); assert.match(dl.ready_selector, /^#dh-panel:not\(\[aria-busy="true"\]\) /, "f1-game #13936 panel flag, absent on older deploys"); assert.ok(dl.max_ms >= 60000, String(dl.max_ms));
+  assert.equal(readinessFor(cfg, "dataresults").ready_selector, null, "other Data Hub tabs keep data*");
+  assert.equal(readinessFor(cfg, "photostudiocircuit").open_timeout_ms, 180000);
+  assert.equal(readinessFor(cfg, "photostudiocircuit", 2).open_timeout_ms, 360000, "the retry pass scales it like every budget");
+  assert.equal(readinessFor(cfg, "title").open_timeout_ms, 0);
+});
+
+test("freeze_scene screens: a visor outline over a black world (scene luma 15-20) is not drawn; real frames are (run 50502125592)", () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8")).readiness;
+  for (const s of ["cameratuner", "lightingtuner", "lightingtunerfly", "flybyeditor", "photocontrols", "pausephoto"]) {
+    const spec = readinessFor(cfg, s);
+    assert.equal(spec.freeze_scene, true, s);
+    for (const [blackPct, luma] of [[71.3, 16.4], [73.7, 15.1], [53.2, 18.3], [65.6, 19.5]]) assert.equal(judgeScene({ points: 400, blackPct, luma }, spec).ok, false, `${s} ${luma}`);
+    for (const [blackPct, luma] of [[10.6, 45.7], [31.7, 45.9], [24.7, 64.8]]) assert.equal(judgeScene({ points: 400, blackPct, luma }, spec).ok, true, `${s} ${luma}`);
+  }
+  assert.equal(readinessFor(cfg, "photostudio").scene_min_luma, 12, "not a frozen race view: default");
+  const w = readinessFor(cfg, "watch");
+  assert.equal(w.ready_selector, '#dh-panel:not([aria-busy="true"])'); assert.ok(w.max_ms >= 60000);
+});
