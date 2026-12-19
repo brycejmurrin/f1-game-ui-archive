@@ -2,8 +2,14 @@
 //
 // f1-game's layout-audit.mjs owns WHAT to shoot and HOW to reach each screen; this
 // archive only adds what f1-game has no flag for, without editing the checkout:
-//   1. determinism: every browser context gets reducedMotion, a fixed clock, a
-//      seeded Math.random and (optionally) zero-length CSS animations/transitions;
+//   1. determinism: every browser context gets reducedMotion, a pinned timezone and
+//      locale, a fixed clock, a seeded Math.random and (optionally) zero-length CSS
+//      animations/transitions. The gallery shoots every screen of a viewport in ONE page,
+//      so the seed and clock are reset at the start of EACH screen (when the tool runs
+//      ui-reset's resetOverlays), not only per page load: a screen then renders the same
+//      whether it is shot alone or after other screens (#38). Every page.screenshot waits
+//      for document.fonts.ready, finishes Web Animations and hides the caret. A click/wait that
+//      times out prints Playwright's call log (layout-audit keeps only its first line);
 //   2. extra viewports: cells the archive needs that f1-game's VIEWPORTS catalog
 //      lacks (Bryce's settings on desktop) are appended to that same array;
 //   3. owner seed (hud.mjs only): tools/shot/hud-mock.mjs has no profile flag, so for the
@@ -14,7 +20,8 @@
 //      Read-only and best effort: a lint failure is recorded, never fails the shot.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
-//   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, extraViewports[], ownerWindow?, lint }
+//   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
+//     extraViewports[], ownerWindow?, lint }
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -23,13 +30,16 @@ import { pathToFileURL } from "node:url";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
 
-/** Runs in the page before any game script. Keep it self-contained. */
+/** Runs in the page before any game script. Keep it self-contained.
+ *  Exposes globalThis.__archiveReseed(): seed and clock back to their start values. */
 export function pageDeterminism({ t0, seed, freeze }) {
   if (globalThis.__archiveDeterminism) return;
   globalThis.__archiveDeterminism = true;
+  const resets = [];
   if (typeof t0 === "number") {
     const RealDate = Date;
-    const off = t0 - RealDate.now();
+    let off = 0;
+    resets.push(() => { off = t0 - RealDate.now(); });
     class FixedDate extends RealDate {
       constructor(...a) { if (a.length === 0) super(RealDate.now() + off); else super(...a); }
       static now() { return RealDate.now() + off; }
@@ -37,7 +47,8 @@ export function pageDeterminism({ t0, seed, freeze }) {
     globalThis.Date = FixedDate;
   }
   if (typeof seed === "number") {
-    let s = seed >>> 0;
+    let s = 0;
+    resets.push(() => { s = seed >>> 0; });
     Math.random = () => {
       s = (s + 0x6d2b79f5) >>> 0;
       let t = s;
@@ -46,6 +57,8 @@ export function pageDeterminism({ t0, seed, freeze }) {
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
   }
+  globalThis.__archiveReseed = () => { for (const r of resets) r(); return resets.length; };
+  globalThis.__archiveReseed();
   if (freeze) {
     const add = () => {
       if (document.getElementById("archive-freeze")) return;
@@ -62,13 +75,118 @@ export function pageDeterminism({ t0, seed, freeze }) {
   }
 }
 
-function wrapContextOptions(c, opts = {}) {
-  return c.reducedMotion ? { reducedMotion: "reduce", ...opts } : opts;
+/** In-page, right before a screenshot: web fonts loaded, finite Web Animations at their end state
+ *  (CSS !important does not reach element.animate(); infinite ones are left to Playwright's
+ *  animations: "disabled"). */
+export async function settleForShot() {
+  if (document.fonts?.ready) await document.fonts.ready;
+  for (const a of document.getAnimations?.() || []) {
+    try { a.finish(); } catch { /* infinite: animations:"disabled" handles it */ }
+  }
+}
+
+/** In-page, after resetOverlays closed something: menu state reached, then two frames and a task
+ *  (where f1-game's deferred teardown writes run), then a fixed margin. */
+export async function settleAfterReset(ms) {
+  const t0 = performance.now();
+  // MenuTeardown is a top-level const in f1-game (global lexical scope, not a window property).
+  // quitRenderHold() stays true from quitToMenu's beginQuit until its deferred tail (MenuQuitTail
+  // .afterOverlay: flow, session, season reload — all read by entrySettings) has run and endQuit
+  // cleared it. A race started before that is cancelled as "Race start settings changed".
+  // eslint-disable-next-line no-undef
+  const mt = () => { try { return typeof MenuTeardown !== "undefined" ? MenuTeardown : null; } catch { return null; } };
+  const busy = () => (globalThis.__apex?.info && globalThis.__apex.info().state !== "menu")
+    || !!mt()?.quitRenderHold?.();
+  while (busy() && performance.now() - t0 < 10000) {
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  for (let i = 0; i < 2; i++) {
+    await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  }
+  await new Promise((r) => setTimeout(r, ms));
+}
+
+/** The f1-game function every layout tool evaluates once at the start of each screen
+ *  (tools/ui/ui-reset.mjs; also in config tool_contract.exports so a rename fails the contract). */
+export const SCREEN_START_FN = "resetOverlays";
+
+/** f1-game js/race/session-entry.js: a start whose settings changed mid-start is cancelled. */
+export const RACE_START_CANCELLED = /Race start settings changed/;
+
+/** One stderr note for a timed-out page call: method, target and the tail of Playwright's call log. */
+export function callLogNote(method, target, e, tail = 8) {
+  const lines = String(e?.message || e).split("\n").map((l) => l.trimEnd()).filter(Boolean);
+  const what = typeof target === "string" ? target : typeof target === "function" ? `fn ${target.name || "anonymous"}` : "";
+  return `archive hook: ${method}(${what}) timed out\n  ${[lines[0], ...lines.slice(1).slice(-tail)].join("\n  ")}`;
+}
+
+/** Per-screen reseed + screenshot settle (+ one retry of a cancelled race start), on one Page. Idempotent. */
+export function patchPage(c, page) {
+  if (!page || page.__archivePatched) return page;
+  page.__archivePatched = true;
+  const evaluate = page.evaluate.bind(page);
+  page.evaluate = async (fn, ...a) => {
+    const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
+    if (screenStart) await evaluate(() => globalThis.__archiveReseed?.());
+    try {
+      const r = await evaluate(fn, ...a);
+      // Leaving a screen (e.g. quitting hudpause's race) queues deferred menu writes ("a frame,
+      // then a task" on software GL). Let them land now, the same way for every screen, so the
+      // next screen's __apex.race() is not cancelled by them and nothing depends on runner speed.
+      if (screenStart && (r?.closed?.length || r?.fallbackIds?.length)) await evaluate(settleAfterReset, c.resetSettleMs ?? 400).catch(() => {});
+      return r;
+    } catch (e) {
+      // f1-game cancels a race start when a deferred menu write (e.g. the draft restaged after
+      // quitting the previous race screen) lands inside __apex.race(); its own test helper waits
+      // that write out (tests/helpers/shared-page.js toMenu). The gallery does not, so a race
+      // screen after hudpause flakes. The cancel quits to the menu: settle, reseed, retry once.
+      if (!RACE_START_CANCELLED.test(String(e?.message))) throw e;
+      console.error(`archive hook: race start cancelled by a late settings write; retrying once (${String(e.message).split("\n")[0]})`);
+      await new Promise((r) => setTimeout(r, c.retrySettleMs ?? 750));
+      await evaluate(() => globalThis.__archiveReseed?.()).catch(() => {});
+      return evaluate(fn, ...a);
+    }
+  };
+  // layout-audit keeps only the first line of a cell's error ("page.click: Timeout 12000ms
+  // exceeded."). Playwright's call log under it says WHY (not visible, not stable, another element
+  // intercepts pointer events): print it so a skipped cell's cause is in the job log.
+  for (const m of ["click", "selectOption", "waitForSelector", "waitForFunction"]) {
+    const orig = page[m]?.bind(page);
+    if (!orig) continue;
+    page[m] = async (...a) => {
+      try { return await orig(...a); } catch (e) {
+        if (/Timeout \d+ms exceeded/.test(String(e?.message))) console.error(callLogNote(m, a[0], e));
+        throw e;
+      }
+    };
+  }
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async (o = {}) => {
+    if (c.freezeAnimations) await evaluate(settleForShot).catch(() => {});
+    else await evaluate(() => document.fonts?.ready).catch(() => {});
+    return screenshot(c.freezeAnimations ? { animations: "disabled", caret: "hide", ...o } : o);
+  };
+  return page;
+}
+
+/** Context options the archive pins (#36): caller options win, except that timezone and locale
+ *  are the archive's when set, since day-derived UI and i18n follow them. */
+export function wrapContextOptions(c, opts = {}) {
+  const o = { ...(c.reducedMotion ? { reducedMotion: "reduce" } : {}), ...opts };
+  if (c.timezoneId) o.timezoneId = c.timezoneId;
+  if (c.locale) o.locale = c.locale;
+  return o;
 }
 
 async function prepContext(c, ctx) {
   await ctx.addInitScript(pageDeterminism, { t0: c.fixedTimeMs ?? null, seed: c.seed ?? null, freeze: !!c.freezeAnimations });
   if (c.ownerSeed) await ctx.addInitScript(c.ownerSeed.fn, c.ownerSeed.entries);
+  if (!ctx.__archivePatched) {
+    ctx.__archivePatched = true;
+    for (const p of ctx.pages?.() || []) patchPage(c, p);
+    const newPage = ctx.newPage.bind(ctx);
+    ctx.newPage = async (...a) => patchPage(c, await newPage(...a));
+  }
   if (c.lint && !ctx.__archiveLint) {
     ctx.__archiveLint = true;
     const newPage = ctx.newPage.bind(ctx);

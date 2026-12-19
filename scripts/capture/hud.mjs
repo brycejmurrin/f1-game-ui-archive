@@ -139,7 +139,7 @@ export async function runHud({ f1Game, out, hud, runs, hookCfg }) {
 }
 
 async function main() {
-  const { parseArgs, checkContract } = await import("./capture.mjs");
+  const { parseArgs, checkContract, hookConfig } = await import("./capture.mjs");
   const argv = process.argv.slice(2);
   const o = parseArgs(argv);
   if (o.help || !o.f1Game) { console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 21).map((l) => l.replace(/^\/\/ ?/, "")).join("\n")); process.exit(o.help ? 0 : 2); }
@@ -153,8 +153,7 @@ async function main() {
   if (!o.out) throw new Error("--out is required");
   const det = cfg.determinism || {};
   const ct = Number(spawnSync("git", ["-C", o.f1Game, "log", "-1", "--format=%ct"], { encoding: "utf8" }).stdout) * 1000 || null;
-  const hookCfg = o.hook ? { f1Game: o.f1Game, fixedTimeMs: det.fixed_time === "commit" ? ct : null, seed: det.seed ?? null,
-    reducedMotion: !!det.reduced_motion, freezeAnimations: !!det.freeze_animations } : null;
+  const hookCfg = o.hook ? hookConfig(det, { f1Game: o.f1Game, commitTime: ct }) : null;
   const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs, hookCfg });
   fs.mkdirSync(o.out, { recursive: true });
   fs.writeFileSync(path.join(o.out, "hud.json"), JSON.stringify({ ...r, nodes: undefined }, null, 1));
