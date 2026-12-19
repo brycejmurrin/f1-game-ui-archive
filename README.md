@@ -25,6 +25,7 @@ scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs th
 scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
 scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
 scripts/review_pages.py       Writes each snapshot's review/index.html shell (called by build-archive-index.py)
+scripts/gallery.py            Writes site/latest/gallery/ (called by build-archive-index.py)
 scripts/flag-screen.py        Writes a review-flag issue for one screen (agents: pipe to gh api)
 scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
 config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
@@ -36,7 +37,10 @@ config/capture.json           Capture cells (profile x form -> viewport) and det
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
-  latest/                     Redirects to the newest snapshot's compare site
+  latest/                     Redirects to the screenshot gallery (latest/gallery/)
+  latest/gallery/index.html   Phone-first screenshot gallery of the newest snapshot (scripts/gallery.py; deep links
+                              #<screen>/<portrait|landscape|desktop>/<default|bryce|both>)
+  gallery/                    Shared gallery app (gallery.mjs, gallery-core.mjs, gallery.css)
   review/                     Shared phone review app (review.mjs, review-core.mjs, review.css)
   screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
                               screens.json
