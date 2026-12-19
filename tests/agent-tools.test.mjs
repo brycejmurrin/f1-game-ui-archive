@@ -312,7 +312,7 @@ test("workflows: capture-request is label-only, owner/collaborator-gated, never 
   assert.doesNotMatch(wf, /secrets\./);
   assert.doesNotMatch(wf, /contents: write/);
   const cand = fs.readFileSync(path.join(ROOT, ".github/workflows/capture-candidate.yml"), "utf8");
-  assert.match(cand, /^run-name: Capture candidate \$\{\{ inputs\.ref \}\}.*request #\{0\}/m, "run-name carries the request number");
+  assert.match(cand, /^run-name: "Capture candidate \$\{\{ inputs\.ref \}\}.*request #\{0\}/m, "run-name carries the request number");
   const report = cand.split("\n  report:\n")[1];
   assert.ok(report, "report job");
   assert.doesNotMatch(report, /checkout|npm|npx|capture\.mjs|contents: write/);

@@ -25,7 +25,7 @@ on:
         default: ""
 
 # pipeline_status.mjs (latest/status.json) and capture-request.mjs read the ref and request from this title.
-run-name: Capture candidate ${{ inputs.ref }}${{ inputs.request != '' && format(' (request #{0})', inputs.request) || '' }}
+run-name: "Capture candidate ${{ inputs.ref }}${{ inputs.request != '' && format(' (request #{0})', inputs.request) || '' }}"
 
 permissions: {}
 
