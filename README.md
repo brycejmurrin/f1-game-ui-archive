@@ -253,6 +253,15 @@ the baseline's image of the same screen and cell. Bryce: **What Changed (Review 
   `bbox` (changed region, fractions `[x0, y0, x1, y1]`), `url` / `prev_url` (full images on Pages),
   `hash` / `prev_hash` (sha256) and `default_vs_bryce_pct`. Also `removed.screens` and `cells_not_captured`.
   A renamed screen id shows as one gone and one new.
+- `all.html` + `sheets/all-<profile>-<viewport>-<n>.webp` (#74): **every** screen of the snapshot, not just the
+  changed ones, in catalog order with labels (5 per row in portrait, 3 otherwise; ~150 KB per sheet). Linked from
+  the gallery (▦ button) and the landing page's More tools. `digest.json` `all_sheets` lists them.
+- `digest.json` `aliases` (config/screen-aliases.json pairs measured per cell), `suspected_duplicates` (a cheap
+  scan for screen pairs that are near-identical in most cells) and `not_applicable` (cells not shot by design:
+  hud-mock has no portrait layout; archive recipes with `only`, e.g. steerphone on touch and phonepad on desktop;
+  `scripts/screen_meta.py`). `screens.<id>.duplicate_of` / `alias_kind` mark the near-duplicates.
+- Add the extras to an existing digest without re-measuring against a (maybe pruned) baseline:
+  `python3 scripts/review-digest.py <id> --extras-only`.
 - Crop: `python3 scripts/review-crop.py <id> <screen> <cell> --box 0.6,0.4,1,1 --scale 2 --out crop.png`
   (`--box` takes `bbox` as is; stored images are 1280 px on the longest side). Without a checkout, download
   `url` and crop it with Pillow: `im.crop((x0*W, y0*H, x1*W, y1*H))`.
