@@ -19,6 +19,10 @@ on:
         description: "Capture even when no UI-affecting file changed"
         type: boolean
         default: false
+      accept_gate:
+        description: "With force_capture: publish even if the publish sanity gate fails (#77)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -100,3 +104,4 @@ jobs:
     with:
       sha: ${{ needs.detect.outputs.deployed_sha }}
       force_capture: ${{ inputs.force_capture == true }}
+      accept_gate: ${{ inputs.accept_gate == true }}
