@@ -10,6 +10,7 @@ on:
       - "scripts/screen_history.py"
       - "scripts/build-flow-map.py"
       - "scripts/snapshot_order.py"
+      - "scripts/storage_report.py"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -50,6 +51,12 @@ jobs:
             cat pack-report.json
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+      # Size guard (#21): measure the packed site as the tar upload-pages-artifact
+      # builds. Warns above 700 MiB; above 950 MiB it fails here, before upload.
+      - name: Storage guard
+        run: |
+          set -euo pipefail
+          python3 scripts/storage_report.py site --warn-mib 700 --fail-mib 950 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
