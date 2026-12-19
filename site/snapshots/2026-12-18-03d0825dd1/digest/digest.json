@@ -4,19 +4,23 @@
  "sha": "03d0825dd1a5991ad1fd68fdcbcf71356a69ed49",
  "commit_subject": "Merge pull request #13478 from brycejmurrin/train/20261218T0725-13436-13476-on13477",
  "captured_at_pt": "Fri Dec 18, 2026, 3:28 AM PT",
- "generated_at": "2026-12-19T00:10:38Z",
+ "generated_at": "2026-12-19T00:16:25Z",
+ "kind": "snapshot",
+ "dir": "site/snapshots/2026-12-18-03d0825dd1",
  "pages": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-03d0825dd1/",
  "compare": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-03d0825dd1/compare/",
  "method": {
   "threshold": 30,
   "measure_dim": 640,
   "min_pct": 0.1,
-  "bbox": "fractions [x0, y0, x1, y1] of the image"
+  "bbox": "fractions [x0, y0, x1, y1] of the image",
+  "unstable": "screens listed in config/capture.json 'unstable' (3D canvas noise run to run): their changes are counted apart and sorted after stable changes"
  },
  "counts": {
   "screens": 90,
   "images": 519,
   "changed_screens": 0,
+  "unstable_changed_screens": 0,
   "new_screens": 90,
   "same_screens": 0,
   "removed_screens": 0,
@@ -53,7 +57,6 @@
     }
    ],
    "not_on_sheets": [
-    "season-setup",
     "practice-brief",
     "track-detail",
     "race-settings-gp",
@@ -116,7 +119,6 @@
     "race-hud",
     "rotate-gate",
     "portrait-race",
-    "pause",
     "pause-settings",
     "pause-strategy",
     "pause-review",
@@ -129,8 +131,10 @@
     "lighting-tuner",
     "camera-tuner",
     "garage-arrival",
-    "results",
-    "share-card"
+    "share-card",
+    "season-setup",
+    "pause",
+    "results"
    ]
   },
   "bryce/portrait": {
@@ -159,7 +163,6 @@
     }
    ],
    "not_on_sheets": [
-    "season-setup",
     "practice-brief",
     "track-detail",
     "race-settings-gp",
@@ -229,8 +232,9 @@
     "lighting-tuner",
     "camera-tuner",
     "garage-arrival",
-    "results",
-    "share-card"
+    "share-card",
+    "season-setup",
+    "results"
    ]
   },
   "default/landscape": {
@@ -254,12 +258,11 @@
       "select-weekly",
       "select-evening",
       "select-season",
-      "season-setup"
+      "practice-brief"
      ]
     }
    ],
    "not_on_sheets": [
-    "practice-brief",
     "track-detail",
     "race-settings-gp",
     "race-settings-season",
@@ -319,7 +322,6 @@
     "track-designer",
     "phone-controller",
     "race-hud",
-    "pause",
     "pause-settings",
     "pause-strategy",
     "pause-review",
@@ -332,8 +334,10 @@
     "lighting-tuner",
     "camera-tuner",
     "garage-arrival",
-    "results",
-    "share-card"
+    "share-card",
+    "season-setup",
+    "pause",
+    "results"
    ]
   },
   "bryce/landscape": {
@@ -357,12 +361,11 @@
       "select-weekly",
       "select-evening",
       "select-season",
-      "season-setup"
+      "practice-brief"
      ]
     }
    ],
    "not_on_sheets": [
-    "practice-brief",
     "track-detail",
     "race-settings-gp",
     "race-settings-season",
@@ -432,8 +435,9 @@
     "lighting-tuner",
     "camera-tuner",
     "garage-arrival",
-    "results",
-    "share-card"
+    "share-card",
+    "season-setup",
+    "results"
    ]
   },
   "default/desktop": {
@@ -457,12 +461,11 @@
       "select-weekly",
       "select-evening",
       "select-season",
-      "season-setup"
+      "practice-brief"
      ]
     }
    ],
    "not_on_sheets": [
-    "practice-brief",
     "track-detail",
     "race-settings-gp",
     "race-settings-season",
@@ -522,7 +525,6 @@
     "track-designer",
     "phone-controller",
     "race-hud",
-    "pause",
     "pause-settings",
     "pause-strategy",
     "pause-review",
@@ -535,8 +537,10 @@
     "lighting-tuner",
     "camera-tuner",
     "garage-arrival",
-    "results",
-    "share-card"
+    "share-card",
+    "season-setup",
+    "pause",
+    "results"
    ]
   },
   "bryce/desktop": {
@@ -560,12 +564,11 @@
       "select-weekly",
       "select-evening",
       "select-season",
-      "season-setup"
+      "practice-brief"
      ]
     }
    ],
    "not_on_sheets": [
-    "practice-brief",
     "track-detail",
     "race-settings-gp",
     "race-settings-season",
@@ -625,7 +628,6 @@
     "track-designer",
     "phone-controller",
     "race-hud",
-    "pause",
     "pause-settings",
     "pause-strategy",
     "pause-review",
@@ -638,8 +640,10 @@
     "lighting-tuner",
     "camera-tuner",
     "garage-arrival",
-    "results",
-    "share-card"
+    "share-card",
+    "season-setup",
+    "pause",
+    "results"
    ]
   }
  },
@@ -1664,6 +1668,7 @@
      "default_vs_bryce_pct": 6.04
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -6626,6 +6631,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -7692,6 +7698,7 @@
      "default_vs_bryce_pct": 11.91
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },

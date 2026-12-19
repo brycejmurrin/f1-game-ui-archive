@@ -55,22 +55,32 @@ def by_screen(doc, list_keys=("findings", "issues", "results", "screens", "items
     return out
 
 
-def caption(res):
+def caption(rec, res):
     if res["status"] == "new":
         return "new"
-    if res["pct"] is None:
-        return "changed (not measured)"
-    return f"{res['pct']}% changed"
+    c = "changed (not measured)" if res["pct"] is None else f"{res['pct']}% changed"
+    return ("unstable · " + c) if rec.get("unstable") else c
 
 
-def build(site, sid, prev_id=None, per_sheet=12, max_sheets=3, now=None):
-    snap = os.path.join(site, "snapshots", sid)
-    with open(os.path.join(snap, "meta.json")) as f:
-        meta = json.load(f)
-    cur = rl.snapshot_images(site, sid)
-    prev = rl.snapshot_images(site, prev_id) if prev_id else {}
+def short(i):
+    """2026-12-18-b6020dde34 -> b6020dde34; any other id (a candidate) as is."""
+    return i[11:] if len(i) > 11 and i[:4].isdigit() and i[10] == "-" else i
+
+
+def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_dir=None):
+    """Digest of snapshot/candidate dir `snap` against `prev_dir` (None: no baseline). Writes out_dir
+    (default snap/digest). Pages URLs for the sheets only when snap is an archived snapshot."""
+    sid = os.path.basename(os.path.abspath(snap))
+    prev_id = os.path.basename(os.path.abspath(prev_dir)) if prev_dir else None
+    meta = {}
+    if os.path.isfile(os.path.join(snap, "meta.json")):
+        with open(os.path.join(snap, "meta.json")) as f:
+            meta = json.load(f)
+    archived = rl.is_archived(site, snap)
+    cur = rl.images(site, snap)
+    prev = rl.images(site, prev_dir) if prev_dir else {}
     res, removed = rl.compare_images(cur, prev)
-    out_dir = os.path.join(snap, "digest")
+    out_dir = out_dir or os.path.join(snap, "digest")
     shutil.rmtree(out_dir, ignore_errors=True)
     os.makedirs(out_dir)
 
@@ -84,17 +94,18 @@ def build(site, sid, prev_id=None, per_sheet=12, max_sheets=3, now=None):
     sheets_meta = {}
     for cell in cells_cur:
         items = [(cur[k], res[k]) for k in cur if k[1] == cell and res[k]["status"] != "same"]
-        items.sort(key=lambda t: (t[1]["status"] == "new", -(t[1]["pct"] if t[1]["pct"] is not None else 101), t[0]["order"], t[0]["screen"]))
-        title = f"{sid[11:]} · {cell} · " + (f"vs {prev_id[11:]}" if prev_id else "first snapshot")
+        # stable changes first (biggest first), then unstable-screen changes (likely 3D noise), then new screens
+        items.sort(key=lambda t: (t[1]["status"] == "new", t[0]["unstable"], -(t[1]["pct"] if t[1]["pct"] is not None else 101), t[0]["order"], t[0]["screen"]))
+        title = f"{short(sid)} · {cell} · " + (f"vs {short(prev_id)}" if prev_id else "first snapshot")
         # A first snapshot has nothing to compare: one overview sheet per cell is enough.
         cap = max_sheets if prev_id else min(max_sheets, 1)
-        sheets = rl.contact_sheets([(r, caption(x), x["bbox"]) for r, x in items], title, per_sheet, cap)
+        sheets = rl.contact_sheets([(r, caption(r, x), x["bbox"]) for r, x in items], title, per_sheet, cap)
         files = []
         start = 0
         for i, (im, n) in enumerate(sheets):
             name = f"sheets/{cell.replace('/', '-')}-{i + 1}.jpg"
             rl.save_jpeg(im, os.path.join(out_dir, name))
-            files.append({"file": name, "url": f"{rl.PAGES_BASE}snapshots/{sid}/digest/{name}",
+            files.append({"file": name, "url": f"{rl.PAGES_BASE}snapshots/{sid}/digest/{name}" if archived else None,
                           "screens": [r["screen"] for r, _ in items[start:start + n]]})
             start += n
         sheets_meta[cell] = {"images": sum(1 for k in cur if k[1] == cell),
@@ -107,6 +118,8 @@ def build(site, sid, prev_id=None, per_sheet=12, max_sheets=3, now=None):
     for (scr, cell), r in sorted(cur.items(), key=lambda kv: (kv[1]["order"], kv[0][0])):
         x = res[(scr, cell)]
         s = screens.setdefault(scr, {"label": r["label"], "area": r["area"], "status": "same", "max_pct": 0.0, "cells": {}})
+        if r["unstable"]:
+            s["unstable"] = rl.unstable_reason(scr)
         p = x["prev"] or {}
         s["cells"][cell] = {
             "status": x["status"], "pct": x["pct"], "bbox": x["bbox"], "hash": r["hash"], "url": r["url"],
@@ -131,17 +144,23 @@ def build(site, sid, prev_id=None, per_sheet=12, max_sheets=3, now=None):
         gone.setdefault(scr, []).append(cell)
     removed_screens = sorted(s for s in gone if s not in screens)
 
-    n_changed = sum(1 for s in screens.values() if s["status"] == "changed")
+    n_unstable = sum(1 for s in screens.values() if s["status"] == "changed" and s.get("unstable"))
+    n_changed = sum(1 for s in screens.values() if s["status"] == "changed") - n_unstable
     n_new = sum(1 for s in screens.values() if s["status"] == "new")
     now = now or datetime.datetime.now(datetime.timezone.utc)
     digest = {
         "snapshot": sid, "previous": prev_id, "sha": meta.get("sha"), "commit_subject": meta.get("commit_subject"),
         "captured_at_pt": meta.get("captured_at_pt"), "generated_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-        "pages": f"{rl.PAGES_BASE}snapshots/{sid}/", "compare": f"{rl.PAGES_BASE}snapshots/{sid}/compare/",
+        "kind": "snapshot" if archived else "candidate", "dir": os.path.relpath(snap, rl.ROOT),
+        "pages": f"{rl.PAGES_BASE}snapshots/{sid}/" if archived else None,
+        "compare": f"{rl.PAGES_BASE}snapshots/{sid}/compare/" if archived else os.path.relpath(os.path.join(snap, "compare", "index.html"), rl.ROOT),
         "method": {"threshold": rl.THRESHOLD, "measure_dim": rl.MEASURE_DIM, "min_pct": rl.MIN_PCT,
-                   "bbox": "fractions [x0, y0, x1, y1] of the image"},
-        "counts": {"screens": len(screens), "images": len(cur), "changed_screens": n_changed, "new_screens": n_new,
-                   "same_screens": len(screens) - n_changed - n_new, "removed_screens": len(removed_screens),
+                   "bbox": "fractions [x0, y0, x1, y1] of the image",
+                   "unstable": "screens listed in config/capture.json 'unstable' (3D canvas noise run to run): "
+                               "their changes are counted apart and sorted after stable changes"},
+        "counts": {"screens": len(screens), "images": len(cur), "changed_screens": n_changed,
+                   "unstable_changed_screens": n_unstable, "new_screens": n_new,
+                   "same_screens": len(screens) - n_changed - n_unstable - n_new, "removed_screens": len(removed_screens),
                    "removed_images": len(removed)},
         "sources": {"lint": lint_src, "diff": diff_src},
         "cells": sheets_meta,
@@ -164,7 +183,7 @@ def top_changes(d, n=10):
     rows = []
     for scr, s in d["screens"].items():
         for cell, c in s["cells"].items():
-            if c["status"] == "changed":
+            if c["status"] == "changed" and not s.get("unstable"):
                 rows.append((c["pct"] if c["pct"] is not None else 101, scr, cell))
     return sorted(rows, key=lambda r: (-r[0], r[1], r[2]))[:n]
 
@@ -173,7 +192,8 @@ def headline(d):
     c = d["counts"]
     if not d["previous"]:
         return f"First snapshot: {c['screens']} screens, {c['images']} images. Nothing to compare against."
-    bits = [f"{c['changed_screens']} of {c['screens']} screens changed vs {d['previous']}"]
+    bits = [f"{c['changed_screens']} of {c['screens']} screens changed vs {d['previous']}"
+            + (f" (+{c['unstable_changed_screens']} unstable, likely 3D noise)" if c.get("unstable_changed_screens") else "")]
     top = top_changes(d, 1)
     if top:
         pct, scr, cell = top[0]
@@ -196,9 +216,13 @@ def summary_md(d):
          headline(d), "",
          f"- Compare site: {d['compare']}",
          f"- Commit: `{(d.get('sha') or '')[:10]}` {d.get('commit_subject') or ''}",
-         f"- Previous snapshot: {d['previous'] or 'none'}",
+         f"- Baseline: {d['previous'] or 'none'}" + (" · this is a candidate (not archived)" if d.get("kind") == "candidate" else ""),
          f"- Images: {c['images']} across {len(d['cells'])} cells; screens new {c['new_screens']}, "
-         f"changed {c['changed_screens']}, same {c['same_screens']}, gone {c['removed_screens']}"]
+         f"changed {c['changed_screens']}, unstable-changed {c.get('unstable_changed_screens', 0)}, "
+         f"same {c['same_screens']}, gone {c['removed_screens']}"]
+    unst = sorted(s for s, v in d["screens"].items() if v.get("unstable") and v["status"] == "changed")
+    if unst:
+        L.append(f"- Unstable screens (3D canvas noise; ignore pixel change unless the UI itself differs): {', '.join(unst)}")
     lint_n = sum(len(s.get("lint", [])) for s in d["screens"].values())
     L.append(f"- Lint: {lint_n} findings from `{d['sources']['lint']}`" if d["sources"]["lint"] else "- Lint: no lint.json in this snapshot")
     if d["sources"]["diff"]:
@@ -253,7 +277,7 @@ figcaption{{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}} .grid{{
 </style></head><body><main>
 <h1>Review digest · {e(d['snapshot'])}</h1>
 <p>{e(headline(d))}</p>
-<p class="meta"><a href="../compare/">Compare site</a> · <a href="digest.json">digest.json</a> · <a href="digest.md">digest.md</a> · <a href="../../../">Archive</a></p>
+<p class="meta"><a href="../compare/">Compare site</a> · <a href="digest.json">digest.json</a> · <a href="digest.md">digest.md</a>{' · <a href="../../../">Archive</a>' if d.get("kind") != "candidate" else ""}</p>
 {f"<h2>Biggest changes</h2><ol>{top}</ol>" if top else ""}
 <div class="grid">{"".join(parts) or "<p>No new or changed screens.</p>"}</div>
 </main></body></html>
@@ -262,25 +286,37 @@ figcaption{{color:var(--muted);font-size:.85rem;overflow-wrap:anywhere}} .grid{{
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("snapshot", nargs="?")
+    ap.add_argument("snapshot", nargs="?", help="snapshot or candidate: id or path")
     ap.add_argument("--site", default=None)
-    ap.add_argument("--prev", default=None, help="previous snapshot id (default: the one before it; 'none' for no baseline)")
+    ap.add_argument("--prev", "--vs", dest="prev", default=None,
+                    help="baseline snapshot/candidate (id or path). Default: the snapshot before it; for a candidate, "
+                         "the newest archived snapshot. 'none' for no baseline")
+    ap.add_argument("--out", default=None, help="output dir (default <snapshot>/digest)")
     ap.add_argument("--per-sheet", type=int, default=12)
     ap.add_argument("--max-sheets", type=int, default=3, help="contact sheets per cell (the rest are listed by name)")
-    ap.add_argument("--all", action="store_true", help="(re)build the digest of every snapshot")
+    ap.add_argument("--all", action="store_true", help="(re)build the digest of every archived snapshot")
     args = ap.parse_args()
     if args.all:
-        site = os.path.abspath(args.site or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site"))
-        ids = rl.snapshots_oldest_first(site)
+        site = os.path.abspath(args.site or os.path.join(rl.ROOT, "site"))
+        jobs = [(sid, os.path.join(site, "snapshots", sid)) for sid in rl.snapshots_oldest_first(site)]
     elif args.snapshot:
-        site, sid, _ = rl.resolve_snapshot(args.snapshot, args.site)
-        ids = [sid]
+        site, sid, d = rl.resolve_snapshot(args.snapshot, args.site)
+        jobs = [(sid, d)]
     else:
         ap.error("give a SNAPSHOT or --all")
-    for sid in ids:
-        prev = None if args.prev == "none" else (args.prev or rl.previous_snapshot(site, sid))
-        d = build(site, sid, prev, args.per_sheet, args.max_sheets)
-        print(f"{sid}: {headline(d)}")
+    for sid, d in jobs:
+        if args.prev == "none":
+            prev = None
+        elif args.prev:
+            prev = rl.resolve_snapshot(args.prev, site)[2]
+        elif rl.is_archived(site, d):
+            p = rl.previous_snapshot(site, sid)
+            prev = p and os.path.join(site, "snapshots", p)
+        else:
+            order = rl.snapshots_oldest_first(site)
+            prev = order and os.path.join(site, "snapshots", order[-1])
+        dg = build(site, d, prev, args.per_sheet, args.max_sheets, out_dir=args.out if not args.all else None)
+        print(f"{sid}: {headline(dg)}")
 
 
 if __name__ == "__main__":

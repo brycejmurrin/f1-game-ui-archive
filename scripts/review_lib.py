@@ -25,16 +25,55 @@ MEASURE_DIM = 640   # longest side both images are scaled to before measuring (f
 MIN_PCT = 0.1       # hash differs but fewer changed pixels than this: re-encode noise, counts as same
 
 
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+
+
+def _is_manifest_dir(d):
+    return os.path.isdir(d) and (os.path.isfile(os.path.join(d, "meta.json")) or
+                                 os.path.isfile(os.path.join(d, "compare", "index.html")))
+
+
 def resolve_snapshot(arg, site=None):
-    """(site_dir, snapshot_id, snapshot_dir) for a snapshot id or a path to site/snapshots/<id>."""
-    if os.path.isdir(arg) and os.path.isfile(os.path.join(arg, "meta.json")):
-        snap = os.path.abspath(arg)
-        return os.path.dirname(os.path.dirname(snap)), os.path.basename(snap), snap
-    site = os.path.abspath(site or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site"))
-    snap = os.path.join(site, "snapshots", arg)
-    if not os.path.isfile(os.path.join(snap, "meta.json")):
-        raise SystemExit(f"no snapshot {arg!r} (looked for {snap}/meta.json)")
-    return site, arg, snap
+    """(site_dir, id, dir) for a snapshot or candidate: a path to any dir holding compare/index.html (or
+    meta.json), or an id looked up in site/snapshots/, site/candidates/, then <repo>/candidates/.
+    A candidate (an f1-game branch, PR head or working tree captured but not archived) has the same
+    manifest shape as a snapshot; its images resolve against its own paths, then site/assets/ by hash."""
+    site = os.path.abspath(site or os.path.join(ROOT, "site"))
+    if _is_manifest_dir(arg):
+        d = os.path.abspath(arg)
+        parent = os.path.dirname(d)
+        if os.path.basename(parent) == "snapshots":
+            site = os.path.dirname(parent)
+        return site, os.path.basename(d), d
+    for d in (os.path.join(site, "snapshots", arg), os.path.join(site, "candidates", arg), os.path.join(ROOT, "candidates", arg)):
+        if _is_manifest_dir(d):
+            return site, arg, d
+    raise SystemExit(f"no snapshot or candidate {arg!r} (looked in {site}/snapshots, {site}/candidates, {ROOT}/candidates)")
+
+
+def is_archived(site, snap_dir):
+    return os.path.dirname(os.path.abspath(snap_dir)) == os.path.join(os.path.abspath(site), "snapshots")
+
+
+_unstable = None
+
+
+def unstable_screens(path=None):
+    """{screen id: reason} from config/capture.json "unstable": screens whose 3D canvas renders differently
+    run to run, so a pixel change there is usually noise, not a UI change."""
+    global _unstable
+    if _unstable is None or path:
+        try:
+            with open(path or os.environ.get("REVIEW_CAPTURE_CONFIG") or os.path.join(ROOT, "config", "capture.json")) as f:
+                _unstable = {k: v for k, v in (json.load(f).get("unstable") or {}).items() if not k.startswith("_")}
+        except (OSError, ValueError):
+            _unstable = {}
+    return _unstable
+
+
+def unstable_reason(screen):
+    u = unstable_screens()
+    return u.get(screen) or u.get(screen.split("--")[0])
 
 
 def snapshots_oldest_first(site):
@@ -90,8 +129,12 @@ def _image(snap, site, src):
 
 
 def snapshot_images(site, sid):
-    """{(screen, cell): record} for every image in the snapshot (full size where the site has it)."""
-    snap = os.path.join(site, "snapshots", sid)
+    """{(screen, cell): record} for every image in site/snapshots/<sid> (full size where the site has it)."""
+    return images(site, os.path.join(site, "snapshots", sid))
+
+
+def images(site, snap):
+    """{(screen, cell): record} for every image in a snapshot or candidate dir."""
     data = load_compare_data(snap)
     out = {}
     for kind in ("pairs", "singles"):
@@ -107,7 +150,8 @@ def snapshot_images(site, sid):
                 cell = f"{prof}/{e['viewport']}"
                 rec = {"screen": e["screen"], "label": e.get("label") or e["screen"], "area": e.get("area", ""),
                        "cell": cell, "profile": prof, "viewport": e["viewport"], "order": e.get("order", 0),
-                       "thumb_only": thumb_only, **_image(snap, site, src)}
+                       "thumb_only": thumb_only, "unstable": bool(unstable_reason(e["screen"])),
+                       **_image(snap, site, src)}
                 if kind == "pairs":
                     rec["pair_pct"] = e.get("pctChanged")
                 out[(e["screen"], cell)] = rec

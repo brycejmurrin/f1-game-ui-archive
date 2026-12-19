@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPTS = path.join(ROOT, "scripts");
-const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
+const CFG = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "digest-cfg-")), "capture.json");
+fs.writeFileSync(CFG, JSON.stringify({ unstable: { hud: "3D canvas noise (test)" } }));
+// The unstable list comes from this config, not the real config/capture.json.
+const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1", REVIEW_CAPTURE_CONFIG: CFG };
 
 function run(args, opts = {}) {
   const r = spawnSync("python3", args, { encoding: "utf8", env: PYENV, ...opts });
@@ -53,6 +56,7 @@ snap("2026-12-18-aaaaaaaaaa", "2026-12-18T01:00:00Z", [
     pair("title", "landscape", put(screen(gray)), put(screen(gray)), 0),
     pair("settings", "landscape", put(screen(blue)), put(screen(blue)), 1),
     pair("old-screen", "landscape", put(screen(gray)), put(screen(gray)), 2),
+    pair("hud", "landscape", put(screen(gray)), put(screen(gray)), 4),
     pair("title", "desktop", put(screen(gray, size=(640, 400))), put(screen(gray, size=(640, 400))), 0),
 ], [])
 extra = {"lint/lint.json": {"findings": [{"screen": "settings", "rule": "overlap", "message": "button overlaps title"}]},
@@ -61,8 +65,13 @@ snap("2026-12-18-bbbbbbbbbb", "2026-12-18T09:00:00Z", [
     pair("title", "landscape", put(screen(gray), q=95), put(screen(gray), q=95), 0),
     pair("settings", "landscape", put(screen(blue, box=True)), put(screen(blue)), 1),
     pair("garage", "landscape", put(screen(blue)), put(screen(blue)), 3),
+    pair("hud", "landscape", put(screen(gray, box=True)), put(screen(gray)), 4),
 ], [{"screen": "title", "label": "Title", "area": "Main", "viewport": "portrait", "order": 0, "single": "bryce",
      "img": {"bryceThumb": put(screen(gray, size=(393, 852)))}}], extra)
+# A candidate (f1-game branch captured, not archived): no meta.json, same compare manifest shape.
+c = os.path.join(site, "candidates", "idea-1", "compare"); os.makedirs(c)
+data = {"pairs": [pair("settings", "landscape", put(screen((90, 20, 20))), put(screen(blue)), 1)], "singles": []}
+open(os.path.join(c, "index.html"), "w").write('<script id="apex-data" type="application/json">' + json.dumps(data) + '</script>')
 `, site, lint ? "1" : "0"]);
   return site;
 }
@@ -91,7 +100,11 @@ test("review-digest: changed / new / same / gone per screen and cell, sheets, li
   assert.deepEqual(d.removed.screens, ["old-screen"]);
   assert.deepEqual(d.cells_not_captured, ["default/desktop", "bryce/desktop"], "an uncaptured cell is not reported as gone screens");
   assert.equal(d.cells["bryce/portrait"].new_cell, true);
-  assert.equal(d.counts.changed_screens, 1);
+  assert.equal(d.counts.changed_screens, 1, "unstable screens are counted apart");
+  assert.equal(d.counts.unstable_changed_screens, 1);
+  assert.equal(s.hud.status, "changed");
+  assert.match(s.hud.unstable, /noise/);
+  assert.equal(s.settings.unstable, undefined);
   assert.equal(d.counts.new_screens, 1);
   // lint + diff from other workers
   assert.equal(d.sources.lint, "lint/lint.json");
@@ -101,14 +114,15 @@ test("review-digest: changed / new / same / gone per screen and cell, sheets, li
   // sheets: changed first, then new; phone-width JPEG
   const sheets = d.cells["default/landscape"].sheets;
   assert.equal(sheets.length, 1);
-  assert.deepEqual(sheets[0].screens, ["settings", "garage"]);
+  assert.deepEqual(sheets[0].screens, ["settings", "hud", "garage"], "stable changes, then unstable, then new");
   const size = JSON.parse(run(["-c", "import sys,json; from PIL import Image; im=Image.open(sys.argv[1]); print(json.dumps([im.format, *im.size]))",
     path.join(dir, sheets[0].file)]));
   assert.deepEqual(size.slice(0, 2), ["JPEG", 1179]);
   assert.deepEqual(d.cells["bryce/landscape"].sheets.map((x) => x.screens), [["garage"]]);
   const md = fs.readFileSync(path.join(dir, "digest.md"), "utf8");
-  assert.match(md, /1 of 3 screens changed vs 2026-12-18-aaaaaaaaaa; biggest: settings [\d.]+% \(default\/landscape\); 1 new screens; 1 screens gone; new cells bryce\/portrait; not captured this time: default\/desktop, bryce\/desktop\./);
+  assert.match(md, /1 of 4 screens changed vs 2026-12-18-aaaaaaaaaa \(\+1 unstable, likely 3D noise\); biggest: settings [\d.]+% \(default\/landscape\); 1 new screens; 1 screens gone; new cells bryce\/portrait; not captured this time: default\/desktop, bryce\/desktop\./);
   assert.match(md, /Lint: 1 findings/);
+  assert.match(md, /Unstable screens .*: hud/);
   assert.match(md, /settings: button overlaps title/);
   assert.match(fs.readFileSync(path.join(dir, "index.html"), "utf8"), /sheets\/default-landscape-1\.jpg/);
 });
@@ -130,8 +144,9 @@ test("review-compare lists changes between two arbitrary snapshots and writes a 
   const site = fixture();
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "cmp-"));
   const txt = run([path.join(SCRIPTS, "review-compare.py"), "2026-12-18-aaaaaaaaaa", "2026-12-18-bbbbbbbbbb", "--site", site, "--out", out]);
-  assert.match(txt, /1 changed, 3 new, 2 gone/);
-  assert.match(txt.split("\n")[1], /changed .*default\/landscape\s+settings/, "biggest change listed first");
+  assert.match(txt, /2 changed, 3 new, 2 gone/);
+  assert.match(txt.split("\n")[1], /changed .*default\/landscape\s+settings$/, "stable change listed first");
+  assert.match(txt.split("\n")[2], /changed .*default\/landscape\s+hud  \(unstable\)$/);
   assert.ok(fs.existsSync(path.join(out, "compare-1.jpg")));
   const js = JSON.parse(run([path.join(SCRIPTS, "review-compare.py"), "2026-12-18-aaaaaaaaaa", "2026-12-18-bbbbbbbbbb",
     "--site", site, "--screen", "settings", "--json", "--out", out]));
@@ -155,4 +170,21 @@ test("landing page links a snapshot's digest only when it has one", () => {
   const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
   assert.match(html, /snapshots\/2026-12-18-bbbbbbbbbb\/digest\//);
   assert.doesNotMatch(html, /snapshots\/2026-12-18-aaaaaaaaaa\/digest\//);
+});
+
+test("review-compare --digest: a candidate vs the newest snapshot gets the same digest files", () => {
+  const site = fixture();
+  const txt = run([path.join(SCRIPTS, "review-compare.py"), "2026-12-18-bbbbbbbbbb", "idea-1", "--site", site, "--digest",
+    "--out", fs.mkdtempSync(path.join(os.tmpdir(), "cand-"))]);
+  assert.match(txt, /2026-12-18-bbbbbbbbbb -> idea-1: 1 changed, 0 new, 6 gone/);
+  assert.match(txt, /changed .*default\/landscape\s+settings/);
+  // without --out the digest lands in the candidate dir; review-digest.py on a candidate defaults to the newest snapshot
+  const out = run([path.join(SCRIPTS, "review-digest.py"), "idea-1", "--site", site]);
+  assert.match(out, /^idea-1: 1 of 1 screens changed vs 2026-12-18-bbbbbbbbbb; biggest: settings/);
+  const d = JSON.parse(fs.readFileSync(path.join(site, "candidates", "idea-1", "digest", "digest.json"), "utf8"));
+  assert.equal(d.kind, "candidate");
+  assert.equal(d.pages, null);
+  assert.equal(d.cells["default/landscape"].sheets[0].url, null, "no Pages URL for an unpublished candidate");
+  assert.ok(fs.existsSync(path.join(site, "candidates", "idea-1", "digest", d.cells["default/landscape"].sheets[0].file)));
+  assert.equal(d.screens.settings.cells["bryce/landscape"].status, "same");
 });

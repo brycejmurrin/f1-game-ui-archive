@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cut a full-resolution crop of one screen from a snapshot (for a close look or a review-flag issue).
 
-  python3 scripts/review-crop.py SNAPSHOT SCREEN CELL [--box x0,y0,x1,y1] [--out crop.png] [--scale 1]
+  python3 scripts/review-crop.py SNAPSHOT_OR_CANDIDATE SCREEN CELL [--box x0,y0,x1,y1] [--out crop.png] [--scale 1]
 
 CELL is profile/viewport (bryce/landscape). --box is in fractions of the image (0..1, as digest.json's
 bbox), default the whole image. Reads the image from the site/ checkout. Without a checkout, fetch the
@@ -13,9 +13,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import review_lib as rl  # noqa: E402
 
 
-def crop(site, sid, screen, cell, box=(0, 0, 1, 1), scale=1.0):
+def crop(site, snap_dir, screen, cell, box=(0, 0, 1, 1), scale=1.0):
     from PIL import Image
-    rec = rl.snapshot_images(site, sid).get((screen, cell))
+    sid = os.path.basename(snap_dir)
+    rec = rl.images(site, snap_dir).get((screen, cell))
     if not rec or not rec["local"]:
         raise SystemExit(f"{sid}: no image for {screen} in {cell}")
     im = Image.open(rec["local"]).convert("RGB")
@@ -37,11 +38,11 @@ def main():
     ap.add_argument("--out", default="crop.png")
     ap.add_argument("--site", default=None)
     args = ap.parse_args()
-    site, sid, _ = rl.resolve_snapshot(args.snapshot, args.site)
+    site, sid, snap_dir = rl.resolve_snapshot(args.snapshot, args.site)
     box = tuple(float(v) for v in args.box.split(","))
     if len(box) != 4 or not (0 <= box[0] < box[2] <= 1 and 0 <= box[1] < box[3] <= 1):
         sys.exit("--box must be x0,y0,x1,y1 fractions with x0<x1, y0<y1")
-    c, rec = crop(site, sid, args.screen, args.cell, box, args.scale)
+    c, rec = crop(site, snap_dir, args.screen, args.cell, box, args.scale)
     c.save(args.out)
     print(f"{args.out} {c.size[0]}x{c.size[1]} from {rec['url']}")
 

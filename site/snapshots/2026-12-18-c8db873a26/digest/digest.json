@@ -4,19 +4,23 @@
  "sha": "c8db873a26ac3ab46215a3fa38421d12fe08731c",
  "commit_subject": "Merge pull request #13686 from brycejmurrin/train/20261218T1900-13439-13624-13559-13608-13613",
  "captured_at_pt": "Fri Dec 18, 2026, 12:48 PM PT",
- "generated_at": "2026-12-19T00:10:47Z",
+ "generated_at": "2026-12-19T00:16:33Z",
+ "kind": "snapshot",
+ "dir": "site/snapshots/2026-12-18-c8db873a26",
  "pages": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/",
  "compare": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/compare/",
  "method": {
   "threshold": 30,
   "measure_dim": 640,
   "min_pct": 0.1,
-  "bbox": "fractions [x0, y0, x1, y1] of the image"
+  "bbox": "fractions [x0, y0, x1, y1] of the image",
+  "unstable": "screens listed in config/capture.json 'unstable' (3D canvas noise run to run): their changes are counted apart and sorted after stable changes"
  },
  "counts": {
   "screens": 335,
   "images": 1015,
-  "changed_screens": 79,
+  "changed_screens": 76,
+  "unstable_changed_screens": 3,
   "new_screens": 255,
   "same_screens": 1,
   "removed_screens": 10,
@@ -38,7 +42,6 @@
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/digest/sheets/default-portrait-1.jpg",
      "screens": [
       "portrait-race",
-      "pause",
       "pause-quit-confirm",
       "pause-restart-confirm",
       "photo-studio-race",
@@ -48,14 +51,14 @@
       "loading",
       "pause-review",
       "pause-settings",
-      "pause-strategy"
+      "pause-strategy",
+      "flyby-editor"
      ]
     },
     {
      "file": "sheets/default-portrait-2.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/digest/sheets/default-portrait-2.jpg",
      "screens": [
-      "flyby-editor",
       "pause-visual",
       "datahub-telemetry",
       "datahub-race",
@@ -66,31 +69,30 @@
       "datahub",
       "pause-practice",
       "datahub-results",
-      "practice-brief"
+      "practice-brief",
+      "team-picker"
      ]
     },
     {
      "file": "sheets/default-portrait-3.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/digest/sheets/default-portrait-3.jpg",
      "screens": [
-      "team-picker",
       "pause-howto",
       "learn-lab",
       "share-card",
-      "results",
       "track-designer",
       "race-hud",
       "rotate-gate",
       "select-daily",
       "select-evening",
       "learn",
-      "photo-studio"
+      "photo-studio",
+      "garage-team",
+      "select-season"
      ]
     }
    ],
    "not_on_sheets": [
-    "garage-team",
-    "select-season",
     "datahub-schedule",
     "photo-studio-garage",
     "select-gp",
@@ -99,6 +101,8 @@
     "how-to-play",
     "garage-arrival",
     "phone-controller",
+    "pause",
+    "results",
     "career-modes--bottom",
     "career-new--mid",
     "career-new--bottom",
@@ -111,8 +115,6 @@
     "career-hub--expanded",
     "career-history",
     "career-offers",
-    "season-setup--mid",
-    "season-setup--bottom",
     "practice-brief--bottom",
     "track-detail--bottom",
     "race-settings-gp--bottom",
@@ -175,12 +177,8 @@
     "how-to-play--expanded--bottom",
     "track-designer--mid",
     "track-designer--bottom",
-    "pause--expanded",
     "pause-review--expanded",
     "pause-practice--expanded",
-    "results--mid",
-    "results--bottom",
-    "results--expanded",
     "camtune-ct-tab-cinematic",
     "camtune-ct-tab-cockpit",
     "camtune-ct-tab-drift",
@@ -310,7 +308,13 @@
     "track-designer-how-to",
     "track-designer-my-circuits",
     "track-designer-scenery",
-    "track-designer-test"
+    "track-designer-test",
+    "season-setup--mid",
+    "season-setup--bottom",
+    "pause--expanded",
+    "results--mid",
+    "results--bottom",
+    "results--expanded"
    ]
   },
   "bryce/portrait": {
@@ -366,17 +370,15 @@
       "career-hub--expanded",
       "career-history",
       "career-offers",
-      "season-setup--mid",
-      "season-setup--bottom",
       "practice-brief--bottom",
       "track-detail--bottom",
-      "race-settings-gp--bottom"
+      "race-settings-gp--bottom",
+      "race-settings-gp--expanded",
+      "race-settings-gp--expanded--mid"
      ]
     }
    ],
    "not_on_sheets": [
-    "race-settings-gp--expanded",
-    "race-settings-gp--expanded--mid",
     "race-settings-gp--expanded--bottom",
     "race-settings-season--mid",
     "race-settings-season--bottom",
@@ -457,7 +459,9 @@
     "settings-appearance-profiles",
     "settings-files-import",
     "settings-files-restore",
-    "settings-search"
+    "settings-search",
+    "season-setup--mid",
+    "season-setup--bottom"
    ]
   },
   "default/landscape": {
@@ -472,7 +476,6 @@
      "screens": [
       "pause-restart-confirm",
       "pause-quit-confirm",
-      "pause",
       "lighting-tuner",
       "race-hud",
       "camera-tuner",
@@ -481,33 +484,32 @@
       "loading",
       "hud-arrange",
       "title-layout-editor",
-      "datahub-race"
+      "datahub-race",
+      "garage-tyres"
      ]
     },
     {
      "file": "sheets/default-landscape-2.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/digest/sheets/default-landscape-2.jpg",
      "screens": [
-      "garage-tyres",
       "datahub-standings",
       "garage-exhaust",
       "practice-brief",
-      "results",
       "datahub-live",
       "datahub-telemetry",
       "pause-strategy",
       "pause-review",
       "flyby-editor",
       "how-to-play",
-      "pause-visual"
+      "pause-visual",
+      "datahub-results",
+      "garage-team"
      ]
     },
     {
      "file": "sheets/default-landscape-3.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/digest/sheets/default-landscape-3.jpg",
      "screens": [
-      "datahub-results",
-      "garage-team",
       "select-season",
       "pause-practice",
       "select-daily",
@@ -517,13 +519,13 @@
       "select-tt",
       "learn-lab",
       "select-gp",
-      "race-settings-season"
+      "race-settings-season",
+      "track-designer",
+      "pause-settings"
      ]
     }
    ],
    "not_on_sheets": [
-    "track-designer",
-    "pause-settings",
     "settings-appearance",
     "title",
     "track-detail",
@@ -544,7 +546,6 @@
     "settings-credits",
     "duel-picker",
     "career-modes",
-    "season-setup",
     "settings-a11y",
     "settings-audio",
     "settings",
@@ -561,6 +562,9 @@
     "phone-controller",
     "settings-visual",
     "settings-progress",
+    "pause",
+    "results",
+    "season-setup",
     "career-modes--mid",
     "career-modes--bottom",
     "career-new--mid",
@@ -576,8 +580,6 @@
     "career-hub--expanded",
     "career-history",
     "career-offers",
-    "season-setup--mid",
-    "season-setup--bottom",
     "track-detail--bottom",
     "race-settings-gp--bottom",
     "race-settings-gp--expanded",
@@ -646,12 +648,8 @@
     "how-to-play--expanded--bottom",
     "track-designer--mid",
     "track-designer--bottom",
-    "pause--expanded",
     "pause-review--expanded",
     "pause-practice--expanded",
-    "results--mid",
-    "results--bottom",
-    "results--expanded",
     "camtune-ct-tab-cinematic",
     "camtune-ct-tab-cockpit",
     "camtune-ct-tab-drift",
@@ -777,7 +775,13 @@
     "track-designer-how-to",
     "track-designer-my-circuits",
     "track-designer-scenery",
-    "track-designer-test"
+    "track-designer-test",
+    "season-setup--mid",
+    "season-setup--bottom",
+    "pause--expanded",
+    "results--mid",
+    "results--bottom",
+    "results--expanded"
    ]
   },
   "default/desktop": {
@@ -791,7 +795,6 @@
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/digest/sheets/default-desktop-1.jpg",
      "screens": [
       "race-hud",
-      "pause",
       "pause-quit-confirm",
       "pause-restart-confirm",
       "lighting-tuner",
@@ -801,15 +804,14 @@
       "garage-exhaust",
       "loading",
       "photo-studio",
-      "flyby-editor"
+      "flyby-editor",
+      "garage-tyres"
      ]
     },
     {
      "file": "sheets/default-desktop-2.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/digest/sheets/default-desktop-2.jpg",
      "screens": [
-      "results",
-      "garage-tyres",
       "pause-settings",
       "race-settings-season",
       "pause-review",
@@ -819,15 +821,15 @@
       "datahub-standings",
       "title-layout-editor",
       "pause-practice",
-      "datahub-race"
+      "datahub-race",
+      "pause-howto",
+      "datahub-telemetry"
      ]
     },
     {
      "file": "sheets/default-desktop-3.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-c8db873a26/digest/sheets/default-desktop-3.jpg",
      "screens": [
-      "pause-howto",
-      "datahub-telemetry",
       "datahub-live",
       "team-picker",
       "practice-brief",
@@ -837,13 +839,13 @@
       "garage-wheels",
       "track-designer",
       "select-season",
-      "garage-livery"
+      "garage-livery",
+      "duel-picker",
+      "select-daily"
      ]
     }
    ],
    "not_on_sheets": [
-    "duel-picker",
-    "select-daily",
     "select-evening",
     "track-detail",
     "learn-lab",
@@ -867,7 +869,6 @@
     "settings-driving",
     "settings",
     "career-modes",
-    "season-setup",
     "race-settings-gp",
     "settings-graphics",
     "settings-display",
@@ -877,6 +878,9 @@
     "datahub-schedule",
     "bench",
     "vs-friend",
+    "pause",
+    "results",
+    "season-setup",
     "career-modes--bottom",
     "career-my-team",
     "career-my-team--bottom",
@@ -887,8 +891,6 @@
     "career-hub--expanded",
     "career-history",
     "career-offers",
-    "season-setup--mid",
-    "season-setup--bottom",
     "race-settings-gp--expanded",
     "race-settings-gp--expanded--mid",
     "race-settings-gp--expanded--bottom",
@@ -945,12 +947,8 @@
     "how-to-play--expanded--bottom",
     "track-designer--mid",
     "track-designer--bottom",
-    "pause--expanded",
     "pause-review--expanded",
     "pause-practice--expanded",
-    "results--mid",
-    "results--bottom",
-    "results--expanded",
     "camtune-cinematic",
     "camtune-cockpit",
     "camtune-drift",
@@ -1083,7 +1081,13 @@
     "track-designer-how-to",
     "track-designer-my-circuits",
     "track-designer-scenery",
-    "track-designer-test"
+    "track-designer-test",
+    "season-setup--mid",
+    "season-setup--bottom",
+    "pause--expanded",
+    "results--mid",
+    "results--bottom",
+    "results--expanded"
    ]
   }
  },
@@ -2846,6 +2850,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "max_cell": "default/landscape",
    "new_cells": [],
    "changed": true
@@ -2905,6 +2910,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -2963,6 +2969,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -9901,6 +9908,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "max_cell": "default/desktop",
    "new_cells": [],
    "changed": true
@@ -9948,6 +9956,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -10845,6 +10854,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "max_cell": "default/desktop",
    "new_cells": [],
    "changed": true
@@ -10892,6 +10902,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -10938,6 +10949,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -10984,6 +10996,7 @@
      "default_vs_bryce_pct": null
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },

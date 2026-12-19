@@ -4,19 +4,23 @@
  "sha": "b6020dde341227e98f3c5794a8f34e957b273e7e",
  "commit_subject": "Merge pull request #13795 from brycejmurrin/train/20261218T2248-13737-13745-13625-13740-13741-13742-13744-13747-on13792",
  "captured_at_pt": "Fri Dec 18, 2026, 3:46 PM PT",
- "generated_at": "2026-12-19T00:10:52Z",
+ "generated_at": "2026-12-19T00:16:38Z",
+ "kind": "snapshot",
+ "dir": "site/snapshots/2026-12-18-b6020dde34",
  "pages": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/",
  "compare": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/compare/",
  "method": {
   "threshold": 30,
   "measure_dim": 640,
   "min_pct": 0.1,
-  "bbox": "fractions [x0, y0, x1, y1] of the image"
+  "bbox": "fractions [x0, y0, x1, y1] of the image",
+  "unstable": "screens listed in config/capture.json 'unstable' (3D canvas noise run to run): their changes are counted apart and sorted after stable changes"
  },
  "counts": {
   "screens": 63,
   "images": 252,
-  "changed_screens": 11,
+  "changed_screens": 8,
+  "unstable_changed_screens": 3,
   "new_screens": 52,
   "same_screens": 0,
   "removed_screens": 319,
@@ -37,45 +41,42 @@
      "file": "sheets/default-landscape-1.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/default-landscape-1.jpg",
      "screens": [
-      "pause",
       "loading",
       "title",
-      "results",
       "bench",
       "quali",
       "spotify",
       "settings",
       "datahub",
-      "season-setup",
       "standings",
-      "photostudio"
+      "pause",
+      "results",
+      "season-setup",
+      "photostudiocircuit"
      ]
     },
     {
      "file": "sheets/default-landscape-2.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/default-landscape-2.jpg",
      "screens": [
-      "photostudiocircuit",
       "select",
-      "garage",
       "career",
-      "trackdesigner",
       "howtoplay",
       "settingscontrols",
       "settingsdriving",
       "settingsdisplay",
       "settingsgraphics",
       "settingsvisual",
-      "settingsprogress"
+      "settingsprogress",
+      "settingscredits",
+      "settingsfiles",
+      "settingspractice"
      ]
     },
     {
      "file": "sheets/default-landscape-3.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/default-landscape-3.jpg",
      "screens": [
-      "settingscredits",
-      "settingsfiles",
-      "settingspractice",
       "settingsstrategy",
       "settingsreview",
       "settingsappearance",
@@ -84,15 +85,14 @@
       "teampicker",
       "racesettings",
       "duelpicker",
-      "hud"
+      "hudpause",
+      "trackdetail",
+      "customize",
+      "advanced"
      ]
     }
    ],
    "not_on_sheets": [
-    "hudpause",
-    "trackdetail",
-    "customize",
-    "advanced",
     "audioset",
     "careerguide",
     "careerhub",
@@ -102,20 +102,24 @@
     "garageteam",
     "datatelemetry",
     "dataschedule",
+    "datastandings",
+    "dataresults",
+    "datalive",
+    "dataexport",
+    "hudmanual",
+    "photostudio",
+    "garage",
+    "trackdesigner",
+    "hud",
     "lightingtuner",
     "cameratuner",
     "flybyeditor",
     "lightingtunerfly",
     "photocontrols",
-    "datastandings",
-    "dataresults",
-    "datalive",
-    "dataexport",
     "resultsseason",
     "hudtouch",
     "hudbuttons",
-    "garagewheels",
-    "hudmanual"
+    "garagewheels"
    ]
   },
   "bryce/landscape": {
@@ -128,28 +132,24 @@
      "file": "sheets/bryce-landscape-1.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/bryce-landscape-1.jpg",
      "screens": [
-      "photostudio",
       "photostudiocircuit",
       "title",
       "select",
-      "garage",
-      "season-setup",
       "career",
       "datahub",
-      "trackdesigner",
       "howtoplay",
       "settings",
-      "settingscontrols"
+      "settingscontrols",
+      "settingsdriving",
+      "settingsdisplay",
+      "settingsgraphics",
+      "settingsvisual"
      ]
     },
     {
      "file": "sheets/bryce-landscape-2.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/bryce-landscape-2.jpg",
      "screens": [
-      "settingsdriving",
-      "settingsdisplay",
-      "settingsgraphics",
-      "settingsvisual",
       "settingsprogress",
       "settingscredits",
       "settingsfiles",
@@ -157,56 +157,60 @@
       "settingsstrategy",
       "settingsreview",
       "settingsappearance",
-      "settingsa11y"
+      "settingsa11y",
+      "vsfriend",
+      "teampicker",
+      "racesettings",
+      "duelpicker"
      ]
     },
     {
      "file": "sheets/bryce-landscape-3.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/bryce-landscape-3.jpg",
      "screens": [
-      "vsfriend",
-      "teampicker",
-      "racesettings",
-      "duelpicker",
-      "results",
-      "pause",
-      "hud",
       "hudpause",
       "trackdetail",
       "quali",
       "standings",
-      "customize"
+      "customize",
+      "advanced",
+      "audioset",
+      "spotify",
+      "loading",
+      "careerguide",
+      "bench",
+      "careerhub"
      ]
     }
    ],
    "not_on_sheets": [
-    "advanced",
-    "audioset",
-    "spotify",
-    "loading",
-    "careerguide",
-    "bench",
-    "careerhub",
     "careerhistory",
     "careeroffers",
     "garagelivery",
     "garageteam",
     "datatelemetry",
     "dataschedule",
+    "datastandings",
+    "dataresults",
+    "datalive",
+    "dataexport",
+    "hudmanual",
+    "photostudio",
+    "garage",
+    "season-setup",
+    "trackdesigner",
+    "results",
+    "pause",
+    "hud",
     "lightingtuner",
     "cameratuner",
     "flybyeditor",
     "lightingtunerfly",
     "photocontrols",
-    "datastandings",
-    "dataresults",
-    "datalive",
-    "dataexport",
     "resultsseason",
     "hudtouch",
     "hudbuttons",
-    "garagewheels",
-    "hudmanual"
+    "garagewheels"
    ]
   },
   "default/desktop": {
@@ -219,45 +223,42 @@
      "file": "sheets/default-desktop-1.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/default-desktop-1.jpg",
      "screens": [
-      "pause",
       "bench",
       "loading",
       "spotify",
-      "results",
       "quali",
       "settings",
-      "season-setup",
       "title",
       "datahub",
       "standings",
-      "photostudio"
+      "pause",
+      "results",
+      "season-setup",
+      "photostudiocircuit"
      ]
     },
     {
      "file": "sheets/default-desktop-2.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/default-desktop-2.jpg",
      "screens": [
-      "photostudiocircuit",
       "select",
-      "garage",
       "career",
-      "trackdesigner",
       "howtoplay",
       "settingscontrols",
       "settingsdriving",
       "settingsdisplay",
       "settingsgraphics",
       "settingsvisual",
-      "settingsprogress"
+      "settingsprogress",
+      "settingscredits",
+      "settingsfiles",
+      "settingspractice"
      ]
     },
     {
      "file": "sheets/default-desktop-3.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/default-desktop-3.jpg",
      "screens": [
-      "settingscredits",
-      "settingsfiles",
-      "settingspractice",
       "settingsstrategy",
       "settingsreview",
       "settingsappearance",
@@ -266,15 +267,14 @@
       "teampicker",
       "racesettings",
       "duelpicker",
-      "hud"
+      "hudpause",
+      "trackdetail",
+      "customize",
+      "advanced"
      ]
     }
    ],
    "not_on_sheets": [
-    "hudpause",
-    "trackdetail",
-    "customize",
-    "advanced",
     "audioset",
     "careerguide",
     "careerhub",
@@ -284,20 +284,24 @@
     "garageteam",
     "datatelemetry",
     "dataschedule",
+    "datastandings",
+    "dataresults",
+    "datalive",
+    "dataexport",
+    "hudmanual",
+    "photostudio",
+    "garage",
+    "trackdesigner",
+    "hud",
     "lightingtuner",
     "cameratuner",
     "flybyeditor",
     "lightingtunerfly",
     "photocontrols",
-    "datastandings",
-    "dataresults",
-    "datalive",
-    "dataexport",
     "resultsseason",
     "hudtouch",
     "hudbuttons",
-    "garagewheels",
-    "hudmanual"
+    "garagewheels"
    ]
   },
   "bryce/desktop": {
@@ -310,28 +314,24 @@
      "file": "sheets/bryce-desktop-1.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/bryce-desktop-1.jpg",
      "screens": [
-      "photostudio",
       "photostudiocircuit",
       "title",
       "select",
-      "garage",
-      "season-setup",
       "career",
       "datahub",
-      "trackdesigner",
       "howtoplay",
       "settings",
-      "settingscontrols"
+      "settingscontrols",
+      "settingsdriving",
+      "settingsdisplay",
+      "settingsgraphics",
+      "settingsvisual"
      ]
     },
     {
      "file": "sheets/bryce-desktop-2.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/bryce-desktop-2.jpg",
      "screens": [
-      "settingsdriving",
-      "settingsdisplay",
-      "settingsgraphics",
-      "settingsvisual",
       "settingsprogress",
       "settingscredits",
       "settingsfiles",
@@ -339,56 +339,60 @@
       "settingsstrategy",
       "settingsreview",
       "settingsappearance",
-      "settingsa11y"
+      "settingsa11y",
+      "vsfriend",
+      "teampicker",
+      "racesettings",
+      "duelpicker"
      ]
     },
     {
      "file": "sheets/bryce-desktop-3.jpg",
      "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/digest/sheets/bryce-desktop-3.jpg",
      "screens": [
-      "vsfriend",
-      "teampicker",
-      "racesettings",
-      "duelpicker",
-      "results",
-      "pause",
-      "hud",
       "hudpause",
       "trackdetail",
       "quali",
       "standings",
-      "customize"
+      "customize",
+      "advanced",
+      "audioset",
+      "spotify",
+      "loading",
+      "careerguide",
+      "bench",
+      "careerhub"
      ]
     }
    ],
    "not_on_sheets": [
-    "advanced",
-    "audioset",
-    "spotify",
-    "loading",
-    "careerguide",
-    "bench",
-    "careerhub",
     "careerhistory",
     "careeroffers",
     "garagelivery",
     "garageteam",
     "datatelemetry",
     "dataschedule",
+    "datastandings",
+    "dataresults",
+    "datalive",
+    "dataexport",
+    "hudmanual",
+    "photostudio",
+    "garage",
+    "season-setup",
+    "trackdesigner",
+    "results",
+    "pause",
+    "hud",
     "lightingtuner",
     "cameratuner",
     "flybyeditor",
     "lightingtunerfly",
     "photocontrols",
-    "datastandings",
-    "dataresults",
-    "datalive",
-    "dataexport",
     "resultsseason",
     "hudtouch",
     "hudbuttons",
-    "garagewheels",
-    "hudmanual"
+    "garagewheels"
    ]
   }
  },
@@ -1333,6 +1337,7 @@
      "default_vs_bryce_pct": 45.45
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -1579,6 +1584,7 @@
      "default_vs_bryce_pct": 37.34
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -1647,6 +1653,7 @@
      "default_vs_bryce_pct": 6.06
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "max_cell": "default/desktop",
    "new_cells": [
     "bryce/landscape",
@@ -1839,6 +1846,7 @@
      "default_vs_bryce_pct": 23.1
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -3023,6 +3031,7 @@
      "default_vs_bryce_pct": 5.31
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "max_cell": "default/desktop",
    "new_cells": [
     "bryce/landscape",
@@ -3095,6 +3104,7 @@
      "default_vs_bryce_pct": 11.77
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "max_cell": "default/desktop",
    "new_cells": [
     "bryce/landscape",
@@ -3157,6 +3167,7 @@
      "default_vs_bryce_pct": 63.4
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL: 13.8% of pixels on bryce/landscape in the 2026-12-18 same-SHA double capture of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
    "new_cells": [],
    "changed": true
   },
@@ -4329,6 +4340,7 @@
      "default_vs_bryce_pct": 37.38
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -4387,6 +4399,7 @@
      "default_vs_bryce_pct": 32.14
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -4445,6 +4458,7 @@
      "default_vs_bryce_pct": 25.65
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -4503,6 +4517,7 @@
      "default_vs_bryce_pct": 38.26
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -4561,6 +4576,7 @@
      "default_vs_bryce_pct": 38.26
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -4851,6 +4867,7 @@
      "default_vs_bryce_pct": 5.12
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },
@@ -4909,6 +4926,7 @@
      "default_vs_bryce_pct": 63.06
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL: 1.03% on default/desktop in one of two 2026-12-18 same-SHA double captures of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
    "new_cells": [],
    "changed": true
   },
@@ -4967,6 +4985,7 @@
      "default_vs_bryce_pct": 62.68
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL: 1.13% on default/desktop in the 2026-12-18 same-SHA double capture of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
    "new_cells": [],
    "changed": true
   },
@@ -5025,6 +5044,7 @@
      "default_vs_bryce_pct": 39.72
     }
    },
+   "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "new_cells": [],
    "changed": true
   },

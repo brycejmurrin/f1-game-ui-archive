@@ -1,34 +1,35 @@
 # Review digest · 2026-12-18-b6020dde34
 
-11 of 63 screens changed vs 2026-12-18-c8db873a26; biggest: pause 89.97% (default/desktop); 52 new screens; 319 screens gone; new cells bryce/landscape, bryce/desktop; not captured this time: default/portrait, bryce/portrait.
+8 of 63 screens changed vs 2026-12-18-c8db873a26 (+3 unstable, likely 3D noise); biggest: loading 29.25% (default/landscape); 52 new screens; 319 screens gone; new cells bryce/landscape, bryce/desktop; not captured this time: default/portrait, bryce/portrait.
 
 - Compare site: https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-b6020dde34/compare/
 - Commit: `b6020dde34` Merge pull request #13795 from brycejmurrin/train/20261218T2248-13737-13745-13625-13740-13741-13742-13744-13747-on13792
-- Previous snapshot: 2026-12-18-c8db873a26
-- Images: 252 across 4 cells; screens new 52, changed 11, same 0, gone 319
+- Baseline: 2026-12-18-c8db873a26
+- Images: 252 across 4 cells; screens new 52, changed 8, unstable-changed 3, same 0, gone 319
+- Unstable screens (3D canvas noise; ignore pixel change unless the UI itself differs): pause, results, season-setup
 - Lint: no lint.json in this snapshot
 
 ## Biggest changes
 
 | screen | cell | % changed |
 |---|---|---|
-| pause | default/desktop | 89.97 |
-| pause | default/landscape | 66.98 |
 | loading | default/landscape | 29.25 |
 | title | default/landscape | 27.41 |
 | bench | default/desktop | 21.3 |
 | loading | default/desktop | 19.62 |
 | spotify | default/desktop | 19.24 |
-| results | default/desktop | 19.06 |
-| results | default/landscape | 18.33 |
 | quali | default/desktop | 17.24 |
+| bench | default/landscape | 14.17 |
+| quali | default/landscape | 12.41 |
+| spotify | default/landscape | 11.23 |
+| settings | default/desktop | 11.08 |
 
 ## Contact sheets
 
-- default/landscape: 11 changed, 52 new of 63: [sheets/default-landscape-1.jpg](sheets/default-landscape-1.jpg), [sheets/default-landscape-2.jpg](sheets/default-landscape-2.jpg), [sheets/default-landscape-3.jpg](sheets/default-landscape-3.jpg); not on sheets: hudpause, trackdetail, customize, advanced, audioset, careerguide, careerhub, careerhistory, careeroffers, garagelivery, garageteam, datatelemetry, dataschedule, lightingtuner, cameratuner, flybyeditor, lightingtunerfly, photocontrols, datastandings, dataresults …
-- bryce/landscape (new cell): 0 changed, 63 new of 63: [sheets/bryce-landscape-1.jpg](sheets/bryce-landscape-1.jpg), [sheets/bryce-landscape-2.jpg](sheets/bryce-landscape-2.jpg), [sheets/bryce-landscape-3.jpg](sheets/bryce-landscape-3.jpg); not on sheets: advanced, audioset, spotify, loading, careerguide, bench, careerhub, careerhistory, careeroffers, garagelivery, garageteam, datatelemetry, dataschedule, lightingtuner, cameratuner, flybyeditor, lightingtunerfly, photocontrols, datastandings, dataresults …
-- default/desktop: 11 changed, 52 new of 63: [sheets/default-desktop-1.jpg](sheets/default-desktop-1.jpg), [sheets/default-desktop-2.jpg](sheets/default-desktop-2.jpg), [sheets/default-desktop-3.jpg](sheets/default-desktop-3.jpg); not on sheets: hudpause, trackdetail, customize, advanced, audioset, careerguide, careerhub, careerhistory, careeroffers, garagelivery, garageteam, datatelemetry, dataschedule, lightingtuner, cameratuner, flybyeditor, lightingtunerfly, photocontrols, datastandings, dataresults …
-- bryce/desktop (new cell): 0 changed, 63 new of 63: [sheets/bryce-desktop-1.jpg](sheets/bryce-desktop-1.jpg), [sheets/bryce-desktop-2.jpg](sheets/bryce-desktop-2.jpg), [sheets/bryce-desktop-3.jpg](sheets/bryce-desktop-3.jpg); not on sheets: advanced, audioset, spotify, loading, careerguide, bench, careerhub, careerhistory, careeroffers, garagelivery, garageteam, datatelemetry, dataschedule, lightingtuner, cameratuner, flybyeditor, lightingtunerfly, photocontrols, datastandings, dataresults …
+- default/landscape: 11 changed, 52 new of 63: [sheets/default-landscape-1.jpg](sheets/default-landscape-1.jpg), [sheets/default-landscape-2.jpg](sheets/default-landscape-2.jpg), [sheets/default-landscape-3.jpg](sheets/default-landscape-3.jpg); not on sheets: audioset, careerguide, careerhub, careerhistory, careeroffers, garagelivery, garageteam, datatelemetry, dataschedule, datastandings, dataresults, datalive, dataexport, hudmanual, photostudio, garage, trackdesigner, hud, lightingtuner, cameratuner …
+- bryce/landscape (new cell): 0 changed, 63 new of 63: [sheets/bryce-landscape-1.jpg](sheets/bryce-landscape-1.jpg), [sheets/bryce-landscape-2.jpg](sheets/bryce-landscape-2.jpg), [sheets/bryce-landscape-3.jpg](sheets/bryce-landscape-3.jpg); not on sheets: careerhistory, careeroffers, garagelivery, garageteam, datatelemetry, dataschedule, datastandings, dataresults, datalive, dataexport, hudmanual, photostudio, garage, season-setup, trackdesigner, results, pause, hud, lightingtuner, cameratuner …
+- default/desktop: 11 changed, 52 new of 63: [sheets/default-desktop-1.jpg](sheets/default-desktop-1.jpg), [sheets/default-desktop-2.jpg](sheets/default-desktop-2.jpg), [sheets/default-desktop-3.jpg](sheets/default-desktop-3.jpg); not on sheets: audioset, careerguide, careerhub, careerhistory, careeroffers, garagelivery, garageteam, datatelemetry, dataschedule, datastandings, dataresults, datalive, dataexport, hudmanual, photostudio, garage, trackdesigner, hud, lightingtuner, cameratuner …
+- bryce/desktop (new cell): 0 changed, 63 new of 63: [sheets/bryce-desktop-1.jpg](sheets/bryce-desktop-1.jpg), [sheets/bryce-desktop-2.jpg](sheets/bryce-desktop-2.jpg), [sheets/bryce-desktop-3.jpg](sheets/bryce-desktop-3.jpg); not on sheets: careerhistory, careeroffers, garagelivery, garageteam, datatelemetry, dataschedule, datastandings, dataresults, datalive, dataexport, hudmanual, photostudio, garage, season-setup, trackdesigner, results, pause, hud, lightingtuner, cameratuner …
 
 ## Gone since previous (319)
 
