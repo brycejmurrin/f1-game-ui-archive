@@ -1,8 +1,14 @@
 name: Detect f1-game UI changes
 
 on:
+  # Main trigger: f1-game's pages.yml sends this after verify-live, with { "sha": <deployed SHA> }.
   repository_dispatch:
     types: [f1-game-pages-deployed]
+  # Safety net for a missed dispatch or a failed, un-retried capture: resolves the live SHA
+  # (no sha input). When it is already archived the detector says ui_changed=false, so the
+  # run ends in `detect`: no capture, no issue edit.
+  schedule:
+    - cron: "23 */2 * * *"
   workflow_dispatch:
     inputs:
       sha:

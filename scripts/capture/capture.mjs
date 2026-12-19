@@ -17,6 +17,7 @@
 //
 // Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
+//   --retry-skipped N (default 1): re-shoot skipped screen x cell pairs (and failed HUD runs) up to N times, fresh browser
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
 //     reused from the previous snapshot's site/assets/ images, or re-shot when they are missing)
@@ -34,7 +35,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 
 export function parseArgs(argv) {
-  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true };
+  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true, retrySkipped: 1 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => { const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : argv[++i]; if (v == null) throw new Error(`${a} needs a value`); return v; };
@@ -49,6 +50,7 @@ export function parseArgs(argv) {
       case "config": o.config = path.resolve(val()); break;
       case "sha": o.sha = val(); break;
       case "jobs": o.jobs = Number(val()); break;
+      case "retry-skipped": o.retrySkipped = Number(val()); break;
       case "forms": o.forms = val().split(","); break;
       case "profiles": o.profiles = val().split(","); break;
       case "contract-only": o.contractOnly = true; break;
@@ -103,6 +105,23 @@ export function normalise(manifest, cells) {
     else skipped.push({ screen: c.screen, profile: slot.profile, form: slot.form, reason: String(c.skipped || "no shot") });
   }
   return { shots, skipped };
+}
+
+/**
+ * Fold a re-shoot into the skip list (#57): pairs (screen x profile x form) that were skipped and
+ * are now shot move to `recovered`; the rest stay skipped (with the re-shoot's reason when it has one).
+ * Shots of pairs that were not skipped are ignored, so a re-shoot never replaces a good image.
+ */
+export function foldRetry(skipped, again) {
+  const key = (x) => `${x.screen}|${x.profile}|${x.form}`;
+  const got = new Map(again.shots.map((s) => [key(s), s]));
+  const why = new Map(again.skipped.map((s) => [key(s), s]));
+  const recovered = [], still = [];
+  for (const s of skipped) {
+    if (got.has(key(s))) recovered.push(got.get(key(s)));
+    else still.push(why.get(key(s)) || s);
+  }
+  return { recovered, skipped: still };
 }
 
 // ---- selective re-capture (#5 §5) -------------------------------------------------------
@@ -292,20 +311,54 @@ async function main() {
     cells.splice(0, cells.length, ...cells.filter((c) => !extra.has(c.viewport)));
   }
   const t0 = Date.now();
-  const code = !screens.length ? 0 : await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
-    `--viewports=${cells.map((c) => c.viewport).join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${raw}`], env);
-  const seconds = Math.round((Date.now() - t0) / 1000);
+  const gallery = (list, vps, dir) => runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${list.join(",")}`,
+    `--viewports=${vps.join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${dir}`], env);
+  const keep = (list, dir) => {
+    for (const s of list) {
+      const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
+      fs.mkdirSync(path.dirname(dst), { recursive: true });
+      fs.copyFileSync(path.join(dir, s.src), dst);
+    }
+  };
+  let code = !screens.length ? 0 : await gallery(screens, cells.map((c) => c.viewport), raw);
   const mpath = path.join(raw, "manifest.json");
   if (!screens.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
   if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
   const manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
-  const { shots, skipped } = normalise(manifest, cells);
-  for (const s of shots) {
-    const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
-    fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.copyFileSync(path.join(raw, s.src), dst);
+  let { shots, skipped } = normalise(manifest, cells);
+  keep(shots, raw);
+  // #57: a flaky cell (page.click timeout, a race-start toast) should not sink the whole capture.
+  // Re-shoot only the skipped pairs, in a fresh layout-audit process (fresh browser).
+  const retried = [];
+  for (let n = 1; n <= o.retrySkipped && skipped.length; n++) {
+    const again = [...new Set(skipped.map((s) => s.screen))];
+    const vps = cells.filter((c) => skipped.some((s) => s.profile === c.profile && s.form === c.form)).map((c) => c.viewport);
+    const dir = path.join(o.out, `raw-retry${n}`);
+    fs.mkdirSync(dir, { recursive: true });
+    console.error(`retry ${n}: re-shooting ${skipped.length} skipped cell(s): ${skipped.map((s) => `${s.screen}@${s.profile}/${s.form}`).join(", ")}`);
+    const rcode = await gallery(again, vps, dir);
+    const rpath = path.join(dir, "manifest.json");
+    const r = fs.existsSync(rpath) ? normalise(JSON.parse(fs.readFileSync(rpath, "utf8")), cells) : { shots: [], skipped: [] };
+    const f = foldRetry(skipped, r);
+    keep(f.recovered, dir);
+    shots.push(...f.recovered);
+    retried.push({ pass: n, cells: skipped.length, recovered: f.recovered.length, exit: rcode });
+    skipped = f.skipped;
+    if (!skipped.length && rcode === 0) code = 0;
+    console.error(`retry ${n}: recovered ${f.recovered.length}, still skipped ${skipped.length} (layout-audit exit ${rcode})`);
   }
-  const hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? hookCfg : null }) : null;
+  const seconds = Math.round((Date.now() - t0) / 1000);
+  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? hookCfg : null }) : null;
+  for (let n = 1; hud && n <= o.retrySkipped; n++) {
+    const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
+    if (!bad.length) break;
+    console.error(`hud retry ${n}: re-running ${bad.map((r) => r.profile).join(", ")}`);
+    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? hookCfg : null });
+    const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
+    hud = { ...hud, shots: [...hud.shots.filter(other), ...r.shots], skipped: [...hud.skipped.filter(other), ...r.skipped],
+      errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
+    retried.push({ pass: n, hud: [...redo], exits: r.exits });
+  }
   if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
@@ -320,7 +373,7 @@ async function main() {
   const summary = {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
     started_at: startedAt.toISOString(), selection,
-    shots: shots.length, skipped, unstable: cfg.unstable || {}, layout_audit_exit: code, seconds,
+    shots: shots.length, skipped, retried, unstable: cfg.unstable || {}, layout_audit_exit: code, seconds,
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
     determinism: o.hook ? hookCfg && { ...hookCfg, f1Game: undefined } : null,
   };

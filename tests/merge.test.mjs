@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mergeSummaries, mergeSelection, mergeFlows, mergeSteps, overBudget, unshot, retryScreens, applyRetry, partProblems, partName } from "../scripts/capture/merge.mjs";
+import { mergeSummaries, mergeSelection, mergeFlows, mergeSteps, overBudget, unshot, partName } from "../scripts/capture/merge.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHA = "a".repeat(40);
@@ -163,47 +163,6 @@ test("unshot: every selected screen and the HUD must be shot in every form", () 
   assert.deepEqual(unshot(lost), ["desktop/settings"]);
 });
 
-test("retryScreens: skipped gallery screens, the HUD on any HUD skip or hud-mock exit, the whole batch on a bare layout-audit failure", () => {
-  assert.deepEqual(retryScreens(bpart("landscape", "b1", ["title", "settings"])), []);
-  assert.deepEqual(retryScreens(bpart("landscape", "b1", ["title", "settings"], { layout_audit_exit: 1, skipped: [{ screen: "settings", profile: "bryce" }] })), ["settings"]);
-  assert.deepEqual(retryScreens(bpart("landscape", "b1", ["title", "settings"], { layout_audit_exit: 3 })), ["title", "settings"]);
-  assert.deepEqual(retryScreens(bpart("landscape", "hud", [], { hud: { exits: { default: 0, bryce: 1 }, shots: 5 } })), ["hudmock"]);
-  assert.deepEqual(retryScreens(bpart("landscape", "hud", [], { hud: { exits: { default: 0 }, shots: 9 }, skipped: [{ screen: "hudmock-shipped-tv" }] })), ["hudmock"]);
-});
-
-test("applyRetry: a clean re-shoot of the skipped screens makes the part complete", () => {
-  const base = bpart("landscape", "b1", ["title", "settings"], { shots: 3, layout_audit_exit: 1, seconds: 100,
-    skipped: [{ screen: "settings", profile: "bryce", form: "landscape", reason: "page.click: Timeout" }] });
-  assert.ok(partProblems(base).length);
-  const retry = bpart("landscape", "b1", ["settings"], { shots: 2, seconds: 40 });
-  const m = applyRetry(base, retry);
-  assert.equal(m.shots, 4);
-  assert.deepEqual(m.skipped, []);
-  assert.equal(m.layout_audit_exit, 0);
-  assert.equal(m.seconds, 140);
-  assert.deepEqual(m.retried, ["settings"]);
-  assert.deepEqual(partProblems(m), []);
-});
-
-test("applyRetry: still skipped after the re-shoot stays a problem (the job fails, nothing is published)", () => {
-  const skip = { screen: "settings", profile: "bryce", form: "landscape", reason: "x" };
-  const base = bpart("landscape", "b1", ["title", "settings"], { shots: 3, layout_audit_exit: 1, skipped: [skip] });
-  const m = applyRetry(base, bpart("landscape", "b1", ["settings"], { shots: 1, layout_audit_exit: 1, skipped: [skip] }));
-  assert.equal(m.shots, 3);
-  assert.ok(partProblems(m).some((p) => /skipped/.test(p)));
-});
-
-test("applyRetry: a HUD re-shoot replaces the HUD result", () => {
-  const base = bpart("landscape", "hud", [], { shots: 15, hud: { exits: { default: 0, bryce: 1 }, shots: 15 } });
-  const m = applyRetry(base, bpart("landscape", "hud", [], { shots: 20, hud: { exits: { default: 0, bryce: 0 }, shots: 20 } }));
-  assert.equal(m.shots, 20);
-  assert.deepEqual(partProblems(m), []);
-});
-
-test("partProblems: a gallery short of cells x screens is not complete even with exit 0", () => {
-  assert.match(partProblems(bpart("landscape", "b1", ["title", "settings"], { shots: 3 })).join(), /3 gallery shots, expected 4/);
-});
-
 test("CLI --expect: a planned part with no artifact fails the merge (re-run failed jobs must bring it back)", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "merge-"));
   const ok = writePart(dir, "landscape");
@@ -212,22 +171,3 @@ test("CLI --expect: a planned part with no artifact fails the merge (re-run fail
   assert.match(r.stderr, /capture-part-desktop/);
 });
 
-test("CLI --retry-into: images of the re-shoot overwrite the part's, capture.json is folded, exit 0 when complete", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "merge-"));
-  const mk = (name, cap, png) => {
-    const d = path.join(dir, name);
-    fs.mkdirSync(path.join(d, "images/bryce/landscape"), { recursive: true });
-    if (png) fs.writeFileSync(path.join(d, "images/bryce/landscape/settings.png"), png);
-    const { _form, _part, ...c } = cap;
-    fs.writeFileSync(path.join(d, "capture.json"), JSON.stringify(c));
-    return d;
-  };
-  const base = mk("capture-part-landscape-b1", bpart("landscape", "b1", ["title", "settings"], { shots: 3, layout_audit_exit: 1, skipped: [{ screen: "settings", profile: "bryce", form: "landscape" }] }), "old");
-  const retry = mk("capture-part-landscape-b1-retry", bpart("landscape", "b1", ["settings"], { shots: 2 }), "new");
-  const cli = (...a) => spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/merge.mjs"), ...a], { encoding: "utf8" });
-  assert.equal(cli("--retry-list", base).stdout.trim(), "settings");
-  const r = cli("--retry-into", base, retry);
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(fs.readFileSync(path.join(base, "images/bryce/landscape/settings.png"), "utf8"), "new");
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(base, "capture.json"), "utf8")).skipped, []);
-});

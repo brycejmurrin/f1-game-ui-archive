@@ -3,8 +3,6 @@
 //
 //   node scripts/capture/merge.mjs --out capture [--expect landscape-b1,...] parts/capture-part-*
 //   node scripts/capture/merge.mjs --out capture --allow-partial parts/*   (failure report)
-//   node scripts/capture/merge.mjs --retry-list PART          (screens a shoot job re-shoots once)
-//   node scripts/capture/merge.mjs --retry-into PART RETRY    (fold that re-shoot into PART)
 //
 // The capture workflow shoots form x screen batch (batches.mjs) in jobs of their own with
 // `capture.mjs --plan plan.json --forms <form> --screens <batch>`. Each part is a capture.mjs
@@ -99,52 +97,6 @@ export function unshot(parts) {
   return out;
 }
 
-/**
- * Which screens a shoot job re-shoots once (#57): the gallery screens with a skipped cell (all of
- * the part's screens when layout-audit failed without naming one) plus the HUD when any HUD cell
- * was skipped or hud-mock exited non-zero. [] when the part is complete.
- */
-export function retryScreens(cap) {
-  const gallery = new Set(), skipped = cap.skipped || [];
-  let hud = Object.values(cap.hud?.exits || {}).some((c) => c !== 0);
-  for (const s of skipped) { if (isHud(s.screen)) hud = true; else if (s.screen) gallery.add(s.screen); }
-  if ((cap.layout_audit_exit ?? 0) !== 0 && !gallery.size) for (const s of cap.screens || []) gallery.add(s);
-  return [...gallery, ...(hud ? [HUD] : [])];
-}
-
-/** `base` with the re-shoot `retry` folded in: retried screens' results replace the base's. */
-export function applyRetry(base, retry) {
-  const again = new Set(retry.screens || []);
-  const hudAgain = !!retry.hud;
-  const retried = (s) => (isHud(s.screen) ? hudAgain : again.has(s.screen));
-  const cells = (base.cells || []).length;
-  const baseSkippedAgain = (base.skipped || []).filter((s) => !isHud(s.screen) && again.has(s.screen)).length;
-  const baseShotsAgain = cells * again.size - baseSkippedAgain + (hudAgain ? base.hud?.shots ?? 0 : 0);
-  const gallerySkippedLeft = (base.skipped || []).some((s) => !isHud(s.screen) && !again.has(s.screen) && s.screen);
-  return {
-    ...base,
-    shots: (base.shots || 0) - baseShotsAgain + (retry.shots || 0),
-    skipped: [...(base.skipped || []).filter((s) => !retried(s)), ...(retry.skipped || [])],
-    // The re-shoot covers every screen layout-audit failed on, unless gallery skips remain unretried.
-    layout_audit_exit: again.size && !gallerySkippedLeft ? retry.layout_audit_exit ?? 0 : base.layout_audit_exit ?? 0,
-    hud: hudAgain ? retry.hud : base.hud,
-    seconds: (base.seconds || 0) + (retry.seconds || 0),
-    retried: [...again, ...(hudAgain ? [HUD] : [])],
-  };
-}
-
-/** Problems that make a part unpublishable (exit codes, skips, a gallery shot count that does not add up). */
-export function partProblems(cap) {
-  const out = [];
-  if ((cap.layout_audit_exit ?? 0) !== 0) out.push(`layout-audit exit ${cap.layout_audit_exit}`);
-  for (const [k, c] of Object.entries(cap.hud?.exits || {})) if (c !== 0) out.push(`hud-mock ${k} exit ${c}`);
-  if ((cap.skipped || []).length) out.push(`${cap.skipped.length} cell(s) skipped: ${cap.skipped.map((s) => `${s.screen}@${s.profile}/${s.form}`).join(", ")}`);
-  const gallery = (cap.shots || 0) - (cap.hud?.shots ?? 0);
-  const want = (cap.cells || []).length * (cap.screens || []).length - (cap.skipped || []).filter((s) => !isHud(s.screen)).length;
-  if (gallery !== want) out.push(`${gallery} gallery shots, expected ${want}`);
-  return out;
-}
-
 // hud.exits is keyed by profile; two forms both run profile `default`, so key by form too.
 function prefixKeys(obj, form) {
   return form ? Object.fromEntries(Object.entries(obj).map(([k, v]) => [`${form}/${k}`, v])) : obj;
@@ -199,33 +151,7 @@ function copyTree(src, dst) {
   return n;
 }
 
-function copyOver(src, dst) {
-  if (!fs.existsSync(src)) return;
-  for (const e of fs.readdirSync(src, { withFileTypes: true })) {
-    const s = path.join(src, e.name), d = path.join(dst, e.name);
-    if (e.isDirectory()) copyOver(s, d);
-    else { fs.mkdirSync(dst, { recursive: true }); fs.copyFileSync(s, d); }
-  }
-}
-
 function main(argv) {
-  if (argv[0] === "--retry-list") {
-    const cap = readJson(path.join(argv[1], "capture.json"));
-    console.log(cap ? retryScreens(cap).join(",") : "");
-    return 0;
-  }
-  if (argv[0] === "--retry-into") {
-    const [, dir, rdir] = argv;
-    const base = readJson(path.join(dir, "capture.json")), retry = readJson(path.join(rdir, "capture.json"));
-    if (!base || !retry) { console.error(`merge: no capture.json in ${!base ? dir : rdir}`); return 2; }
-    if (retry.sha !== base.sha) { console.error("merge: retry is for another SHA"); return 2; }
-    copyOver(path.join(rdir, "images"), path.join(dir, "images"));
-    const merged = applyRetry(base, retry);
-    fs.writeFileSync(path.join(dir, "capture.json"), JSON.stringify(merged, null, 1));
-    const bad = partProblems(merged);
-    console.error(`retry of ${merged.retried.join(", ")}: ${bad.length ? `still partial: ${bad.join("; ")}` : "complete"}`);
-    return bad.length ? 6 : 0;
-  }
   let out = null, allowPartial = false, timeout = null, expect = null;
   const dirs = [];
   for (let i = 0; i < argv.length; i++) {

@@ -12,7 +12,7 @@ name: Capture snapshot
 #            splits it into form x screen batches (batches.mjs, #57).
 #   shoot    one job per form x batch (#40, #57): f1-game code runs here, with a read-only
 #            token that is not persisted in .git/config (#37). capture.mjs --plan --screens
-#            shoots the batch; skipped screens are re-shot once in the job with a fresh
+#            shoots the batch; capture.mjs re-shoots skipped cells once with a fresh
 #            browser. Uploads capture-part-<form>-<batch>. A red batch is fixed with
 #            "Re-run failed jobs": the green batches' parts stay, then publish runs.
 #   publish  the only job with a write token; runs archive code only (f1-game is fetched
@@ -151,7 +151,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.skip != 'true' && needs.gate.outputs.already != 'true'
     runs-on: ubuntu-latest
-    # One batch (<= batch.screens screens x 2 viewports, or the HUD) plus one in-job re-shoot.
+    # One batch (<= 12 screens x 2 viewports, or the HUD) plus capture.mjs's one re-shoot.
     # Keep in step with SHOOT_TIMEOUT.
     timeout-minutes: 15
     permissions:
@@ -210,25 +210,11 @@ jobs:
 
       # The gate's plan; reuse is judged over every configured form and the whole catalog
       # (capture.mjs), so every batch agrees on which screens come from main's previous snapshot.
-      # A batch with skipped cells re-shoots just those screens once, in a fresh capture.mjs
-      # (fresh browser); still skipped after that fails the job, never a partial publish.
+      # capture.mjs re-shoots skipped cells once with a fresh browser (--retry-skipped, default
+      # 1); still skipped fails the job, never a partial publish.
       - name: Capture
         id: capture
-        shell: bash
-        run: |
-          shoot() { node scripts/capture/capture.mjs --f1-game f1-game --out "$1" --sha "$SHA" --forms "$FORM" --screens "$2" --plan plan.json; }
-          if shoot "$PART" "$SCREENS"; then exit 0; fi
-          if [ ! -f "$PART/capture.json" ]; then
-            echo "::warning title=Re-shooting a batch::$PART wrote no capture.json; re-shooting the whole batch once"
-            rm -rf "$PART"
-            shoot "$PART" "$SCREENS"
-            exit $?
-          fi
-          again=$(node scripts/capture/merge.mjs --retry-list "$PART")
-          if [ -z "$again" ]; then exit 1; fi
-          echo "::warning title=Re-shooting skipped screens::$PART: $again"
-          shoot "$PART-retry" "$again" || true
-          node scripts/capture/merge.mjs --retry-into "$PART" "$PART-retry"
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json
 
       - name: Record step outcomes for the failure comment
         if: always()

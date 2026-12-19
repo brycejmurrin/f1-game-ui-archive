@@ -139,15 +139,14 @@ test("selective re-capture (#25) x per-form jobs (#40): one plan from the gate, 
   assert.match(cap, /selectHud\(\{[^}]*forms: pairForms\(planHud\(cfg\.hud, \{\}\)/);
 });
 
-test("form x batch shoot jobs (#57): gate matrix, 15-min read-only jobs, one in-job re-shoot, re-runnable publish", () => {
+test("form x batch shoot jobs (#57): gate matrix, 15-min read-only jobs, re-runnable publish", () => {
   const j = jobs(read("capture-snapshot.yml"));
   assert.match(j.gate, /batches\.mjs --plan plan\.json/);
   assert.match(j.gate, /matrix: \$\{\{ steps\.batches\.outputs\.matrix \}\}/);
   assert.match(j.shoot, /matrix: \$\{\{ fromJSON\(needs\.gate\.outputs\.matrix\) \}\}/);
   assert.match(j.shoot, /fail-fast: false/);
   assert.match(j.shoot, /timeout-minutes: 15\n/);
-  assert.match(j.shoot, /--screens "\$2" --plan plan\.json/, "each job shoots its batch of the gate's plan");
-  assert.match(j.shoot, /merge\.mjs --retry-list "\$PART"[\s\S]*merge\.mjs --retry-into "\$PART" "\$PART-retry"/, "skipped screens re-shot once, then folded in");
+  assert.match(j.shoot, /--forms "\$FORM" --screens "\$SCREENS" --plan plan\.json/, "each job shoots its batch of the gate's plan");
   assert.match(j.shoot, /name: \$\{\{ env\.PART \}\}[\s\S]*overwrite: true/, "a re-run failed job replaces its part");
   assert.match(j.publish, /pattern: capture-part-\*/);
   assert.match(j.publish, /--expect "\$PARTS"/, "publish checks every planned part is present");
