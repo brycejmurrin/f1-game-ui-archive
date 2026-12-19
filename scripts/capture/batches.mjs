@@ -14,7 +14,8 @@
 // by time (#77): LPT bin-packing on the per-screen seconds the previous captures recorded in
 // state/shot-times.json (shot-times.mjs; a screen with no record costs the median), so one slow
 // screen (photostudiocircuit, ~2 min) no longer makes its batch the critical path. Without any
-// recorded times: consecutive chunks of near-equal count. The race HUD ("hudmock") is a batch of its own. Every form gets the same
+// recorded times: consecutive chunks of near-equal count. The race HUD ("hudmock") is one job per form x HUD profile
+// (`hud-default`, `hud-bryce`: each is its own hud-mock boot; a form with no HUD cells gets none). Every form gets the same
 // batches. Each batch runs `capture.mjs --plan plan.json --forms <form> --screens <screens>`;
 // merge.mjs then checks that the parts together shot the whole selection.
 // When nothing is to be shot (everything reused), one "none" batch still runs so the parts carry
@@ -84,14 +85,28 @@ export function balance(ids, n, seconds = {}) {
   };
 }
 
-/** The matrix for a selection: { shoot: [ids], hud: bool } x forms. Pure. `seconds`: recorded per-screen seconds. */
-export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds = {} }) {
+/** HUD profiles per form ({ form: [profile] }): one hud-mock run (and boot) each; a form with no HUD cells gets none. */
+export function hudProfiles(cfg) {
+  return Object.fromEntries(forms(cfg).map((f) => [f, cfg.hud ? planHud(cfg.hud, { forms: [f] }).map((r) => r.profile) : []]));
+}
+
+/**
+ * The matrix for a selection: { shoot: [ids], hud: bool } x forms. Pure. `seconds`: recorded per-screen seconds.
+ * `hudProfiles` ({ form: [profile] }, hudProfiles()): the race HUD is split into one job per form x profile
+ * (`hud-<profile>`, captured with --profiles), since each profile is its own hud-mock boot (#77: the desktop
+ * HUD was a 6 min job running default then bryce). Without it: one `hud` job per form, both profiles.
+ */
+export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds = {}, hudProfiles = null }) {
   if (!(size >= 1)) throw new Error(`batch size must be >= 1, got ${size}`);
   const bal = balance(shoot, Math.ceil(shoot.length / size), seconds);
   const batches = bal.batches.map((screens, i) => ({ batch: `b${i + 1}`, screens }));
-  if (hud) batches.push({ batch: "hud", screens: [HUD] });
-  if (!batches.length) batches.push({ batch: "none", screens: ["none"] });
-  const include = forms.flatMap((form) => batches.map((b) => ({ form, batch: b.batch, screens: b.screens.join(",") })));
+  if (hud && !hudProfiles) batches.push({ batch: "hud", screens: [HUD] });
+  const hudJobs = (form) => (hud && hudProfiles ? (hudProfiles[form] || []).map((p) => ({ form, batch: `hud-${p}`, screens: HUD, profiles: p })) : []);
+  if (!batches.length && !forms.some((f) => hudJobs(f).length)) batches.push({ batch: "none", screens: ["none"] });
+  const include = forms.flatMap((form) => {
+    const jobs = [...batches.map((b) => ({ form, batch: b.batch, screens: b.screens.join(",") })), ...hudJobs(form)];
+    return jobs.length ? jobs : [{ form, batch: "none", screens: "none" }];
+  });
   return { matrix: { include }, parts: include.map((j) => `${j.form}-${j.batch}`), shoot, hud, batches: batches.length,
     balance: bal.balance, est_seconds: bal.est };
 }
@@ -157,7 +172,7 @@ function main(argv) {
   const sel = selection({ cfg, plan, prev });
   let seconds = {};
   try { seconds = secondsOf(JSON.parse(fs.readFileSync(o["shot-times"], "utf8"))); } catch (e) { console.error(`batches: no shot times (${e.code || e.message}); balancing by count`); }
-  const out = { ...buildMatrix({ ...sel, forms: forms(cfg), size: cfg.batch?.screens ?? DEFAULT_BATCH, seconds }), fallback: used.fallback };
+  const out = { ...buildMatrix({ ...sel, forms: forms(cfg), size: cfg.batch?.screens ?? DEFAULT_BATCH, seconds, hudProfiles: hudProfiles(cfg) }), fallback: used.fallback };
   console.error(`batches: ${out.shoot.length} screen(s)${out.hud ? " + race HUD" : ""} -> ${out.batches} batch(es) x ${forms(cfg).length} form(s) = ${out.parts.length} shoot job(s)` +
     `, balanced by ${out.balance}${out.est_seconds ? ` (est. ${out.est_seconds.join("/")} s)` : ""}`);
   process.stdout.write(JSON.stringify(out) + "\n");

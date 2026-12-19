@@ -1,0 +1,142 @@
+{
+  "_doc": "Screens f1-game's catalog (tools/ui/menu-screens.mjs SCREENS) never shoots (issue #75), captured by the archive from UI-click recipes (scripts/capture/extra-screens.mjs). Each screen starts from a catalog screen (`from`: its own open() route and readiness), clicks real controls (selectors from f1-game index.html and js/ui/*), then waits for `ready`. hook.mjs appends them to SCREENS at capture time, so they are shot in every cell like catalog screens. A selector that is gone, or a step or readiness that times out, makes that screen 'recipe broken' in capture.json extra_screens (never a failed run). only: touch|fine|landscape|portrait shoots a screen only in cells with that pointer or orientation (a door the game hides there). sweep: last shoots it after every other screen (it leaves the page or starts a race). edges[] adds flow-map edges for doors whose screen the catalog already shoots. Ids match flow map v2's ghost doors (#80) through the edge trigger (#mb-*).",
+  "screens": [
+    {
+      "id": "daily", "title": "Daily time trial — circuit select", "area": "Play", "from": "title",
+      "steps": [{ "click": "#mb-daily" }],
+      "ready": { "selector": "#select:not([hidden])" }, "root": "#select",
+      "note": "title-flow.js openTimeTrialPicker({ kind: 'daily' }): the TIME TRIAL select pinned to today's plan"
+    },
+    {
+      "id": "evening", "title": "Evening run — circuit select", "area": "Play", "from": "title",
+      "steps": [{ "click": "#mb-evening" }],
+      "ready": { "selector": "#select:not([hidden])" }, "root": "#select",
+      "note": "title-flow.js openTimeTrial(true, { variant: 'evening' })"
+    },
+    {
+      "id": "weekly", "title": "Weekly cup — circuit select", "area": "Play", "from": "title",
+      "steps": [{ "click": "#mb-weekly" }],
+      "ready": { "selector": "#select:not([hidden])" }, "root": "#select",
+      "note": "title-flow.js openTimeTrial(true, { variant: 'weekly' })"
+    },
+    {
+      "id": "timetrial", "title": "Time Trial — circuit select", "area": "Play", "from": "title",
+      "steps": [{ "click": "#mb-tt" }],
+      "ready": { "selector": "#select:not([hidden])" }, "root": "#select"
+    },
+    {
+      "id": "practice", "title": "Practice — circuit select (goals & checkpoints)", "area": "Play", "from": "title",
+      "steps": [{ "click": "#mb-practice" }],
+      "ready": { "selector": "#select:not([hidden])" }, "root": "#select",
+      "note": "experience.js wire('mb-practice'): the select in practice mode"
+    },
+    {
+      "id": "watch", "title": "Watch — broadcast / real races", "area": "Watch & Explore", "from": "title",
+      "steps": [{ "click": "#mb-watch" }],
+      "ready": { "selector": "#datahub:not([hidden])" }, "root": "#datahub",
+      "note": "experience.js wire('mb-watch', deps.openWatch): the data hub's watch view"
+    },
+    {
+      "id": "learn", "title": "Learn — lessons", "area": "Watch & Explore", "from": "title",
+      "steps": [{ "click": "#mb-learn" }],
+      "ready": { "selector": "#learn:not([hidden])" }, "root": "#learn"
+    },
+    {
+      "id": "steerphone", "title": "Phone controller — pair a phone (desktop)", "area": "Settings & Utilities", "from": "title",
+      "steps": [{ "click": "#mb-steerphone" }],
+      "ready": { "selector": "#pm-panel-controls:not([hidden])" }, "root": "#pmsettings", "only": "fine",
+      "note": "platform-session.js: opens SETTINGS > CONTROLS and starts phone pairing; the door is hidden on touch devices"
+    },
+    {
+      "id": "phonepad", "title": "Use as controller — phone wheel page", "area": "Settings & Utilities", "from": "title",
+      "steps": [{ "click": "#mb-phonepad" }],
+      "ready": { "path": "controller.html", "selector": "#pair", "timeout": 30000 },
+      "root": "#pair", "only": "touch", "sweep": "last",
+      "note": "title-menu.js: location.assign('controller.html'); the door shows on touch devices only. Swept last because it leaves the game page"
+    },
+    {
+      "id": "titlecontinue", "title": "Title — with the Continue card", "area": "Main Menus", "from": "careerhub",
+      "steps": [{ "click": "#cr-back" }],
+      "ready": { "selector": "#mb-continue:not([hidden])" }, "root": "#overlay", "door": "#cr-back",
+      "note": "the title once a career exists: MAIN MENU from the career hub; #mb-continue is hidden on a fresh profile"
+    },
+    {
+      "_pause_doors": "The pause doors start from the catalog's pause screen, which opens the sheet by unhiding it while the race keeps running (the game then closes REVIEW INPUTS on the next frame). RESUME then the HUD's pause button is a real pause, as a player does. In portrait the capture hook has already passed the rotate-device gate with its RACE IN PORTRAIT button (#74), so the same route works there.",
+      "id": "pausephoto", "title": "Pause — Photo (in-race photo studio)", "area": "In-Race / Post-Race", "from": "pause",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-photo" }], "door": "#pm-photo",
+      "ready": { "selector": "#photo-studio:not([hidden])", "timeout": 30000 }, "root": "#photo-studio"
+    },
+    {
+      "id": "pausehowto", "title": "Pause — How to play", "area": "In-Race / Post-Race", "from": "pause",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-howto" }], "door": "#pm-howto",
+      "ready": { "selector": "#howtoplay:not([hidden])" }, "root": "#howtoplay"
+    },
+    {
+      "id": "pauserestart", "title": "Pause — Restart armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-restart" }], "door": "#pm-restart",
+      "ready": { "selector": "#pm-restart.armed" }, "root": "#pausemenu",
+      "note": "RESTART is a two-tap door: the first tap arms it; the second would restart the race"
+    },
+    {
+      "id": "pausequit", "title": "Pause — Quit armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-quit" }], "door": "#pm-quit",
+      "ready": { "selector": "#pm-quit.armed" }, "root": "#pausemenu",
+      "note": "QUIT TO MENU is a two-tap door: the first tap arms it"
+    },
+    {
+      "id": "pausecheckpoints", "title": "Pause — Practice checkpoints", "area": "In-Race / Post-Race", "from": "pause",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-checkpoint > summary" }], "door": "#pm-checkpoint > summary",
+      "ready": { "selector": "#pm-checkpoint[open]", "state": "attached" }, "root": "#pausemenu"
+    },
+    {
+      "id": "pausemessages", "title": "Pause — Race messages", "area": "In-Race / Post-Race", "from": "pause",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-message-history > summary" }], "door": "#pm-message-history > summary",
+      "ready": { "selector": "#pm-message-history[open]", "state": "attached" }, "root": "#pausemenu",
+      "note": "race-message-history.js builds #pm-message-history in the pause sheet at run time"
+    },
+    {
+      "id": "pauseinputs", "title": "Pause — Review inputs", "area": "In-Race / Post-Race", "from": "pause",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pausemenu details.input-review > summary" }], "door": "#pausemenu details.input-review > summary",
+      "ready": { "selector": "#pausemenu details.input-review[open]", "state": "attached" }, "root": "#pausemenu", 
+      "note": "hud-inputs.js builds details.input-review (REVIEW INPUTS) in the pause sheet at run time and closes it while the race runs, so it needs the real pause"
+    },
+    {
+      "id": "selectseason", "title": "Circuit select — SEASON chip", "area": "Play", "from": "select",
+      "steps": [{ "click": "#select [data-filter=\"season\"]" }],
+      "ready": { "selector": "#select [data-filter=\"season\"].active", "state": "attached" }, "root": "#select"
+    },
+    {
+      "id": "selectclassics", "title": "Circuit select — CLASSICS chip", "area": "Play", "from": "select",
+      "steps": [{ "click": "#select [data-filter=\"classic\"]" }],
+      "ready": { "selector": "#select [data-filter=\"classic\"].active", "state": "attached" }, "root": "#select"
+    },
+    {
+      "id": "selectcar", "title": "Circuit select — CHANGE CAR (garage)", "area": "Garage", "from": "select",
+      "steps": [{ "click": "#sel-car" }],
+      "ready": { "selector": "#carsetup:not([hidden]):not([aria-busy=\"true\"])", "timeout": 60000 }, "root": "#carsetup"
+    },
+    {
+      "id": "careergarage", "title": "Career hub — GARAGE", "area": "Career", "from": "careerhub",
+      "steps": [{ "click": "#cr-garage" }],
+      "ready": { "selector": "#carsetup:not([hidden]):not([aria-busy=\"true\"])", "timeout": 60000 }, "root": "#carsetup"
+    },
+    {
+      "id": "careergo", "title": "Career hub — GO RACING (race settings)", "area": "Career", "from": "careerhub",
+      "steps": [{ "click": "#cr-go" }],
+      "ready": { "selector": "#race-settings:not([hidden])" }, "root": "#race-settings"
+    },
+    {
+      "id": "hudlive", "title": "Live race HUD (RACE SETUP > START)", "area": "In-Race / Post-Race", "from": "racesettings",
+      "steps": [{ "open": "#rs-fold-field" }, { "select": "#rs-quali-sel", "value": "tier" }, { "click": "#rs-go" },
+        { "wait": "#rotate-race", "only": "portrait", "timeout": 60000 }, { "click": "#rotate-race", "only": "portrait", "ifVisible": true }],
+      "ready": { "apexState": "race", "selector": "#hud:not([hidden])", "timeout": 90000 },
+      "root": "#hud", "sweep": "last", "door": "#rs-go",
+      "note": "the HUD a player reaches: GRID set to PACE ORDER (the FIELD fold), START RACE, the loading screen, lights out. A real race on software GL: in capture.json `unstable`. In portrait the race waits behind the rotate-device prompt until RACE IN PORTRAIT (#rotate-race) is tapped, as a player does (the capture hook may already have tapped it: ifVisible)"
+    }
+  ],
+  "edges": [
+    { "from": "titlecontinue", "to": "careerhub", "trigger": "#mb-continue", "note": "CONTINUE resumes the career (title-menu.js)" },
+    { "from": "pausephoto", "to": "photocontrols", "trigger": "#ps-focus-camera", "text": "MOVE CAMERA", "note": "#pm-photo opens Photo Studio with the free camera on under it (photo-studio-ui.js fc.enterFrom), so #photo-controls' sticks come with it; MOVE CAMERA hands focus to them (Photomode.focusScene)" },
+    { "from": "title", "to": "standings", "trigger": "#mb-standings", "note": "hidden until a season has progress; the same screen as the pause menu's STANDINGS, which the catalog shoots" }
+  ]
+}

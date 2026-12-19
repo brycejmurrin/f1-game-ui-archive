@@ -17,7 +17,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { mergeExtra } from "./extra-screens.mjs";
 import { mergeParts, updateState } from "./shot-times.mjs";
+import { hudProfiles } from "./batches.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -58,6 +60,7 @@ export function mergeSummaries(parts) {
     catalog: [...new Set(parts.flatMap((p) => p.catalog || []))],
     started_at: parts.map((p) => p.started_at).filter(Boolean).sort()[0] ?? first.started_at,
     selection: mergeSelection(parts.map((p) => p.selection ?? null)),
+    extra_screens: mergeExtra(parts.map((p) => p.extra_screens ?? null)),
     // Per screen: the slowest form's seconds (shot-times.mjs), for time-balanced batches.
     screen_seconds: mergeParts(parts.map((p) => p.screen_seconds)),
     parts: Object.fromEntries(parts.map((p, i) => [p._part || p._form || String(i), { seconds: p.seconds || 0, hud_seconds: p.hud?.seconds ?? null, shots: p.shots || 0 }])),
@@ -87,19 +90,26 @@ export function mergeSelection(sels) {
  * Screens of the selection that some form's parts did not shoot (batches.mjs must give every
  * planned screen a batch in every form). [] when complete or without a plan.
  */
-export function unshot(parts) {
+/** What the selection wanted but no part shot, as "<form>/<screen>" (HUD: "<form>/hudmock(<profile>)").
+ *  hudProfiles ({ form: [profile] }, batches.mjs hudProfiles): the HUD is split per profile (#77), so each
+ *  of a form's HUD profiles must have run in some part of that form; without it any HUD run in the form counts. */
+export function unshot(parts, hudProfiles = null) {
   const sel = mergeSelection(parts.map((p) => p.selection ?? null));
   if (!sel) return [];
   const byForm = new Map();
   for (const p of parts) {
-    const f = byForm.get(p._form) || { screens: new Set(), hud: false };
+    const f = byForm.get(p._form) || { screens: new Set(), hud: false, hudRan: new Set() };
     for (const s of p.screens || []) f.screens.add(s);
-    if (p.hud) f.hud = true;
+    if (p.hud) { f.hud = true; for (const k of Object.keys(p.hud.exits || {})) f.hudRan.add(k); }
     byForm.set(p._form, f);
   }
   const out = [];
   for (const [form, f] of byForm) {
-    for (const s of sel.shot || []) if (isHud(s) ? !f.hud : !f.screens.has(s)) out.push(`${form}/${s}`);
+    for (const s of sel.shot || []) {
+      if (!isHud(s)) { if (!f.screens.has(s)) out.push(`${form}/${s}`); continue; }
+      if (!hudProfiles) { if (!f.hud) out.push(`${form}/${s}`); continue; }
+      for (const prof of hudProfiles[form] || []) if (!f.hudRan.has(prof)) out.push(`${form}/${s}(${prof})`);
+    }
   }
   return out;
 }
@@ -195,13 +205,14 @@ export function shotTimesDoc(prev, summary) {
 }
 
 function main(argv) {
-  let out = null, allowPartial = false, timeout = null, expect = null, timesState = path.join(ROOT, "state/shot-times.json");
+  let out = null, allowPartial = false, timeout = null, expect = null, timesState = path.join(ROOT, "state/shot-times.json"), configPath = path.join(ROOT, "config/capture.json");
   const dirs = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--allow-partial") allowPartial = true;
     else if (argv[i] === "--timeout-minutes") timeout = Number(argv[++i]);
     else if (argv[i] === "--shot-times") timesState = argv[++i];
+    else if (argv[i] === "--config") configPath = argv[++i];
     else if (argv[i] === "--expect") expect = argv[++i].split(",").filter(Boolean);
     else dirs.push(argv[i]);
   }
@@ -228,7 +239,9 @@ function main(argv) {
   let summary;
   try { summary = mergeSummaries(parts); } catch (e) { console.error(`merge: ${e.message}`); return 2; }
   if (missing.length) summary.skipped.push(...missing.map((d) => ({ part: path.basename(d), reason: "no capture.json (job failed early)" })));
-  const gaps = unshot(parts);
+  let hudProf = null;
+  try { const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")); if (cfg.hud) hudProf = hudProfiles(cfg); } catch { /* old behaviour */ }
+  const gaps = unshot(parts, hudProf);
   if (gaps.length && !allowPartial) { console.error(`merge: the parts did not shoot ${gaps.join(", ")} (a batch is missing)`); return 2; }
   delete summary._form;
   delete summary._part;

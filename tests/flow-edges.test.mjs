@@ -271,6 +271,15 @@ test("config/flow-overrides.json is valid against the fixture's shape and names 
   assert.match(validateOverrides(ov, ids.filter((x) => x !== "careerhub")).errors.join("\n"), /unknown screen id "careerhub"/);
 });
 
+test("flow-overrides: photocontrols hangs off the lighting tuner's FREE CAMERA, not #pm-photo (that opens Photo Studio)", () => {
+  const ov = JSON.parse(fs.readFileSync(path.join(ROOT, "config/flow-overrides.json"), "utf8"));
+  assert.deepEqual([ov.parents.photocontrols.from, ov.parents.photocontrols.trigger], ["lightingtuner", "#pc-toggle"]);
+  assert.ok(!Object.values(ov.parents).some((p) => p.trigger === "#pm-photo"), "#pm-photo is the in-race Photo Studio door (archive recipe pausephoto)");
+  const ex = JSON.parse(fs.readFileSync(path.join(ROOT, "config/extra-screens.json"), "utf8"));
+  assert.equal(ex.screens.find((r) => r.id === "pausephoto").root, "#photo-studio");
+  assert.ok(ex.edges.some((e) => e.from === "pausephoto" && e.to === "photocontrols"));
+});
+
 test("applyOverrides: shortcut and back edges are extra, restrictEdges keeps them only between captured screens", () => {
   const ov = { edges: [{ from: "title", to: "standings", trigger: "#mb-standings" }], back: [{ from: "standings", to: "pause", trigger: "#st-close" }] };
   const { edges } = applyOverrides(deriveEdges(CAT75), ov, CAT75.map((s) => s.id));

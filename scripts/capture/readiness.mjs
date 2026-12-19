@@ -13,6 +13,36 @@
 //   - stable:  (screens with `stable: true`: the 3D garage and photo screens) two frames
 //              `stable_gap_ms` apart differ in under `stable_max_pct` of pixels, and under
 //              `blank_max_pct` of the frame is near-black (the 3D view has drawn).
+//   - scene:   (screens with `scene: true`: every 3D tuner / studio / garage screen) the visible
+//              3D scene is drawn, not black: on a `scene_grid` x `scene_grid` grid of viewport
+//              points, those where the topmost element is a <canvas> (so the UI panels covering
+//              the scene do not count) must be under `scene_black_max_pct` % near-black with a
+//              mean luma of at least `scene_min_luma`, on the second (settled) frame. Whole-frame
+//              black % alone let a black scene through behind a big panel (#74: lightingtunerfly,
+//              photocontrols, cameratuner, flybyeditor). Fewer than `scene_min_points` scene
+//              points (the UI covers the scene) passes and records scene: null.
+//   reveal_scene: (the tuner / free-camera screens, whose content IS the race's 3D view) f1-game's
+//              gallery boots every cell with __apex.headless(true) (render() skipped) and #game
+//              visibility:hidden (menu-capture bootPage hideGame), so these screens were black by
+//              construction, or showed a stale frame by luck (#74 row 4). Before each stability
+//              check the hook shows #game and paints `reveal_frames` frames with headless off, then
+//              turns headless back on so that frame holds still (revealScene); the between-cell reset
+//              hides #game again (hook.mjs undoShotState, __archiveShotUndo.scene).
+//              A reveal_scene screen whose `ready` signal is only stamped by a DRAWN frame (the garage:
+//              GaragePrebuild firstFrame) is also painted while that signal is false, at most every
+//              `reveal_every_ms`: headless, the game never draws, so the signal never comes (#74
+//              garage "not ready ... (ready signal)" in random cells, run 50490410050).
+//              The scene is painted once before the first stability check, and again only after a
+//              check that found it black / not drawn (at most every `reveal_every_ms`): repainting
+//              before EVERY check left a frame still landing during the two shots on a slow CI host
+//              (flybyeditor "frame not settled (0.75%)", run 50491581768), so it never settled.
+//   shots:     the stability shots get `shot_timeout_ms` (default 60 s; layout-audit gives its own
+//              shot 300 s). Playwright's 12 s page default was too short for a frame with a visible
+//              WebGL canvas on CI SwiftShader ("page.screenshot: Timeout 12000ms exceeded" on
+//              cameratuner, lightingtuner, photocontrols, flybyeditor in run 50491581768; 0.4-5.5 s
+//              locally). A shot that still fails is a failed check (the wait goes on to max_ms), not a throw.
+//   ready_why: optional JS expression giving a short in-page diagnosis, appended to the skip
+//              reason when the `ready` signal never held (e.g. the garage's prebuild state).
 // The time each condition first held, and the total ready time from open(), are recorded per
 // cell (capture.json `ready`). A screen not ready by `max_ms` is not shot: the hook throws, so
 // layout-audit skips the cell with "not ready after Ns (...)". capture.mjs's retry pass runs it
@@ -46,7 +76,7 @@ export function networkTracker() {
 }
 
 /** In-page facts for one readiness poll. Self-contained (runs in the page). */
-export function readyFacts({ root: rootSel, ready = null }) {
+export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null }) {
   const root = (rootSel && document.querySelector(rootSel)) || document.body;
   const shown = (el) => {
     const r = el.getBoundingClientRect();
@@ -70,17 +100,57 @@ export function readyFacts({ root: rootSel, ready = null }) {
   if (ready) {
     try { custom = !!(0, eval)(ready); } catch (e) { custom = "error: " + String(e && e.message || e).slice(0, 80); }
   }
+  let readyWhy = null;
+  if (why && custom !== true) {
+    try { readyWhy = String((0, eval)(why)).slice(0, 160); } catch (e) { readyWhy = "error: " + String(e && e.message || e).slice(0, 80); }
+  }
+  // 3D scene sample points: grid points (CSS px) whose topmost element is a canvas
+  let scenePts = null;
+  if (scene > 0) {
+    scenePts = [];
+    const W = innerWidth, H = innerHeight;
+    for (let j = 0; j < scene; j++) {
+      for (let i = 0; i < scene; i++) {
+        const x = Math.round((i + 0.5) * W / scene), y = Math.round((j + 0.5) * H / scene);
+        const el = document.elementFromPoint(x, y);
+        if (el && el.tagName === "CANVAS") scenePts.push([x, y]);
+      }
+    }
+  }
   return {
-    busy, images,
+    busy, images, scenePts,
     fonts: !document.fonts || document.fonts.status === "loaded",
     inflight: net ? net.inflight : 0,
     idleMs: net ? Math.round(performance.now() - net.last) : 1e9,
-    custom,
+    custom, readyWhy,
   };
 }
 
-const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null,
-  network: true, stable: false, stable_gap_ms: 400, stable_max_pct: 0.1, blank_max_pct: 60 };
+/** In-page: show the race's 3D view for this shot (see reveal_scene above): #game visible, render
+ *  `frames` animation frames (headless off), then headless again so the drawn frame holds still
+ *  for the stability check and the shot. Self-contained; resolves within `cap_ms`. */
+export async function revealScene({ frames = 3, cap_ms = 6000 } = {}) {
+  const g = document.getElementById("game");
+  const a = globalThis.__apex;
+  if (!g || !a || typeof a.headless !== "function") return { revealed: false, why: "no #game or __apex.headless()" };
+  const u = (globalThis.__archiveShotUndo ||= {});
+  if (!u.scene) u.scene = { vis: g.style.visibility };
+  g.style.visibility = "visible";
+  const t0 = performance.now();
+  a.headless(false);
+  let n = 0;
+  await new Promise((done) => {
+    const cap = setTimeout(done, cap_ms);
+    const tick = () => { if (++n >= frames) { clearTimeout(cap); done(); } else requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  a.headless(true);
+  return { revealed: true, frames: n, ms: Math.round(performance.now() - t0), was: u.scene.vis || "" };
+}
+
+const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null, ready_why: null, reveal_every_ms: 1000, shot_timeout_ms: 60000,
+  network: true, stable: false, stable_gap_ms: 400, stable_max_pct: 0.1, blank_max_pct: 60,
+  scene: false, reveal_scene: false, reveal_frames: 3, scene_grid: 24, scene_min_points: 12, scene_black_max_pct: 80, scene_min_luma: 12 };
 
 /** Readiness spec for a screen: config default, then the first matching `screens` entry
  *  (exact id, else the longest "prefix*" pattern). Budgets are scaled by `scale` (retry pass). */
@@ -115,7 +185,7 @@ export function describeNotReady(conds, facts, stable) {
   if (!conds.fonts) out.push("fonts");
   if (!conds.images) out.push(`images: ${facts.images.slice(0, 2).join(", ")}`);
   if (!conds.network) out.push(`network: ${facts.inflight} in flight`);
-  if (!conds.ready) out.push(`ready signal${typeof facts.custom === "string" ? " " + facts.custom : ""}`);
+  if (!conds.ready) out.push(`ready signal${typeof facts.custom === "string" ? " " + facts.custom : ""}${facts.readyWhy ? ": " + facts.readyWhy : ""}`);
   if (!conds.min) out.push("min time");
   if (stable && !stable.ok) out.push(stable.why);
   return out.join("; ");
@@ -166,15 +236,43 @@ export function frameStats(a, b, thr = 24) {
   return { changedPct: same ? +(100 * changed / n).toFixed(3) : 100, blackPct: +(100 * black / n).toFixed(1) };
 }
 
-/** Two shots `gap` ms apart: settled and drawn? `shoot()` returns a PNG Buffer. */
-export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
-  const a = decodePng(await shoot());
-  await sleep(spec.stable_gap_ms);
-  const b = decodePng(await shoot());
+/** The 3D scene at sample points [[x, y]] (CSS px) of a decoded frame: { points, blackPct, luma }.
+ *  Points outside the frame are ignored. null when there are no points. */
+export function sceneStats(f, pts) {
+  let n = 0, black = 0, sum = 0;
+  for (const [x, y] of pts || []) {
+    if (x < 0 || y < 0 || x >= f.w || y >= f.h) continue;
+    const o = (y * f.w + x) * f.ch;
+    const r = f.px[o], g = f.ch > 1 ? f.px[o + 1] : r, b = f.ch > 1 ? f.px[o + 2] : r;
+    const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    n++; sum += l; if (l < 16) black++;
+  }
+  return n ? { points: n, blackPct: +(100 * black / n).toFixed(1), luma: +(sum / n).toFixed(1) } : null;
+}
+
+/** Is the visible 3D scene drawn? { ok, why, scene } (ok when too few scene points to judge). */
+export function judgeScene(scene, spec) {
+  if (!scene || scene.points < spec.scene_min_points) return { ok: true, why: "", scene };
+  const bad = scene.blackPct > spec.scene_black_max_pct || scene.luma < spec.scene_min_luma;
+  return { ok: !bad, why: bad ? `3D scene not drawn (${scene.blackPct}% of ${scene.points} scene points black, luma ${scene.luma})` : "", scene };
+}
+
+/** Two shots `gap` ms apart: settled and drawn? `shoot()` returns a PNG Buffer. scenePts: the
+ *  3D scene's sample points (readyFacts), judged on the second frame when given. */
+export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), scenePts = null) {
+  let a, b;
+  try {
+    a = decodePng(await shoot(spec.shot_timeout_ms));
+    await sleep(spec.stable_gap_ms);
+    b = decodePng(await shoot(spec.shot_timeout_ms));
+  } catch (e) {
+    return { ok: false, why: `screenshot failed: ${String(e && e.message || e).split("\n")[0].slice(0, 100)}`, shotError: true, changedPct: null, blackPct: null };
+  }
   const s = frameStats(a, b);
-  const ok = s.changedPct <= spec.stable_max_pct && s.blackPct <= spec.blank_max_pct;
-  const why = s.changedPct > spec.stable_max_pct ? `frame not settled (${s.changedPct}% changed)` : s.blackPct > spec.blank_max_pct ? `frame mostly black (${s.blackPct}%)` : "";
-  return { ok, why, ...s };
+  const sc = scenePts ? judgeScene(sceneStats(b, scenePts), spec) : null;
+  const ok = s.changedPct <= spec.stable_max_pct && s.blackPct <= spec.blank_max_pct && (!sc || sc.ok);
+  const why = s.changedPct > spec.stable_max_pct ? `frame not settled (${s.changedPct}% changed)` : s.blackPct > spec.blank_max_pct ? `frame mostly black (${s.blackPct}%)` : sc && !sc.ok ? sc.why : "";
+  return { ok, why, ...s, ...(sc ? { scene: sc.scene } : {}) };
 }
 
 /**
@@ -185,24 +283,42 @@ export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) =
 export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const t0 = now(), base = openAt ?? t0, deadline = t0 + spec.max_ms;
   const first = {};
-  const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready })})`;
-  let facts = null, conds = null, stable = null;
+  const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0, why: spec.ready_why })})`;
+  let facts = null, conds = null, stable = null, reveal = null, paintedAt = -Infinity;
+  const paint = async () => {
+    paintedAt = now();
+    try { reveal = await evaluate(`(${revealScene})(${JSON.stringify({ frames: spec.reveal_frames })})`); }
+    catch (e) { reveal = { revealed: false, why: String(e && e.message || e).split("\n")[0].slice(0, 120) }; }
+  };
   for (;;) {
     facts = await evaluate(src);
     const t = now();
     conds = conditions(facts, spec, t - base);
     for (const [k, v] of Object.entries(conds)) if (v && first[k] == null) first[k] = t - base;
+    // a frame-stamped ready signal (the garage's firstFrame) needs a drawn frame: paint, then poll again
+    if (spec.reveal_scene && spec.ready && !conds.ready && t - paintedAt >= spec.reveal_every_ms && t < deadline) {
+      await paint();
+      continue;
+    }
     if (Object.values(conds).every(Boolean)) {
-      if (!spec.stable) break;
-      stable = await checkStable(shoot, spec, sleep);
+      if (!spec.stable && !spec.scene) break;
+      // paint before the first check, then only after a check that found the scene black / not
+      // drawn: a repaint before every check can land mid-check and never settle (see header)
+      const undrawn = stable && !stable.ok && !stable.shotError && !/not settled/.test(stable.why);
+      if (spec.reveal_scene && (!reveal || (undrawn && t - paintedAt >= spec.reveal_every_ms))) {
+        await paint(); facts = await evaluate(src);   // scene points with #game shown
+      }
+      stable = await checkStable(shoot, spec.stable ? spec : { ...spec, stable_max_pct: 100, blank_max_pct: 100 }, sleep, spec.scene ? facts.scenePts : null);
       if (stable.ok) { first.stable ??= now() - base; break; }
     }
     if (now() >= deadline) {
-      return { ok: false, ready_ms: null, wait_ms: now() - t0, first, stable,
+      return { ok: false, ready_ms: null, wait_ms: now() - t0, first, stable, ...(reveal ? { reveal } : {}),
         why: describeNotReady(conds, facts, stable) || "unknown" };
     }
     await sleep(spec.poll_ms);
   }
   const t = now();
-  return { ok: true, ready_ms: t - base, wait_ms: t - t0, first, ...(stable ? { stable: { changedPct: stable.changedPct, blackPct: stable.blackPct } } : {}) };
+  return { ok: true, ready_ms: t - base, wait_ms: t - t0, first,
+    ...(stable ? { stable: { changedPct: stable.changedPct, blackPct: stable.blackPct } } : {}),
+    ...(stable && "scene" in stable ? { scene: stable.scene } : {}), ...(reveal ? { reveal } : {}) };
 }

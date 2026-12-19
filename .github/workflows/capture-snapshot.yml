@@ -177,7 +177,7 @@ jobs:
     needs: gate
     if: needs.gate.outputs.skip != 'true' && needs.gate.outputs.already != 'true'
     runs-on: ubuntu-latest
-    # One batch (<= 12 screens x 2 viewports, or the HUD) plus capture.mjs's one re-shoot.
+    # One batch (<= 12 screens x 2 viewports, or one HUD profile) plus capture.mjs's one re-shoot.
     # Keep in step with SHOOT_TIMEOUT.
     timeout-minutes: 15
     permissions:
@@ -186,6 +186,8 @@ jobs:
       PART: capture-part-${{ matrix.form }}-${{ matrix.batch }}
       FORM: ${{ matrix.form }}
       SCREENS: ${{ matrix.screens }}
+      # HUD jobs only (batches.mjs, #77): one hud-mock profile per job; empty = every profile.
+      PROFILES: ${{ matrix.profiles || '' }}
     strategy:
       # Let every batch finish: the failure comment lists all skipped cells, and
       # "Re-run failed jobs" re-shoots only the red ones.
@@ -240,7 +242,7 @@ jobs:
       # 1); still skipped fails the job, never a partial publish.
       - name: Capture
         id: capture
-        run: node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"}
 
       - name: Record step outcomes for the failure comment
         if: always()

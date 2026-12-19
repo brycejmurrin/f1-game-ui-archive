@@ -29,6 +29,8 @@
 //     with --screens: shoot only those of the plan's shots (one batch; "hudmock" = the race HUD)
 //   --site DIR (default site/)  --state FILE (default state/last-capture.json): where the previous snapshot is
 //   The race HUD (config "hud", scripts/capture/hud.mjs) runs with screens=all or the pseudo-screen "hudmock".
+//   --extra FILE (default config/extra-screens.json) | --no-extra: archive recipe screens (extra-screens.mjs)
+//     join the catalog; their skips are reported in capture.json extra_screens, never fatal.
 //   An empty --screens captures nothing (exit 0, no output); everything is --screens all.
 // Exit codes: 1 error  2 bad arguments (unknown --forms/--profiles, --sha != checkout HEAD)
 //   3 f1-game tool contract changed (flags, exports, manifest keys)  4 no manifest
@@ -37,9 +39,10 @@ import { spawnSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
+import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId, raceHudConfig } from "./hud.mjs";
 import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edges.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
+import * as extras from "./extra-screens.mjs";
 import { shotClock } from "./shot-times.mjs";
 import readline from "node:readline";
 import { GALLERY_DOM_DIR, gallerySidecar } from "./dom.mjs";
@@ -48,7 +51,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 
 export function parseArgs(argv) {
-  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true, retrySkipped: 1 };
+  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true, retrySkipped: 1, extra: extras.DEFAULT_CONFIG };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => { const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : argv[++i]; if (v == null) throw new Error(`${a} needs a value`); return v; };
@@ -69,6 +72,8 @@ export function parseArgs(argv) {
       case "profiles": o.profiles = val().split(","); break;
       case "contract-only": o.contractOnly = true; break;
       case "no-hook": o.hook = false; break;
+      case "extra": o.extra = path.resolve(val()); break;
+      case "no-extra": o.extra = null; break;
       case "help": o.help = true; break;
       default: throw new Error(`unknown flag ${a}`);
     }
@@ -156,7 +161,7 @@ export function collectShotState(shots, resolve, read) {
     const st = read(shotStatePath(resolve(s.src)));
     if (!st) continue;
     const { ready: r, ...rest } = st;
-    if (r) (ready[s.screen] ||= {})[`${s.profile}/${s.form}`] = { ms: r.ready_ms, wait_ms: r.wait_ms, first: r.first, ...(r.stable ? { stable: r.stable } : {}), ...(r.ok ? {} : { not_ready: r.why }) };
+    if (r) (ready[s.screen] ||= {})[`${s.profile}/${s.form}`] = { ms: r.ready_ms, wait_ms: r.wait_ms, first: r.first, ...(r.stable ? { stable: r.stable } : {}), ...(r.scene !== undefined ? { scene: r.scene } : {}), ...(r.reveal ? { reveal: r.reveal } : {}), ...(r.ok ? {} : { not_ready: r.why }) };
     if (Object.keys(rest).length || (r && !r.ok)) state.push({ screen: s.screen, profile: s.profile, form: s.form, ...rest, ...(r && !r.ok ? { not_ready: r.why } : {}) });
   }
   return { state, ready };
@@ -361,6 +366,26 @@ export function selectHud({ hud, plan, prev, forms, exists = fs.existsSync }) {
   return { shoot: [], reuse: ids, fallback: {} };
 }
 
+/** config/extra-screens.json for this checkout: { doc, ok: runnable recipes, broken: [{screen, reason}] }.
+ *  A malformed config is the archive's own bug: exit 2. */
+export function loadExtraScreens(o, catalog, f1fs = fs) {
+  if (!o.extra) return { doc: null, ok: [], broken: [] };
+  let doc;
+  try { doc = extras.loadExtras(o.extra); } catch (e) { throw Object.assign(new Error(`${o.extra}: ${e.message}`), { exitCode: 2 }); }
+  const bad = extras.validateConfig(doc);
+  if (bad.length) throw Object.assign(new Error(`${o.extra} is invalid:\n  - ${bad.join("\n  - ")}`), { exitCode: 2 });
+  const r = extras.checkRecipes(doc.screens, { catalog, ids: extras.knownIds(o.f1Game, f1fs) });
+  for (const b of r.broken) console.error(`extra screen ${b.screen}: ${b.reason}`);
+  return { doc, ...r };
+}
+
+/** Flow-map edges of the recipe screens and config edges[] whose ends are in this capture's universe. */
+export function extraEdges(ex, universe) {
+  if (!ex.doc) return [];
+  const keep = new Set(universe);
+  return extras.flowEdges(ex.ok, ex.doc.edges || []).filter((e) => keep.has(e.from) && keep.has(e.to));
+}
+
 function git(dir, ...args) {
   const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -423,7 +448,7 @@ async function main() {
     console.error(`f1-game tool contract changed:\n  - ${bad.join("\n  - ")}`);
     process.exit(3);
   }
-  console.error(`tool contract ok (${graph.edges.length} flow-map edges, ${graph.ghosts.length} uncaptured title doors)`);
+  console.error(`tool contract ok (${graph.edges.length} flow-map edges, ${graph.ghosts.length} title doors outside the catalog, before archive recipes)`);
   if (o.contractOnly) return;
   if (!o.out) throw new Error("--out is required");
 
@@ -434,6 +459,10 @@ async function main() {
   if (listFail) cannotRun(listFail);
   const catalog = parseScreenList(list.stdout || "");
   if (!catalog.length) cannotRun(`--list printed no "screens:" line, so the catalog is unknown:\n  ${(list.stdout || "").trim().split("\n").slice(-20).join("\n  ")}`);
+  // Archive recipe screens (config/extra-screens.json): the ones this checkout can run join the
+  // catalog; the rest are reported as "recipe broken" (capture.json extra_screens), never fatal.
+  const ex = loadExtraScreens(o, catalog);
+  catalog.push(...ex.ok.map((r) => r.id));
   // --plan with --screens: one shoot batch of capture-snapshot.yml. The selection is judged over
   // the whole catalog, as in every other batch, then only this batch's screens are shot.
   const batch = o.plan && o.screens ? new Set(o.screens.split(",")) : null;
@@ -477,16 +506,24 @@ async function main() {
   const raw = path.join(o.out, "raw");
   fs.mkdirSync(raw, { recursive: true });
   const hookCfg = { ...hookConfig(cfg.determinism, { f1Game: o.f1Game, commitTime }), extraViewports: cfg.extra_viewports || [] };
+  const extraIds = new Set(ex.ok.map((r) => r.id));
+  if (!o.hook && screens.some((s) => extraIds.has(s))) {
+    // Recipe screens exist only through the hook (it appends them to SCREENS).
+    console.error(`--no-hook: recipe screens not shot: ${screens.filter((s) => extraIds.has(s)).join(", ")}`);
+    screens = screens.filter((s) => !extraIds.has(s));
+  }
+  const extraRun = ex.ok.filter((r) => screens.includes(r.id));
   const lintCfg = cfg.lint || {};
   const lintBad = o.hook && lintCfg.enabled !== false ? checkLintContract(o.f1Game, cfg.tool_contract?.lint || {}) : ["lint disabled"];
   if (lintBad.length) console.error(`lint off: ${lintBad.join("; ")}`);
   hookCfg.lint = !lintBad.length;
   hookCfg.shotState = shotStateConfig(cfg.shot_state);
+  hookCfg.raceHud = hookCfg.shotState ? raceHudConfig(cfg.hud?.in_race) : null;   // in-race HUD (hud.mjs); gallery only
   hookCfg.readiness = hookCfg.shotState ? cfg.readiness || null : null;
   hookCfg.dom = o.hook && cfg.dom?.enabled !== false;
   const env = { ...process.env };
   if (o.hook) {
-    env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
+    env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraScreens: extraRun });
     env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${pathToFileURL(path.join(HERE, "hook.mjs")).href}`.trim();
   } else {
     // Without the hook, archive-only viewports do not exist in the catalog.
@@ -507,13 +544,16 @@ async function main() {
   const badManifest = screens.length ? checkManifest(manifest, cfg.tool_contract) : [];
   if (badManifest.length) { console.error(`f1-game tool contract changed:\n  - ${badManifest.join("\n  - ")}`); process.exit(3); }
   let { shots, skipped } = normalise(manifest, cells, screens);
+  const firstSkips = skipped.length;
+  // A recipe screen's "n/a" cells (door not shown on that pointer type) are final: no re-shoot.
+  const na = extras.splitSkips(skipped.filter((s) => extras.skipKind(s.reason) === "na"), [...extraIds]).extra.na;
+  skipped = skipped.filter((s) => !(extraIds.has(s.screen) && extras.skipKind(s.reason) === "na"));
   // Bounded retry: a cell skipped in the parallel sweep is shot again alone (one layout-audit per
   // viewport, --jobs=1, fresh browser). On a loaded runner a click or a SwiftShader-heavy screen
   // (photostudiocircuit) can outrun f1-game's timeouts while the other worker renders; the screen
   // itself is fine. --retry-skipped N passes (default 1; --no-retry = 0), each over the cells still
   // skipped; retried[] has one record per cell per pass. A cell still skipped fails the capture.
   let retried = [], retrySeconds = 0;
-  const firstSkips = skipped.length;
   for (let pass = 1; pass <= o.retrySkipped && skipped.length; pass++) {
     const plan = retryPlan(skipped, cells);
     if (!plan.length) break;
@@ -551,11 +591,12 @@ async function main() {
   }
   // layout-audit exits non-zero when it skipped a cell. When the retries shot every first-pass skip,
   // that exit does not count against the run (judged on the skip list, not on retried[]'s shape).
-  const auditFailed = code !== 0 && !(firstSkips > 0 && !skipped.length);
+  // Recipe screens' skips never count: they are reported in extra_screens.
+  const auditFailed = code !== 0 && !(firstSkips > 0 && !skipped.some((s) => !extraIds.has(s.screen)));
   const seconds = Math.round((Date.now() - t0) / 1000) - retrySeconds;
   const hudRetried = [];
   // hud-mock never calls collectDomInfo (the gallery lint's cue): its lint runs at the CDP shot instead (hudLint).
-  const hudHook = o.hook ? { ...hookCfg, lint: false, shotState: null, hudLint: hookCfg.lint } : null;
+  const hudHook = o.hook ? { ...hookCfg, lint: false, shotState: null, raceHud: null, hudLint: hookCfg.lint } : null;
   let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: hudHook }) : null;
   for (let n = 1; hud && n <= o.retrySkipped; n++) {
     const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
@@ -576,23 +617,41 @@ async function main() {
   if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
   const vpOf = new Map(cells.map((c) => [`${c.profile}\0${c.form}`, c.viewport]));
   for (const s of shots) s.viewport ??= vpOf.get(`${s.profile}\0${s.form}`) ?? null;
+  // Recipe screens never fail the capture: their remaining skips go to extra_screens.
+  const split = extras.splitSkips(skipped, [...extraIds]);
+  split.extra.na.push(...na);
+  skipped = split.skipped;
+  const extraSummary = ex.doc ? extras.summarise({ config: path.relative(ROOT, o.extra), recipes: ex.doc.screens.length, attempted: extraRun.map((r) => r.id), staticBroken: ex.broken, split: split.extra, shots }) : null;
+  if (extraSummary) {
+    console.error(`extra screens: ${extraSummary.shot.length}/${extraSummary.recipes} shot (${extraSummary.shot_cells} cells); `
+      + `${extraSummary.broken.length} broken, ${extraSummary.not_applicable.length} n/a, ${extraSummary.errors.length} error cell(s)`);
+    for (const b of [...extraSummary.broken, ...extraSummary.errors]) console.error(`  ${b.screen}${b.form ? ` ${b.profile}/${b.form}` : ""}: ${b.reason}`);
+  }
+  const recipeOf = new Map(ex.ok.map((r) => [r.id, r]));
+  const shotSet = new Set(shots.map((s) => s.screen));
+  // Recipe screens hang off their start screen (trigger = the door they click); a door a recipe
+  // edge names is no longer an uncaptured ghost (flow map v2 ghosts are matched by door).
+  const recipeEdges = extraEdges(ex, universe);
   const dom = hookCfg.dom ? fileDom(shots, o.out) : null;
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
     build: manifest.build ?? null,
     backend: "three WebGL2 (headless Chromium, software GL)",
     settingsSource: "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
-    nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || [])
+    nodes: screens.map((id) => (recipeOf.has(id)
+      ? { ...extras.nodeFor(recipeOf.get(id)), ...(shotSet.has(id) ? {} : { recipeBroken: split.extra.broken.find((b) => b.screen === id)?.reason || "no cell shot" }) }
+      : { id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || [])
       .map((n) => ({ ...n, ...(graph.nodes[n.id] || {}) })),
     // Every catalog screen of this snapshot: publish.py adds the reused ones back as nodes.
-    edges: restrictEdges(graph.edges, [...universe, ...hudIds]),
+    edges: [...restrictEdges(graph.edges, [...universe, ...hudIds]), ...recipeEdges],
     // Title doors with no catalog screen (drawn as "not captured"; not nodes, so node counts keep meaning shots).
-    ghosts: graph.ghosts,
+    ghosts: extras.dropGhosts(graph.ghosts, recipeEdges),
     nodeMeta: graph.nodes,
   };
   fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flow, null, 1));
   const summary = {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
+    extra_screens: extraSummary,
     started_at: startedAt.toISOString(), selection,
     shots: shots.length, skipped, retried, shot_state: shotState, ready: readyTimes, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
     // publish.py refuses a non-zero layout_audit_exit: a first pass whose every skip the retry shot counts as 0.
