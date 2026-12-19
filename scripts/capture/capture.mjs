@@ -565,7 +565,7 @@ async function main() {
       const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
       fs.mkdirSync(rdir, { recursive: true });
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
-        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, hookCfg, cfg.readiness), clock.run());
+        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, { ...hookCfg, extraScreens: extraRun }, cfg.readiness), clock.run());
       const rcells = cells.filter((c) => c.viewport === p.viewport);
       const rpath = path.join(rdir, "manifest.json");
       const rman = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] };

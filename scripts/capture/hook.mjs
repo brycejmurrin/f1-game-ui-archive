@@ -20,7 +20,8 @@
 //      before layout-audit measures a screen (its collectDomInfo) the screen must be READY
 //      (readiness.mjs, config readiness: no spinner, fonts, images, network idle, the
 //      screen's own f1-game signal, stable non-blank frames for 3D screens), or the cell is
-//      skipped as "not ready after Ns" rather than shot mid-load. What was done, or a screen
+//      skipped as "not ready after Ns" rather than shot mid-load. While a screen is open, its recipe's own
+//      Playwright timeouts get the screen's readiness `open_timeout_ms` floor (withTimeoutFloor). What was done, or a screen
 //      still loading at the deadline, is recorded per cell in <gallery>/state/<cell>.json; every
 //      change is undone at the next screen start, so a screen shot alone matches a full run;
 //   5. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
@@ -157,6 +158,8 @@ export function undoShotState() {
   if (u.scene) {   // readiness revealScene (reveal_scene screens): hide #game again (headless is already back on)
     const g = document.getElementById("game");
     if (g) g.style.visibility = u.scene.vis;
+    // freeze_scene: the sim runs again as before (the next recipe reuses the live race)
+    if ("frozen" in u.scene) { try { globalThis.__apex?.freeze?.(!!u.scene.frozen); } catch { /* race gone */ } }
   }
   return true;
 }
@@ -185,20 +188,46 @@ export async function prepareShot(evaluate, root, o = {}, ctx = {}) {
   return st;
 }
 
+/** Where a Playwright page method takes its options object, by argument index. */
+export const OPTION_ARG = { click: 1, waitForSelector: 1, selectOption: 2, waitForFunction: 2 };
+
+/** Arguments for one recipe call with the open screen's timeout floor (readiness open_timeout_ms):
+ *  an explicit `timeout` below `floorMs` is raised to it; no timeout (Playwright's default) or
+ *  floorMs 0 leaves the call as it is. Returns the same array when nothing changes. */
+export function withTimeoutFloor(method, args, floorMs) {
+  const i = OPTION_ARG[method];
+  if (!floorMs || i == null) return args;
+  const o = args[i];
+  if (!o || typeof o !== "object" || typeof o.timeout !== "number" || o.timeout === 0 || o.timeout >= floorMs) return args;
+  const out = args.slice();
+  out[i] = { ...o, timeout: floorMs };
+  return out;
+}
+
 /** The hook's own in-page functions (no gate check after them). */
 const OWN_FNS = new Set(["passRotateGate", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo",
   "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
 
 /** Wrap each catalog screen's open() so the page knows which screen is opening, and when
- *  (readiness: per-screen budgets, ready time measured from open()). Idempotent. */
+ *  (readiness: per-screen budgets, ready time measured from open()). Idempotent. The OUTERMOST
+ *  open wins: an archive recipe screen (extra-screens.mjs) runs its parent's open() inside its
+ *  own, and that inner call used to relabel the page as the parent (watch read as title, so it
+ *  got title's 15 s budget: run 50502125592). */
 export function tagScreenOpens(screens) {
   for (const s of screens) {
     if (!s || s.__archiveTagged || typeof s.open !== "function") continue;
     const orig = s.open;
     s.__archiveTagged = true;
     s.open = function (p, ...r) {
-      if (p && typeof p === "object") { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); }
-      return orig.call(this, p, ...r);
+      if (!p || typeof p !== "object") return orig.call(this, p, ...r);
+      if (!p.__archiveOpening) { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); }
+      p.__archiveOpening = (p.__archiveOpening || 0) + 1;
+      const done = () => { p.__archiveOpening = Math.max(0, (p.__archiveOpening || 1) - 1); };
+      let out;
+      try { out = orig.call(this, p, ...r); } catch (e) { done(); throw e; }
+      if (out && typeof out.then === "function") return out.then((v) => { done(); return v; }, (e) => { done(); throw e; });
+      done();
+      return out;
     };
   }
   return screens;
@@ -279,6 +308,9 @@ export function patchPage(c, page) {
     const orig = page[m]?.bind(page);
     if (!orig) continue;
     page[m] = async (...a) => {
+      // the open screen's recipe timeouts get the screen's floor (readiness open_timeout_ms; retry pass scaled)
+      const floor = c.readiness && page.__archiveScreen ? readinessFor(c.readiness, page.__archiveScreen, c.waitScale ?? 1).open_timeout_ms : 0;
+      a = withTimeoutFloor(m, a, floor);
       try { return await orig(...a); } catch (e) {
         if (/Timeout \d+ms exceeded/.test(String(e?.message))) console.error(callLogNote(m, a[0], e));
         throw e;
@@ -452,5 +484,6 @@ if (cfg) {
     const ms = await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href);
     const { injectScreens } = await import("./extra-screens.mjs");
     injectScreens(ms.SCREENS, cfg.extraScreens);
+    if (cfg.shotState) tagScreenOpens(ms.SCREENS);   // the recipes too (tagged above before they existed)
   }
 }
