@@ -2,7 +2,11 @@ name: Archive health
 
 # Daily read-only health check (review #77 finding 8): live site, freshness vs f1-game's live
 # apex-sha, failed detect/capture runs, crashed Land runs and stuck `land` PRs, Pages size,
-# retention, capture self-test flakes. Writes the job summary and keeps ONE rolling issue
+# retention (plus site/candidates count/age vs candidate_ttl_days), capture self-test flakes,
+# a dead f1-game dispatch token (no repository_dispatch detect run in 7 d while f1-game
+# deploys), lint switched off in the latest capture (capture.json lint.off), and
+# `node scripts/sync-dom-owners.mjs --check` (read-only; no other workflow runs it, and
+# health_check.mjs runs it itself). Writes the job summary and keeps ONE rolling issue
 # labelled `archive-health` (edited each run, a comment only when the failing set changes,
 # closed when every check passes). See scripts/health_check.mjs.
 #

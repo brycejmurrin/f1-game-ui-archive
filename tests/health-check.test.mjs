@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   LIMITS, FOOTER, MARKER, manifestImageUrls, sample, checkSite, checkFreshness, checkCaptures, checkLand,
-  checkStorage, checkRetention, checkFlakes, renderSummary, renderIssueBody, failingIdsFromBody, planIssue,
+  checkStorage, checkRetention, checkFlakes, checkDispatch, checkLint, checkDomOwners, renderSummary, renderIssueBody, failingIdsFromBody, planIssue,
   gather, setIo, applyIssuePlan,
 } from "../scripts/health_check.mjs";
 
@@ -159,6 +159,58 @@ test("retention: exactly keep_snapshots passes, more or fewer fails", () => {
   assert.equal(checkRetention({ keep: 1, ids: [] }).status, "fail");
 });
 
+test("retention: candidate count and oldest age; past candidate_ttl_days warns, never masks a fail", () => {
+  const cands = [{ id: "c-new", capturedAt: iso(30) }, { id: "c-old", capturedAt: iso(9 * 24) }, { id: "c-undated", capturedAt: null }];
+  const ok = checkRetention({ keep: 1, ids: ["s"], ttlDays: 7, candidates: [cands[0]], now: NOW });
+  assert.equal(ok.status, "pass");
+  assert.match(ok.detail, /1 candidate\(s\), oldest 30\.0 h/);
+  const w = checkRetention({ keep: 1, ids: ["s"], ttlDays: 7, candidates: cands, now: NOW });
+  assert.equal(w.status, "warn");
+  assert.match(w.detail, /3 candidate\(s\), oldest 9\.0 d \(1 past the 7 d candidate TTL/);
+  assert.deepEqual(w.items, ["`site/candidates/c-old` 9.0 d old"]);
+  assert.equal(checkRetention({ keep: 1, ids: [], ttlDays: 7, candidates: cands, now: NOW }).status, "fail");
+  assert.match(checkRetention({ keep: 1, ids: ["s"], candidates: [], now: NOW }).detail, /no candidates/);
+});
+
+test("dispatch: a repository_dispatch run in 7 d passes; none fails unless f1-game did not deploy", () => {
+  assert.equal(checkDispatch({ lastDispatch: iso(30), now: NOW }).status, "pass");
+  const dead = checkDispatch({ lastDispatch: iso(8 * 24), lastDeploy: iso(5), now: NOW });
+  assert.equal(dead.status, "fail");
+  assert.match(dead.detail, /8\.0 d ago .*f1-game deployed 5\.0 h ago.*dispatch token/);
+  assert.equal(checkDispatch({ lastDispatch: null, lastDeploy: iso(1), now: NOW }).status, "fail");
+  assert.equal(checkDispatch({ lastDispatch: iso(8 * 24), lastDeploy: undefined, now: NOW }).status, "fail");
+  const quiet = checkDispatch({ lastDispatch: iso(10 * 24), lastDeploy: iso(9 * 24), now: NOW });
+  assert.equal(quiet.status, "pass");
+  assert.match(quiet.detail, /no Pages deploy in 7 d/);
+  assert.equal(checkDispatch({ lastDispatch: null, lastDeploy: null, now: NOW }).status, "pass");
+});
+
+test("lint: every cell linted passes; lint.off in a part or no lint page fails; other gaps warn", () => {
+  const meta = { lint: { path: "lint/" }, stats: { lint_total: 509 } };
+  const ok = checkLint({ id: "s", meta, lint: { not_linted: [], cells_without_lint: 0 } });
+  assert.equal(ok.status, "pass");
+  assert.match(ok.detail, /509 findings/);
+  const off = checkLint({ id: "s", meta, lint: { cells_without_lint: 22,
+    not_linted: [{ part: "desktop-b3", cells: 22, reason: "lint off: probe missing" }] } });
+  assert.equal(off.status, "fail");
+  assert.match(off.detail, /lint was off in 1 part/);
+  assert.deepEqual(off.items, ["desktop-b3: 22 cell(s), lint off: probe missing"]);
+  assert.equal(checkLint({ id: "s", meta: { stats: {} }, lint: null }).status, "fail");
+  assert.equal(checkLint({ id: "s", meta, lint: null }).status, "fail");
+  assert.equal(checkLint({ id: "s", meta, lint: { cells_without_lint: 2, not_linted: [{ part: "p", cells: 2, reason: "no lint.json" }] } }).status, "warn");
+  assert.equal(checkLint({ id: null }).status, "warn");
+});
+
+test("domowners: --check exit 0 passes, out of date fails, a fetch error warns", () => {
+  assert.equal(checkDomOwners({ status: 0, output: "dom-owners.json up to date\n" }).status, "pass");
+  const stale = checkDomOwners({ status: 1, output: "dom-owners.json is out of date: run node scripts/sync-dom-owners.mjs\n" });
+  assert.equal(stale.status, "fail");
+  assert.match(stale.detail, /sync-dom-owners\.mjs/);
+  const net = checkDomOwners({ status: 1, output: "sync-dom-owners failed: HTTP 503 for https://raw..." });
+  assert.equal(net.status, "warn");
+  assert.match(net.detail, /HTTP 503/);
+});
+
 test("flakes: rate over judged runs; warn > 20 %, fail >= 50 % with >= 4 runs", () => {
   const runs = (ok, bad, other = 0) => [
     ...Array.from({ length: bad }, (_, i) => ({ id: i, html_url: "u", conclusion: "failure" })),
@@ -253,16 +305,27 @@ test("applyIssuePlan: create adds the label then the issue; close comments then 
 
 // ---------------------------------------------------------------- gather end to end (fake network)
 
-function fakeRoot(snapshots) {
+function fakeRoot(snapshots, { lintOff = false, candidates = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "health-"));
   fs.mkdirSync(path.join(dir, "config"));
   fs.copyFileSync(path.join(ROOT, "config/ui-paths.json"), path.join(dir, "config/ui-paths.json"));
-  fs.writeFileSync(path.join(dir, "config/retention.json"), JSON.stringify({ keep_snapshots: 1 }));
-  for (const s of snapshots) fs.mkdirSync(path.join(dir, "site/snapshots", s), { recursive: true });
+  fs.writeFileSync(path.join(dir, "config/retention.json"), JSON.stringify({ keep_snapshots: 1, candidate_ttl_days: 7 }));
+  for (const s of snapshots) {
+    const d = path.join(dir, "site/snapshots", s);
+    fs.mkdirSync(path.join(d, "lint"), { recursive: true });
+    fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify({ lint: { path: "lint/" }, stats: { lint_total: 3 } }));
+    fs.writeFileSync(path.join(d, "lint/lint.json"), JSON.stringify(lintOff
+      ? { cells_without_lint: 4, not_linted: [{ part: "landscape-b1", cells: 4, reason: "lint off: no PROBE" }] }
+      : { cells_without_lint: 0, not_linted: [] }));
+  }
+  for (const [id, h] of candidates) {
+    fs.mkdirSync(path.join(dir, "site/candidates", id), { recursive: true });
+    fs.writeFileSync(path.join(dir, "site/candidates", id, "meta.json"), JSON.stringify({ captured_at_utc: iso(h) }));
+  }
   return dir;
 }
 
-function fakeNet({ manifest = MANIFEST, failedDetect = false, imageStatus = 200 } = {}) {
+function fakeNet({ manifest = MANIFEST, failedDetect = false, imageStatus = 200, dispatchHoursAgo = 20, domOwners = 0 } = {}) {
   const resp = (status, body = "", headers = {}) => ({ status, ok: status < 400, text: async () => body, headers: { get: (k) => headers[k.toLowerCase()] ?? null } });
   return {
     fetch: async (url, opt = {}) => {
@@ -272,7 +335,14 @@ function fakeNet({ manifest = MANIFEST, failedDetect = false, imageStatus = 200 
       if (url.startsWith("https://brycejmurrin.github.io/f1-game/")) return resp(200, "", { "last-modified": new Date(NOW - 5 * H).toUTCString() });
       throw new Error("unexpected fetch " + url + " " + opt.method);
     },
+    run: () => (domOwners === 0
+      ? { status: 0, output: "dom-owners.json up to date\n" }
+      : { status: 1, output: "dom-owners.json is out of date: run node scripts/sync-dom-owners.mjs\n" }),
     gh: async (p) => {
+      if (/detect-ui-changes\.yml\/runs\?event=repository_dispatch/.test(p)) {
+        return { workflow_runs: dispatchHoursAgo == null ? [] : [{ id: 5, created_at: iso(dispatchHoursAgo) }] };
+      }
+      if (/\/repos\/brycejmurrin\/f1-game\/deployments\?environment=github-pages/.test(p)) return [{ created_at: iso(5) }];
       if (/\/workflows\/detect-ui-changes\.yml\/runs/.test(p)) {
         return { workflow_runs: failedDetect ? [{ id: 77, conclusion: "failure", created_at: iso(2), html_url: "https://gh/77" }] : [] };
       }
@@ -291,14 +361,14 @@ test("gather: a healthy archive passes every check", async () => {
   setIo(fakeNet());
   const root = fakeRoot(["2026-12-19-aaaaaaaaaa"]);
   const res = await gather({ detect: detect({ deployed_sha: A }), storage: { artifactMiB: 81 }, now: NOW, siteUrl: BASE, root });
-  assert.deepEqual(res.map((r) => r.id), ["site", "freshness", "captures", "land", "storage", "retention", "flakes"]);
+  assert.deepEqual(res.map((r) => r.id), ["site", "freshness", "captures", "land", "storage", "retention", "dispatch", "lint", "domowners", "flakes"]);
   assert.deepEqual(res.filter((r) => r.status !== "pass").map((r) => `${r.id}: ${r.detail}`), []);
   assert.match(res[0].detail, /3\/3 sampled of 3 images/);
 });
 
-test("gather: a broken archive fails site, freshness, captures, storage, retention", async () => {
-  setIo(fakeNet({ failedDetect: true, imageStatus: 404 }));
-  const root = fakeRoot(["2026-12-18-aaaaaaaaaa", "2026-12-19-bbbbbbbbbb"]);
+test("gather: a broken archive fails site, freshness, captures, storage, retention, dispatch, lint, domowners", async () => {
+  setIo(fakeNet({ failedDetect: true, imageStatus: 404, dispatchHoursAgo: 8 * 24, domOwners: 1 }));
+  const root = fakeRoot(["2026-12-18-aaaaaaaaaa", "2026-12-19-bbbbbbbbbb"], { lintOff: true, candidates: [["old", 9 * 24]] });
   const res = await gather({ detect: detect(), storage: { error: "missing" }, now: NOW, siteUrl: BASE, root });
   const byId = Object.fromEntries(res.map((r) => [r.id, r]));
   assert.equal(byId.site.status, "fail");
@@ -309,6 +379,12 @@ test("gather: a broken archive fails site, freshness, captures, storage, retenti
   assert.equal(byId.land.status, "pass");
   assert.equal(byId.storage.status, "fail");
   assert.equal(byId.retention.status, "fail");
+  assert.match(byId.retention.detail, /1 candidate\(s\), oldest 9\.0 d/);
+  assert.equal(byId.dispatch.status, "fail", byId.dispatch.detail);
+  assert.match(byId.dispatch.detail, /f1-game deployed 5\.0 h ago/);
+  assert.equal(byId.lint.status, "fail");
+  assert.match(byId.lint.detail, /2026-12-19-bbbbbbbbbb: lint was off/); // newest snapshot (no state file)
+  assert.equal(byId.domowners.status, "fail");
   assert.equal(byId.flakes.status, "pass");
 });
 
@@ -319,7 +395,7 @@ test("gather: a check that throws is reported as failing, the others still run",
   const land = res.find((r) => r.id === "land");
   assert.equal(land.status, "fail");
   assert.match(land.detail, /check crashed: API down/);
-  assert.equal(res.length, 7);
+  assert.equal(res.length, 10);
 });
 
 // ---------------------------------------------------------------- workflow shape
@@ -337,5 +413,6 @@ test("health.yml: daily ~13:23 UTC + dispatch, read-only token except issues: wr
   assert.match(wf, /detect-ui-changes\.mjs --json-only/);
   assert.match(wf, /storage_report\.py "\$pages" --json-out storage\.json/);
   assert.match(wf, /health_check\.mjs --detect detect\.json --storage storage\.json [^\n]*--issue/);
+  assert.match(wf, /sync-dom-owners\.mjs --check/, "the header names the dom-owners check");
   assert.equal(LIMITS.storageWarnMiB, 700);
 });
