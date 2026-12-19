@@ -44,7 +44,7 @@ jobs:
       - run: node --test tests/*.test.mjs
       - run: python3 -m py_compile scripts/*.py scripts/capture/*.py
       - name: Config parses
-        run: node -e "JSON.parse(require('fs').readFileSync('config/capture.json','utf8'))"
+        run: node -e "for (const f of ['config/capture.json','config/extra-screens.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"
 
   # The real-browser self-test is slow (12-15 min) and flaky, so it runs only when capture code
   # changed (scripts/selftest-gate.mjs): on a PR, when the PR changes it; on main (push, or the
@@ -81,8 +81,10 @@ jobs:
     runs-on: ubuntu-latest
     # Measured 2026-12-19: each capture run is 241s on a fast runner and up to 624s on a busy
     # one (gallery incl. lint probe 58-112s; HUD mock 180-508s, mostly its desktop boot;
-    # building lint.json <1s). Two runs + setup reach ~22 min when slow: 30 leaves headroom.
-    timeout-minutes: 30
+    # building lint.json <1s). Since #93 (in-race HUD) and the readiness waits, one run took
+    # 966s on a busy runner (run 50494317709: hudmanual 50-180s per cell, HUD mock 461s), so
+    # two runs + setup reach ~33 min when slow: 45 leaves headroom.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
@@ -138,6 +140,8 @@ jobs:
           # readiness: every gallery cell has a ready time (capture.json ready)
           jq -e --argjson n "$((n * cells))" '[.ready[][] | select(.ms != null)] | length == $n' run-a/capture.json
           jq -e '[.shot_state[] | select(.screen == "standings" and .form == "portrait" and .rotate_gate.passed)] | length == 2' run-a/capture.json
+          # #74: the live-race HUD (hudmanual) is posed (sim frozen) over a lit, rendered track frame in every cell.
+          jq -e '(.cells | length) as $n | [.shot_state[] | select(.screen == "hudmanual" and .race_hud.pose.frozen and .race_hud.frame.lit)] | length == $n' run-a/capture.json
           python3 -c "from PIL import Image; im = Image.open('run-a/images/default/landscape/title.png'); assert im.size == (2556, 1179), im.size; im = Image.open('run-a/images/default/desktop/title.png'); assert im.size == (1280, 800), im.size"
           if [ "$hud" -gt 0 ]; then
             python3 -c "from PIL import Image; im = Image.open('run-a/images/bryce/landscape/hudmock-shipped-chase.png'); assert im.size == (852, 393), im.size; im = Image.open('run-a/images/default/desktop/hudmock-all-on-cockpit.png'); assert im.size == (1280, 800), im.size"

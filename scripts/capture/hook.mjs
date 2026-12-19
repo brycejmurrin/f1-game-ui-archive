@@ -28,6 +28,8 @@
 //      Read-only and best effort: a lint failure is recorded, never fails the shot.
 //   6. DOM outline (cfg.dom) and hud-mock lint (cfg.hudLint, cfg.sideDir): dom.mjs patchPageForDom, one
 //      call per page at shot time, after 4's readiness gate (wirePageForDom below); see dom.mjs for the format.
+//   7. extra screens (cfg.extraScreens): config/extra-screens.json recipes appended to SCREENS
+//      (extra-screens.mjs injectScreens), so the gallery shoots them like catalog screens.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
@@ -36,6 +38,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { archiveProbe, extractProbe, probeDescs } from "./lint.mjs";
+import { prepareRaceHud, unposeRaceHud } from "./hud.mjs";
 import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
@@ -151,6 +154,10 @@ export function undoShotState() {
       else localStorage.setItem("apex26.portraitOk", u.portrait.ls);
     } catch { /* private */ }
   }
+  if (u.scene) {   // readiness revealScene (reveal_scene screens): hide #game again (headless is already back on)
+    const g = document.getElementById("game");
+    if (g) g.style.visibility = u.scene.vis;
+  }
   return true;
 }
 
@@ -179,7 +186,8 @@ export async function prepareShot(evaluate, root, o = {}, ctx = {}) {
 }
 
 /** The hook's own in-page functions (no gate check after them). */
-const OWN_FNS = new Set(["passRotateGate", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo"]);
+const OWN_FNS = new Set(["passRotateGate", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo",
+  "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
 
 /** Wrap each catalog screen's open() so the page knows which screen is opening, and when
  *  (readiness: per-screen budgets, ready time measured from open()). Idempotent. */
@@ -222,13 +230,18 @@ export function patchPage(c, page) {
   page.evaluate = async (fn, ...a) => {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
+    if (c.raceHud && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(unposeRaceHud).catch(() => {});
     if (screenStart) await evaluate(() => globalThis.__archiveReseed?.());
     // layout-audit measures the screen (menu-capture writeMenuCapture) right before its shot.
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) page.__archiveGate = null;
     if (c.shotState && typeof fn === "function" && fn.name === "collectDomInfo" && typeof a[0]?.root === "string") {
-      const shoot = () => rawShot({ scale: "css", animations: "disabled", caret: "hide" });
+      // In-race HUD screens (hud.mjs, config hud.in_race): fixed pose, one real race frame, lit check,
+      // before readiness, so its waits and frame checks see the rendered race.
+      const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, c.raceHud) : null;
+      const shoot = (timeout) => rawShot({ scale: "css", animations: "disabled", caret: "hide", ...(timeout ? { timeout } : {}) });
       const st = await prepareShot(evaluate, a[0].root, c.shotState,
         { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1 });
+      if (rh) st.race_hud = rh;
       if (page.__archiveGate && !st.rotate_gate) st.rotate_gate = page.__archiveGate;
       page.__archiveGate = null;
       page.__archiveShotState = st;
@@ -432,5 +445,12 @@ if (cfg) {
       if (ms.VIEWPORTS.some(([n]) => n === v.name)) continue;
       ms.VIEWPORTS.push([v.name, v.context, v.why, v.insets, v.mark]);
     }
+  }
+  // 7. archive recipe screens (config/extra-screens.json, extra-screens.mjs): appended to SCREENS
+  //    the same way, each on its catalog parent's open() route plus UI clicks.
+  if (cfg.extraScreens?.length) {
+    const ms = await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href);
+    const { injectScreens } = await import("./extra-screens.mjs");
+    injectScreens(ms.SCREENS, cfg.extraScreens);
   }
 }

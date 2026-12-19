@@ -99,6 +99,15 @@ test("Check and Test can be dispatched, so land-deploy can test GITHUB_TOKEN pus
 test("detect and the capture gate read state/last-capture.json from main, not the event SHA (#33)", () => {
   const detect = jobs(read("detect-ui-changes.yml")).detect;
   assert.match(detect, /uses: actions\/checkout@\S+.*\n\s+with:\n\s+ref: main\n/, "detect job checks out main");
+  // #90 G: sparse, blobless checkout of just what the detector reads
+  const co = detect.match(/uses: actions\/checkout@[\s\S]*?(?=\n\s+- )/)[0];
+  assert.match(co, /filter: blob:none/);
+  const dirs = co.match(/sparse-checkout: \|\n((?:\s+\S+\n?)+)/)[1].trim().split(/\s+/);
+  assert.deepEqual(dirs.sort(), ["config", "scripts", "state"]);
+  const det = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts/detect-ui-changes.mjs"), "utf8");
+  const reads = [...det.matchAll(/path\.join\(ROOT, "([^"/]+)\//g)].map((m) => m[1]);
+  for (const d of reads.filter((d) => d !== "site")) assert.ok(dirs.includes(d), "detector reads " + d + "/ but the checkout leaves it out");
+  assert.ok(!/--capture-|--should-capture/.test(detect), "the site/-reading capture modes never run in the sparse detect job");
   const cap = read("capture-snapshot.yml");
   const gate = jobs(cap).gate;
   assert.match(gate, /ref: main/);
@@ -179,4 +188,10 @@ test("the gate installs f1-game's node_modules before plan.mjs imports menu-scre
   assert.ok(install > 0 && plan > install, "npm ci before plan.mjs");
   assert.match(gate, /path: f1-game\/node_modules\n\s+key: f1-node-\$\{\{ hashFiles\('f1-game\/package-lock\.json'\) \}\}/, "same cache as shoot");
   assert.doesNotMatch(gate, /playwright install/, "no browser in the gate");
+});
+
+test("shoot jobs pass the matrix's HUD profile to capture.mjs (HUD split, #77)", () => {
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/capture-snapshot.yml"), "utf8");
+  assert.match(wf, /PROFILES: \$\{\{ matrix\.profiles \|\| '' \}\}/);
+  assert.match(wf, /capture\.mjs [^\n]*--plan plan\.json \$\{PROFILES:\+--profiles "\$PROFILES"\}/);
 });

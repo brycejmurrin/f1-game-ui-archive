@@ -1,8 +1,9 @@
 // Readiness before each shot (scripts/capture/readiness.mjs, #74).
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import zlib from "node:zlib";
-import { readinessFor, conditions, describeNotReady, decodePng, frameStats, checkStable, waitReady, readyFacts, networkTracker } from "../scripts/capture/readiness.mjs";
+import { readinessFor, conditions, describeNotReady, decodePng, frameStats, checkStable, waitReady, readyFacts, networkTracker, sceneStats, judgeScene, revealScene } from "../scripts/capture/readiness.mjs";
 
 // A tiny PNG encoder (RGB, filter `f` on every row) so the decoder is tested on real files.
 function crc32(buf) {
@@ -167,4 +168,196 @@ test("networkTracker counts fetches in flight", async () => {
   } finally {
     globalThis.fetch = saved.fetch; globalThis.__archiveNet = saved.net; globalThis.XMLHttpRequest = saved.X;
   }
+});
+
+// ---- 3D scene drawn (scene: true, #74 row 4) ------------------------------------------------------
+// A 20x10 frame: left half = the 3D canvas, right half = a lit UI panel. A black scene behind the panel
+// is only ~50% black over the whole frame (passes blank_max_pct 60) but 100% black at the scene points.
+const panel = (scene) => (x, y) => (x >= 10 ? [60, 60, 70] : scene(x, y));
+const scenePts = [];
+for (let y = 1; y < 10; y += 2) for (let x = 1; x < 10; x += 2) scenePts.push([x, y]);
+
+test("sceneStats / judgeScene: black and dim scenes fail, lit ones pass, too few points pass", () => {
+  const black = decodePng(png(20, 10, panel(() => [0, 0, 0])));
+  const lit = decodePng(png(20, 10, panel(grad)));
+  const spec = readinessFor({}, null);
+  assert.deepEqual(sceneStats(black, scenePts), { points: 25, blackPct: 100, luma: 0 });
+  assert.equal(sceneStats(lit, scenePts).blackPct, 0);
+  assert.equal(sceneStats(lit, [[99, 99]]), null, "points off the frame are ignored");
+  assert.equal(frameStats(black, black).blackPct, 50, "the whole-frame check alone would pass");
+  const bad = judgeScene(sceneStats(black, scenePts), spec);
+  assert.equal(bad.ok, false); assert.match(bad.why, /3D scene not drawn \(100% of 25 scene points black, luma 0\)/);
+  assert.equal(judgeScene(sceneStats(lit, scenePts), spec).ok, true);
+  const dim = decodePng(png(20, 10, panel(() => [9, 9, 9])));
+  assert.equal(judgeScene(sceneStats(dim, scenePts), { ...spec, scene_black_max_pct: 100 }).ok, false, "mean luma under scene_min_luma");
+  assert.equal(judgeScene(sceneStats(black, scenePts.slice(0, 5)), spec).ok, true, "under scene_min_points: UI covers the scene");
+  assert.equal(judgeScene(null, spec).ok, true);
+});
+
+test("checkStable with scene points: a settled frame with a black scene is not ready", async () => {
+  const spec = { ...readinessFor({}, null), stable_gap_ms: 0 };
+  const black = png(20, 10, panel(() => [0, 0, 0]));
+  const r = await checkStable(async () => black, spec, async () => {}, scenePts);
+  assert.equal(r.ok, false); assert.match(r.why, /3D scene not drawn/);
+  assert.deepEqual(r.scene, { points: 25, blackPct: 100, luma: 0 });
+  assert.equal((await checkStable(async () => black, spec, async () => {})).ok, true, "without scene points only the whole frame is judged");
+});
+
+test("waitReady: scene screens wait for the 3D scene to draw, record it, and report it when it never does", async () => {
+  const facts = { ...ready, scenePts };
+  const k = clock();
+  let shots = 0;
+  const frames = [panel(() => [0, 0, 0]), panel(() => [0, 0, 0]), panel(grad), panel(grad)].map((f) => png(20, 10, f));
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10 }, screens: { lightingtunerfly: { scene: true } } }, "lightingtunerfly");
+  let src = "";
+  const r = await waitReady({ evaluate: async (s) => { src = s; return facts; }, shoot: async () => frames[Math.min(shots++, 3)], root: "#x",
+    spec, openAt: 1000, now: k.now, sleep: k.sleep });
+  assert.match(src, /"scene":24/, "readyFacts is asked for a 24x24 scene grid");
+  assert.equal(r.ok, true); assert.equal(shots, 4);
+  assert.deepEqual(r.scene, { points: 25, blackPct: 0, luma: r.scene.luma });
+  assert.ok(r.scene.luma > 12);
+  const k2 = clock();
+  const never = await waitReady({ evaluate: async () => facts, shoot: async () => frames[0], root: "#x",
+    spec: { ...spec, max_ms: 500 }, openAt: null, now: k2.now, sleep: k2.sleep });
+  assert.equal(never.ok, false); assert.match(never.why, /^3D scene not drawn \(100% of 25 scene points black, luma 0\)$/);
+  assert.equal(readinessFor({ default: {} }, "x").scene, false, "off unless configured");
+});
+
+test("readyFacts: scene points are the grid points whose topmost element is a canvas", () => {
+  const saved = { document: globalThis.document, iw: globalThis.innerWidth, ih: globalThis.innerHeight };
+  const root = { querySelectorAll: () => [] };
+  globalThis.innerWidth = 100; globalThis.innerHeight = 50;
+  globalThis.document = { querySelector: () => root, body: root, fonts: { status: "loaded" },
+    elementFromPoint: (x) => ({ tagName: x < 60 ? "CANVAS" : "DIV" }) };
+  try {
+    const f = readyFacts({ root: "#x", scene: 10 });
+    assert.equal(f.scenePts.length, 60, "6 columns left of x=60, 10 rows");
+    assert.ok(f.scenePts.every(([x]) => x < 60));
+    assert.equal(readyFacts({ root: "#x" }).scenePts, null);
+  } finally {
+    globalThis.document = saved.document; globalThis.innerWidth = saved.iw; globalThis.innerHeight = saved.ih;
+  }
+});
+
+test("config: every 3D tuner / studio screen checks the scene; the garage is revealed and proven by its own first frame", () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8")).readiness;
+  for (const s of ["lightingtuner", "lightingtunerfly", "photocontrols", "cameratuner", "flybyeditor", "photostudio"]) {
+    const spec = readinessFor(cfg, s);
+    assert.equal(spec.scene, true, s); assert.equal(spec.stable, true, s);
+  }
+  for (const s of ["garage", "garagewheels"]) {   // #74 / run 50490410050: headless, firstFrame never came
+    const spec = readinessFor(cfg, s);
+    assert.equal(spec.reveal_scene, true, s); assert.equal(spec.stable, true, s);
+    assert.match(spec.ready, /firstFrame/, s); assert.match(spec.ready_why, /firstFrame null/, s);
+  }
+  assert.equal(readinessFor(cfg, "settings").scene, false);
+});
+
+test("waitReady: a reveal_scene screen whose ready signal needs a drawn frame is painted while it waits (garage firstFrame)", async () => {
+  const k = clock();
+  const srcs = [];
+  let drawn = false, paints = 0;
+  const lit = png(20, 10, panel(grad));
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10 }, screens: { "garage*": { ready: "G.firstFrame", stable: true, reveal_scene: true } } }, "garage");
+  const r = await waitReady({
+    evaluate: async (s) => {
+      srcs.push(s);
+      if (s.includes("revealScene")) { if (++paints >= 2) drawn = true; return { revealed: true, frames: 3, ms: 40, was: "hidden" }; }
+      return { ...ready, custom: drawn };
+    },
+    shoot: async () => lit, root: "#carsetup", spec, openAt: 1000, now: k.now, sleep: k.sleep });
+  assert.equal(r.ok, true);
+  const order = srcs.map((s) => (s.includes("revealScene") ? "reveal" : "facts")).filter((x, i, a) => x !== a[i - 1]);
+  assert.deepEqual(order, ["facts", "reveal", "facts", "reveal", "facts"],
+    "painted while the signal is false, polled between paints; already painted, so not again before the stability check");
+  assert.equal(paints, 2);
+  assert.ok(r.first.ready >= 1000, "the second paint waited reveal_every_ms (1 s), not every poll");
+});
+
+test("waitReady: a ready signal that never comes names the in-page diagnosis (ready_why) and does not paint plain screens", async () => {
+  const k = clock();
+  const srcs = [];
+  const spec = readinessFor({ default: { poll_ms: 50, max_ms: 600 }, screens: { s: { ready: "false", ready_why: "why()" } } }, "s");
+  const r = await waitReady({ evaluate: async (s) => { srcs.push(s); return { ...ready, custom: false, readyWhy: "firstFrame null, cover down" }; },
+    root: "#x", spec, openAt: null, now: k.now, sleep: k.sleep });
+  assert.equal(r.ok, false);
+  assert.equal(r.why, "ready signal: firstFrame null, cover down");
+  assert.equal(srcs.some((s) => s.includes("revealScene")), false, "no reveal_scene: never painted");
+  assert.match(srcs[0], /"why":"why\(\)"/);
+});
+
+test("revealScene: shows #game, paints frames with headless off, then holds the frame (headless on); undo info kept", async () => {
+  const saved = { document: globalThis.document, apex: globalThis.__apex, raf: globalThis.requestAnimationFrame, undo: globalThis.__archiveShotUndo };
+  const game = { style: { visibility: "hidden" } };
+  const calls = [];
+  globalThis.document = { getElementById: (id) => (id === "game" ? game : null) };
+  globalThis.__apex = { headless: (v) => calls.push(v) };
+  globalThis.requestAnimationFrame = (f) => setTimeout(f, 1);
+  delete globalThis.__archiveShotUndo;
+  try {
+    const r = await revealScene({ frames: 3 });
+    assert.equal(r.revealed, true); assert.equal(r.frames, 3); assert.equal(r.was, "hidden");
+    assert.equal(game.style.visibility, "visible");
+    assert.deepEqual(calls, [false, true], "render on for the frames, then frozen");
+    await revealScene({ frames: 1 });
+    assert.equal(globalThis.__archiveShotUndo.scene.vis, "hidden", "the first call's state is what undo restores");
+    globalThis.__apex = {};
+    assert.deepEqual(await revealScene(), { revealed: false, why: "no #game or __apex.headless()" });
+  } finally {
+    Object.assign(globalThis, { document: saved.document, __apex: saved.apex, requestAnimationFrame: saved.raf });
+    if (saved.undo === undefined) delete globalThis.__archiveShotUndo; else globalThis.__archiveShotUndo = saved.undo;
+  }
+});
+
+test("waitReady: reveal_scene screens paint the scene before each stability check and record it", async () => {
+  const k = clock();
+  const srcs = [];
+  let shots = 0;
+  const lit = png(20, 10, panel(grad));
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10 }, screens: { cameratuner: { stable: true, scene: true, reveal_scene: true } } }, "cameratuner");
+  assert.equal(spec.reveal_frames, 3);
+  const r = await waitReady({
+    evaluate: async (s) => { srcs.push(s); return s.startsWith("(async function revealScene") || s.includes("function revealScene") ? { revealed: true, frames: 3, ms: 40, was: "hidden" } : { ...ready, scenePts }; },
+    shoot: async () => { shots++; return lit; }, root: "#camtune", spec, openAt: 1000, now: k.now, sleep: k.sleep });
+  assert.equal(r.ok, true);
+  assert.deepEqual(r.reveal, { revealed: true, frames: 3, ms: 40, was: "hidden" });
+  const order = srcs.map((s) => (s.includes("revealScene") ? "reveal" : "facts"));
+  assert.deepEqual(order, ["facts", "reveal", "facts"], "facts, then paint, then fresh scene points with #game shown");
+  assert.match(srcs[1], /\{"frames":3\}/);
+  assert.equal(r.scene.blackPct, 0);
+});
+
+test("waitReady: a revealed scene is repainted only after a black / undrawn check, never after 'not settled' (run 50491581768)", async () => {
+  const lit = png(20, 10, panel(grad)), lit2 = png(20, 10, (x, y) => (x < 10 ? [200, 200, 200] : grad(x, y)));
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10, max_ms: 5000 }, screens: { s: { stable: true, reveal_scene: true } } }, "s");
+  const run = async (frame) => {   // frame(shot index, paints so far)
+    const k = clock();
+    let shots = 0, paints = 0, paintAt = [];
+    const r = await waitReady({ evaluate: async (s) => { if (s.includes("revealScene")) { paints++; paintAt.push(k.now()); return { revealed: true, frames: 3 }; } return ready; },
+      shoot: async () => frame(shots++, paints), root: "#x", spec, openAt: null, now: k.now, sleep: k.sleep });
+    return { r, paints, paintAt };
+  };
+  const moving = await run((i) => [lit, lit2, lit, lit][Math.min(i, 3)]);   // first check: changed; second: settled
+  assert.equal(moving.r.ok, true); assert.equal(moving.paints, 1, "a frame still landing is waited for, not repainted");
+  const blk = png(20, 10, () => [0, 0, 0]);
+  const black = await run((i, paints) => (paints < 2 ? blk : lit));   // black until painted again
+  assert.equal(black.r.ok, true); assert.equal(black.paints, 2, "a black scene is painted again");
+  assert.ok(black.paintAt[1] - black.paintAt[0] >= 1000, "at most every reveal_every_ms");
+});
+
+test("checkStable / waitReady: a screenshot that fails is a failed check with its reason, and the shots get shot_timeout_ms", async () => {
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10, max_ms: 400 }, screens: { s: { stable: true } } }, "s");
+  assert.equal(spec.shot_timeout_ms, 60000);
+  const timeouts = [];
+  const st = await checkStable(async (t) => { timeouts.push(t); throw new Error("page.screenshot: Timeout 12000ms exceeded.\nCall log"); }, spec, async () => {});
+  assert.equal(st.ok, false); assert.equal(st.why, "screenshot failed: page.screenshot: Timeout 12000ms exceeded.");
+  assert.deepEqual(timeouts, [60000]);
+  const k = clock();
+  let n = 0;
+  const lit = png(20, 10, panel(grad));
+  const r = await waitReady({ evaluate: async () => ready, shoot: async () => { if (n++ < 1) throw new Error("Timeout"); return lit; }, root: "#x", spec, openAt: null, now: k.now, sleep: k.sleep });
+  assert.equal(r.ok, true, "one slow shot does not skip the cell; the wait goes on");
+  const k2 = clock();
+  const never = await waitReady({ evaluate: async () => ready, shoot: async () => { throw new Error("Timeout 60000ms exceeded."); }, root: "#x", spec, openAt: null, now: k2.now, sleep: k2.sleep });
+  assert.equal(never.ok, false); assert.match(never.why, /screenshot failed: Timeout 60000ms exceeded/);
 });

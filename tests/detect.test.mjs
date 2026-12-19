@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  isUiPath, classifyPath, ownerPathsFromBaseline, resolveDeployedSha, changedFiles, detect, setIo,
+  isUiPath, classifyPath, ownerPathsFromBaseline, resolveDeployedSha, changedFiles, compareFileList, COMPARE_FILE_CAP, detect, setIo,
 } from "../scripts/detect-ui-changes.mjs";
 import { buildOwnersDoc } from "../scripts/sync-dom-owners.mjs";
 import { detectorFullReason, plan } from "../scripts/capture/plan.mjs";
@@ -160,6 +160,51 @@ test("a plain UI-only diff does not ask for a full capture; non-UI diff captures
   setIo({ gh: stubGh([[/\/compare\//, { status: "ahead", ahead_by: 3, behind_by: 0 }], [/trees\//, tree({ "README.md": "1" })]]) });
   r = await withSha(B, () => detect(ST));
   assert.equal(r.ui_changed, false);
+});
+
+// ---- #90 E: the compare file list replaces both recursive trees when it is complete ----
+test("an 'ahead' compare under 300 files is used as is: no tree fetch", async () => {
+  const urls = [];
+  const cmp = { status: "ahead", ahead_by: 2, behind_by: 0, files: [
+    { filename: "js/ui/hud.js", status: "modified" },
+    { filename: "css/new.css", status: "added" },
+    { filename: "js/ui/old.js", status: "removed" },
+    { filename: "js/ui/moved.js", previous_filename: "js/ui/was.js", status: "renamed" },
+    { filename: "js/ui/mode.js", status: "changed" },
+    { filename: "README.md", status: "modified" },
+    { filename: "tools/ui/menu-screens.mjs", status: "modified" }] };
+  const gh = stubGh([[/\/compare\//, cmp]]);
+  setIo({ gh: async (u) => { urls.push(u); return gh(u); } });
+  const d = await changedFiles(A, B);
+  assert.equal(d.method, "compare file list");
+  assert.ok(!urls.some((u) => /git\/trees/.test(u)), "no recursive tree fetch: " + urls.join(", "));
+  assert.deepEqual(Object.fromEntries(d.files), { "js/ui/hud.js": "modified", "css/new.css": "added", "js/ui/old.js": "removed",
+    "js/ui/was.js": "removed", "js/ui/moved.js": "added", "js/ui/mode.js": "modified", "README.md": "modified", "tools/ui/menu-screens.mjs": "modified" });
+  const r = await withSha(B, () => detect(ST));
+  assert.equal(r.file_list_method, "compare file list");
+  assert.equal(r.matched_count, 6);
+  assert.deepEqual(r.capture_input_files, [{ filename: "tools/ui/menu-screens.mjs", status: "modified" }]);
+});
+
+test("the tree diff still runs when the compare list may be incomplete or is not a net diff", async () => {
+  const many = Array.from({ length: COMPARE_FILE_CAP }, (_, i) => ({ filename: "x/" + i + ".js", status: "modified" }));
+  assert.equal(compareFileList({ status: "ahead", files: many }), null, "300 files: the list may be capped");
+  assert.equal(compareFileList({ status: "ahead", files: many.slice(1) }).size, COMPARE_FILE_CAP - 1, "299 files: complete");
+  assert.equal(compareFileList({ status: "diverged", files: many.slice(0, 2) }), null, "diverged: three-dot list is not base..head");
+  assert.equal(compareFileList({ status: "ahead" }), null, "no files array");
+  assert.equal(compareFileList(null), null, "compare call failed");
+  assert.equal(compareFileList({ status: "ahead", files: [{ status: "modified" }] }), null, "malformed entry");
+  assert.deepEqual(compareFileList({ status: "ahead", files: [] }), new Map(), "ahead with no file changes: empty, no trees");
+  for (const status of ["diverged", "ahead"]) {
+    const urls = [];
+    const files = status === "ahead" ? many : [{ filename: "js/ui/hud.js", status: "modified" }];
+    const gh = stubGh([[/\/compare\//, { status, ahead_by: 1, behind_by: status === "ahead" ? 0 : 1, files }],
+      [new RegExp("trees/" + A), tree({ "js/ui/hud.js": "1" })], [new RegExp("trees/" + B), tree({ "js/ui/hud.js": "2" })]]);
+    setIo({ gh: async (u) => { urls.push(u); return gh(u); } });
+    const d = await changedFiles(A, B);
+    assert.equal(d.method, "git tree diff", status);
+    assert.equal(urls.filter((u) => /git\/trees/.test(u)).length, 2, status);
+  }
 });
 
 test("branch-tip fallback is unverified: no capture, and the swallowed errors are listed", async () => {

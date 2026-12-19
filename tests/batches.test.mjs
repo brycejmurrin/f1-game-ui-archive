@@ -6,10 +6,11 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { chunk, buildMatrix, selection, forms, DEFAULT_BATCH } from "../scripts/capture/batches.mjs";
+import { chunk, buildMatrix, selection, forms, hudProfiles, DEFAULT_BATCH } from "../scripts/capture/batches.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
+const HUD_JOBS = Object.values(hudProfiles(CFG)).flat().length;
 const ids = (n) => Array.from({ length: n }, (_, i) => `s${i}`);
 
 test("chunk: ceil(n/size) batches, sizes within one of each other, order kept", () => {
@@ -68,7 +69,7 @@ test("CLI prints the matrix JSON the gate passes to fromJSON", () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/batches.mjs"), "--plan", plan, "--state", path.join(dir, "none.json")], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
-  assert.equal(out.matrix.include.length, 3 * (3 + (CFG.hud ? 1 : 0)));
+  assert.equal(out.matrix.include.length, 3 * 3 + HUD_JOBS);
   assert.equal(out.parts.length, out.matrix.include.length);
 });
 
@@ -122,7 +123,7 @@ test("gate with no f1-game node_modules: plan.mjs crashes, plan.json is empty, b
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.match(out.fallback, /empty or unreadable/);
-  assert.equal(out.parts.length, 3 * (6 + (CFG.hud ? 1 : 0)), "full matrix: 6 gallery batches + HUD per form");
+  assert.equal(out.parts.length, 3 * 6 + HUD_JOBS, "full matrix: 6 gallery batches per form + one HUD job per form x HUD profile");
   assert.deepEqual(out.shoot, ids);
   const rewritten = JSON.parse(fs.readFileSync(plan, "utf8"));
   assert.equal(rewritten.full, true, "shoot jobs and publish read a full plan");
@@ -196,4 +197,23 @@ test("the CLI balances on --shot-times and falls back to counts without it", () 
   assert.equal(counted.status, 0, counted.stderr);
   assert.equal(JSON.parse(counted.stdout).balance, "count");
   assert.match(counted.stderr, /balancing by count/);
+});
+
+test("HUD split (#77): one job per form x HUD profile with --profiles; forms without HUD cells get none", () => {
+  const hp = { landscape: ["default", "bryce"], desktop: ["default", "bryce"], portrait: [] };
+  const m = buildMatrix({ shoot: ids(24), hud: true, forms: ["landscape", "desktop", "portrait"], size: 12, hudProfiles: hp });
+  const hud = m.matrix.include.filter((j) => j.screens === "hudmock");
+  assert.deepEqual(hud, [
+    { form: "landscape", batch: "hud-default", screens: "hudmock", profiles: "default" },
+    { form: "landscape", batch: "hud-bryce", screens: "hudmock", profiles: "bryce" },
+    { form: "desktop", batch: "hud-default", screens: "hudmock", profiles: "default" },
+    { form: "desktop", batch: "hud-bryce", screens: "hudmock", profiles: "bryce" },
+  ]);
+  assert.ok(m.parts.includes("desktop-hud-bryce") && !m.parts.some((p) => p.startsWith("portrait-hud")));
+  assert.ok(m.matrix.include.filter((j) => j.screens !== "hudmock").every((j) => !("profiles" in j)), "gallery batches shoot every profile");
+  // nothing but the HUD to shoot: portrait still gets its one "none" job, so every form has a part
+  const only = buildMatrix({ shoot: [], hud: true, forms: ["landscape", "portrait"], hudProfiles: hp });
+  assert.deepEqual(only.matrix.include.map((j) => `${j.form}-${j.batch}`), ["landscape-hud-default", "landscape-hud-bryce", "portrait-none"]);
+  // the real config: bryce and default HUD cells on landscape and desktop, none on portrait
+  assert.deepEqual(hudProfiles(CFG), { landscape: ["default", "bryce"], desktop: ["default", "bryce"], portrait: [] });
 });
