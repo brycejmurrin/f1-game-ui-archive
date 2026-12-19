@@ -223,6 +223,10 @@
       }
     }
   },
+  "dom": {
+    "_doc": "Trimmed DOM / a11y outline per screen x cell, taken right before each shot (scripts/capture/dom.mjs; #76, #77). Published content-addressed as site/assets/<sha256>.json and indexed in snapshots/<id>/dom/index.json.",
+    "enabled": true
+  },
   "lint": {
     "_doc": "UI lint per screen x cell (scripts/capture/lint.mjs, README 'UI lint'). max_per_rule caps findings per rule per cell (the overflow is counted in lint.json `capped`).",
     "enabled": true,
