@@ -51,7 +51,7 @@
 //              (headed, or an old tree) the two-shot settle check runs as before.
 //   ready_selector: optional CSS selector that must match for the screen to be ready (a positive
 //              "done" signal, e.g. datalive's settled tab body). Kept apart from `ready` so it is
-//              a one-line config switch (to `#datahub[aria-busy="false"]` once f1-game #13930 lands).
+//              a one-line config change (datalive: #dh-panel not aria-busy, f1-game #13936, plus its settled tab body).
 //   open_timeout_ms: (hook.mjs) a floor for the Playwright timeouts of the screen's own recipe
 //              (waitForFunction / waitForSelector / selectOption / click) while it is the open
 //              screen: f1-game's recipes budget for f1-game's runners, not for two archive cells
