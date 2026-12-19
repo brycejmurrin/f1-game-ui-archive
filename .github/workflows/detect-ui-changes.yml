@@ -19,6 +19,10 @@ on:
         description: "Capture even when no UI-affecting file changed"
         type: boolean
         default: false
+      accept_gate:
+        description: "With force_capture: publish even if the publish sanity gate fails (#77)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -29,6 +33,10 @@ jobs:
     name: Compare live f1-game deploy with last archived snapshot
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+      actions: write   # dispatch pipeline-status.yml (latest/status.json shows the queued capture)
     # One detect at a time (the rolling issue is read-modify-write). GitHub keeps only
     # the newest pending job per group, so a burst of deploys collapses to its newest SHA.
     concurrency:
@@ -66,6 +74,14 @@ jobs:
         # opens a new issue only when none is open.
         run: node scripts/detect-ui-changes.mjs --issue detect-result.json
 
+      # latest/status.json: show agents the capture as queued now, not at the next 15-min sweep.
+      - name: Refresh the pipeline status
+        if: steps.detect.outputs.ui_changed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/pipeline-status.yml/dispatches" -f ref=main
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: detect-result
@@ -100,3 +116,4 @@ jobs:
     with:
       sha: ${{ needs.detect.outputs.deployed_sha }}
       force_capture: ${{ inputs.force_capture == true }}
+      accept_gate: ${{ inputs.accept_gate == true }}
