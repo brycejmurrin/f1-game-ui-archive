@@ -1,0 +1,197 @@
+{
+  "_doc": "Archive overlay on the flow-map edges derived from f1-game's SCREENS open() routes (scripts/capture/flow-edges.mjs applyOverrides, issue #75 section 6.4). Those routes enter many screens through test hooks (enterMonza, __apex.*, SurveyHud, hidden = false, SettingsNav.showDirect); `parents` names the screen a player really comes from and the control they use (entry ui: a tap; synthetic: the game moves on by itself, e.g. the race ends). The derived hook route is kept on the edge as testRoute. `edges` adds shortcut doors (not part of the tree), `back` adds back/close edges, `variants` folds screens that are one screen in another state into kind 'variant' edges off a base node, `labels` corrects catalog names. Sources: f1-game index.html ids, js/ui/title-menu.js DESTINATION_GROUPS + wireShortcuts, js/ui/experience.js wire('pm-*'), js/career/career-ui.js. Checked on every capture against the catalog: an unknown screen id fails the capture (exit 3); a trigger id missing from index.html is a warning (some controls are built at runtime).",
+  "parents": {
+    "loading": {
+      "from": "racesettings",
+      "trigger": "#rs-go",
+      "note": "START RACE shows the loading screen before lights out"
+    },
+    "hud": {
+      "from": "loading",
+      "trigger": "lights out",
+      "entry": "synthetic",
+      "text": "Race starts",
+      "note": "the catalog's hud is the survey HUD shell; the live HUD is the race the loading screen opens"
+    },
+    "pause": {
+      "from": "hud",
+      "trigger": "#pausebtn",
+      "text": "Pause"
+    },
+    "results": {
+      "from": "hud",
+      "trigger": "chequered flag",
+      "entry": "synthetic",
+      "text": "Finish the race"
+    },
+    "resultsseason": {
+      "from": "hud",
+      "trigger": "chequered flag",
+      "entry": "synthetic",
+      "text": "Finish a season race"
+    },
+    "settingspractice": {
+      "from": "pause",
+      "trigger": "#pm-practice",
+      "note": "js/ui/experience.js wire('pm-practice'); the catalog opens it with SettingsNav.showDirect from the title"
+    },
+    "settingsstrategy": {
+      "from": "pause",
+      "trigger": "#pm-strategy"
+    },
+    "settingsreview": {
+      "from": "pause",
+      "trigger": "#pm-review"
+    },
+    "photocontrols": {
+      "from": "pause",
+      "trigger": "#pm-photo",
+      "note": "the catalog route is identical to lightingtunerfly's"
+    },
+    "spotify": {
+      "from": "audioset",
+      "trigger": "#as-sp-open",
+      "note": "the catalog unhides #spotifypanel"
+    },
+    "careerhub": {
+      "from": "career",
+      "trigger": "text:Start a career here",
+      "note": "the catalog starts a career with __apex.career()"
+    },
+    "careeroffers": {
+      "from": "careerhub",
+      "trigger": "#cr-go",
+      "note": "offers replace GO RACING once a season has finished"
+    }
+  },
+  "edges": [
+    {
+      "from": "title",
+      "to": "settingsvisual",
+      "trigger": "#mb-visual",
+      "note": "title-menu.js wireShortcuts: SettingsNav.showDirect('visual')"
+    },
+    {
+      "from": "title",
+      "to": "settingsfiles",
+      "trigger": "#mb-saves",
+      "note": "title-menu.js wireShortcuts: SettingsNav.showDirect('files')"
+    },
+    {
+      "from": "pause",
+      "to": "settings",
+      "trigger": "#pm-settings"
+    },
+    {
+      "from": "pause",
+      "to": "howtoplay",
+      "trigger": "#pm-howto"
+    },
+    {
+      "from": "careerhub",
+      "to": "garage",
+      "trigger": "#cr-garage"
+    },
+    {
+      "from": "select",
+      "to": "garage",
+      "trigger": "#sel-car",
+      "text": "CHANGE CAR"
+    }
+  ],
+  "back": [
+    {
+      "from": "garage",
+      "to": "title",
+      "trigger": "#cs-done"
+    },
+    {
+      "from": "teampicker",
+      "to": "garageteam",
+      "trigger": "#tp-close"
+    },
+    {
+      "from": "select",
+      "to": "title",
+      "trigger": "#sel-back"
+    },
+    {
+      "from": "pause",
+      "to": "hud",
+      "trigger": "#pm-resume"
+    },
+    {
+      "from": "pause",
+      "to": "title",
+      "trigger": "#pm-quit"
+    },
+    {
+      "from": "careerhub",
+      "to": "title",
+      "trigger": "#cr-back"
+    },
+    {
+      "from": "results",
+      "to": "title",
+      "trigger": "#res-menu"
+    }
+  ],
+  "variants": {
+    "hud": [
+      {
+        "group": "steering",
+        "of": [
+          "hudtouch",
+          "hudbuttons",
+          "hudmanual"
+        ],
+        "triggers": {
+          "hudtouch": "#pm-steer-sel=touch",
+          "hudbuttons": "#pm-steer-sel=buttons",
+          "hudmanual": "#pm-gears-sel=manual"
+        },
+        "entry": "ui",
+        "note": "the live in-race HUD under each STEERING / GEARS setting (pause > settings > controls)"
+      },
+      {
+        "group": "mock",
+        "of": [
+          "hudmock-*"
+        ],
+        "entry": "synthetic",
+        "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens"
+      }
+    ],
+    "pause": [
+      {
+        "group": "survey",
+        "of": [
+          "hudpause"
+        ],
+        "entry": "hook",
+        "note": "the pause menu over the survey HUD (no race)"
+      }
+    ]
+  },
+  "labels": {
+    "customize": "My Team identity",
+    "hud": "Race HUD (survey shell)"
+  },
+  "texts": {
+    "_doc": "Labels for controls f1-game builds at runtime (not in index.html), used for tap-path breadcrumbs only. Keys are catalog steps as flow-edges.mjs reads them.",
+    "#sel-go": "RACE SETUP",
+    "#sel-preview-map": "CIRCUIT DETAIL",
+    "#sel-customise": "CUSTOMISE",
+    "#sel-car": "CHANGE CAR",
+    "#cs-customize": "MY TEAM",
+    "#cs-team-card": "Team card",
+    "#rs-duel-open": "DUEL",
+    "#rs-quali-sel=quali": "Session: QUALIFYING",
+    "pickCircuit": "pick a circuit",
+    "#pm-steer-sel=touch": "Steering: TOUCH",
+    "#pm-steer-sel=buttons": "Steering: BUTTONS",
+    "#pm-gears-sel=manual": "Gears: MANUAL",
+    "#photo-studio:not([hidden]) #ps-subject=circuit": "Subject: CIRCUIT",
+    "#pm-bench-open": "BENCHMARK"
+  }
+}

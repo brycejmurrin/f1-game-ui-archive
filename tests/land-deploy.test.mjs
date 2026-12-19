@@ -46,7 +46,8 @@ async function runLandDeploy(runs, changedSinceGood, { checkRunsAtTip = 1, ci = 
           return { data: { total_count: checkRunsAtTip, workflow_runs: [] } };
         }
         assert.equal(q.workflow_id, "deploy-pages.yml");
-        const hit = runs.filter((r) => (!q.status || r.conclusion === q.status || r.status === q.status));
+        const hit = runs.filter((r) => (!q.status || r.conclusion === q.status || r.status === q.status)
+          && (!q.head_sha || r.head_sha === q.head_sha));
         return { data: { workflow_runs: hit.slice(0, q.per_page || 30) } };
       },
       createWorkflowDispatch: async (q) => {
@@ -72,6 +73,10 @@ test("a FAILED deploy-pages run at the tip is not 'already deployed'", async () 
 test("a cancelled run at an older SHA is not the diff base", async () => {
   const d = await runLandDeploy([run("c".repeat(40), "cancelled"), run(GOOD, "success")], ["site/history.json"]);
   assert.equal(d.length, 1);
+});
+
+test("a deploy-pages run already queued or running at the tip (a LAND_TOKEN merge's push) is not doubled", async () => {
+  assert.deepEqual(await runLandDeploy([run(TIP), run(GOOD, "success")], ["site/index.html"]), []);
 });
 
 test("a successful run at the tip means nothing to do", async () => {

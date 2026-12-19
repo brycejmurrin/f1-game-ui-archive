@@ -36,7 +36,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
-import { loadCatalog, deriveEdges, restrictEdges, checkEdges } from "./flow-edges.mjs";
+import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edges.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -137,15 +137,12 @@ export function parseScreenList(listText) {
   return line.slice("screens:".length).split(",").map((s) => s.trim()).filter(Boolean);
 }
 
-/** Compare-site area for a screen id (labels come from f1-game's catalog; areas are archive-side). */
+/** Compare-site / flow-map area for a screen id: config/flow-areas.json rules, first match wins
+ *  (aligned with f1-game's title DESTINATION_GROUPS; build-flow-map.py reads the same file). */
+export const AREAS = JSON.parse(fs.readFileSync(path.join(ROOT, "config/flow-areas.json"), "utf8"));
 export function areaFor(id) {
-  if (/^(title|select|season-setup|loading)$/.test(id)) return "Main Menus";
-  if (/^career/.test(id)) return "Career";
-  if (/^(settings|advanced|audioset|customize|spotify)/.test(id)) return "Settings";
-  if (/^(garage|photo|livery|lightingtuner|cameratuner|flybyeditor)/.test(id)) return "Garage & Studio";
-  if (/^(data|howtoplay|learn|trackdesigner|bench)/.test(id)) return "Data, Learn & Extras";
-  if (/^(hud|pause|results|quali|standings|trackdetail)/.test(id)) return "In-Race / Post-Race";
-  return "Mode Flows";
+  for (const [re, area] of AREAS.rules) if (new RegExp(re).test(id)) return area;
+  return AREAS.default;
 }
 
 /** Map layout-audit gallery manifest cells to archive slots. With `screens`, every
@@ -330,17 +327,22 @@ async function main() {
   const hudRuns = cfg.hud ? planHud(cfg.hud, { profiles: o.profiles, forms: o.forms }) : [];
   if (cfg.hud) bad.push(...checkHudContract(o.f1Game, cfg.hud, hudRuns, checkContract));
   // Flow-map edges come from the catalog's own open() routes (scripts/capture/flow-edges.mjs).
-  let flowEdges;
+  // config/flow-overrides.json fixes hook-reached parents and adds shortcut/back/variant edges;
+  // it is checked against this SHA's catalog here, so a stale override fails the capture.
+  let graph;
   try {
     const catalog = await loadCatalog(o.f1Game, fs);
-    flowEdges = deriveEdges(catalog);
-    bad.push(...checkEdges(flowEdges, catalog.length, cfg.tool_contract?.flow_edges));
+    const rule = cfg.tool_contract?.flow_edges || {};
+    const overrides = rule.overrides ? loadOverrides(path.resolve(ROOT, rule.overrides), fs) : null;
+    graph = flowGraph({ catalog, f1Game: o.f1Game, fs, overrides, extraIds: cfg.hud ? hudScreenIds(cfg.hud) : [], rule });
+    bad.push(...graph.errors);
+    for (const w of graph.warnings) console.error(`warning: ${w}`);
   } catch (e) { bad.push(`flow-map edges: ${e.message}`); }
   if (bad.length) {
     console.error(`f1-game tool contract changed:\n  - ${bad.join("\n  - ")}`);
     process.exit(3);
   }
-  console.error(`tool contract ok (${flowEdges.length} flow-map edges)`);
+  console.error(`tool contract ok (${graph.edges.length} flow-map edges, ${graph.ghosts.length} uncaptured title doors)`);
   if (o.contractOnly) return;
   if (!o.out) throw new Error("--out is required");
 
@@ -481,9 +483,13 @@ async function main() {
     build: manifest.build ?? null,
     backend: "three WebGL2 (headless Chromium, software GL)",
     settingsSource: "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
-    nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || []),
+    nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || [])
+      .map((n) => ({ ...n, ...(graph.nodes[n.id] || {}) })),
     // Every catalog screen of this snapshot: publish.py adds the reused ones back as nodes.
-    edges: restrictEdges(flowEdges, universe),
+    edges: restrictEdges(graph.edges, [...universe, ...hudIds]),
+    // Title doors with no catalog screen (drawn as "not captured"; not nodes, so node counts keep meaning shots).
+    ghosts: graph.ghosts,
+    nodeMeta: graph.nodes,
   };
   fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flow, null, 1));
   const summary = {
