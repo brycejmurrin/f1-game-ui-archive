@@ -26,7 +26,8 @@ test("chunk: ceil(n/size) batches, sizes within one of each other, order kept", 
 test("every planned screen is shot exactly once per form, the HUD once per form in its own batch", () => {
   const fs3 = ["landscape", "desktop", "portrait"];
   const m = buildMatrix({ shoot: ids(63), hud: true, forms: fs3, size: 12 });
-  assert.equal(m.batches, 7);
+  assert.deepEqual(m.per_form, { landscape: 6, desktop: 6, portrait: 6 });
+  assert.equal(m.batches, 18);
   assert.equal(m.matrix.include.length, 21);
   for (const f of fs3) {
     const jobs = m.matrix.include.filter((j) => j.form === f);
@@ -168,15 +169,16 @@ test("balance: unknown screens cost the median; no records at all falls back to 
   assert.equal(balance(["a", "b"], 5, { a: 1, b: 2 }).batches.length, 2, "never more batches than screens");
 });
 
-test("buildMatrix with seconds: same batch count and coverage as by count, the slow screens split apart", () => {
+test("buildMatrix with seconds: at most the count plan's batches, same coverage, the slow screens split apart", () => {
   const seconds = Object.fromEntries(ids(63).map((id, i) => [id, i < 3 ? 120 : 5]));
   const m = buildMatrix({ shoot: ids(63), hud: true, forms: ["landscape"], size: 12, seconds });
-  assert.equal(m.batches, 7);
+  assert.equal(m.per_form.landscape, 6, "660 s over 6 batches: each at the 120 s floor of one slow screen");
   assert.equal(m.balance, "time");
   const shot = m.matrix.include.filter((j) => j.batch !== "hud").map((j) => j.screens.split(","));
   assert.deepEqual(shot.flat().sort(), ids(63).sort());
   assert.ok(shot.every((b) => b.filter((id) => seconds[id] === 120).length <= 1), "one slow screen per batch");
-  assert.ok(Math.max(...m.est_seconds) - Math.min(...m.est_seconds) <= 120);
+  assert.ok(Math.max(...m.est_seconds.landscape) - Math.min(...m.est_seconds.landscape) <= 120);
+  assert.equal(m.est_makespan, Math.max(...m.est_seconds.landscape));
 });
 
 test("the CLI balances on --shot-times and falls back to counts without it", () => {
@@ -216,4 +218,56 @@ test("HUD split (#77): one job per form x HUD profile with --profiles; forms wit
   assert.deepEqual(only.matrix.include.map((j) => `${j.form}-${j.batch}`), ["landscape-hud-default", "landscape-hud-bryce", "portrait-none"]);
   // the real config: bryce and default HUD cells on landscape and desktop, none on portrait
   assert.deepEqual(hudProfiles(CFG), { landscape: ["default", "bryce"], desktop: ["default", "bryce"], portrait: [] });
+});
+
+test("per-form plan (#77): each form LPT-balanced on its own costs, batches to the slowest form within the job budget", async () => {
+  const { allocate } = await import("../scripts/capture/batches.mjs");
+  const all = ids(20);
+  const formSeconds = {
+    desktop: Object.fromEntries(all.map((id, i) => [id, i < 4 ? 100 : 20])), // 720 s
+    landscape: Object.fromEntries(all.map((id) => [id, 10])), // 200 s
+  };
+  const m = buildMatrix({ shoot: all, hud: false, forms: ["landscape", "desktop"], formSeconds, budget: 8, overhead: 10 });
+  assert.deepEqual(m.per_form, { landscape: 2, desktop: 6 });
+  assert.equal(m.matrix.include.length, 8, "the budget");
+  for (const f of ["landscape", "desktop"]) {
+    const shot = m.matrix.include.filter((j) => j.form === f).flatMap((j) => j.screens.split(","));
+    assert.deepEqual(shot.sort(), [...all].sort(), `${f}: every screen once`);
+  }
+  assert.ok(Math.max(...m.est_seconds.desktop) <= 140 && Math.max(...m.est_seconds.landscape) <= 100);
+  assert.equal(m.est_makespan, 10 + Math.max(...Object.values(m.est_seconds).flat()));
+  // no batch is spent below the floor (overhead + the slowest screen): desktop can't beat 110 s
+  assert.deepEqual(allocate({ ids: all, forms: ["desktop"], cost: formSeconds, budget: 50, overhead: 10 }), { desktop: 8 });
+  // the target stops it early
+  assert.deepEqual(allocate({ ids: all, forms: ["landscape"], cost: formSeconds, budget: 50, target: 110 }), { landscape: 2 });
+  // a form without its own record uses the slowest-form seconds, then the median
+  const mixed = buildMatrix({ shoot: all, hud: false, forms: ["landscape", "portrait"], formSeconds, seconds: Object.fromEntries(all.map((id) => [id, id === "s0" ? 500 : 10])), budget: 4 });
+  assert.equal(mixed.balance, "time");
+  assert.ok(mixed.matrix.include.filter((j) => j.form === "portrait").some((j) => j.screens === "s0"), "portrait's s0 (500 s) gets a job of its own");
+  assert.deepEqual(buildMatrix({ shoot: all, hud: false, forms: ["landscape"], formSeconds, budget: 8 }), buildMatrix({ shoot: all, hud: false, forms: ["landscape"], formSeconds, budget: 8 }), "deterministic");
+});
+
+test("real costs (run 50506895747): per-form plan within 28 jobs, slowest job at the floor, far below the shared split", async () => {
+  const { balance } = await import("../scripts/capture/batches.mjs");
+  const { secondsOf, formSecondsOf } = await import("../scripts/capture/shot-times.mjs");
+  const doc = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/shot-times-run-50506895747.json"), "utf8"));
+  const fsec = formSecondsOf(doc);
+  const shoot = Object.keys(doc.screens);
+  assert.equal(shoot.length, 86);
+  const b = CFG.batch;
+  const m = buildMatrix({ shoot, hud: true, forms: forms(CFG), seconds: secondsOf(doc), formSeconds: fsec, hudProfiles: hudProfiles(CFG),
+    budget: b.max_jobs, target: b.target_seconds, overhead: b.overhead_seconds });
+  assert.ok(m.parts.length <= b.max_jobs, `${m.parts.length} jobs`);
+  assert.ok(m.per_form.desktop > m.per_form.landscape, JSON.stringify(m.per_form));
+  for (const f of forms(CFG)) {
+    const shot = m.matrix.include.filter((j) => j.form === f && j.screens !== "hudmock").flatMap((j) => j.screens.split(","));
+    assert.deepEqual(shot.sort(), [...shoot].sort());
+  }
+  const floor = b.overhead_seconds + Math.max(...Object.values(fsec).flatMap((x) => Object.values(x)));
+  assert.ok(m.est_makespan <= Math.round(floor) + 1, `est ${m.est_makespan} s vs floor ${floor} s`);
+  // the plan main ran: 8 batches shared by every form, balanced on the slowest form
+  const shared = balance(shoot, Math.ceil(shoot.length / b.screens), secondsOf(doc)).batches;
+  const span = (f, batch) => b.overhead_seconds + batch.reduce((a, id) => a + fsec[f][id], 0);
+  const sharedSpan = Math.max(...forms(CFG).flatMap((f) => shared.map((x) => span(f, x))));
+  assert.ok(m.est_makespan < 0.8 * sharedSpan, `${m.est_makespan} vs shared ${Math.round(sharedSpan)}`);
 });

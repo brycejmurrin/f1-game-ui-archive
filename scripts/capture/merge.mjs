@@ -18,7 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mergeExtra } from "./extra-screens.mjs";
-import { mergeParts, updateState } from "./shot-times.mjs";
+import { mergeParts, formParts, updateState } from "./shot-times.mjs";
 import { hudProfiles } from "./batches.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -63,6 +63,8 @@ export function mergeSummaries(parts) {
     extra_screens: mergeExtra(parts.map((p) => p.extra_screens ?? null)),
     // Per screen: the slowest form's seconds (shot-times.mjs), for time-balanced batches.
     screen_seconds: mergeParts(parts.map((p) => p.screen_seconds)),
+    // Per form (the forms' costs differ ~2x on 3D screens): what batches.mjs balances each form's jobs on.
+    form_seconds: formParts(parts),
     parts: Object.fromEntries(parts.map((p, i) => [p._part || p._form || String(i), { seconds: p.seconds || 0, hud_seconds: p.hud?.seconds ?? null, shots: p.shots || 0 }])),
   };
 }
@@ -196,12 +198,19 @@ function copyTree(src, dst) {
 /** The next state/shot-times.json: the recorded per-screen seconds updated with this run's. */
 export function shotTimesDoc(prev, summary) {
   return {
-    _doc: "Per-screen shoot seconds (slowest form, slowest viewport) from the latest captures that shot each screen; "
-      + "batches.mjs balances shoot jobs on them (LPT). boot: the value includes a page boot (the screen was first in its batch). "
-      + "Written by scripts/capture/merge.mjs, committed by publish.py.",
+    _doc: "Per-screen shoot seconds (slowest viewport) from the latest captures that shot each screen; batches.mjs balances "
+      + "each form's shoot jobs on them (LPT). forms.<form>.h: the last measurements on that form, page boot taken out "
+      + "(shot-times.mjs BOOT_S); forms.<form>.s: their median; s: the slowest form. A legacy { s, boot } record has no "
+      + "per-form data yet. Written by scripts/capture/merge.mjs, committed by publish.py.",
     sha: summary.sha ?? null,
-    screens: updateState(prev && prev.screens, summary.screen_seconds),
+    screens: updateState(prev && prev.screens, summary.form_seconds || {}),
   };
+}
+
+/** state/shot-times.json text: one line per screen, so each capture's commit diffs screen by screen. */
+export function formatShotTimes(doc) {
+  const screens = Object.entries(doc.screens || {}).map(([id, v]) => `  ${JSON.stringify(id)}: ${JSON.stringify(v)}`);
+  return `{\n "_doc": ${JSON.stringify(doc._doc)},\n "sha": ${JSON.stringify(doc.sha)},\n "screens": {\n${screens.join(",\n")}\n }\n}\n`;
 }
 
 function main(argv) {
@@ -255,7 +264,7 @@ function main(argv) {
   fs.writeFileSync(path.join(out, "ui-flow-map.json"), JSON.stringify(mergeFlows(flows), null, 1));
   if (!allowPartial && Object.keys(summary.screen_seconds).length) {
     const prev = readJson(timesState);
-    fs.writeFileSync(path.join(out, "shot-times.json"), JSON.stringify(shotTimesDoc(prev, summary), null, 1) + "\n");
+    fs.writeFileSync(path.join(out, "shot-times.json"), formatShotTimes(shotTimesDoc(prev, summary)));
   }
   const lint = mergeLint(lints, unlinted);
   if (lint) fs.writeFileSync(path.join(out, "lint.json"), JSON.stringify(lint));
