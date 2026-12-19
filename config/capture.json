@@ -42,7 +42,7 @@
   ],
   "screens": "all",
   "hud": {
-    "_doc": "Race HUD from f1-game tools/shot/hud-mock.mjs (scripts/capture/hud.mjs): 3D canvases hidden, rAF held, mocked widgets on black, so deterministic by construction. Shot as images/<profile>/<form>/hudmock-<set>-<cam>.png at DPR 1. Selected by screens=all or the pseudo-screen 'hudmock' in --screens. owner_profiles: profile -> bryce-phone window whose live settings export the hook seeds (hud-mock has no profile flag).",
+    "_doc": "Race HUD MOCK from f1-game tools/shot/hud-mock.mjs (scripts/capture/hud.mjs): no race, by construction: 3D canvases hidden, rAF held, mocked widgets on black, so deterministic. Labelled 'Race HUD mock (no race, on black)' in the flow map and compare site; it is NOT an in-race shot. The HUD over a real race is the gallery's live-race screens (hudtouch, hudbuttons, hudmanual, pause; see in_race). Shot as images/<profile>/<form>/hudmock-<set>-<cam>.png at DPR 1. Selected by screens=all or the pseudo-screen 'hudmock' in --screens. owner_profiles: profile -> bryce-phone window whose live settings export the hook seeds (hud-mock has no profile flag).",
     "sets": [
       "shipped",
       "all-on"
@@ -78,6 +78,23 @@
     ],
     "owner_profiles": {
       "bryce": "standalone"
+    },
+    "in_race": {
+      "_doc": "The gallery's live-race HUD screens (#74). f1-game's gallery boots with render() off and #game hidden, so these were shot over black or a stale garage frame. For a screen whose layout-audit root is in `roots` and that runs over a live race, hook.mjs calls hud.mjs prepareRaceHud right before layout-audit measures it: the sim is frozen with the player at lap fraction `frac`, `speed` m/s and `lateral` m and the game camera snapped; one real track frame is rendered (render on, two frames, the soft-GL present within present_timeout_ms, render off; measured locally: the first live-race screen of a page 10-15 s (SwiftShader warm-up), later ones 1.6-4.9 s); the #game canvas is sampled and a frame with mean max(r,g,b) < lit.min_mean or a near-black share > lit.max_dark is re-rendered until lit or lit.wait_ms is spent (measured: every cell lit on its first frame, 9-1228 ms after it). Recorded per cell in capture.json shot_state[].race_hud { pose, scene, frame: { lit, mean, dark, render_ms, waited_ms, renders } }; all undone at the next screen start. SwiftShader frames still differ slightly run to run (camera settle, sky time), so these screens stay in 'unstable'; hudmock is the deterministic HUD record. Inert on screens with no live race (hud, hudpause: SurveyHud, no race by design) and in the hud-mock run.",
+      "enabled": true,
+      "roots": [
+        "#hud",
+        "#pausemenu"
+      ],
+      "frac": 0.2,
+      "speed": 45,
+      "lateral": 0,
+      "present_timeout_ms": 30000,
+      "lit": {
+        "min_mean": 24,
+        "max_dark": 0.7,
+        "wait_ms": 20000
+      }
     },
     "tool_contract": {
       "files": [
@@ -116,10 +133,10 @@
     "garage": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "garagewheels": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "hud": "3D canvas under the DOM renders differently run to run on software GL: 13.8% of pixels on bryce/landscape in the 2026-12-18 same-SHA double capture of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
-    "hudbuttons": "3D canvas under the DOM renders differently run to run on software GL: 1.13% on default/desktop in the 2026-12-18 same-SHA double capture of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
-    "hudlive": "archive recipe screen (config/extra-screens.json): a real race started through RACE SETUP > START, on whatever circuit the select screen stages, shot right after lights out; the field's positions and timing depend on runner speed. Captured, not used for pixel change detection",
-    "hudmanual": "a live race under the HUD: f1-game's recipe starts monza, calls __apex.go() and waits a wall-clock 600 ms, so how far the field drives depends on runner speed. Same-SHA double captures of b3bb255 on CI: 0.83% default/desktop (d8af424), 2.39% default/landscape (6380a70), 0.86% default/desktop (5ba533f); 0.03% locally. Kept in selftest.screens so a skipped race start still fails the run; the deterministic race-HUD record is hudmock-<set>-<cam>",
-    "hudtouch": "3D canvas under the DOM renders differently run to run on software GL: 1.03% on default/desktop in one of two 2026-12-18 same-SHA double captures of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
+    "hudbuttons": "a live race under the HUD (#74): frozen at a fixed pose (config hud.in_race) over one real SwiftShader track frame, which differs run to run (camera settle, sky time; 0.2-6.3% in the 2026-12-19 same-SHA double captures of 821d4d3 (local)); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
+    "hudmanual": "a live race under the HUD (#74): the sim is now frozen at a fixed pose (config hud.in_race) and one real track frame is rendered behind the HUD, so the HUD readouts are the same every run, but the SwiftShader frame is not (camera settle, sky time): 0.1-12.9% in two 2026-12-19 same-SHA double captures of b3bb255 (local). Kept in selftest.screens so a skipped race start still fails the run; the deterministic race-HUD record is hudmock-<set>-<cam>",
+    "hudtouch": "a live race under the HUD (#74): frozen at a fixed pose (config hud.in_race) over one real SwiftShader track frame, which differs run to run (camera settle, sky time; 1.8-8.9% in the 2026-12-19 same-SHA double captures of 821d4d3 (local)); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
+    "hudlive": "archive recipe screen (config/extra-screens.json): a real race started through RACE SETUP > START on whatever circuit the select screen stages. Posed like the other live-race HUD screens (config hud.in_race: frozen sim, one real SwiftShader track frame), so the HUD readouts repeat but the 3D frame differs run to run. Captured, not used for pixel change detection",
     "lightingtuner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "lightingtunerfly": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "pause": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
