@@ -19,6 +19,14 @@ Built only from data the snapshot already has (no images are copied):
 Image identity and size are read from the stored webp (sha256 = content-addressed file name).
 
 Writes ONLY under <site>/latest/: index.json, screens/ and ui-rules.json (all regenerated, gitignored).
+write_latest_aliases() (called by build-archive-index.py) adds the stable page aliases latest/<page>/index.html
+(LATEST_PAGES: changes, lint, compare, flow-map, review, digest): redirect stubs to the newest snapshot's pages,
+which keep ?query and #hash. They are listed in index.json as latest_pages.
+
+Candidates (#77): write_candidates() writes site/candidates/<id>/index.json (+ screens/<id>.json) for every
+candidate capture (capture-candidate.mjs --publish), in the same apex-ui-latest/1 schema plus kind "candidate"
+and a `candidate` block (ref, sha, dirty, base_snapshot). latest/apex-shot.mjs --candidate <id> reads it.
+It runs wherever the landing pages are rebuilt, so deploy-pages.yml builds it after a candidate push.
 ui-rules.json is the detector's UI path rules (config/ui-paths.json + config/dom-owners.json), so
 latest/apex-shot.mjs can tell whether an f1-game commit changed UI since the archived one.
 
@@ -44,6 +52,17 @@ PROFILES = ["default", "bryce"]
 FORMS = ["portrait", "landscape", "desktop"]
 CELL_KEYS = [f"{p}/{f}" for p in PROFILES for f in FORMS]
 HUD_PREFIX = "hudmock-"
+# Stable /latest/<name>/ aliases: (name, path in the snapshot, what it is). The path is resolved per snapshot
+# by build-archive-index.py (compare/ and the flow-map html come from meta.json); a page the snapshot lacks
+# still gets a stub (to the gallery), so the URL never 404s.
+LATEST_PAGES = [
+    ("changes", "changes/", "what changed since the previous snapshot (cells, wipe/heatmap)"),
+    ("lint", "lint/", "UI lint findings"),
+    ("compare", "compare/", "Default vs Bryce compare catalog"),
+    ("flow-map", "flow-map/ui-flow-map.html", "interactive UI flow map"),
+    ("review", "review/", "phone review page"),
+    ("digest", "digest/", "screen-level change digest and contact sheets"),
+]
 
 
 def webp_size(path):
@@ -155,13 +174,18 @@ def _url(rel):
     return PAGES + rel if rel else None
 
 
-def build_manifest(site, meta, prev_id=None):
-    """The manifest dict for one snapshot (meta from build-archive-index.load_snapshots)."""
+def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None):
+    """The manifest dict for one snapshot (meta from build-archive-index.load_snapshots).
+
+    kind "candidate": meta is site/candidates/<id>/meta.json (load_candidates); URLs point under candidates/<id>/."""
     site = Path(site)
     sid = meta["_dir"]
     sdir = meta["_path"]
+    cand = kind == "candidate"
+    rel_snap = f"candidates/{sid}/" if cand else f"snapshots/{sid}/"
+    out_rel = rel_snap if cand else "latest/"
     data = screen_history.load_compare(meta) or {}
-    images = screen_history.snapshot_images(site, meta, data, {})
+    images = screen_history.snapshot_images(site, meta, data, {}, base=rel_snap.rstrip("/") if cand else None)
     digest = _load_json(sdir / "digest" / "digest.json")
     changes = _load_json(sdir / "changes" / "changes.json")
     flow = _load_json(sdir / ((meta.get("flow_map") or {}).get("json") or "flow-map/ui-flow-map.json"))
@@ -203,7 +227,8 @@ def build_manifest(site, meta, prev_id=None):
             "width": wh[0] if wh else None,
             "height": wh[1] if wh else None,
             "sha256": h,
-            "changed_since_previous": changed.get((s, im["cell"]), True if not has_prev else None),
+            # A candidate without a digest has no measured baseline diff: unknown (null), not "all changed".
+            "changed_since_previous": changed.get((s, im["cell"]), None if (has_prev or cand) else True),
         }
         d = doms.get((s, im["cell"])) or {}
         cell["dom_url"] = _url(d.get("path"))
@@ -211,6 +236,8 @@ def build_manifest(site, meta, prev_id=None):
         cell["dom_nodes"] = d.get("nodes")
         screens[s]["cells"][im["cell"]] = cell
 
+    shot_cells = {f"{c.get('profile')}/{c.get('form')}" for c in ((meta.get("capture") or {}).get("cells") or [])
+                  if isinstance(c, dict)}
     skipped = list(((meta.get("capture") or {}).get("skipped")) or [])
     if digest:
         for c in digest.get("cells_not_captured") or []:
@@ -221,6 +248,8 @@ def build_manifest(site, meta, prev_id=None):
         e = screens[s]
         hud = s.startswith(HUD_PREFIX)
         exp = expected_cells(cfg, hud)
+        if cand and shot_cells:
+            exp = [c for c in exp if c in shot_cells]  # --cells narrowed the candidate capture
         e["cells"] = {k: e["cells"][k] for k in sorted(e["cells"], key=lambda k: (CELL_KEYS.index(k) if k in CELL_KEYS else 99, k))}
         missing = [c for c in exp if c not in e["cells"] and c not in e["not_applicable"]]
         if missing:
@@ -235,14 +264,17 @@ def build_manifest(site, meta, prev_id=None):
         else:
             out_screens.append(e)
     for e in out_screens + out_hud:
-        e["json_url"] = _url(f"latest/screens/{e['id']}.json")
+        e["json_url"] = _url(f"{out_rel}screens/{e['id']}.json")
 
     sha = meta.get("sha", "")
-    rel_snap = f"snapshots/{sid}/"
+    cmeta = meta.get("candidate") or {}
     return {
         "schema": SCHEMA,
+        "kind": kind,
         "snapshot": sid,
-        "previous_snapshot": prev_id or (digest or {}).get("previous"),
+        "previous_snapshot": (cmeta.get("base_snapshot") if cand else None) or prev_id or (digest or {}).get("previous"),
+        **({"candidate": {k: cmeta.get(k) for k in ("ref", "sha", "dirty", "base_snapshot", "base_sha", "screen_selection")}}
+           if cand else {}),
         "sha": {"full": sha, "short": meta.get("short_sha") or sha[:10]},
         "source_repo": meta.get("source_repo", "brycejmurrin/f1-game"),
         "commit_subject": meta.get("commit_subject"),
@@ -251,7 +283,7 @@ def build_manifest(site, meta, prev_id=None):
         "commit_date": {"utc": meta.get("commit_date_utc"), "pt": meta.get("commit_date_pt")},
         "live_url": meta.get("live_url", "https://brycejmurrin.github.io/f1-game/"),
         "catalog_url": _url(rel_snap + (meta.get("compare") or {}).get("path", "compare/")),
-        "manifest_url": _url("latest/index.json"),
+        "manifest_url": _url(f"{out_rel}index.json"),
         "agents_url": _url("latest/AGENTS.md"),
         "digest_url": _url(rel_snap + "digest/digest.json") if digest else None,
         "changes_url": _url(rel_snap + "changes/changes.json") if changes else None,
@@ -274,10 +306,83 @@ def build_manifest(site, meta, prev_id=None):
         "aliases": {k: {**v, "pct": {c: x.get("pct") for c, x in ((measured.get(k) or {}).get("cells") or {}).items()} or None}
                     for k, v in sorted(al.items())},
         "all_screens_url": _url(rel_snap + "digest/all.html") if (sdir / "digest" / "all.html").is_file() else None,
+        # Stable aliases of this snapshot's pages (latest only): {name: url or null when the snapshot lacks it}.
+        "latest_pages": None if cand else {n: (_url(f"latest/{n}/") if (latest_pages or {}).get(n) else None)
+                                           for n, _, _ in LATEST_PAGES},
     }
 
 
-def write(site, snaps, out=None):
+def _write_screens(out, m):
+    sdir = out / "screens"
+    if sdir.is_dir():
+        shutil.rmtree(sdir)
+    sdir.mkdir(parents=True)
+    head = {k: m[k] for k in ("schema", "kind", "snapshot", "sha", "captured_at", "live_url", "catalog_url", "manifest_url")}
+    for e in m["screens"] + m["hud"]:
+        (sdir / f"{e['id']}.json").write_text(json.dumps({**head, "screen": e}, indent=1) + "\n", encoding="utf-8")
+    (out / "index.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+
+
+def alias_html(target, name, note=""):
+    """A redirect stub for latest/<name>/: JS keeps ?query and #hash; meta refresh when JS is off."""
+    t = json.dumps(target)
+    esc = target.replace("&", "&amp;").replace('"', "&quot;").replace("<", "&lt;")
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Latest Apex UI: {name}</title>
+<script>location.replace({t} + location.search + location.hash);</script>
+<noscript><meta http-equiv="refresh" content="0; url={esc}"></noscript>
+</head>
+<body><p>{note}Latest {name}: <a href="{esc}">{esc}</a></p></body></html>
+"""
+
+
+def write_latest_aliases(site, meta, pages):
+    """Write <site>/latest/<name>/index.html for every LATEST_PAGES name.
+
+    pages: {name: path inside the newest snapshot, or None when it lacks that page}. Returns {name: target}."""
+    site = Path(site)
+    out = {}
+    for name, _, what in LATEST_PAGES:
+        d = site / "latest" / name
+        if d.is_dir():
+            shutil.rmtree(d)
+        d.mkdir(parents=True)
+        rel = (pages or {}).get(name) if meta else None
+        target = f"../../snapshots/{meta['_dir']}/{rel}" if rel else "../gallery/"
+        note = "" if rel else f"The newest snapshot has no {what}. "
+        (d / "index.html").write_text(alias_html(target, name, note), encoding="utf-8")
+        out[name] = target
+    return out
+
+
+def load_candidates(site):
+    """[meta] of site/candidates/<id>/meta.json, with _dir/_path set like build-archive-index.load_snapshots."""
+    out = []
+    root = Path(site) / "candidates"
+    for mp in sorted(root.glob("*/meta.json")) if root.is_dir() else []:
+        meta = _load_json(mp)
+        if not isinstance(meta, dict):
+            continue
+        meta["_id"] = meta["_dir"] = mp.parent.name
+        meta["_path"] = mp.parent
+        out.append(meta)
+    return out
+
+
+def write_candidates(site):
+    """Write site/candidates/<id>/index.json + screens/ for every candidate. Returns [id]."""
+    ids = []
+    for meta in load_candidates(site):
+        m = build_manifest(site, meta, kind="candidate")
+        _write_screens(meta["_path"], m)
+        ids.append(meta["_dir"])
+    return ids
+
+
+def write(site, snaps, out=None, latest_pages=None):
     """Write <out or site/latest>/index.json and screens/<id>.json for snaps[0]. Returns the manifest."""
     site = Path(site)
     out = Path(out) if out else site / "latest"
@@ -289,12 +394,8 @@ def write(site, snaps, out=None):
     if not snaps:
         (out / "index.json").write_text(json.dumps({"schema": SCHEMA, "snapshot": None, "screens": [], "hud": []}) + "\n")
         return None
-    m = build_manifest(site, snaps[0], snaps[1]["_dir"] if len(snaps) > 1 else None)
-    sdir.mkdir()
-    head = {k: m[k] for k in ("schema", "snapshot", "sha", "captured_at", "live_url", "catalog_url", "manifest_url")}
-    for e in m["screens"] + m["hud"]:
-        (sdir / f"{e['id']}.json").write_text(json.dumps({**head, "screen": e}, indent=1) + "\n", encoding="utf-8")
-    (out / "index.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+    m = build_manifest(site, snaps[0], snaps[1]["_dir"] if len(snaps) > 1 else None, latest_pages=latest_pages)
+    _write_screens(out, m)
     return m
 
 
@@ -307,7 +408,11 @@ def main():
     spec = importlib.util.spec_from_file_location("bai", Path(__file__).resolve().parent / "build-archive-index.py")
     bai = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(bai)
-    m = write(a.site, bai.load_snapshots(Path(a.site) / "snapshots"), a.out)
+    snaps = bai.load_snapshots(Path(a.site) / "snapshots")
+    m = write(a.site, snaps, a.out, bai.latest_page_paths(snaps[0]) if snaps else None)
+    cands = write_candidates(a.site)
+    if cands:
+        print(f"candidate manifests: {', '.join(cands)}")
     print(f"agent manifest: {m['snapshot']} {m['counts']}" if m else "agent manifest: no snapshots")
 
 

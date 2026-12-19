@@ -232,12 +232,14 @@ test("landing page links the flow-map WebP when a snapshot has one, else the PNG
   const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
   assert.match(index, /2026-12-19-cccccccccc\/flow-map\/ui-flow-map\.webp">Flow map image/);
   assert.doesNotMatch(index, /2026-12-19-cccccccccc\/flow-map\/ui-flow-map\.png/);
-  assert.match(index, /2026-12-18-dddddddddd\/flow-map\/ui-flow-map\.png">Flow image/, "older snapshot without a WebP keeps its PNG link");
+  // #77: the landing page has no history list (one snapshot is kept); history.json still has the older one.
+  assert.doesNotMatch(index, /2026-12-18-dddddddddd/);
   const hist = JSON.parse(fs.readFileSync(path.join(site, "history.json"), "utf8"));
   const byId = Object.fromEntries(hist.snapshots.map((s) => [s.snapshot_id, s]));
   assert.equal(byId["2026-12-19-cccccccccc"].paths.flow_map_webp, "snapshots/2026-12-19-cccccccccc/flow-map/ui-flow-map.webp");
   assert.equal(byId["2026-12-19-cccccccccc"].paths.flow_map_png, "snapshots/2026-12-19-cccccccccc/flow-map/ui-flow-map.png");
   assert.equal(byId["2026-12-18-dddddddddd"].paths.flow_map_webp, null);
+  assert.equal(byId["2026-12-18-dddddddddd"].paths.flow_map_png, "snapshots/2026-12-18-dddddddddd/flow-map/ui-flow-map.png", "older snapshot without a WebP keeps its PNG");
 });
 
 test("compare header shows real Pacific time with the DST-correct zone abbreviation", () => {

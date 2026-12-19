@@ -68,3 +68,30 @@ function fixtureSite() {
   }
   return { site, hashes };
 }
+
+export /** A candidate capture (capture-candidate.mjs --publish layout) in <site>/candidates/<id>/: title only,
+ * bryce/landscape + bryce/desktop shot, images in the candidate's own asset store. Returns the image hashes. */
+function addCandidate(site, id = "20261219-0102-cccccccccc-pr13801", { sha: commit = "c".repeat(40) } = {}) {
+  const dir = path.join(site, "candidates", id);
+  fs.mkdirSync(path.join(dir, "compare"), { recursive: true });
+  fs.mkdirSync(path.join(dir, "assets"), { recursive: true });
+  const hashes = {};
+  const put = (buf) => { const h = sha(buf); fs.writeFileSync(path.join(dir, "assets", h + ".webp"), buf); return { rel: "../assets/" + h + ".webp", h }; };
+  const pairs = [];
+  for (const vp of ["landscape", "desktop"]) {
+    const f = put(webp(2556, 1179, `cand-title-${vp}`));
+    hashes[`title|bryce/${vp}`] = f.h;
+    pairs.push({ id: `title__${vp}`, screen: "title", viewport: vp, label: "TITLE", area: "Main Menus", single: "bryce", img: { bryce: f.rel }, src: { bryce: f.rel } });
+  }
+  fs.writeFileSync(path.join(dir, "compare", "index.html"),
+    `<html><script id="apex-data" type="application/json">${JSON.stringify({ pairs, singles: [], generatedAt: "2026-12-19T11:00:00+00:00" })}</script></html>`);
+  fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify({
+    snapshot_id: id, sha: commit, short_sha: commit.slice(0, 10), captured_at_pt: "Sat Dec 19, 2026, 3:00 AM PT",
+    compare: { path: "compare/", asset_store: "assets/" },
+    capture: { skipped: [], cells: [{ profile: "bryce", form: "landscape" }, { profile: "bryce", form: "desktop" }] },
+    candidate: { ref: "#13801", sha: commit, dirty: false, base_snapshot: "2026-12-19-bbbbbbbbbb", base_sha: "b".repeat(40),
+      changed_files: ["css/menu.css"], screen_selection: { spec: "changed", mode: "changed", screens: ["title"] } },
+  }));
+  fs.writeFileSync(path.join(site, "candidates", "index.json"), JSON.stringify([{ id, ref: "#13801", sha: commit, path: `${id}/` }]));
+  return { id, dir, hashes };
+}

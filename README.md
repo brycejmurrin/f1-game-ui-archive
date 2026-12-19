@@ -38,13 +38,15 @@ scripts/capture/              capture.mjs (shoot), hook.mjs, extra-screens.mjs (
 config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
 config/extra-screens.json     Archive recipe screens f1-game's catalog never shoots (UI clicks from a catalog screen)
 site/                         What GitHub Pages serves
-  index.html                  Landing page: latest snapshot + snapshot history
+  index.html                  Landing page: latest snapshot (one is kept, so no history list)
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the screenshot gallery (latest/gallery/)
   latest/gallery/index.html   Phone-first screenshot gallery of the newest snapshot (scripts/gallery.py; deep links
                               #<screen>/<portrait|landscape|desktop>/<default|bryce|both>)
   latest/index.json etc.      Agent manifest (scripts/agent_manifest.py, generated): index.json + screens/<id>.json,
                               AGENTS.md / agents.txt (agent usage)
+  latest/<page>/              Stable aliases (generated, not in git): changes, lint, compare, flow-map, review, digest
+                              redirect to the newest snapshot's page, keeping ?query and #hash
   gallery/                    Shared gallery app (gallery.mjs, gallery-core.mjs, gallery.css)
   review/                     Shared phone review app (review.mjs, review-core.mjs, review.css)
   screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
@@ -164,11 +166,14 @@ which comments the result and closes the issue). Or by hand, one GET:
 lists every screen (`screens[]`, race HUD in `hud[]`) of the newest snapshot with, per cell `<profile>/<form>`,
 the full image `url` (content-addressed `assets/<sha256>.webp`), `thumb_url`, `width`, `height`, `sha256` and
 `changed_since_previous`, `dom_url` / `dom_sha256` / `dom_nodes` (the cell's DOM outline, null when absent), flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
-`latest/screens/<id>.json` is the same for one screen. Compare `sha.full` with your f1-game commit: if your UI
+`latest/screens/<id>.json` is the same for one screen. Each candidate capture gets the same manifest at
+`candidates/<id>/index.json` (`kind: "candidate"`; `apex-shot.mjs --candidate <id>` reads it). Stable page URLs:
+`latest/changes/`, `latest/lint/`, `latest/compare/`, `latest/flow-map/`, `latest/review/`, `latest/digest/`
+(listed in `latest_pages`). Compare `sha.full` with your f1-game commit: if your UI
 change is newer, shoot it yourself or run a candidate capture. Usage with curl and node:
 [`latest/AGENTS.md`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/AGENTS.md) (also `latest/agents.txt`).
 Built by `scripts/agent_manifest.py` from build-archive-index.py on every publish, prune and deploy; only
-`site/latest/` is written (generated JSON is gitignored). Tests: `tests/agent-manifest.test.mjs`.
+`site/latest/` and `site/candidates/<id>/{index.json,screens/}` are written (all gitignored). Tests: `tests/agent-manifest.test.mjs`.
 
 Start here. You need a checkout of this repo (`python3` + Pillow + numpy) or just the Pages URLs.
 The archive holds f1-game's live UI as **snapshots**: every screen, shot per **cell** = profile x form
