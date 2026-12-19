@@ -1,0 +1,20 @@
+name: Probe4 multi-trigger
+on:
+  pull_request_target:
+    types: [synchronize]
+    # Probe only: fires just for PRs into the scratch base branch.
+    branches: [claude/land-startup-probe-base]
+  workflow_run:
+    workflows: [Check]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: "x"
+        required: false
+permissions: {}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
