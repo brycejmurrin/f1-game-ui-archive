@@ -337,6 +337,8 @@ SUPPRESSED_LABELS = {
     "overlap_tabindex_twin": "overlaps of a tabindex=-1 backdrop under its focusable twin",
     "overlap_inert_behind_modal": "inert controls behind an open modal",
     "contrast_large_text": "contrast results that pass the 3:1 large-text minimum at their rendered size",
+    "contrast_disabled": "low-contrast labels on disabled controls (exempt in WCAG 1.4.3)",
+    "clipped_text_fits": "clipped boxes whose text glyphs all fit (only empty box space is cut)",
 }
 
 CSS = """

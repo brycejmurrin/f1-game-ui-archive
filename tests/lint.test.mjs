@@ -8,7 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { extractProbe, checkLintContract, lintCell, buildLint, findingKey, pickBox, probeDescs, PROBE_MARKER, archiveProbe, contrastNeed } from "../scripts/capture/lint.mjs";
+import { extractProbe, checkLintContract, lintCell, buildLint, findingKey, pickBox, probeDescs, PROBE_MARKER, archiveProbe, contrastNeed, inkFits } from "../scripts/capture/lint.mjs";
 import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -128,7 +128,7 @@ test("findingKey ignores position; pickBox falls back to the first match; probeD
   assert.equal(findingKey({ rule: "clipped", el: "#a", text: "Hello" }), "clipped|#a", "an id is unique: no text in the key");
   assert.deepEqual(pickBox({ "#x": [{ box: [1, 1, 1, 1], text: "" }] }, { el: "#x", text: "zzz" }), [1, 1, 1, 1]);
   assert.equal(pickBox({}, { el: "#x" }), null);
-  assert.deepEqual(probeDescs(RAW.probe).slice(0, 3), ["#pm-open-driving", "path", "#far"]);
+  assert.deepEqual(probeDescs(RAW.probe).slice(0, 5), ["#pm-open-driving", "#pm-settings-body", "path", "#title-car", "#far"], "clipped findings add their container (by)");
 });
 
 test("buildLint covers the FINAL shots: retries and HUD cells count, unlinted ones are listed with a reason (#76)", () => {
@@ -523,8 +523,13 @@ test("archiveProbe in Chromium records the v3 facts: sticky footer, tabindex twi
   <div role="dialog" aria-modal="true" style="position:fixed;left:300px;top:480px;width:100px;height:100px">
     <button id="ok" style="width:100px;height:100px">OK</button>
   </div>
+  <div id="energy" style="position:absolute;left:0;top:440px;width:120px;height:20px;overflow:hidden;white-space:nowrap">ERS <span id="energy-n" style="padding-right:80px">4.0 MJ</span></div>
+  <div id="cut" style="position:absolute;left:0;top:470px;width:60px;height:20px;overflow:hidden;white-space:nowrap"><span id="cut-n">A VERY LONG LABEL</span></div>
+  <button id="dis" disabled style="position:absolute;left:0;top:500px;width:90px;height:40px;background:#333;color:#555;border:0">OFF</button>
+  <button id="grad" style="position:absolute;left:100px;top:500px;width:120px;height:40px;background:linear-gradient(#000,#fff);color:#fff;border:0">RESUME</button>
 </main></body>`);
-    const out = await page.evaluate(archiveProbe, { root: "#root" });
+    const out = await page.evaluate(archiveProbe, { root: "#root", descs: probeDescs({ clipped: [
+      { el: "#energy-n", by: "#energy", text: "4.0 MJ" }, { el: "#cut-n", by: "#cut", text: "A VERY LONG LABEL" }] }) });
     const ov = Object.fromEntries(out.overlaps.map((o) => [o.el, o]));
     assert.equal(ov["#under-foot"].over, "#back");
     assert.equal(ov["#under-foot"].cover, "sticky");
@@ -548,6 +553,19 @@ test("archiveProbe in Chromium records the v3 facts: sticky footer, tabindex twi
     assert.equal(gas.cssPx, 17.1);
     const cf = Object.fromEntries(findings.filter((f) => f.rule === "contrast").map((f) => [f.el, f]));
     assert.ok(cf["#gas"], "GAS fails 3:1 even as large text");
+    // #117: disabled text is exempt (counted); a gradient is judged by its worst stop.
+    assert.equal(out.contrast.find((c) => c.el === "#dis")?.disabled, true);
+    assert.equal(cf["#dis"], undefined);
+    assert.ok(cf["#grad"], "white on the gradient's white stop");
+    assert.match(cf["#grad"].detail, /worst gradient stop \(best 2\d(\.\d+)?:1\)/);
+    // #117 #hud-energy-n: the box overflows (padding / a hidden pseudo-element) but every glyph is inside.
+    assert.equal(out.boxes["#energy-n"][0].bare, true);
+    assert.ok(out.boxes["#energy"][0].box, "the clipping container is measured too");
+    const clip = lintCell({ archive: out, probe: { clipped: [
+      { el: "#energy-n", by: "#energy", past: { right: 40 }, text: "4.0 MJ" },
+      { el: "#cut-n", by: "#cut", past: { right: 60 }, text: "A VERY LONG LABEL" }] } });
+    assert.deepEqual(clip.findings.filter((f) => f.rule === "clipped").map((f) => f.el), ["#cut-n"], "glyphs cut off: still clipped");
+    assert.equal(clip.suppressed.clipped_text_fits, 1);
     assert.equal(cf["#brake"], undefined, "BRAKE ~3.96:1 at 17.1px x1.64 (28px bold) passes the 3:1 large-text minimum");
     assert.ok(out.contrast.find((c) => c.el === "#brake"), "the probe still reports it with its rendered size; lintCell decides");
   } finally { await browser.close(); }
@@ -564,4 +582,31 @@ print(json.dumps({"html": m.render(doc, m.summarize(doc, [], None, "x"), [], "x"
   assert.match(html, /Not listed by design \(counted in lint.json suppressed\): 3 overlaps under a fixed\/sticky layer/);
   assert.doesNotMatch(html, /0 contrast/);
   assert.ok(hint);
+});
+
+test("#117 lint rules: disabled text is exempt from contrast; clipped ink check keeps real clips", () => {
+  const c = lintCell({ archive: { contrast: [
+    { el: "#pm-skip", text: "SKIP", ratio: 3.08, need: 4.5, fontPx: 14, cssPx: 14, scale: 1, weight: 700, disabled: true, box: [0, 0, 9, 9] },
+    { el: "#pm-resume", text: "RESUME", ratio: 2.56, best: 4.9, need: 4.5, fontPx: 14, cssPx: 14, scale: 1, weight: 700, gradient: true, box: [0, 0, 9, 9] },
+  ] } });
+  assert.deepEqual(c.findings.map((f) => f.el), ["#pm-resume"]);
+  assert.match(c.findings[0].detail, /2\.56:1 .*worst gradient stop \(best 4\.9:1\)/);
+  assert.deepEqual(c.suppressed, { contrast_disabled: 1 });
+  const boxes = {
+    "#hud-energy-n": [{ box: [60, 10, 75, 12], text: "4.0 MJ", bare: true, ink: [80, 10, 40, 12] }],
+    "#hud-energy": [{ box: [0, 8, 130, 14] }],
+    // Bryce desktop sectors (#76): not a bare leaf, and past the viewport: never demoted.
+    "#hud-sectors": [{ box: [1293, 26, 38, 48], text: "S1--S2--S3--" }],
+    "span.sec-val": [{ box: [1300, 30, 20, 12], text: "--", bare: true, ink: [1300, 30, 20, 12] }],
+    "body.desktop.in-race": [{ box: [0, 0, 1280, 720] }],
+  };
+  assert.equal(inkFits(boxes, { el: "#hud-energy-n", by: "#hud-energy", text: "4.0 MJ" }), true);
+  assert.equal(inkFits(boxes, { el: "#hud-sectors", by: "body.desktop.in-race", text: "S1--S2--S3--" }), false);
+  assert.equal(inkFits(boxes, { el: "span.sec-val", by: "body.desktop.in-race", text: "--" }), false, "glyphs past the edge");
+  assert.equal(inkFits(boxes, { el: "#hud-energy-n", by: "#unknown", text: "4.0 MJ" }), false, "container not measured: kept");
+  const { findings, suppressed } = lintCell({ archive: { boxes }, probe: { clipped: [
+    { el: "#hud-energy-n", by: "#hud-energy", past: {}, text: "4.0 MJ" },
+    { el: "#hud-sectors", by: "body.desktop.in-race", past: { right: 50 }, text: "S1--S2--S3--" }] } });
+  assert.deepEqual(findings.map((f) => `${f.rule}:${f.el}:${f.sev}`), ["clipped:#hud-sectors:error"]);
+  assert.deepEqual(suppressed, { clipped_text_fits: 1 });
 });
