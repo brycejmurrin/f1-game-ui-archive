@@ -204,6 +204,11 @@ export function mergeRetry(first, retry) {
   return { shots, skipped, retried: record };
 }
 
+/** The raw lint file hook.mjs writes for a gallery shot <dir>/shots/<cell>.png: <dir>/lint/<cell>.json. */
+export function lintSidecar(png) {
+  return path.join(path.dirname(path.dirname(png)), "lint", path.basename(png).replace(/\.png$/, ".json"));
+}
+
 /** GitHub runner image (ImageOS/ImageVersion), so a pixel diff across runs can be traced to it. */
 export function runnerImage(env = process.env) {
   return env.ImageOS || env.ImageVersion ? { os: env.ImageOS || null, version: env.ImageVersion || null } : null;
@@ -475,7 +480,15 @@ async function main() {
       errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
     hudRetried.push({ pass: n, profiles: [...redo], exits: r.exits });
   }
-  if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
+  // Lint facts sit next to each gallery shot: <raw dir>/lint/<cell>.json (first pass: src relative to raw/;
+  // retries: absolute under raw-retry*/). hud-mock has no lint hook yet: its cells are listed as not linted.
+  for (const s of shots) s.lint = hookCfg.lint ? lintSidecar(path.resolve(raw, s.src)) : null;
+  if (hud) {
+    for (const s of hud.shots) Object.assign(s, { lint: null, lintOff: "hud-mock runs without the lint hook" });
+    shots.push(...hud.shots); skipped.push(...hud.skipped);
+  }
+  const vpOf = new Map(cells.map((c) => [`${c.profile}\0${c.form}`, c.viewport]));
+  for (const s of shots) s.viewport ??= vpOf.get(`${s.profile}\0${s.form}`) ?? null;
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
     build: manifest.build ?? null,
@@ -496,10 +509,11 @@ async function main() {
     determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
   };
   if (hookCfg.lint) {
-    const readRaw = (rel) => { try { return JSON.parse(fs.readFileSync(path.join(raw, rel), "utf8")); } catch { return null; } };
-    const lint = buildLint({ manifest, cells, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
+    const readRaw = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+    const lint = buildLint({ shots, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
     fs.writeFileSync(path.join(o.out, "lint.json"), JSON.stringify(lint));
     summary.lint = { ...lint.counts, cells: lint.cells.length, cells_without_lint: lint.cells_without_lint };
+    if (lint.cells_without_lint) console.error(`lint: ${lint.cells_without_lint} shot cell(s) without lint, e.g. ${lint.not_linted.slice(0, 4).map((x) => `${x.screen} ${x.profile}/${x.form} (${x.reason})`).join(", ")}`);
     console.error(`lint: ${lint.counts.error} error, ${lint.counts.warn} warn, ${lint.counts.info} info over ${lint.cells.length} cells`);
   } else summary.lint = { off: lintBad };
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
