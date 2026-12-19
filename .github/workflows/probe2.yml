@@ -1,0 +1,15 @@
+name: Probe2 job permissions
+on:
+  pull_request_target:
+    types: [labeled, ready_for_review, synchronize, opened]
+permissions: {}
+jobs:
+  p:
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

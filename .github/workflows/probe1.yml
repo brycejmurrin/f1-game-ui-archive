@@ -1,0 +1,10 @@
+name: Probe1 bare
+on:
+  pull_request_target:
+    types: [labeled, ready_for_review, synchronize, opened]
+permissions: {}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok
