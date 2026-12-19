@@ -115,6 +115,21 @@ jobs:
           for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
           git -C f1-game checkout -q FETCH_HEAD
 
+      # plan.mjs imports f1-game's tools/ui/menu-screens.mjs, which requires playwright: without
+      # node_modules the plan is empty and batches.mjs fails the gate (run 50467779997). Same
+      # cache as the shoot jobs; no Chromium (nothing is launched here); scripts ignored.
+      - name: Cache f1-game node_modules
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: f1-game/node_modules
+          key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
+
+      - name: Install f1-game dependencies (for plan.mjs's catalog import)
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        working-directory: f1-game
+        run: '[ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund'
+
       # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json; the
       # batches step below then fails the gate (it needs the plan's catalog), and the report
       # job comments that on the issue.
