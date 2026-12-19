@@ -120,11 +120,15 @@ jobs:
 
       # Which screens to re-shoot (#5 §5). Full on a shared-file change, the first run after
       # 00:00 PT, or force_capture; capture.mjs reuses every other screen from the previous snapshot.
+      # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json, which
+      # capture.mjs treats as a full capture instead of failing the run.
       - name: Plan (selective re-capture)
-        shell: bash
         env:
-          FULL: ${{ inputs.force_capture && '--full' || '' }}
-        run: node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json $FULL | tee plan.json
+          FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
+        run: |
+          extra=()
+          if [ "$FORCE" = true ]; then extra=(--full); fi
+          node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json "${extra[@]}" | tee plan.json
 
       - name: Capture
         run: node scripts/capture/capture.mjs --f1-game f1-game --out capture --sha "$SHA" --plan plan.json
