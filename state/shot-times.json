@@ -3,111 +3,111 @@
  "sha": "0897260a0513c1c7fc7c4606ae9bd0276a1c8beb",
  "screens": {
   "advanced": {
-   "s": 17.2,
+   "s": 3.6,
    "boot": false
   },
   "audioset": {
-   "s": 4.2,
+   "s": 3.3,
    "boot": false
   },
   "bench": {
-   "s": 4.5,
+   "s": 12.2,
    "boot": false
   },
   "cameratuner": {
-   "s": 37,
+   "s": 107.8,
    "boot": false
   },
   "career": {
-   "s": 3.8,
+   "s": 5.4,
    "boot": false
   },
   "careergarage": {
-   "s": 22.4,
+   "s": 61.3,
    "boot": false
   },
   "careergo": {
-   "s": 5.4,
-   "boot": false
-  },
-  "careerguide": {
-   "s": 5.1,
-   "boot": false
-  },
-  "careerhistory": {
    "s": 4.7,
    "boot": false
   },
+  "careerguide": {
+   "s": 3.1,
+   "boot": false
+  },
+  "careerhistory": {
+   "s": 4.6,
+   "boot": false
+  },
   "careerhub": {
-   "s": 4.3,
+   "s": 23.7,
    "boot": false
   },
   "careeroffers": {
-   "s": 3.2,
+   "s": 4.5,
    "boot": false
   },
   "customize": {
-   "s": 27.3,
+   "s": 16.7,
    "boot": false
   },
   "daily": {
-   "s": 4.8,
+   "s": 5.7,
    "boot": false
   },
   "dataexport": {
-   "s": 9.6,
+   "s": 4.8,
    "boot": false
   },
   "datahub": {
-   "s": 5.4,
+   "s": 3.9,
    "boot": false
   },
   "datalive": {
-   "s": 89.8,
-   "boot": false
-  },
-  "dataresults": {
-   "s": 50.1,
-   "boot": false
-  },
-  "dataschedule": {
-   "s": 5,
-   "boot": false
-  },
-  "datastandings": {
-   "s": 5,
-   "boot": false
-  },
-  "datatelemetry": {
-   "s": 25.7,
-   "boot": false
-  },
-  "duelpicker": {
-   "s": 6.5,
-   "boot": false
-  },
-  "evening": {
-   "s": 4.4,
-   "boot": false
-  },
-  "flybyeditor": {
-   "s": 26.6,
-   "boot": false
-  },
-  "garage": {
-   "s": 22.5,
-   "boot": false
-  },
-  "garagelivery": {
    "s": 59.1,
    "boot": false
   },
+  "dataresults": {
+   "s": 28,
+   "boot": false
+  },
+  "dataschedule": {
+   "s": 18.5,
+   "boot": false
+  },
+  "datastandings": {
+   "s": 5.2,
+   "boot": false
+  },
+  "datatelemetry": {
+   "s": 15.9,
+   "boot": false
+  },
+  "duelpicker": {
+   "s": 9.6,
+   "boot": false
+  },
+  "evening": {
+   "s": 4.8,
+   "boot": false
+  },
+  "flybyeditor": {
+   "s": 29.4,
+   "boot": false
+  },
+  "garage": {
+   "s": 65.3,
+   "boot": false
+  },
+  "garagelivery": {
+   "s": 73.2,
+   "boot": false
+  },
   "garageteam": {
-   "s": 55.4,
+   "s": 59.1,
    "boot": false
   },
   "garagewheels": {
-   "s": 56.8,
+   "s": 69.5,
    "boot": false
   },
   "howtoplay": {
@@ -115,87 +115,87 @@
    "boot": false
   },
   "hud": {
-   "s": 2.7,
+   "s": 2.1,
    "boot": false
   },
   "hudbuttons": {
-   "s": 85.4,
+   "s": 88.2,
    "boot": false
   },
   "hudlive": {
-   "s": 90.3,
+   "s": 142.2,
    "boot": false
   },
   "hudmanual": {
-   "s": 69.1,
+   "s": 195.9,
    "boot": false
   },
   "hudpause": {
-   "s": 43.4,
+   "s": 7.1,
    "boot": false
   },
   "hudtouch": {
-   "s": 58.9,
+   "s": 63,
    "boot": false
   },
   "learn": {
-   "s": 3.4,
+   "s": 6.2,
    "boot": false
   },
   "lightingtuner": {
-   "s": 86.7,
+   "s": 68.8,
    "boot": false
   },
   "lightingtunerfly": {
-   "s": 72.8,
+   "s": 89,
    "boot": false
   },
   "loading": {
-   "s": 5,
+   "s": 4.4,
    "boot": false
   },
   "pause": {
-   "s": 91.7,
+   "s": 86.3,
    "boot": false
   },
   "pausecheckpoints": {
-   "s": 47.6,
+   "s": 85.3,
    "boot": false
   },
   "pausehowto": {
-   "s": 22,
+   "s": 51.1,
    "boot": false
   },
   "pauseinputs": {
-   "s": 51.5,
+   "s": 51.1,
    "boot": false
   },
   "pausemessages": {
-   "s": 38.5,
+   "s": 60.1,
    "boot": false
   },
   "pausephoto": {
-   "s": 33.1,
+   "s": 125.5,
    "boot": false
   },
   "pausequit": {
-   "s": 105.5,
+   "s": 38.6,
    "boot": false
   },
   "pauserestart": {
-   "s": 72,
+   "s": 59.8,
    "boot": false
   },
   "phonepad": {
-   "s": 47,
+   "s": 3.9,
    "boot": false
   },
   "photocontrols": {
-   "s": 87.3,
+   "s": 96.6,
    "boot": false
   },
   "photostudio": {
-   "s": 135.7,
+   "s": 130.6,
    "boot": true
   },
   "photostudiocircuit": {
@@ -203,7 +203,7 @@
    "boot": false
   },
   "practice": {
-   "s": 22.2,
+   "s": 4.5,
    "boot": false
   },
   "quali": {
@@ -211,15 +211,15 @@
    "boot": false
   },
   "racesettings": {
-   "s": 5.5,
+   "s": 6.5,
    "boot": false
   },
   "results": {
-   "s": 5.4,
+   "s": 5.3,
    "boot": false
   },
   "resultsseason": {
-   "s": 5.7,
+   "s": 4.6,
    "boot": false
   },
   "season-setup": {
@@ -231,27 +231,27 @@
    "boot": false
   },
   "selectcar": {
-   "s": 17.1,
+   "s": 34.3,
    "boot": false
   },
   "selectclassics": {
-   "s": 6.4,
+   "s": 5,
    "boot": false
   },
   "selectseason": {
-   "s": 5.4,
+   "s": 8.9,
    "boot": false
   },
   "settings": {
-   "s": 4.1,
+   "s": 2.8,
    "boot": false
   },
   "settingsa11y": {
-   "s": 5.1,
+   "s": 3.1,
    "boot": false
   },
   "settingsappearance": {
-   "s": 5.4,
+   "s": 4.1,
    "boot": false
   },
   "settingscontrols": {
@@ -259,63 +259,63 @@
    "boot": false
   },
   "settingscredits": {
-   "s": 5.6,
-   "boot": false
-  },
-  "settingsdisplay": {
-   "s": 4.1,
-   "boot": false
-  },
-  "settingsdriving": {
-   "s": 7.5,
-   "boot": false
-  },
-  "settingsfiles": {
-   "s": 4.8,
-   "boot": false
-  },
-  "settingsgraphics": {
-   "s": 4.1,
-   "boot": false
-  },
-  "settingspractice": {
    "s": 3.7,
    "boot": false
   },
+  "settingsdisplay": {
+   "s": 22.4,
+   "boot": false
+  },
+  "settingsdriving": {
+   "s": 51.7,
+   "boot": false
+  },
+  "settingsfiles": {
+   "s": 4.6,
+   "boot": false
+  },
+  "settingsgraphics": {
+   "s": 5,
+   "boot": false
+  },
+  "settingspractice": {
+   "s": 4.5,
+   "boot": false
+  },
   "settingsprogress": {
-   "s": 3.5,
+   "s": 5.6,
    "boot": false
   },
   "settingsreview": {
-   "s": 4.3,
+   "s": 4.6,
    "boot": false
   },
   "settingsstrategy": {
-   "s": 3.1,
+   "s": 4,
    "boot": false
   },
   "settingsvisual": {
-   "s": 4.4,
+   "s": 9.5,
    "boot": false
   },
   "spotify": {
-   "s": 3.3,
+   "s": 2.7,
    "boot": false
   },
   "standings": {
-   "s": 8.1,
+   "s": 6.2,
    "boot": false
   },
   "steerphone": {
-   "s": 2.2,
+   "s": 2.5,
    "boot": false
   },
   "teampicker": {
-   "s": 36.5,
+   "s": 27.2,
    "boot": false
   },
   "timetrial": {
-   "s": 39.4,
+   "s": 4.8,
    "boot": false
   },
   "title": {
@@ -323,27 +323,27 @@
    "boot": false
   },
   "titlecontinue": {
-   "s": 12.5,
+   "s": 13.3,
    "boot": false
   },
   "trackdesigner": {
-   "s": 4.6,
+   "s": 5.6,
    "boot": false
   },
   "trackdetail": {
-   "s": 4.7,
+   "s": 5.4,
    "boot": false
   },
   "vsfriend": {
-   "s": 4.3,
+   "s": 3.5,
    "boot": false
   },
   "watch": {
-   "s": 16.6,
+   "s": 114.3,
    "boot": false
   },
   "weekly": {
-   "s": 6.8,
+   "s": 65.1,
    "boot": false
   }
  }
