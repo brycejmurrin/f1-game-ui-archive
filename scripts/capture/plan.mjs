@@ -6,7 +6,10 @@
 //        [--state state/last-capture.json] [--now ISO-TIME]
 //
 // --changed: a JSON array of repo paths, or the detector's result JSON ({ matched_files: [{ filename }] }).
-// Prints { mode: "all" | "some" | "none", screens: [...], reasons: { file: why } }.
+// Prints { mode: "all" | "some" | "none", screens: [...], reasons: { file: why },
+//          full: mode === "all", pt_day: Pacific date of --now, catalog: [every screen id] }.
+// capture.mjs --plan shoots only `screens` (unless full) and reuses the rest from the previous
+// snapshot; publish.py records full/selective + pt_day in state/last-capture.json.
 //
 // Rules (conservative: when in doubt, shoot everything):
 //   - a js/ file listed under a container in tests/data/dom-ownership-baseline.json `owners`
@@ -18,9 +21,10 @@
 //   - a screen whose root is not a known container is always re-shot.
 //   - safety net (#5 §5 item 5): the first capture after 00:00 Pacific each day is a full
 //     capture whatever changed, so a DOM-ownership mapping gap cannot hide a change for more
-//     than a day. "First" = the last capture in --state (default state/last-capture.json) is
-//     on an earlier Pacific calendar date than --now (default: the current time). A missing
-//     or unreadable state also means full.
+//     than a day. "First" = the last FULL capture in --state (default state/last-capture.json,
+//     field last_full_pt_day: the PT day its plan was made) is on an earlier Pacific calendar
+//     date than --now (default: the current time). A selective run, even one that finishes
+//     after midnight, never counts. A missing or unreadable state also means full.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -47,12 +51,24 @@ export function lastCaptureDate(state) {
   return m ? m[1] : null;
 }
 
+/**
+ * Pacific day of the last FULL capture, or null. publish.py writes `last_full_pt_day` (the PT day
+ * the full run's plan was made). Older states without it were all full captures, so their
+ * capture time stands in -- unless the state records a selective plan, which never counts.
+ */
+export function lastFullDate(state) {
+  if (!state || typeof state !== "object") return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(String(state.last_full_pt_day ?? ""))) return state.last_full_pt_day;
+  if (state.plan && state.plan.mode !== "full") return null;
+  return lastCaptureDate(state);
+}
+
 /** Why this capture must be full under the daily safety net, or null when it need not be. */
 export function dailyFullReason(state, now = Date.now()) {
   const today = ptDate(now);
-  const last = lastCaptureDate(state);
-  if (!last) return `daily safety net: no readable last capture time in state, full capture (${today} PT)`;
-  if (last < today) return `daily safety net: first capture of ${today} PT (last capture ${last} PT), full capture`;
+  const last = lastFullDate(state);
+  if (!last) return `daily safety net: no readable last full capture day in state, full capture (${today} PT)`;
+  if (last < today) return `daily safety net: first capture of ${today} PT (last full capture ${last} PT), full capture`;
   return null;
 }
 
@@ -124,8 +140,10 @@ async function main() {
   const ms = await import(pathToFileURL(path.resolve(f1, "tools/ui/menu-screens.mjs")).href);
   const baseline = JSON.parse(fs.readFileSync(path.resolve(f1, "tests/data/dom-ownership-baseline.json"), "utf8"));
   const changed = changedPath ? readChanged(fs.readFileSync(changedPath, "utf8")) : [];
-  const out = plan(changed, ms.SCREENS.map((s) => ({ id: s.id, root: s.root })), baseline, { full: argv.includes("--full") || !changedPath, daily: dailyFullReason(state, now) });
-  process.stdout.write(JSON.stringify(out, null, 1) + "\n");
+  const screens = ms.SCREENS.map((s) => ({ id: s.id, root: s.root }));
+  const out = plan(changed, screens, baseline, { full: argv.includes("--full") || !changedPath, daily: dailyFullReason(state, now) });
+  const doc = { ...out, full: out.mode === "all", pt_day: ptDate(now), catalog: screens.map((s) => s.id) };
+  process.stdout.write(JSON.stringify(doc, null, 1) + "\n");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
