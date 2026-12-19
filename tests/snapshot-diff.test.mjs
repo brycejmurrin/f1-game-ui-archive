@@ -156,3 +156,43 @@ print(json.dumps({"status": st, "counts": ch["counts"], "base": ch["base"], "fir
   assert.equal(r.old_has_changes, false, "the oldest snapshot has nothing to compare with");
   assert.ok(r.landing, "landing page links the changes page with its count");
 });
+
+test("agent mode: any two manifests (candidate dir vs baseline dir) -> changes.json + contact sheet + crops + stdout brief", opts, () => {
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "snapdiff-agent-"));
+  const r = py(`
+import io, subprocess
+work = sys.argv[1]
+def man(d, imgs):
+    os.makedirs(os.path.join(d, "compare", "img"))
+    pairs = []
+    for screen, a in imgs.items():
+        for prof in ("default", "bryce"):
+            Image.fromarray(a).save(os.path.join(d, "compare", "img", prof + screen + ".png"))
+        pairs.append({"id": screen + "__portrait", "screen": screen, "label": screen, "viewport": "portrait",
+                      "src": {"default": "img/default" + screen + ".png", "bryce": "img/bryce" + screen + ".png"}})
+    open(os.path.join(d, "compare", "index.html"), "w").write('<script type="application/json" id="apex-data">' + json.dumps({"pairs": pairs}) + '</script>')
+a = canvas(); b = canvas(); b[60:90, 50:90] = (225, 6, 0)
+man(os.path.join(work, "base"), {"title": a, "settings": a})
+man(os.path.join(work, "candidates", "idea-1"), {"title": b, "settings": a})
+p = subprocess.run([sys.executable, ${JSON.stringify(SCRIPTS)} + "/build-snapshot-diff.py", "--baseline", os.path.join(work, "base"),
+    "--candidate", os.path.join(work, "candidates", "idea-1"), "--fail-on-change"], capture_output=True, text=True)
+out = os.path.join(work, "candidates", "idea-1", "changes")
+brief = json.loads(p.stdout)
+ch = json.load(open(os.path.join(out, "changes.json")))
+row = [x for x in ch["rows"] if x["status"] == "changed"][0]
+print(json.dumps({"code": p.returncode, "brief_out": brief["out"] == os.path.abspath(out), "top": [t["key"] for t in brief["top"]],
+  "schema": ch["schema"], "snapshot": ch["snapshot"], "base": ch["base"], "counts": ch["counts"],
+  "contact": os.path.isfile(os.path.join(out, ch["contact"])),
+  "crop": os.path.isfile(os.path.normpath(os.path.join(out, row["crops"][0]))),
+  "urls_relative": all(os.path.isfile(os.path.normpath(os.path.join(out, row[k]))) for k in ("before", "after", "heat")),
+  "page": os.path.isfile(os.path.join(out, "index.html"))}))
+`, [work]);
+  assert.equal(r.code, 1, "--fail-on-change exits 1 when a cell changed");
+  assert.ok(r.brief_out);
+  assert.deepEqual(r.top, ["title|portrait|bryce", "title|portrait|default"], "equal percents sort by cell key");
+  assert.equal(r.schema, "apex-ui-diff/1");
+  assert.equal(r.snapshot, "idea-1");
+  assert.equal(r.base, "base");
+  assert.deepEqual(r.counts, { changed: 2, unchanged: 2, added: 0, removed: 0, unstable: 0 });
+  assert.ok(r.contact && r.crop && r.urls_relative && r.page);
+});

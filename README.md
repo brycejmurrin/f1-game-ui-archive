@@ -78,7 +78,7 @@ Capture is the slow part (about 1.5x the estimate per shot); the run still has ~
 
 Every snapshot after the first has a **changes page**, `snapshots/<id>/changes/`, linked from its landing-page row ("What changed (N changed cells)") and from the top of its compare site. It lists only the screen x cell images (screen id x form x profile) that changed against the previous snapshot, biggest change first. Each one opens in **Wipe** (drag sideways or use the slider; a vertical swipe still scrolls the page), **Overlay** (fade slider), **Before**, **After** and **Heatmap**, with the changed regions boxed. Unchanged, new, gone and 3D-canvas cells are collapsed into counts underneath. Form and profile chips filter the list. Built for touch at 852x393 / 393x852 (iPhone 15).
 
-`scripts/build-snapshot-diff.py` builds it (Pillow + numpy, about 10 s for the three seed snapshots). `publish.py` runs it for every new automated snapshot, before the landing pages are rebuilt; without arguments it backfills every snapshot that lacks a current `changes/changes.json` (`--force` recomputes). Results live next to the page in `changes.json` (status, percent, region boxes, image URLs per cell); `history.json` carries the counts under `changes`. To diff a snapshot against an older one too, add `{ "snapshot": "<id>", "base": "<older id>" }` to `config/snapshot-diff.json`; that builds `changes/vs-<older id>/`, linked from the main changes page.
+`scripts/build-snapshot-diff.py` builds it (Pillow + numpy, about 20 s for the three seed snapshots). `publish.py` runs it for every new automated snapshot, before the landing pages are rebuilt; without arguments it backfills every snapshot that lacks a current `changes/changes.json` (`--force` recomputes). Results live next to the page in `changes.json` (schema under "For agents"), with `contact.webp`; `history.json` carries the counts under `changes`. To diff a snapshot against an older one too, add `{ "snapshot": "<id>", "base": "<older id>" }` to `config/snapshot-diff.json`; that builds `changes/vs-<older id>/`, linked from the main changes page.
 
 **Noise threshold.** The same rule the compare site and `scripts/capture/stability.py` use, plus a fringe filter:
 
@@ -89,7 +89,37 @@ Every snapshot after the first has a **changes page**, `snapshots/<id>/changes/`
 
 Byte-identical images (same content hash) short-circuit to 0 %. When one side only has a thumbnail (single-profile screens of manual snapshots ship thumbnails only), both are compared at thumbnail size and the page says so. Changed regions are the counted pixels grouped on a 16 px grid (blocks up to two apart merge, so a changed label is one box), at most 12 boxes, largest first.
 
-**Images.** Heatmaps (the after image greyed, counted changes red, filtered-out noise faint blue) are stored once in `site/assets/<sha256>.webp`; before/after point into the same store, and a manual snapshot's `compare/web/` image is copied there when a changed cell needs it. `--pack-site` keeps every asset a kept snapshot's `changes/**/index.html` references. Tests: `tests/snapshot-diff.test.mjs` (fixture images: identical, AA fringe, real change with exact box, region merging, size change, and an end-to-end two-snapshot site through the landing page and the pack step).
+**Images.** Heatmaps (the after image greyed, counted changes red, filtered-out noise faint blue) are stored once in `site/assets/<sha256>.webp`; before/after point into the same store, and a manual snapshot's `compare/web/` image is copied there when a changed cell needs it. `--pack-site` keeps every asset a kept snapshot's `changes/**/index.html` references. Tests: `tests/snapshot-diff.test.mjs` (fixture images: identical, AA fringe, real change with exact box, region merging, size change, an end-to-end two-snapshot site through the landing page and the pack step, and agent mode on a candidate dir).
+
+## For agents
+
+Machine-readable entry points for agent sessions (look for issues in a snapshot; test a UI idea against the baseline). Each review tool adds its rows here.
+
+| Job | Run from a checkout | Read |
+|---|---|---|
+| What changed in snapshot `<id>` vs the previous one | already built: `site/snapshots/<id>/changes/changes.json` (live: `https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/<id>/changes/changes.json`); rebuild with `python3 scripts/build-snapshot-diff.py --snapshot <id> --force` | `changes.json`, then `contact.webp` (one image: the 24 biggest changes as before / after / heatmap strips), then each row's `crops` |
+| Test a UI idea: candidate vs baseline | `python3 scripts/build-snapshot-diff.py --candidate candidates/<id> [--baseline latest\|<snapshot id>\|DIR] [--out DIR] [--fail-on-change]` | stdout brief (counts, top 20 changed cells with boxes and crop paths, added / removed keys), then `<out>/changes.json`, `<out>/contact.webp` |
+
+`--candidate` / `--baseline` take any manifest: a dir with `compare/index.html` (`site/snapshots/<id>/`, `candidates/<id>/`), a compare `index.html`, or a `build-compare-site.py --manifest` JSON; a snapshot id also works. `--baseline` defaults to the latest snapshot. `--out` defaults to `<candidate>/changes/`, images go to `<out>/assets/` (`--store` to change). `--fail-on-change` exits 1 when any cell changed. Needs Pillow + numpy.
+
+**`changes.json` schema `apex-ui-diff/1`.** Every image path is relative to the `changes.json` file itself.
+
+```
+schema "apex-ui-diff/1" · version (algorithm; results recompute when it changes)
+snapshot, base            candidate / baseline name (snapshot id or dir name)
+baseline_path, candidate_path   absolute manifest paths (agent mode; null for site snapshots)
+threshold 30, min_neighbors 4, max_pct 0.1, unstable_screens [..]   the noise rule used
+counts {changed, unchanged, added, removed, unstable}   cells; screens_changed: distinct screen ids changed
+contact "contact.webp" | null
+rows[]  one per cell, biggest pct first:
+  key "<screen id>|<form>|<profile>", id, screen, label, area, form (portrait|landscape|desktop), profile (default|bryce)
+  status changed | unchanged | added | removed | unstable (3D-canvas screen that differs; never "changed")
+  pct      % of pixels counted as changed (after the fringe filter); raw_pct before it
+  size [w, h] compared size; resized true if the size changed; res full|thumb; note (e.g. "compared at thumbnail size")
+  boxes [[x, y, w, h], ..]  changed regions in px of `size`, largest first (max 12)
+  before, after, heat       image paths (changed rows; added/removed rows carry after/before when already stored)
+  crops [..]                before|after side-by-side crops of the 3 largest regions (changed rows)
+```
 
 ## Adding a snapshot by hand
 

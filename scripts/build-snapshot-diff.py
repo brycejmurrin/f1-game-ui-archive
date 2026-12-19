@@ -8,6 +8,10 @@ For every snapshot (or only --snapshot SID) it diffs each screen x cell (screen 
 against the previous snapshot in snapshot_order.py order and writes
   site/snapshots/<sid>/changes/index.html   touch-first review page (changed screens only, biggest first)
   site/snapshots/<sid>/changes/changes.json machine-readable result
+  site/snapshots/<sid>/changes/contact.webp  one-image contact sheet of the biggest changes (before|after|heat)
+Agent mode (any two manifests, e.g. a candidates/<id>/ capture vs the latest snapshot):
+  python3 scripts/build-snapshot-diff.py --candidate candidates/<id> [--baseline latest|<sid>|DIR] [--out DIR]
+writes changes.json / contact.webp / index.html (+ assets/) to --out and prints a short JSON brief.
 Extra (snapshot, base) pairs from the manifest go to changes/vs-<base>/. Heatmaps are stored once in
 site/assets/<sha256>.webp; before/after images are referenced there too (a manual snapshot's
 compare/web/ image is copied into the store the same way --pack-site would). Existing results whose
@@ -31,13 +35,13 @@ ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 from snapshot_order import snapshot_sort_key  # noqa: E402
 
-VERSION = 1
+SCHEMA = "apex-ui-diff/1"   # changes.json shape; documented in README "For agents"
+VERSION = 2
 THRESHOLD = 30
 MIN_NEIGHBORS = 4
 MAX_PCT = 0.1
 BLOCK = 16          # px grid for grouping changed pixels into regions
 MAX_BOXES = 12
-ASSET_URL = "../../../assets/"      # from site/snapshots/<sid>/changes/
 DATA_RE = re.compile(r'<script[^>]*id="apex-data"[^>]*>(.*?)</script>', re.S)
 LINK_RE = re.compile(r"<!--snapshot-diff-->.*?<!--/snapshot-diff-->", re.S)
 FORMS = ("portrait", "landscape", "desktop")
@@ -122,7 +126,7 @@ def diff_images(before, after, thr=THRESHOLD, min_neighbors=MIN_NEIGHBORS, max_p
     }
 
 
-# ---------- snapshots ----------
+# ---------- manifests (snapshot or candidate) ----------
 
 def cas_put(store, data, ext=".webp"):
     name = hashlib.sha256(data).hexdigest() + ext
@@ -133,6 +137,28 @@ def cas_put(store, data, ext=".webp"):
             f.write(data)
         os.replace(path + ".tmp", path)
     return name
+
+
+class Store:
+    """Content-addressed image store plus the URL prefix that reaches it from the output dir
+    (so every image URL in changes.json and index.html is relative to the file itself)."""
+
+    def __init__(self, store_dir, out_dir):
+        self.dir = os.path.abspath(store_dir)
+        self.url = os.path.relpath(self.dir, os.path.abspath(out_dir)).replace(os.sep, "/") + "/"
+
+    def put(self, data, ext=".webp"):
+        return self.url + cas_put(self.dir, data, ext)
+
+    def ref(self, path, copy=True):
+        """URL of an image file, copying it into the store if needed (copy=False: None unless it is
+        already there, so new/gone cells never grow the store)."""
+        if os.path.dirname(os.path.abspath(path)) == self.dir:
+            return self.url + os.path.basename(path)
+        if not copy:
+            return None
+        with open(path, "rb") as f:
+            return self.put(f.read(), os.path.splitext(path)[1].lower() or ".webp")
 
 
 def list_snapshots(site):
@@ -146,24 +172,28 @@ def list_snapshots(site):
     return [d for _, d in sorted(out)]  # oldest first
 
 
-def compare_data(site, sid):
-    idx = os.path.join(site, "snapshots", sid, "compare", "index.html")
-    if not os.path.isfile(idx):
-        return None
-    with open(idx, encoding="utf-8") as f:
-        m = DATA_RE.search(f.read())
-    return json.loads(m.group(1)) if m else None
+def load_manifest(path):
+    """(compare data, dir its image paths are relative to) from any of: a snapshot or candidate dir
+    (<dir>/compare/index.html, as site/snapshots/<id>/ and candidates/<id>/ have), a compare index.html,
+    or a build-compare-site.py --manifest JSON (with pairs/singles)."""
+    p = path
+    if os.path.isdir(p):
+        p = os.path.join(p, "compare", "index.html") if os.path.isdir(os.path.join(p, "compare")) else os.path.join(p, "index.html")
+    if not os.path.isfile(p):
+        return None, None
+    with open(p, encoding="utf-8") as f:
+        t = f.read()
+    if p.endswith(".json"):
+        return json.loads(t), os.path.dirname(os.path.abspath(p))
+    m = DATA_RE.search(t)
+    return (json.loads(m.group(1)) if m else None), os.path.dirname(os.path.abspath(p))
 
 
-def cells(site, sid):
-    """{cell key: entry} for every screenshot of a snapshot's compare site. Key = "<id stem>|<form>|<profile>".
-    Pairs give two cells (default, bryce) at full web size; singles only ship a thumbnail."""
-    data = compare_data(site, sid)
-    if not data:
-        return {}
-    comp = os.path.join(site, "snapshots", sid, "compare")
+def cells_from(data, comp):
+    """{cell key: entry} for every screenshot in compare data. Key = "<id stem>|<form>|<profile>".
+    Pairs give two cells (default, bryce) at full web size; singles of manual snapshots only ship a thumbnail."""
     out = {}
-    for e in (data.get("pairs") or []) + (data.get("singles") or []):
+    for e in ((data or {}).get("pairs") or []) + ((data or {}).get("singles") or []):
         form = e.get("viewport")
         stem = e["id"].rsplit("__", 1)[0]
         src = e.get("src") or {}
@@ -183,16 +213,8 @@ def cells(site, sid):
     return out
 
 
-def asset_ref(site, path, copy=True):
-    """URL (from changes/) of an image in the content-addressed store, copying it there if needed
-    (copy=False: None unless it is already there, so new/gone cells never grow the store)."""
-    store = os.path.join(site, "assets")
-    if os.path.dirname(os.path.abspath(path)) == os.path.abspath(store):
-        return ASSET_URL + os.path.basename(path)
-    if not copy:
-        return None
-    with open(path, "rb") as f:
-        return ASSET_URL + cas_put(store, f.read(), os.path.splitext(path)[1].lower() or ".webp")
+def cells(site, sid):
+    return cells_from(*load_manifest(os.path.join(site, "snapshots", sid)))
 
 
 def base_name(screen):
@@ -201,8 +223,56 @@ def base_name(screen):
     return screen.split("--", 1)[0].replace("-", "")
 
 
-def diff_snapshots(site, sid, base, unstable=(), log=lambda *a: None):
-    cur, old = cells(site, sid), cells(site, base)
+def crop_pair(bi, ai, box, pad=24, max_w=720):
+    """Before | after crop of one region (padded), side by side on a dark gutter: cheap for an agent to read."""
+    w, h = ai.size
+    x0, y0 = max(0, box[0] - pad), max(0, box[1] - pad)
+    x1, y1 = min(w, box[0] + box[2] + pad), min(h, box[1] + box[3] + pad)
+    b, a = bi.convert("RGB").crop((x0, y0, x1, y1)), ai.convert("RGB").crop((x0, y0, x1, y1))
+    cw, ch = b.size
+    sheet = Image.new("RGB", (cw * 2 + 6, ch), (225, 6, 0))
+    sheet.paste(b, (0, 0))
+    sheet.paste(a, (cw + 6, 0))
+    if sheet.width > max_w:
+        sheet = sheet.resize((max_w, max(1, round(sheet.height * max_w / sheet.width))), Image.LANCZOS)
+    buf = io.BytesIO()
+    sheet.save(buf, "WEBP", quality=80, method=4)
+    return buf.getvalue()
+
+
+def contact_sheet(rows, out_dir, limit=24, th=150):
+    """contact.webp: one strip per changed cell (biggest first): before | after | heatmap at th px tall, with
+    its rank, cell key and percent. One image an agent can read to see a whole diff."""
+    from PIL import ImageDraw
+    ch = [r for r in rows if r["status"] == "changed"][:limit]
+    if not ch:
+        return None
+    strips = []
+    for i, r in enumerate(ch, 1):
+        ims = []
+        for k in ("before", "after", "heat"):
+            im = Image.open(os.path.normpath(os.path.join(out_dir, r[k]))).convert("RGB")
+            ims.append(im.resize((max(1, round(im.width * th / im.height)), th), Image.LANCZOS))
+        s = Image.new("RGB", (sum(im.width for im in ims) + 12, th + 18), (20, 22, 27))
+        x = 0
+        for im in ims:
+            s.paste(im, (x, 18))
+            x += im.width + 6
+        ImageDraw.Draw(s).text((4, 3), f"#{i} {r['key']}  {r['pct']}%  ({len(r.get('boxes') or [])} regions)", fill=(240, 180, 40))
+        strips.append(s)
+    W = min(1600, max(s.width for s in strips))
+    strips = [s if s.width <= W else s.resize((W, round(s.height * W / s.width)), Image.LANCZOS) for s in strips]
+    sheet = Image.new("RGB", (W, sum(s.height + 4 for s in strips)), (10, 11, 14))
+    y = 0
+    for s in strips:
+        sheet.paste(s, (0, y))
+        y += s.height + 4
+    sheet.save(os.path.join(out_dir, "contact.webp"), "WEBP", quality=75, method=4)
+    return "contact.webp"
+
+
+def diff_cells(cur, old, store, unstable=()):
+    """Rows for every cell key in either side, biggest change first (see SCHEMA in the README)."""
     rows = []
     for key in sorted(set(cur) | set(old)):
         c, o = cur.get(key), old.get(key)
@@ -210,9 +280,9 @@ def diff_snapshots(site, sid, base, unstable=(), log=lambda *a: None):
         row = {k: e[k] for k in ("key", "id", "screen", "label", "area", "form", "profile")}
         row["unstable"] = base_name(e["screen"]) in unstable or base_name(e["id"]) in unstable
         if not o:
-            row.update(status="added", after=asset_ref(site, c["path"], copy=False))
+            row.update(status="added", after=store.ref(c["path"], copy=False))
         elif not c:
-            row.update(status="removed", before=asset_ref(site, o["path"], copy=False))
+            row.update(status="removed", before=store.ref(o["path"], copy=False))
         else:
             with open(c["path"], "rb") as f:
                 cb = f.read()
@@ -232,42 +302,61 @@ def diff_snapshots(site, sid, base, unstable=(), log=lambda *a: None):
                 if d["changed"]:
                     buf = io.BytesIO()
                     d["heat"].save(buf, "WEBP", quality=70, method=4)
-                    row.update(status="changed", before=asset_ref(site, o["path"]), after=asset_ref(site, c["path"]),
-                               heat=ASSET_URL + cas_put(os.path.join(site, "assets"), buf.getvalue()))
+                    if d["resized"]:
+                        bi = bi.resize(ai.size, Image.BILINEAR)
+                    row.update(status="changed", before=store.ref(o["path"]), after=store.ref(c["path"]),
+                               heat=store.put(buf.getvalue()),
+                               crops=[store.put(crop_pair(bi, ai, b)) for b in d["boxes"][:3]])
                 else:
                     row.update(status="unchanged")
-                    for k in ("boxes",):
-                        row.pop(k, None)
+                    row.pop("boxes", None)
         if row["unstable"] and row["status"] == "changed":
             row["status"] = "unstable"
         rows.append(row)
     rows.sort(key=lambda r: (-(r.get("pct") or 0), r["key"]))
+    return rows
+
+
+def result(rows, snapshot, base, unstable, baseline_path=None, candidate_path=None):
     counts = {s: sum(r["status"] == s for r in rows) for s in ("changed", "unchanged", "added", "removed", "unstable")}
-    screens_changed = sorted({r["id"] for r in rows if r["status"] == "changed"})
-    log(f"{sid} vs {base}: {counts}")
-    return {"version": VERSION, "snapshot": sid, "base": base, "threshold": THRESHOLD,
-            "min_neighbors": MIN_NEIGHBORS, "max_pct": MAX_PCT, "unstable_screens": sorted(unstable), "counts": counts,
-            "screens_changed": len(screens_changed), "rows": rows}
+    return {"schema": SCHEMA, "version": VERSION, "snapshot": snapshot, "base": base,
+            "baseline_path": baseline_path, "candidate_path": candidate_path,
+            "threshold": THRESHOLD, "min_neighbors": MIN_NEIGHBORS, "max_pct": MAX_PCT,
+            "unstable_screens": sorted(unstable), "counts": counts,
+            "screens_changed": len({r["id"] for r in rows if r["status"] == "changed"}),
+            "contact": None, "rows": rows}
+
+
+def diff_snapshots(site, sid, base, out_dir, unstable=(), log=lambda *a: None):
+    store = Store(os.path.join(site, "assets"), out_dir)
+    res = result(diff_cells(cells(site, sid), cells(site, base), store, unstable), sid, base, unstable)
+    log(f"{sid} vs {base}: {res['counts']}")
+    return res
 
 
 # ---------- page ----------
 
-def render(result, meta, base_meta, depth, others=()):
+def render(res, title, sub, nav):
+    data = json.dumps(res, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
+    return PAGE.replace("{{TITLE}}", html.escape(title)).replace("{{SUB}}", sub).replace("{{NAV}}", nav) \
+        .replace("{{H1}}", html.escape(res["snapshot"])).replace("{{DATA}}", data)
+
+
+def snapshot_page(res, meta, base_meta, depth, others=()):
+    e = lambda v: html.escape(str(v), quote=True)
     up = "../" * depth            # from changes/ (depth 1) or changes/vs-x/ (depth 2) back to the snapshot dir
     root = up + "../../"
-    data = json.dumps(result, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
-    if depth == 2:  # assets are one level further up from changes/vs-<base>/
-        data = data.replace('"' + ASSET_URL, '"../' + ASSET_URL)
-    e = lambda v: html.escape(str(v), quote=True)
-    sid, base = result["snapshot"], result["base"]
-    title = f"Changes {meta.get('short_sha', sid)} vs {base_meta.get('short_sha', base) if base_meta else base}"
-    return PAGE.replace("{{TITLE}}", e(title)).replace("{{DATA}}", data).replace("{{SID}}", e(sid)) \
-        .replace("{{BASE}}", e(base)).replace("{{ROOT}}", root).replace("{{UP}}", up) \
-        .replace("{{BASEDATE}}", e(base_meta.get("captured_at_pt", "") if base_meta else "")) \
-        .replace("{{DATE}}", e(meta.get("captured_at_pt", ""))) \
-        .replace("{{BASEWORD}}", "previous" if depth == 1 else "older") \
-        .replace("{{OTHERS}}", "".join(f'<a href="{"vs-" + e(o) + "/" if depth == 1 else "../vs-" + e(o) + "/"}">vs {e(o)}</a>'
-                                       for o in others) + ('<a href="../">vs previous</a>' if depth == 2 else ""))
+    sid, base = res["snapshot"], res["base"]
+    word = "previous" if depth == 1 else "older"
+    sub = (f'Compared with the {word} snapshot <code>{e(base)}</code> ({e(base_meta.get("captured_at_pt", ""))})'
+           f' &middot; this one {e(meta.get("captured_at_pt", ""))}')
+    nav = (f'<a href="{root}">&larr; Archive</a><a href="{up}compare/">Compare site (this snapshot)</a>'
+           f'<a href="{root}snapshots/{e(base)}/compare/">Compare site ({word})</a>'
+           + "".join(f'<a href="{"" if depth == 1 else "../"}vs-{e(o)}/">vs {e(o)}</a>' for o in others)
+           + ('<a href="../">vs previous</a>' if depth == 2 else "")
+           + '<a href="changes.json">changes.json</a>' + ('<a href="contact.webp">Contact sheet</a>' if res.get("contact") else ""))
+    title = f"Changes {meta.get('short_sha', sid)} vs {base_meta.get('short_sha', base)}"
+    return render(res, title, sub, nav)
 
 
 def link_compare(site, sid):
@@ -299,22 +388,72 @@ def load_json(p):
         return None
 
 
+def write_json(path, res):
+    with open(path, "w") as f:
+        json.dump(res, f, indent=0, separators=(",", ":"))
+        f.write("\n")
+
+
 def build(site, sid, base, out_dir, depth, unstable, force, log, others=()):
-    """Write out_dir/changes.json (reused when its base and VERSION match, unless force) and index.html."""
+    """Write out_dir/changes.json (reused when base, VERSION and the unstable list match, unless force),
+    contact.webp and index.html."""
     jp = os.path.join(out_dir, "changes.json")
     res = load_json(jp)
     if (force or not res or res.get("base") != base or res.get("version") != VERSION
             or res.get("unstable_screens") != sorted(unstable)):  # config/capture.json "unstable" changed
-        res = diff_snapshots(site, sid, base, unstable, log)
         os.makedirs(out_dir, exist_ok=True)
-        with open(jp, "w") as f:
-            json.dump(res, f, indent=0, separators=(",", ":"))
-            f.write("\n")
+        res = diff_snapshots(site, sid, base, out_dir, unstable, log)
+        res["contact"] = contact_sheet(res["rows"], out_dir)
+        write_json(jp, res)
     meta = load_json(os.path.join(site, "snapshots", sid, "meta.json")) or {}
     bmeta = load_json(os.path.join(site, "snapshots", base, "meta.json")) or {}
     with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
-        f.write(render(res, meta, bmeta, depth, others))
+        f.write(snapshot_page(res, meta, bmeta, depth, others))
     return res
+
+
+def brief(res, top=20):
+    """What the CLI prints: counts plus the top changed cells with their crops (paths relative to changes.json)."""
+    keep = ("key", "label", "pct", "boxes", "crops", "heat", "note")
+    return {"snapshot": res["snapshot"], "base": res["base"], "counts": res["counts"],
+            "screens_changed": res["screens_changed"], "contact": res.get("contact"),
+            "top": [{k: r[k] for k in keep if k in r} for r in res["rows"] if r["status"] == "changed"][:top],
+            "added": [r["key"] for r in res["rows"] if r["status"] == "added"][:top],
+            "removed": [r["key"] for r in res["rows"] if r["status"] == "removed"][:top]}
+
+
+def run_pair(args, unstable, log):
+    """Agent mode: any baseline manifest vs any candidate manifest -> --out (changes.json, contact.webp, index.html)."""
+    order = list_snapshots(args.site)
+    base_path = args.baseline
+    if base_path in (None, "latest"):
+        if not order:
+            sys.exit("no snapshots in --site to use as the baseline")
+        base_path = os.path.join(args.site, "snapshots", order[-1])
+    elif not os.path.exists(base_path) and base_path in order:
+        base_path = os.path.join(args.site, "snapshots", base_path)
+    cand_path = args.candidate
+    if not os.path.exists(cand_path) and cand_path in order:
+        cand_path = os.path.join(args.site, "snapshots", cand_path)
+    old, cur = cells_from(*load_manifest(base_path)), cells_from(*load_manifest(cand_path))
+    if not old or not cur:
+        sys.exit(f"no compare data in {base_path if not old else cand_path} (want a dir with compare/index.html, "
+                 "a compare index.html, or a compare-manifest JSON)")
+    out = args.out or os.path.join(cand_path if os.path.isdir(cand_path) else os.path.dirname(cand_path), "changes")
+    os.makedirs(out, exist_ok=True)
+    store = Store(args.store or os.path.join(out, "assets"), out)
+    name = lambda p: os.path.basename(os.path.normpath(p if os.path.isdir(p) else os.path.dirname(os.path.dirname(p)) or p))
+    res = result(diff_cells(cur, old, store, unstable), name(cand_path), name(base_path), unstable,
+                 os.path.abspath(base_path), os.path.abspath(cand_path))
+    res["contact"] = contact_sheet(res["rows"], out)
+    write_json(os.path.join(out, "changes.json"), res)
+    nav = '<a href="changes.json">changes.json</a>' + ('<a href="contact.webp">Contact sheet</a>' if res["contact"] else "")
+    sub = f'Candidate <code>{html.escape(res["snapshot"])}</code> vs baseline <code>{html.escape(res["base"])}</code>'
+    with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
+        f.write(render(res, f"Changes {res['snapshot']} vs {res['base']}", sub, nav))
+    log(f"{res['snapshot']} vs {res['base']}: {res['counts']} -> {out}")
+    print(json.dumps({"out": os.path.abspath(out), **brief(res, args.top)}, indent=1))
+    return 1 if args.fail_on_change and res["counts"]["changed"] else 0
 
 
 def main():
@@ -324,9 +463,19 @@ def main():
     ap.add_argument("--manifest", default=os.path.join(ROOT, "config", "snapshot-diff.json"))
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "capture.json"))
     ap.add_argument("--force", action="store_true", help="recompute even when changes.json is current")
+    ag = ap.add_argument_group("agent mode: any two manifests (snapshot dir, candidates/<id>/, compare index.html "
+                               "or compare-manifest JSON; a snapshot id also works)")
+    ag.add_argument("--candidate", help="the new UI to check")
+    ag.add_argument("--baseline", default=None, help="what to compare against (default: latest snapshot in --site)")
+    ag.add_argument("--out", default=None, help="output dir (default: <candidate dir>/changes)")
+    ag.add_argument("--store", default=None, help="image store (default: <out>/assets)")
+    ag.add_argument("--top", type=int, default=20, help="changed cells listed on stdout")
+    ag.add_argument("--fail-on-change", action="store_true", help="exit 1 when any cell changed")
     args = ap.parse_args()
     log = lambda *a: print(*a, file=sys.stderr)
     unstable = {base_name(s) for s in (load_json(args.config) or {}).get("unstable", {})}
+    if args.candidate:
+        sys.exit(run_pair(args, unstable, log))
     order = list_snapshots(args.site)
     todo = args.snapshot or order
     extra = (load_json(args.manifest) or {}).get("pairs", [])
@@ -402,9 +551,9 @@ details ul{margin:0 0 10px;padding-left:18px;columns:2 260px;font-size:.88rem;co
 <body>
 <main>
 <header>
-<h1>What changed: <code>{{SID}}</code></h1>
-<p class="sub">Compared with the {{BASEWORD}} snapshot <code>{{BASE}}</code> ({{BASEDATE}}) &middot; this one {{DATE}}</p>
-<nav class="nav"><a href="{{ROOT}}">&larr; Archive</a><a href="{{UP}}compare/">Compare site (this snapshot)</a><a href="{{ROOT}}snapshots/{{BASE}}/compare/">Compare site ({{BASEWORD}})</a>{{OTHERS}}</nav>
+<h1>What changed: <code>{{H1}}</code></h1>
+<p class="sub">{{SUB}}</p>
+<nav class="nav">{{NAV}}</nav>
 <ul class="counts" id="counts"></ul>
 <div class="filters" id="filters" role="group" aria-label="Filter by form and profile"></div>
 <p class="note" id="rule"></p>
