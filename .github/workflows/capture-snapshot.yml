@@ -232,6 +232,7 @@ jobs:
           path: |
             ${{ env.PART }}/capture.json
             ${{ env.PART }}/ui-flow-map.json
+            ${{ env.PART }}/lint.json
             ${{ env.PART }}/steps.json
             ${{ env.PART }}/images/
           if-no-files-found: ignore

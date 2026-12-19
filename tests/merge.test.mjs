@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mergeSummaries, mergeSelection, mergeFlows, mergeSteps, overBudget, unshot, partName } from "../scripts/capture/merge.mjs";
+import { mergeSummaries, mergeSelection, mergeFlows, mergeSteps, overBudget, unshot, partName, mergeLint } from "../scripts/capture/merge.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHA = "a".repeat(40);
@@ -171,3 +171,13 @@ test("CLI --expect: a planned part with no artifact fails the merge (re-run fail
   assert.match(r.stderr, /capture-part-desktop/);
 });
 
+
+test("mergeLint: the batches' lint.json files become one (cells concatenated, counts summed); none -> null", () => {
+  const doc = (screen, n) => ({ version: 1, sha: SHA, rules: {}, counts: { error: n, warn: 1, info: 0 }, cells_without_lint: 1,
+    cells: [{ screen, profile: "default", form: "landscape", findings: [] }] });
+  const m = mergeLint([doc("title", 2), null, doc("garage", 3)]);
+  assert.deepEqual(m.counts, { error: 5, warn: 2, info: 0 });
+  assert.equal(m.cells_without_lint, 2);
+  assert.deepEqual(m.cells.map((c) => c.screen), ["title", "garage"]);
+  assert.equal(mergeLint([null, null]), null);
+});

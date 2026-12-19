@@ -13,7 +13,9 @@
 //      the flow-map edges from its screen catalog's open() routes (flow-edges.mjs);
 //   2. runs the gallery for the configured cells (profile x form -> viewport);
 //   3. writes <out>/images/<profile>/<form>/<screen>.png, <out>/ui-flow-map.json (screen
-//      labels/areas for build-compare-site.py) and <out>/capture.json (what ran, what skipped).
+//      labels/areas for build-compare-site.py) and <out>/capture.json (what ran, what skipped);
+//   4. writes <out>/lint.json (per screen x cell UI lint, lint.mjs) unless config lint.enabled is false
+//      or the checkout no longer offers tool_contract.lint (then lint is skipped, the capture is not).
 //
 // Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
@@ -30,6 +32,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
 import { loadCatalog, deriveEdges, restrictEdges, checkEdges } from "./flow-edges.mjs";
+import { buildLint, checkLintContract } from "./lint.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -301,6 +304,10 @@ async function main() {
     freezeAnimations: !!det.freeze_animations,
     extraViewports: cfg.extra_viewports || [],
   };
+  const lintCfg = cfg.lint || {};
+  const lintBad = o.hook && lintCfg.enabled !== false ? checkLintContract(o.f1Game, cfg.tool_contract?.lint || {}) : ["lint disabled"];
+  if (lintBad.length) console.error(`lint off: ${lintBad.join("; ")}`);
+  hookCfg.lint = !lintBad.length;
   const env = { ...process.env };
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
@@ -350,12 +357,12 @@ async function main() {
     console.error(`retry ${n}: recovered ${f.recovered.length}, still skipped ${skipped.length} (layout-audit exit ${rcode})`);
   }
   const seconds = Math.round((Date.now() - t0) / 1000);
-  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? hookCfg : null }) : null;
+  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? { ...hookCfg, lint: false } : null }) : null;
   for (let n = 1; hud && n <= o.retrySkipped; n++) {
     const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
     if (!bad.length) break;
     console.error(`hud retry ${n}: re-running ${bad.map((r) => r.profile).join(", ")}`);
-    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? hookCfg : null });
+    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? { ...hookCfg, lint: false } : null });
     const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
     hud = { ...hud, shots: [...hud.shots.filter(other), ...r.shots], skipped: [...hud.skipped.filter(other), ...r.skipped],
       errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
@@ -379,6 +386,13 @@ async function main() {
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
     determinism: o.hook ? hookCfg && { ...hookCfg, f1Game: undefined } : null,
   };
+  if (hookCfg.lint) {
+    const readRaw = (rel) => { try { return JSON.parse(fs.readFileSync(path.join(raw, rel), "utf8")); } catch { return null; } };
+    const lint = buildLint({ manifest, cells, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
+    fs.writeFileSync(path.join(o.out, "lint.json"), JSON.stringify(lint));
+    summary.lint = { ...lint.counts, cells: lint.cells.length, cells_without_lint: lint.cells_without_lint };
+    console.error(`lint: ${lint.counts.error} error, ${lint.counts.warn} warn, ${lint.counts.info} info over ${lint.cells.length} cells`);
+  } else summary.lint = { off: lintBad };
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
   if (!shots.length && screens.length) process.exit(5);
