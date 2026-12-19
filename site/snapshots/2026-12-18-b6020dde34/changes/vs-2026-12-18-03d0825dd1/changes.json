@@ -5,6 +5,24 @@
 "threshold":30,
 "min_neighbors":4,
 "max_pct":0.1,
+"unstable_screens":[
+"cameratuner",
+"flybyeditor",
+"garage",
+"garagewheels",
+"hud",
+"hudbuttons",
+"hudtouch",
+"lightingtuner",
+"lightingtunerfly",
+"pause",
+"photocontrols",
+"photostudio",
+"results",
+"resultsseason",
+"seasonsetup",
+"trackdesigner"
+],
 "counts":{
 "changed":24,
 "unchanged":0,
@@ -5921,7 +5939,7 @@
 "area":"In-Race / Post-Race",
 "form":"desktop",
 "profile":"bryce",
-"unstable":true,
+"unstable":false,
 "status":"added",
 "after":"../../../assets/998fd8d8f82238029ac337689a5410053a324d758800a5cb5dfb83a4ea0ede7a.webp"
 },
@@ -5933,7 +5951,7 @@
 "area":"In-Race / Post-Race",
 "form":"desktop",
 "profile":"default",
-"unstable":true,
+"unstable":false,
 "status":"added",
 "after":"../../../assets/b8526911e3c6f0b851b4fd58d2617c52b98764ad98400472109699e36c702261.webp"
 },
@@ -5945,7 +5963,7 @@
 "area":"In-Race / Post-Race",
 "form":"landscape",
 "profile":"bryce",
-"unstable":true,
+"unstable":false,
 "status":"added",
 "after":"../../../assets/b1a82a9075800c4f114887b34bacf63c52bd3f28ee09183e80cef3913eda1758.webp"
 },
@@ -5957,7 +5975,7 @@
 "area":"In-Race / Post-Race",
 "form":"landscape",
 "profile":"default",
-"unstable":true,
+"unstable":false,
 "status":"added",
 "after":"../../../assets/949fba79247b3bd9dab037ae405162ce611773ab6aed776dd336c62d2e5da6b4.webp"
 },
@@ -5969,7 +5987,7 @@
 "area":"In-Race / Post-Race",
 "form":"desktop",
 "profile":"bryce",
-"unstable":true,
+"unstable":false,
 "status":"added",
 "after":"../../../assets/38df4a4c3f5142e1fd5fc25c80b8f542b5523c144af589044f45e1e4af91d3ae.webp"
 },
@@ -5981,7 +5999,7 @@
 "area":"In-Race / Post-Race",
 "form":"desktop",
 "profile":"default",
-"unstable":true,
+"unstable":false,
 "status":"added",
 "after":"../../../assets/b043c8ef21c942aef12a6f557a4c244aed47fdf400d6ed863bbd1da482cb2c61.webp"
 },
@@ -5993,7 +6011,7 @@
 "area":"In-Race / Post-Race",
 "form":"landscape",
 "profile":"bryce",
-"unstable":true,
+"unstable":false,
 "status":"added",
 "after":"../../../assets/8a29fd4192569a0e138eff28659af31a338feca07c007bb172ff1fc3257dfbb7.webp"
 },
@@ -6005,7 +6023,7 @@
 "area":"In-Race / Post-Race",
 "form":"landscape",
 "profile":"default",
-"unstable":true,
+"unstable":false,
 "status":"added",
 "after":"../../../assets/7d31f35896c5441d6bfacb4c665eda2a87847c87272d6d1f824ee202fd8f5908.webp"
 },

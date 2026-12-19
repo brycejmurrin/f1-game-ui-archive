@@ -11,7 +11,7 @@ against the previous snapshot in snapshot_order.py order and writes
 Extra (snapshot, base) pairs from the manifest go to changes/vs-<base>/. Heatmaps are stored once in
 site/assets/<sha256>.webp; before/after images are referenced there too (a manual snapshot's
 compare/web/ image is copied into the store the same way --pack-site would). Existing results whose
-base and algorithm version match are kept unless --force. Needs Pillow + numpy.
+base, algorithm version and unstable-screen list match are kept unless --force. Needs Pillow + numpy.
 
 Noise rule (see README "What changed since the last snapshot"): a pixel differs when its max RGB channel
 difference exceeds THRESHOLD (30, the compare site's and stability.py's rule). It only counts as changed
@@ -246,7 +246,7 @@ def diff_snapshots(site, sid, base, unstable=(), log=lambda *a: None):
     screens_changed = sorted({r["id"] for r in rows if r["status"] == "changed"})
     log(f"{sid} vs {base}: {counts}")
     return {"version": VERSION, "snapshot": sid, "base": base, "threshold": THRESHOLD,
-            "min_neighbors": MIN_NEIGHBORS, "max_pct": MAX_PCT, "counts": counts,
+            "min_neighbors": MIN_NEIGHBORS, "max_pct": MAX_PCT, "unstable_screens": sorted(unstable), "counts": counts,
             "screens_changed": len(screens_changed), "rows": rows}
 
 
@@ -303,7 +303,8 @@ def build(site, sid, base, out_dir, depth, unstable, force, log, others=()):
     """Write out_dir/changes.json (reused when its base and VERSION match, unless force) and index.html."""
     jp = os.path.join(out_dir, "changes.json")
     res = load_json(jp)
-    if force or not res or res.get("base") != base or res.get("version") != VERSION:
+    if (force or not res or res.get("base") != base or res.get("version") != VERSION
+            or res.get("unstable_screens") != sorted(unstable)):  # config/capture.json "unstable" changed
         res = diff_snapshots(site, sid, base, unstable, log)
         os.makedirs(out_dir, exist_ok=True)
         with open(jp, "w") as f:
