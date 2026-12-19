@@ -129,6 +129,11 @@
     "season-setup": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "trackdesigner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection"
   },
+  "shot_state": {
+    "_doc": "Shoot the real screen, not a gate or a spinner (#74; scripts/capture/hook.mjs header 4). rotate_gate: an in-race screen on a held portrait phone shows f1-game's rotate-to-landscape gate; pass it through its own RACE IN PORTRAIT button (a real player setting, undone after the shot). busy_wait_ms: wait up to this long for loading indicators (.dh-loading, aria-busy, a 'loading…' select) to clear; a cell still loading is recorded (capture.json shot_state, lint capturedLoading), never passed off as ready. Recorded per cell in capture.json shot_state.",
+    "rotate_gate": true,
+    "busy_wait_ms": 20000
+  },
   "jobs": 2,
   "determinism": {
     "_doc": "Pinned page environment (scripts/capture/hook.mjs). fixed_time is one constant instant (2026-01-01 12:00 America/Los_Angeles), not the commit time, so day-derived UI (title's Daily Time Trial track/weather, week keys) is the same in every snapshot and only real UI changes show (#36); \"commit\" is still accepted. timezone_id/locale pin the browser's zone and language whatever the host's. Seed and clock reset at the start of every screen, so a screen shot alone matches the same screen in a full run (#38).",
@@ -214,7 +219,7 @@
     "max_per_rule": 25
   },
   "selftest": {
-    "_doc": "CI self-test (.github/workflows/test.yml capture-selftest): a fixed f1-game SHA, a few screens, shot twice. 'hudmock' adds every hud-mock HUD shot (config hud). hudpause is here because it left 'unstable' on this measurement; hudmanual is back in 'unstable' (live race, wall-clock dependent) but stays here because it is the screen that catches a cancelled race start after hudpause (a skip fails the run).",
+    "_doc": "CI self-test (.github/workflows/test.yml capture-selftest): a fixed f1-game SHA, a few screens, shot twice. 'hudmock' adds every hud-mock HUD shot (config hud). hudpause is here because it left 'unstable' on this measurement; hudmanual is back in 'unstable' (live race, wall-clock dependent) but stays here because it is the screen that catches a cancelled race start after hudpause (a skip fails the run). standings is an in-race screen whose sheet covers the scene: it runs the shot_state path (portrait rotate gate passed, #74) and must still match pixel for pixel.",
     "f1_game_sha": "b3bb25537f5af7a052d23e608a78e43bb69da852",
     "screens": [
       "title",
@@ -222,6 +227,7 @@
       "careerhub",
       "hudmanual",
       "hudpause",
+      "standings",
       "hudmock"
     ],
     "max_pct": 0.1

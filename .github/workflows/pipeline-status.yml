@@ -1,0 +1,51 @@
+name: Pipeline status
+
+# Keeps latest/status.json (built by deploy-pages.yml, read by latest/apex-shot.mjs) current
+# between deploys. Each run recomputes the status (scripts/pipeline_status.mjs: a handful of
+# API reads) and dispatches deploy-pages.yml only when it differs from the published one, so
+# a quiet run costs ~20 s and no deploy. Triggers:
+#   - a detect/capture or candidate run starts or ends (workflow_run);
+#   - detect-ui-changes.yml dispatches this when it hands a UI change to the capture;
+#   - every 15 min as a backstop (a capture moving from queued to running fires no event).
+# Archive code only, from main; never runs f1-game code.
+
+on:
+  workflow_run:
+    workflows: ["Detect f1-game UI changes", "Capture a candidate (unshipped f1-game UI)"]
+    types: [requested, completed]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+# One refresh at a time; GitHub keeps only the newest pending one, which sees the latest state.
+concurrency:
+  group: pipeline-status
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Refresh latest/status.json
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write   # list runs; dispatch deploy-pages.yml
+      issues: read     # the rolling ui-change-detected issue
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Recompute; redeploy Pages when it changed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          node scripts/pipeline_status.mjs --out status.json --refresh
+          {
+            echo "### Pipeline status"
+            echo '~~~json'
+            cat status.json
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -47,6 +47,12 @@ open("site/snapshots/" + sid + "/meta.json", "w").write("{}")
 print(sid)
 `;
 
+const GATE_STUB = `import os, sys
+open("gate-argv.txt", "w").write(" ".join(sys.argv[1:]))
+open("gate.md", "w").write("### Publish sanity gate: FAILED\\n")
+sys.exit(1 if os.environ.get("GATE_FAIL") == "1" and "--accept" not in sys.argv else 0)
+`;
+
 const sh = (cwd, cmd, env = {}) => {
   const r = spawnSync("bash", ["-eo", "pipefail", "-c", cmd], { cwd, encoding: "utf8", env: { ...process.env, ...env } });
   return r;
@@ -67,6 +73,9 @@ function setup(state = { last_captured_sha: "old", snapshot_id: "2026-12-18-old"
   fs.writeFileSync(path.join(seed, "scripts/capture/publish.py"), STUB);
   // Retention prune + reindex after publish (#21) are covered by tests/prune-snapshots.test.mjs.
   for (const f of ["prune_snapshots.py", "build-archive-index.py", "detect-ui-changes.mjs"]) fs.writeFileSync(path.join(seed, "scripts", f), "");
+  // Publish sanity gate stub (#77; the real one: tests/publish-gate.test.mjs): fails when GATE_FAIL=1
+  // unless --accept; records its argv so the test sees what the step passed.
+  fs.writeFileSync(path.join(seed, "scripts/capture/publish_gate.py"), GATE_STUB);
   ok(seed, `git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init && git add -A && git -c user.name=t -c user.email=t@t commit -q -m seed && git remote add origin ${remote} && git push -q origin main`);
   const runner = path.join(dir, "runner");
   ok(dir, `git clone -q ${remote} runner`);
@@ -74,11 +83,11 @@ function setup(state = { last_captured_sha: "old", snapshot_id: "2026-12-18-old"
   return { dir, remote, seed, runner };
 }
 
-function runStep(c, sha, gateLast = "old") {
+function runStep(c, sha, gateLast = "old", extra = {}) {
   const out = path.join(c.dir, "gh-output");
   fs.writeFileSync(out, "");
   const script = stepScript(".github/workflows/capture-snapshot.yml", "Publish snapshot").replace(/sleep \$\(\(i \* 5\)\)/, "true");
-  const r = sh(c.runner, script, { SHA: sha, GATE_LAST: gateLast, GH_TOKEN: "dummy", GITHUB_OUTPUT: out, CAPTURE_RUN_URL: "https://example.invalid/run" });
+  const r = sh(c.runner, script, { SHA: sha, GATE_LAST: gateLast, GH_TOKEN: "dummy", GITHUB_OUTPUT: out, CAPTURE_RUN_URL: "https://example.invalid/run", ...extra });
   const outputs = Object.fromEntries(fs.readFileSync(out, "utf8").trim().split("\n").filter(Boolean).map((l) => l.split(/=(.*)/s).slice(0, 2)));
   return { ...r, outputs };
 }
@@ -125,4 +134,28 @@ test("a late re-run after another capture moved main's state publishes nothing (
   assert.equal(r.outputs.pushed, "false");
   assert.equal(r.outputs.snapshot_id, undefined);
   assert.equal(ok(c.dir, `git --git-dir=${c.remote} rev-parse main`), before);
+});
+
+test("publish sanity gate fails: nothing committed, pushed or pruned; the step fails with gate_failed (#77)", () => {
+  const c = setup();
+  const before = ok(c.dir, `git --git-dir=${c.remote} rev-parse main`);
+  const r = runStep(c, "f".repeat(40), "old", { GATE_FAIL: "1" });
+  assert.notEqual(r.status, 0);
+  assert.equal(r.outputs.gate_failed, "true");
+  assert.equal(r.outputs.pushed, undefined);
+  assert.equal(ok(c.dir, `git --git-dir=${c.remote} rev-parse main`), before, "main unchanged");
+  assert.equal(ok(c.runner, "git log --format=%s -1"), "seed", "no snapshot commit");
+  assert.equal(fs.readFileSync(path.join(c.runner, "gate-argv.txt"), "utf8"),
+    "--site site --snapshot 2026-12-19-ffffffffff --prev 2026-12-18-old --json gate.json --md gate.md");
+  const script = stepScript(".github/workflows/capture-snapshot.yml", "Publish snapshot");
+  assert.ok(script.indexOf("publish_gate.py") < script.indexOf("prune_snapshots.py"), "gate before prune");
+  assert.ok(script.indexOf("publish_gate.py") < script.indexOf("git commit"), "gate before commit");
+});
+
+test("accept_gate=true (with force_capture) passes --accept and publishes despite the gate", () => {
+  const c = setup();
+  const r = runStep(c, "a".repeat(40), "old", { GATE_FAIL: "1", ACCEPT_GATE: "true" });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.equal(r.outputs.pushed, "true");
+  assert.match(fs.readFileSync(path.join(c.runner, "gate-argv.txt"), "utf8"), / --accept$/);
 });

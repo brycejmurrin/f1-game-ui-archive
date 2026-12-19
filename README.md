@@ -27,6 +27,7 @@ scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs th
 scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
 scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
 scripts/review_pages.py       Writes each snapshot's review/index.html shell (called by build-archive-index.py)
+scripts/gallery.py            Writes site/latest/gallery/ (called by build-archive-index.py)
 scripts/flag-screen.py        Writes a review-flag issue for one screen (agents: pipe to gh api)
 scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
 config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
@@ -38,8 +39,12 @@ config/capture.json           Capture cells (profile x form -> viewport) and det
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
-  latest/                     Redirects to the newest snapshot's compare site; index.json + screens/<id>.json
-                              (agent manifest, generated) and AGENTS.md / agents.txt (agent usage)
+  latest/                     Redirects to the screenshot gallery (latest/gallery/)
+  latest/gallery/index.html   Phone-first screenshot gallery of the newest snapshot (scripts/gallery.py; deep links
+                              #<screen>/<portrait|landscape|desktop>/<default|bryce|both>)
+  latest/index.json etc.      Agent manifest (scripts/agent_manifest.py, generated): index.json + screens/<id>.json,
+                              AGENTS.md / agents.txt (agent usage)
+  gallery/                    Shared gallery app (gallery.mjs, gallery-core.mjs, gallery.css)
   review/                     Shared phone review app (review.mjs, review-core.mjs, review.css)
   screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
                               screens.json
@@ -145,11 +150,19 @@ Byte-identical images (same content hash) short-circuit to 0 %. When one side on
 
 ## For agents
 
-**Just need a screenshot of a live screen?** Don't boot the game. One GET:
+**Just need a screenshot of a live screen?** Don't boot the game. One command:
+`curl -sO https://brycejmurrin.github.io/f1-game-ui-archive/latest/apex-shot.mjs && node apex-shot.mjs <screen> [profile/form] [--sha <f1-game sha>] [--dom]`
+saves the image (and DOM outline) and prints JSON whose `state` is `fresh`, `stale` (with the reason), `pending`
+(a capture is running) or `missing`. It reads `latest/index.json`, `latest/status.json` (live pipeline status:
+last capture, live sha, running/queued captures, last failure; `scripts/pipeline_status.mjs`, built on every Pages
+deploy and refreshed by `pipeline-status.yml` within ~15 min of a change) and `latest/ui-rules.json` (the
+detector's UI path rules). To get an unshipped commit captured, open an issue labelled `capture-request` with
+`ref: <sha or branch>` in the body (owner/collaborators only; `capture-request.yml` starts `capture-candidate.yml`,
+which comments the result and closes the issue). Or by hand, one GET:
 [`latest/index.json`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json) (schema `apex-ui-latest/1`)
 lists every screen (`screens[]`, race HUD in `hud[]`) of the newest snapshot with, per cell `<profile>/<form>`,
 the full image `url` (content-addressed `assets/<sha256>.webp`), `thumb_url`, `width`, `height`, `sha256` and
-`changed_since_previous`, flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
+`changed_since_previous`, `dom_url` / `dom_sha256` / `dom_nodes` (the cell's DOM outline, null when absent), flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
 `latest/screens/<id>.json` is the same for one screen. Compare `sha.full` with your f1-game commit: if your UI
 change is newer, shoot it yourself or run a candidate capture. Usage with curl and node:
 [`latest/AGENTS.md`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/AGENTS.md) (also `latest/agents.txt`).
@@ -319,7 +332,11 @@ The capture job above is the normal path. By hand (for example with screenshots 
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the open `ui-change-detected` issue.
 
-**Retention (#21).** Only the newest `config/retention.json` `keep_snapshots` snapshots (currently 1) are kept. Capture's publish job runs `python3 scripts/prune_snapshots.py --site site --protect <new id> --apply` right after publishing, so `main`'s tree holds only the kept snapshots too (#70). Before packing, `deploy-pages.yml` runs `python3 scripts/prune_snapshots.py --site site --apply` again on the runner's checkout. It drops older snapshots and the images only they used, and repoints links to them at their git history. Run it without `--apply` for a dry run. On `main`, run it only after a new snapshot has published, because capture reuses the newest snapshot's images and diffs against it. Git history keeps everything it removes. `scripts/storage_report.py` measures the site (size, new vs reused images per snapshot), and the deploy fails before upload above 950 MiB.
+**Retention (#21).** Only the newest `config/retention.json` `keep_snapshots` snapshots (currently 1) are kept. Capture's publish job runs `python3 scripts/prune_snapshots.py --site site --protect <new id> --apply` right after publishing, so `main`'s tree holds only the kept snapshots too (#70). Before packing, `deploy-pages.yml` runs `python3 scripts/prune_snapshots.py --site site --apply` again on the runner's checkout. It drops older snapshots and the images only they used, and repoints links to them at their git history. Run it without `--apply` for a dry run. On `main`, run it only after a new snapshot has published, because capture reuses the newest snapshot's images and diffs against it. Git history keeps everything it removes.
+
+**Publish sanity gate (#77).** With one retained snapshot, a broken capture would replace the only good set. So the capture's publish step runs `scripts/capture/publish_gate.py` after `publish.py` and before that prune and the commit. It flags blank or mostly-black frames, one image shared by more than two screens of a form, and frames that perceptually match a known gate (the "Rotate to landscape" overlay). Only cells not already flagged the same way in the previous snapshot count. It also fails on a mass change (over 80% of cells on a selective plan) or a drop of more than 7 screens (or 10%). Limits and references live in `config/publish-gate.json`. On failure nothing is pushed or pruned, the reasons are commented on the rolling issue (which stays open), and the job fails. To publish anyway, run **Detect UI changes** with `force_capture` and `accept_gate` both on.
+
+`scripts/storage_report.py` measures the site (size, new vs reused images per snapshot), and the deploy fails before upload above 950 MiB.
 
 ## Capturing screenshots in this repo
 
@@ -333,6 +350,11 @@ python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: p
 ```
 
 Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Flow-map edges come from f1-game's own `SCREENS` catalog at that SHA: `scripts/capture/flow-edges.mjs` reads each screen's `open()` route as steps and links a screen to the one whose route is its longest prefix (one route per screen, so a spanning tree of nodes - 1 edges; the hand-made seed also drew back edges); the capture exits 3 when the catalog is missing or too few routes read (`tool_contract.flow_edges`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
+
+**Shot state (#74, `config/capture.json` `shot_state`).** The hook makes each shot show the screen a player sees, and records what it did per cell in `capture.json` `shot_state` (`[{screen, profile, form, rotate_gate?, busy_wait_ms?, loading?}]`):
+- *Rotate gate.* On a held portrait phone f1-game covers every in-race screen with its "Rotate to landscape" gate. The hook passes it the way a player does, with the gate's own RACE IN PORTRAIT button, right after the race starts (before the screen opens its panels: pressing it later resumes the race and closes them). The setting is put back at the next screen start. A gate it cannot pass is recorded (`rotate_gate.passed: false`, lint `rotateGate`), never shot as if it were the screen.
+- *Loading.* Before layout-audit measures a screen, the hook waits up to `busy_wait_ms` for loading indicators to clear (Data Hub's `.dh-loading` spinner, `aria-busy`, a select reading "loading…"). A cell still loading at the deadline is recorded (`loading: [...]`, lint `capturedLoading`) and logged.
+- Not a load: the Flyby editor's APEX 26 track card is the real race-intro card, which the editor holds over the scene on purpose (f1-game `js/camera/flyby-editor.js`). In-race screens are still shot without the 3D scene behind them (the gallery hides `#game`); shooting them in a rendered race is separate work.
 
 ## UI lint
 

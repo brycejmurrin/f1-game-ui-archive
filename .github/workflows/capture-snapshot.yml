@@ -17,7 +17,9 @@ name: Capture snapshot
 #            "Re-run failed jobs": the green batches' parts stay, then publish runs.
 #   publish  the only job with a write token; runs archive code only (f1-game is fetched
 #            for `git log`, never executed). Merges the parts (one selection, merge.mjs),
-#            publish.py (idempotent per SHA), push, Pages + CI dispatch, close the issue.
+#            publish.py (idempotent per SHA), the publish sanity gate (publish_gate.py, #77:
+#            a broken capture is never pushed and never prunes the only good snapshot),
+#            push, Pages + CI dispatch, close the issue.
 #   report   when shoot or publish failed: comments the reason on the rolling issue.
 
 on:
@@ -27,6 +29,10 @@ on:
         type: string
         required: true
       force_capture:
+        type: boolean
+        default: false
+      # With force_capture: publish even when the publish sanity gate fails (#77).
+      accept_gate:
         type: boolean
         default: false
 
@@ -325,6 +331,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
+          ACCEPT_GATE: ${{ inputs.force_capture && inputs.accept_gate && 'true' || 'false' }}
           GATE_LAST: ${{ needs.gate.outputs.last_sha }}
         run: |
           git config user.name "github-actions[bot]"
@@ -355,6 +362,16 @@ jobs:
             # The closing comment diffs against the previous snapshot's pages, which the
             # prune below removes from the tree: write it now (the close step reuses it).
             node scripts/detect-ui-changes.mjs --capture-comment "$sid" --prev "$prev" > comment.md
+            # Publish sanity gate (#77): blank/black/duplicate/rotate-gate frames, a mass change
+            # or a screen-count drop vs $prev (config/publish-gate.json). On failure stop here:
+            # nothing is committed, pushed or pruned; the failure step comments gate.md.
+            accept=()
+            if [ "$ACCEPT_GATE" = true ]; then accept=(--accept); fi
+            if ! python3 scripts/capture/publish_gate.py --site site --snapshot "$sid" --prev "$prev" --json gate.json --md gate.md "${accept[@]}" > /dev/null; then
+              echo "gate_failed=true" >> "$GITHUB_OUTPUT"
+              echo "::error title=Publish sanity gate failed::snapshot $sid not published, $prev kept; see the rolling issue (override: force_capture + accept_gate)"
+              exit 1
+            fi
             # Retention (#21): now that $sid is published, keep only the newest
             # config/retention.json keep_snapshots (and $sid), then reindex. Git history
             # keeps what this removes.
@@ -422,6 +439,8 @@ jobs:
           STEPS_JSON: ${{ toJSON(steps) }}
         run: |
           node scripts/detect-ui-changes.mjs --capture-failed --capture-json capture/capture.json > comment.md
+          # The publish sanity gate's reasons (#77); the issue stays open.
+          if [ "${{ steps.publish.outputs.gate_failed }}" = true ] && [ -s gate.md ]; then { echo; cat gate.md; } >> comment.md; fi
           for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
             gh api "repos/${{ github.repository }}/issues/$n/comments" -F body=@comment.md >/dev/null
           done
@@ -433,6 +452,7 @@ jobs:
             echo "### Capture"
             echo "Gate: ${{ needs.gate.outputs.reason }}"
             echo "Snapshot: \`${{ steps.sid.outputs.sid }}\` (pushed: ${{ steps.publish.outputs.pushed || 'false' }})"
+            cat gate.md 2>/dev/null || true
             echo '~~~json'
             cat plan.json 2>/dev/null | head -c 4000
             echo

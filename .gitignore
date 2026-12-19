@@ -9,3 +9,5 @@ __pycache__/
 /.candidate-src/
 /site/latest/index.json
 /site/latest/screens/
+/site/latest/ui-rules.json
+/site/latest/status.json
