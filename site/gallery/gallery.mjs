@@ -108,6 +108,15 @@ function renderGrid() {
     n.className = "name";
     n.textContent = s.label;
     a.append(t, n);
+    const bd = C.aliasBadge(s);
+    if (bd) {
+      const b = document.createElement("span");
+      b.className = "badge " + bd.kind;
+      b.textContent = bd.text;
+      b.title = bd.title;
+      a.title = `${s.label}: ${bd.text}. ${bd.title}`;
+      a.append(b);
+    }
     if (im.changed) {
       const dot = document.createElement("i");
       dot.className = "dot"; dot.title = "Changed since the previous snapshot";
@@ -119,11 +128,33 @@ function renderGrid() {
   }
   grid.replaceChildren(frag);
   $("empty").hidden = list.length > 0;
+  renderNa();
   const nCh = list.filter((s) => C.cellImages(D, s, S.form).changed).length;
   $("snap").textContent = `${D.short || ""} · ${D.captured || ""} · ${list.length} screen${list.length === 1 ? "" : "s"}` +
     (D.previous ? ` · ${nCh} changed in ${FORM_LABEL[S.form] || S.form}` : "");
 }
 $("grid").addEventListener("click", () => { S.fromGrid = true; });
+
+/** Under the grid: screens that are not in this form on purpose, and why (hidden when none). */
+function renderNa() {
+  const box = $("na");
+  const notes = C.naNotes(D, S.form);
+  box.hidden = !notes.length;
+  if (!notes.length) { box.replaceChildren(); return; }
+  const h = document.createElement("p");
+  h.className = "nah";
+  h.textContent = `Not shot in ${FORM_LABEL[S.form] || S.form}, by design`;
+  const ul = document.createElement("ul");
+  for (const n of notes) {
+    const li = document.createElement("li");
+    const b = document.createElement("b");
+    b.textContent = n.screens.length > 3 ? `${n.screens.length} screens (${n.screens.map((x) => x.id).join(", ")})` : n.screens.map((x) => x.label).join(", ");
+    li.append(b, document.createTextNode(": " + n.reason + "."));
+    li.title = n.reason;
+    ul.append(li);
+  }
+  box.replaceChildren(h, ul);
+}
 
 // ---- viewer ---------------------------------------------------------------------------------------
 const viewer = $("viewer");
@@ -150,7 +181,9 @@ function renderViewer() {
   const list = navList();
   const i = list.findIndex((x) => x.id === s.id);
   $("vSub").textContent = `${(D.groups.find((g) => g.id === s.group) || {}).label || s.area} · ${FORM_LABEL[S.form]}` +
-    (i >= 0 ? ` · ${i + 1}/${list.length}` : "") + (im.changed ? " · changed" : "");
+    (i >= 0 ? ` · ${i + 1}/${list.length}` : "") + (im.changed ? " · changed" : "") +
+    (C.aliasBadge(s) ? ` · ${C.aliasBadge(s).text}` : "") + (s.na && s.na.portrait && S.form !== "portrait" ? " · no portrait (by design)" : "");
+  $("vSub").title = [s.dup && s.dup.why, ...Object.entries(s.na || {}).map(([f, r]) => `${FORM_LABEL[f] || f}: ${r}`)].filter(Boolean).join("\n");
   // lint badge: findings in this cell, and how many are n/a (the intended HUD layout), for the profile(s) shown
   const lb = $("vLint"), L = (s.f[S.form] || {}).l;
   const profs0 = S.profile === "both" ? ["d", "b"] : [S.profile[0]];

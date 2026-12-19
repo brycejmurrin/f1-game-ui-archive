@@ -6,6 +6,9 @@ Images are the snapshot's own compare images: content-addressed site/assets/<sha
 as "<sha256>.<ext>" and resolved against "../../assets/"), or, for a manual snapshot that was not packed
 yet, the relative path to its compare/web/ file. Nothing is copied. The "changed" dot per screen x form
 comes from the snapshot's digest/digest.json (review-digest.py), else changes/changes.json.
+Near-duplicate screens (config/screen-aliases.json) get an "alias of X" / "variant of X" badge, and forms a
+screen is not shot in by design (scripts/screen_meta.py: hud-mock has no portrait layout, touch-only or
+mouse-only doors) are explained under the grid (#74). The ▦ button opens the all-screens contact sheets.
 
 build-archive-index.py calls build() on every run (publish.py, deploy-pages.yml after the prune + pack
 steps, capture-snapshot.yml's prune reindex), so the gallery always shows the newest snapshot.
@@ -18,6 +21,7 @@ import shutil
 from pathlib import Path
 
 import review_lib as rl
+import screen_meta
 
 APP_DIR = "gallery"                 # site/gallery/: shared app files
 OUT_DIR = Path("latest") / "gallery"  # site/latest/gallery/index.html
@@ -135,6 +139,22 @@ def gallery_data(site, m):
             groups.append(HUD)
     for g in sorted({s["group"] for s in screens.values()} - set(groups)):
         groups.append(g)
+    al = screen_meta.aliases()
+    kids = screen_meta.alias_children(al)
+    recipes = screen_meta.recipes()
+    na_notes = {}
+    for s in screens.values():
+        a = al.get(s["id"])
+        if a:
+            s["dup"] = {"of": a["of"], "kind": a["kind"], "why": a["why"],
+                        "label": (screens.get(a["of"]) or {}).get("label") or a["of"]}
+        if kids.get(s["id"]):
+            s["kids"] = kids[s["id"]]
+        na = {f: r for f, r in screen_meta.na_forms(s["id"], recipes).items() if f not in s["f"]}
+        if na:
+            s["na"] = na
+            for f, r in na.items():
+                na_notes.setdefault((f, r), []).append(s["id"])
     rank = {g: i for i, g in enumerate(groups)}
     ordered = sorted(screens.values(), key=lambda s: (rank.get(s["group"], 99), s["order"], s["label"].lower(), s["id"]))
     for s in ordered:
@@ -147,7 +167,9 @@ def gallery_data(site, m):
         "groups": [{"id": g, "label": AREA_LABELS.get(g, g)} for g in groups],
         "forms": [f for f in FORMS if any(f in s["f"] for s in ordered)],
         "screens": ordered,
+        "na": [{"form": f, "reason": r, "screens": sorted(ids)} for (f, r), ids in sorted(na_notes.items())],
         "links": {"home": "../../", "compare": f"../../snapshots/{sid}/" + (m.get("compare") or {}).get("path", "compare/"),
+                  "sheets": f"../../snapshots/{sid}/digest/all.html" if (snap / "digest" / "all.html").is_file() else None,
                   **({"lint": f"../../snapshots/{sid}/lint/"} if (snap / "lint" / "index.html").is_file() else {})},
     }
 
@@ -174,6 +196,7 @@ def page(data, head_meta=""):
 <div class="row">
 <a class="ic" href="{e(data["links"]["home"])}" aria-label="Archive home">&#8962;</a>
 <input id="q" type="search" placeholder="Search screens" aria-label="Search screens" autocomplete="off" enterkeyhint="search">
+{f'<a class="ic" id="sheets" href="{e(data["links"]["sheets"])}" aria-label="All screens on contact sheets" title="All screens on contact sheets">&#9638;</a>' if (data.get("links") or {}).get("sheets") else ""}
 <button class="ic" id="theme" type="button" aria-label="Toggle theme">&#127763;</button>
 </div>
 <div class="chips" id="areas" role="toolbar" aria-label="Area"></div>
@@ -188,6 +211,7 @@ def page(data, head_meta=""):
 <p class="snap" id="snap">{e(data.get("short") or "")} &middot; {e(data.get("captured") or "")}</p>
 <ul class="grid" id="grid" aria-label="Screens"></ul>
 <p class="empty" id="empty" hidden>No screens match.</p>
+<div class="na" id="na" hidden></div>
 </main>
 <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vTitle" hidden>
 <div class="vbar">

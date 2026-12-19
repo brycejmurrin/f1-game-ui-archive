@@ -63,9 +63,27 @@ index.json (schema "apex-ui-latest/1"):
       dom_sha256, dom_nodes   its sha256 and node count (null with dom_url)
   dom_index_url   the snapshot's dom/index.json (null when the capture kept no outlines)
   status_url, helper_url, ui_rules_url   latest/status.json, latest/apex-shot.mjs, latest/ui-rules.json
+  all_screens_url every screen of the snapshot on labelled contact sheets, one set per cell (phone page)
   skipped[]       cells the capture tried and failed
-  not_captured[]  {id, cells[]}: cells a screen should have but this snapshot lacks
-A screen or cell missing from the manifest is NOT in the archive: shoot it yourself.
+  not_captured[]  {id, cells[]}: cells a screen should have but this snapshot lacks (n/a cells excluded)
+  aliases{}       <screen>: {of, kind, why, pct{cell: % pixels differing}}: near-duplicate screens
+A screen or cell missing from the manifest is NOT in the archive: shoot it yourself (unless it is n/a, below).
+
+Near-duplicate screens (config/screen-aliases.json). Every capture is kept; one screen is canonical:
+  duplicate_of   the canonical screen id (null for most screens); aliases[] on the canonical lists the others
+  alias_kind     "alias": same route and same UI, use duplicate_of's images instead
+                 "variant": same component in another game state; compare the two
+  alias_note     why, in one sentence;  alias_pct {cell: % pixels differing} on this snapshot
+  Now: photocontrols = alias of lightingtunerfly (the catalog gives both the same route, so both show the
+  Lighting panel; the real Pause > PHOTO screen is pausephoto), hudpause = variant of pause (no-race card),
+  resultsseason = variant of results (season round: ROUND 1 title, RETURN TO CAREER).
+
+Cells that are n/a by design (not_applicable {cell: reason} on each screen; never a capture failure):
+  hudmock-* in portrait     f1-game's hud-mock (tools/shot/hud-mock.mjs) has no portrait layout: the race HUD
+                            is landscape-only on phones, so the mocks are shot in landscape and desktop only.
+  steerphone on phones      the "pair a phone" door is hidden on touch devices: desktop cells only.
+  phonepad on desktop       the phone wheel page (controller.html) only exists on touch: phone cells only.
+  Any archive recipe screen with "only" in config/extra-screens.json follows the same rule.
 
 Screen ids are f1-game's own gallery ids (tools/ui/menu-screens.mjs SCREENS), e.g. title, settings,
 garage, career, select, results.
