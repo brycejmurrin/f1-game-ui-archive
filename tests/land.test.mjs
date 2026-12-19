@@ -46,3 +46,10 @@ test("Land request is a read-only nudge on pull_request", () => {
   assert.doesNotMatch(req, /actions\/checkout|secrets\./);
   assert.doesNotMatch(req, /^ +permissions:/m, "no job-level permissions");
 });
+
+test("label noise does not reach Land or Land deploy", () => {
+  // A Land request with a skipped job (any label but land/hold) must not start a sweep,
+  // and a skipped Land must not start Land deploy.
+  assert.match(code(read("land.yml")), /github\.event\.workflow_run\.conclusion != 'skipped'/);
+  assert.match(code(read("land-deploy.yml")), /github\.event\.workflow_run\.conclusion != 'skipped'/);
+});
