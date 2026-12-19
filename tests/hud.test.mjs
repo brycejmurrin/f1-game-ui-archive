@@ -54,7 +54,7 @@ test("normaliseHud maps report rows to slots and keeps misses and page errors", 
     { id: "other", shot: "artifacts/x/other.png" },
   ] };
   const n = normaliseHud(report, run);
-  assert.deepEqual(n.shots, [{ screen: "hudmock-shipped-chase", profile: "default", form: "desktop", src: "artifacts/x/d-chase-shipped.png" }]);
+  assert.deepEqual(n.shots, [{ screen: "hudmock-shipped-chase", profile: "default", form: "desktop", src: "artifacts/x/d-chase-shipped.png", cell: "d-chase-shipped" }]);
   assert.deepEqual(n.skipped.map((s) => s.screen), ["hudmock-shipped-tv"]);
   assert.deepEqual(n.errors, [{ screen: "hudmock-shipped-chase", profile: "default", form: "desktop", errors: ["boom"] }]);
   assert.equal(normaliseHud(null, run).skipped.length, 2, "no report = every cell skipped");
