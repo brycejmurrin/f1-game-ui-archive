@@ -449,6 +449,8 @@ jobs:
             gh api "repos/${{ github.repository }}/issues/$n/comments" -F body=@comment.md >/dev/null
           done
 
+      # Runs on every path, including already-archived (no gate.md, plan.json or
+      # capture/capture.json): every file read is guarded so a no-op run still ends green.
       - name: Summary
         if: always()
         run: |
@@ -456,11 +458,11 @@ jobs:
             echo "### Capture"
             echo "Gate: ${{ needs.gate.outputs.reason }}"
             echo "Snapshot: \`${{ steps.sid.outputs.sid }}\` (pushed: ${{ steps.publish.outputs.pushed || 'false' }})"
-            cat gate.md 2>/dev/null || true
+            if [ -s gate.md ]; then cat gate.md; fi
             echo '~~~json'
-            cat plan.json 2>/dev/null | head -c 4000
+            if [ -s plan.json ]; then head -c 4000 plan.json; fi
             echo
-            jq '{sha, shots, seconds, parts, skipped}' capture/capture.json 2>/dev/null
+            if [ -s capture/capture.json ]; then jq '{sha, shots, seconds, parts, skipped}' capture/capture.json || true; fi
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
