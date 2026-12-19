@@ -8,7 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { extractProbe, checkLintContract, lintCell, buildLint, findingKey, pickBox, probeDescs, PROBE_MARKER } from "../scripts/capture/lint.mjs";
+import { extractProbe, checkLintContract, lintCell, buildLint, findingKey, pickBox, probeDescs, PROBE_MARKER, archiveProbe, contrastNeed, inkFits } from "../scripts/capture/lint.mjs";
+import { createRequire } from "node:module";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPTS = path.join(ROOT, "scripts");
@@ -127,7 +128,7 @@ test("findingKey ignores position; pickBox falls back to the first match; probeD
   assert.equal(findingKey({ rule: "clipped", el: "#a", text: "Hello" }), "clipped|#a", "an id is unique: no text in the key");
   assert.deepEqual(pickBox({ "#x": [{ box: [1, 1, 1, 1], text: "" }] }, { el: "#x", text: "zzz" }), [1, 1, 1, 1]);
   assert.equal(pickBox({}, { el: "#x" }), null);
-  assert.deepEqual(probeDescs(RAW.probe).slice(0, 3), ["#pm-open-driving", "path", "#far"]);
+  assert.deepEqual(probeDescs(RAW.probe).slice(0, 5), ["#pm-open-driving", "#pm-settings-body", "path", "#title-car", "#far"], "clipped findings add their container (by)");
 });
 
 test("buildLint covers the FINAL shots: retries and HUD cells count, unlinted ones are listed with a reason (#76)", () => {
@@ -152,7 +153,7 @@ test("buildLint covers the FINAL shots: retries and HUD cells count, unlinted on
   const n = doc.cells.reduce((k, c) => k + c.findings.length, 0);
   assert.equal(doc.counts.error + doc.counts.warn + doc.counts.info, n);
   assert.ok(doc.rules.contrast.label);
-  assert.equal(doc.version, 2);
+  assert.equal(doc.version, 3);
 });
 
 test("smallTap thresholds (#76): <24 px is tinyTap on any pointer, 24-43 px is tap44 on touch only, >=44 px is never a finding", () => {
@@ -402,4 +403,210 @@ test("--pack-site's GC keeps assets any page of a kept snapshot references (lint
   const r = spawnSync("python3", [path.join(SCRIPTS, "build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(fs.readdirSync(path.join(site, "assets")), [thumb]);
+});
+
+// ---- #76 rule tuning: intended layers are counted, real defects stay findings ----
+
+// Overlap facts as archiveProbe (lint v3) records them, from the live cases in #76.
+const OVERLAPS = [
+  // racesettings portrait: the sticky .sheet-foot BACK over a summary in the scrolling .sheet.
+  { el: "#rs-fold-assists-sum", text: "ASSISTS & WEAR", over: "#rs-cancel", overText: "BACK", pct: 79, box: [28, 754, 170, 36],
+    underTab: 0, overTab: 0, cover: "sticky", scrollsOut: true },
+  // select landscape: the tabindex=-1 map backdrop under its keyboard chip.
+  { el: "#sel-map-btn", text: "Circuit layout", over: "#sel-detail-chip", overText: "CIRCUIT DETAIL", pct: 100, box: [670, 262, 104, 44],
+    underTab: -1, overTab: 0, underPct: 3 },
+  // photocontrols portrait: the tabindex=-1 D-pad ▲ half under EXIT. A touch control, still tappable: flagged.
+  { el: "#pc-up", text: "▲", over: "#pc-exit", overText: "EXIT", pct: 53, box: [300, 60, 40, 30],
+    underTab: -1, overTab: 0, underPct: 53, cover: "fixed", scrollsOut: false },
+  // hud portrait: two fixed pedals on top of each other, nothing scrolls. A real overlap.
+  { el: "#btn-brake", text: "BRAKE", over: "#btn-throttle", overText: "GAS", pct: 100, box: [16, 715, 87, 87],
+    underTab: 0, overTab: 0, cover: "fixed", scrollsOut: false },
+  // A tabindex=-1 element ON TOP of a real control still hides it: flagged.
+  { el: "#real", text: "REAL", over: "#twin", overText: "TWIN", pct: 60, box: [0, 0, 40, 40], underTab: 0, overTab: -1 },
+  // Cover inside an [aria-modal] the control is not in: not inert -> behindModal; inert -> counted.
+  { el: "#menu-play", text: "PLAY", over: "#dlg-ok", overText: "OK", pct: 40, box: [0, 0, 40, 40], underTab: 0, overTab: 0,
+    cover: "fixed", scrollsOut: false, modal: "aria", underInert: false },
+  { el: "#menu-quit", text: "QUIT", over: "#dlg-ok", overText: "OK", pct: 40, box: [0, 0, 40, 40], underTab: 0, overTab: 0,
+    cover: "fixed", scrollsOut: true, modal: "native", underInert: true },
+];
+
+test("overlap tuning (#76): sticky/fixed layer and tabindex=-1 twin are counted; pedals, -1 on top and behind-modal stay", () => {
+  const { findings, suppressed } = lintCell({ archive: { coarse: true, overlaps: OVERLAPS } });
+  const by = Object.fromEntries(findings.map((f) => [f.el, f]));
+  assert.equal(by["#rs-fold-assists-sum"], undefined, "under a sticky footer it scrolls out of: intended layer");
+  assert.equal(by["#sel-map-btn"], undefined, "tabindex=-1 backdrop under its focusable twin");
+  assert.equal(by["#btn-brake"].rule, "overlap", "a fixed control over a control that cannot scroll away is still a defect");
+  assert.equal(by["#real"].rule, "overlap", "a tabindex=-1 element covering a real control is still a defect");
+  assert.equal(by["#pc-up"].rule, "overlap", "a tabindex=-1 touch control half covered is still a defect");
+  assert.equal(by["#menu-play"].rule, "behindModal");
+  assert.equal(by["#menu-play"].sev, "warn");
+  assert.match(by["#menu-play"].detail, /not inert/);
+  assert.equal(by["#menu-quit"], undefined, "inert behind a native modal: correct");
+  assert.deepEqual(suppressed, { overlap_under_fixed_layer: 1, overlap_tabindex_twin: 1, overlap_inert_behind_modal: 1 });
+  // Without the v3 facts (older raw lint) nothing is dropped.
+  const old = OVERLAPS.map(({ el, text, over, overText, pct, box }) => ({ el, text, over, overText, pct, box }));
+  assert.equal(lintCell({ archive: { overlaps: old } }).findings.filter((f) => f.rule === "overlap").length, OVERLAPS.length);
+});
+
+test("contrast is scale-aware (#76): WCAG large-text 3:1 at the RENDERED size and weight", () => {
+  assert.equal(contrastNeed(17.1), 4.5);
+  assert.equal(contrastNeed(24), 3);
+  assert.equal(contrastNeed(18.7, 700), 3);
+  assert.equal(contrastNeed(18.7, 600), 4.5);
+  assert.equal(contrastNeed(18.6, 700), 4.5);
+  const pedal = (el, text, ratio) => ({ el, text, ratio, need: 3, fontPx: 28, cssPx: 17.1, scale: 1.64, weight: 800, shadow: false, box: [0, 0, 87, 87] });
+  const contrast = [
+    pedal("#btn-throttle", "GAS", 2.5), pedal("#btn-brake", "BRAKE", 4.18), pedal("#btn-ot", "OT", 1.66),
+    { el: "span.tag", text: "small", ratio: 4.18, need: 4.5, fontPx: 12, cssPx: 12, scale: 1, weight: 400, shadow: false, box: [0, 0, 9, 9] },
+    // Older facts (no weight): their own need is kept.
+    { el: "p.old", text: "old", ratio: 4.18, need: 4.5, fontPx: 17.1, shadow: false, box: [0, 0, 9, 9] },
+  ];
+  const { findings, suppressed } = lintCell({ archive: { contrast } });
+  const by = Object.fromEntries(findings.map((f) => [f.el, f]));
+  assert.equal(by["#btn-throttle"].rule, "contrast", "#76 defect: the GAS label at 2.5:1 fails even the large-text minimum");
+  assert.match(by["#btn-throttle"].detail, /2\.5:1 \(needs 3:1, 28px rendered \(17\.1px x1\.64\)/);
+  assert.ok(by["#btn-ot"]);
+  assert.equal(by["#btn-brake"], undefined, "28 px bold at 4.18:1 passes 3:1");
+  assert.equal(by["span.tag"].detail.startsWith("4.18:1 (needs 4.5:1, 12px"), true);
+  assert.ok(by["p.old"]);
+  assert.deepEqual(suppressed, { contrast_large_text: 1 });
+});
+
+test("#76 real defects stay findings after the tuning: Bryce desktop HUD sectors, iPhone safe-area pedals, GAS contrast", () => {
+  const shots = [
+    { screen: "hudtouch", profile: "bryce", form: "desktop", lint: "a" },
+    { screen: "hud", profile: "bryce", form: "landscape", lint: "b" },
+  ];
+  const raws = {
+    a: { probe: { clipped: [
+      { el: "#hud-sectors", by: "body.desktop.in-race", past: { top: 0, bottom: 0, left: 0, right: 50 }, text: "S1--S2--S3--" },
+      { el: "div.hud-gaps", by: "body.desktop.in-race", past: { top: 0, bottom: 0, left: 70, right: 0 }, text: "▲ STR 100.1s" } ] },
+      archive: { vw: 1280, vh: 720, coarse: false, boxes: { "#hud-sectors": [{ box: [1293, 26, 38, 48], text: "S1", w: 38, h: 48 }] } } },
+    b: { probe: { underHardware: [
+      { el: "#btn-throttle", into: { top: 0, bottom: 15, left: 7, right: 0 }, kind: "control", text: "GAS" },
+      { el: "#btn-boost", into: { top: 0, bottom: 0, left: 0, right: 23 }, kind: "control", text: "BOOST" } ] },
+      archive: { vw: 852, vh: 393, coarse: true,
+        contrast: [{ el: "#btn-throttle", text: "GAS", ratio: 2.5, need: 3, fontPx: 28, cssPx: 17.1, scale: 1.64, weight: 800, shadow: false, box: [16, 290, 87, 87] }],
+        overlaps: [{ el: "#btn-brake", text: "BRAKE", over: "#btn-throttle", overText: "GAS", pct: 30, box: [16, 290, 40, 40], underTab: 0, overTab: 0, cover: "fixed", scrollsOut: false }] } },
+  };
+  const doc = buildLint({ shots, readRaw: (k) => raws[k] });
+  const keys = doc.cells.flatMap((c) => c.findings.map((f) => `${c.screen}/${c.form}:${f.rule}:${f.el}:${f.sev}`));
+  for (const k of ["hudtouch/desktop:clipped:#hud-sectors:error", "hudtouch/desktop:clipped:div.hud-gaps:error",
+    "hud/landscape:underHardware:#btn-throttle:error", "hud/landscape:underHardware:#btn-boost:error",
+    "hud/landscape:contrast:#btn-throttle:warn", "hud/landscape:overlap:#btn-brake:warn"]) assert.ok(keys.includes(k), k);
+  assert.deepEqual(doc.suppressed, {});
+});
+
+let chromium = null;
+try { ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { /* not installed */ }
+
+test("archiveProbe in Chromium records the v3 facts: sticky footer, tabindex twin, fixed pedals, aria-modal, rendered font size",
+  { skip: !chromium && "needs playwright (preinstalled in Claude Code cloud sessions)", timeout: 120000 }, async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 400, height: 600 } });
+    await page.setContent(`<!doctype html><body style="margin:0;font:16px sans-serif;background:#000;color:#fff">
+<main id="root">
+  <div id="sheet" style="position:absolute;top:0;left:0;width:300px;height:300px;overflow:auto;background:#111">
+    <div style="height:240px"></div>
+    <button id="under-foot" style="display:block;width:280px;height:44px">ASSISTS</button>
+    <div style="height:400px"></div>
+    <div style="position:sticky;bottom:0;height:60px;background:#222"><button id="back" style="width:200px;height:44px">BACK</button></div>
+  </div>
+  <div style="position:absolute;top:320px;left:0;width:300px;height:100px">
+    <button id="map" tabindex="-1" style="position:absolute;inset:0;width:300px;height:100px">map</button>
+    <button id="chip" style="position:absolute;right:0;bottom:0;width:100px;height:44px">DETAIL</button>
+  </div>
+  <button id="brake" style="position:fixed;left:310px;top:10px;width:80px;height:80px;background:#d9534f;color:#fff;border:0;font-weight:800;font-size:17.1px;transform:scale(1.64);transform-origin:0 0">BRAKE</button>
+  <button id="gas" style="position:fixed;left:310px;top:40px;width:80px;height:80px;background:#2e8b57;color:#999;border:0;font-weight:800;font-size:17.1px;transform:scale(1.64);transform-origin:0 0">GAS</button>
+  <button id="play" style="position:absolute;left:310px;top:500px;width:80px;height:44px">PLAY</button>
+  <div role="dialog" aria-modal="true" style="position:fixed;left:300px;top:480px;width:100px;height:100px">
+    <button id="ok" style="width:100px;height:100px">OK</button>
+  </div>
+  <div id="energy" style="position:absolute;left:0;top:440px;width:120px;height:20px;overflow:hidden;white-space:nowrap">ERS <span id="energy-n" style="padding-right:80px">4.0 MJ</span></div>
+  <div id="cut" style="position:absolute;left:0;top:470px;width:60px;height:20px;overflow:hidden;white-space:nowrap"><span id="cut-n">A VERY LONG LABEL</span></div>
+  <button id="dis" disabled style="position:absolute;left:0;top:500px;width:90px;height:40px;background:#333;color:#555;border:0">OFF</button>
+  <button id="grad" style="position:absolute;left:100px;top:500px;width:120px;height:40px;background:linear-gradient(#000,#fff);color:#fff;border:0">RESUME</button>
+</main></body>`);
+    const out = await page.evaluate(archiveProbe, { root: "#root", descs: probeDescs({ clipped: [
+      { el: "#energy-n", by: "#energy", text: "4.0 MJ" }, { el: "#cut-n", by: "#cut", text: "A VERY LONG LABEL" }] }) });
+    const ov = Object.fromEntries(out.overlaps.map((o) => [o.el, o]));
+    assert.equal(ov["#under-foot"].over, "#back");
+    assert.equal(ov["#under-foot"].cover, "sticky");
+    assert.equal(ov["#under-foot"].scrollsOut, true);
+    assert.equal(ov["#map"].underTab, -1);
+    assert.equal(ov["#map"].overTab, 0);
+    assert.ok(ov["#map"].underPct < 20, `map ${ov["#map"].underPct}% covered`);
+    // The scaled GAS pedal covers BRAKE; both fixed, nothing scrolls: a real overlap.
+    assert.equal(ov["#brake"].over, "#gas");
+    assert.equal(ov["#brake"].cover, "fixed");
+    assert.equal(ov["#brake"].scrollsOut, false);
+    assert.equal(ov["#play"].modal, "aria");
+    assert.equal(ov["#play"].underInert, false);
+    const findings = lintCell({ archive: out }).findings;
+    const rules = Object.fromEntries(findings.filter((f) => f.rule !== "contrast").map((f) => [f.el, f.rule]));
+    assert.deepEqual(rules, { "#brake": "overlap", "#play": "behindModal" });
+    const gas = out.contrast.find((c) => c.el === "#gas");
+    assert.ok(gas, "GAS is under 4.5:1");
+    assert.ok(Math.abs(gas.scale - 1.64) < 0.02, `scale ${gas.scale}`);
+    assert.ok(gas.fontPx >= 27 && gas.fontPx <= 29, `rendered ${gas.fontPx}px`);
+    assert.equal(gas.cssPx, 17.1);
+    const cf = Object.fromEntries(findings.filter((f) => f.rule === "contrast").map((f) => [f.el, f]));
+    assert.ok(cf["#gas"], "GAS fails 3:1 even as large text");
+    // #117: disabled text is exempt (counted); a gradient is judged by its worst stop.
+    assert.equal(out.contrast.find((c) => c.el === "#dis")?.disabled, true);
+    assert.equal(cf["#dis"], undefined);
+    assert.ok(cf["#grad"], "white on the gradient's white stop");
+    assert.match(cf["#grad"].detail, /worst gradient stop \(best 2\d(\.\d+)?:1\)/);
+    // #117 #hud-energy-n: the box overflows (padding / a hidden pseudo-element) but every glyph is inside.
+    assert.equal(out.boxes["#energy-n"][0].bare, true);
+    assert.ok(out.boxes["#energy"][0].box, "the clipping container is measured too");
+    const clip = lintCell({ archive: out, probe: { clipped: [
+      { el: "#energy-n", by: "#energy", past: { right: 40 }, text: "4.0 MJ" },
+      { el: "#cut-n", by: "#cut", past: { right: 60 }, text: "A VERY LONG LABEL" }] } });
+    assert.deepEqual(clip.findings.filter((f) => f.rule === "clipped").map((f) => f.el), ["#cut-n"], "glyphs cut off: still clipped");
+    assert.equal(clip.suppressed.clipped_text_fits, 1);
+    assert.equal(cf["#brake"], undefined, "BRAKE ~3.96:1 at 17.1px x1.64 (28px bold) passes the 3:1 large-text minimum");
+    assert.ok(out.contrast.find((c) => c.el === "#brake"), "the probe still reports it with its rendered size; lintCell decides");
+  } finally { await browser.close(); }
+});
+
+test("build-lint-page.py: suppressed counts are stated in the About note, behindModal has a fix hint (#76)", () => {
+  const code = `import importlib.util, json, sys
+sp = importlib.util.spec_from_file_location("b", sys.argv[1]); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
+doc = {"cells": [], "counts": {"error": 0, "warn": 0, "info": 0}, "rules": {}, "suppressed": {"overlap_under_fixed_layer": 3, "contrast_large_text": 0}}
+print(json.dumps({"html": m.render(doc, m.summarize(doc, [], None, "x"), [], "x", "a/", None), "hint": "behindModal" in m.FIX}))`;
+  const r = spawnSync("python3", ["-I", "-c", code, path.join(SCRIPTS, "build-lint-page.py")], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const { html, hint } = JSON.parse(r.stdout);
+  assert.match(html, /Not listed by design \(counted in lint.json suppressed\): 3 overlaps under a fixed\/sticky layer/);
+  assert.doesNotMatch(html, /0 contrast/);
+  assert.ok(hint);
+});
+
+test("#117 lint rules: disabled text is exempt from contrast; clipped ink check keeps real clips", () => {
+  const c = lintCell({ archive: { contrast: [
+    { el: "#pm-skip", text: "SKIP", ratio: 3.08, need: 4.5, fontPx: 14, cssPx: 14, scale: 1, weight: 700, disabled: true, box: [0, 0, 9, 9] },
+    { el: "#pm-resume", text: "RESUME", ratio: 2.56, best: 4.9, need: 4.5, fontPx: 14, cssPx: 14, scale: 1, weight: 700, gradient: true, box: [0, 0, 9, 9] },
+  ] } });
+  assert.deepEqual(c.findings.map((f) => f.el), ["#pm-resume"]);
+  assert.match(c.findings[0].detail, /2\.56:1 .*worst gradient stop \(best 4\.9:1\)/);
+  assert.deepEqual(c.suppressed, { contrast_disabled: 1 });
+  const boxes = {
+    "#hud-energy-n": [{ box: [60, 10, 75, 12], text: "4.0 MJ", bare: true, ink: [80, 10, 40, 12] }],
+    "#hud-energy": [{ box: [0, 8, 130, 14] }],
+    // Bryce desktop sectors (#76): not a bare leaf, and past the viewport: never demoted.
+    "#hud-sectors": [{ box: [1293, 26, 38, 48], text: "S1--S2--S3--" }],
+    "span.sec-val": [{ box: [1300, 30, 20, 12], text: "--", bare: true, ink: [1300, 30, 20, 12] }],
+    "body.desktop.in-race": [{ box: [0, 0, 1280, 720] }],
+  };
+  assert.equal(inkFits(boxes, { el: "#hud-energy-n", by: "#hud-energy", text: "4.0 MJ" }), true);
+  assert.equal(inkFits(boxes, { el: "#hud-sectors", by: "body.desktop.in-race", text: "S1--S2--S3--" }), false);
+  assert.equal(inkFits(boxes, { el: "span.sec-val", by: "body.desktop.in-race", text: "--" }), false, "glyphs past the edge");
+  assert.equal(inkFits(boxes, { el: "#hud-energy-n", by: "#unknown", text: "4.0 MJ" }), false, "container not measured: kept");
+  const { findings, suppressed } = lintCell({ archive: { boxes }, probe: { clipped: [
+    { el: "#hud-energy-n", by: "#hud-energy", past: {}, text: "4.0 MJ" },
+    { el: "#hud-sectors", by: "body.desktop.in-race", past: { right: 50 }, text: "S1--S2--S3--" }] } });
+  assert.deepEqual(findings.map((f) => `${f.rule}:${f.el}:${f.sev}`), ["clipped:#hud-sectors:error"]);
+  assert.deepEqual(suppressed, { clipped_text_fits: 1 });
 });

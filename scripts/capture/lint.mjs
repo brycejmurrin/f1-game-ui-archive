@@ -15,7 +15,8 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const LINT_VERSION = 2;   // 2: coverage over the final shots (not_linted), smallTap -> below_house_floor count, stable keys
+export const LINT_VERSION = 3;   // 2: coverage over the final shots (not_linted), smallTap -> below_house_floor count, stable keys
+                                 // 3: overlap facts (cover layer, tabindex, modal) + rendered font size for contrast (#76); `suppressed` counts
 export const PROBE_MARKER = "const PROBE = (rootSel) => {";
 
 /** Source text of layout-audit.mjs's in-page PROBE arrow, or null if the marker is gone. */
@@ -91,7 +92,8 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
   // Paint layers behind the text, top to bottom, down to the first fully opaque one: each node's
   // background-image gradient (every colour stop is a candidate) then its background-color. A url()
   // image means unknown; nothing opaque at all (the 3D canvas) means unknown. Returns candidate
-  // backgrounds; the text is flagged only if it fails against every one (best case).
+  // backgrounds; the text is judged against the WORST one (#117: RESUME's 2.56:1 on a gradient's
+  // light stop was hidden by the best-case reading). `best` is kept for the detail.
   const STOP = /(rgba?\([^)]*\)|hsla?\([^)]*\)|oklab\([^)]*\)|oklch\([^)]*\)|lab\([^)]*\)|lch\([^)]*\)|color\([^)]*\)|#[0-9a-f]{3,8}\b|transparent)/gi;
   const backgrounds = (el) => {
     const layers = [];
@@ -116,6 +118,14 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     }
     return opts;
   };
+  // Text of an inactive control (disabled, aria-disabled, or inside a disabled fieldset): WCAG 1.4.3 exempts it (#117).
+  const disabledOf = (el) => {
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      if (n.getAttribute("aria-disabled") === "true") return true;
+      try { if (n.matches(":disabled")) return true; } catch { /* old engine */ }
+    }
+    return false;
+  };
   const opacityOf = (el) => { let o = 1; for (let n = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity) || 0; return o; };
   let seen = 0;
   for (const el of root.querySelectorAll("*")) {
@@ -129,17 +139,28 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     if (!fg || !backs || !backs.length) continue;
     out.checked.contrast++;
     const alpha = fg[3] * opacityOf(el);
-    let ratio = 0;
+    let ratio = Infinity, best = 0;
     for (const bg of backs) {
       const L1 = lum(over([fg[0], fg[1], fg[2], alpha], bg)), L2 = lum(bg);
-      ratio = Math.max(ratio, (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05));
+      const r = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+      ratio = Math.min(ratio, r); best = Math.max(best, r);
     }
-    const size = parseFloat(cs.fontSize) || 16, weight = Number(cs.fontWeight) || 400;
+    // WCAG large text is judged at the size a player SEES: computed font-size times the element's
+    // transform scale / CSS zoom (#76: the GAS label is 17.1px in CSS, ~28px on screen). Rect vs offset
+    // size gives that scale for both; min() keeps a rotated box from reading as bigger.
+    const css = parseFloat(cs.fontSize) || 16, weight = Number(cs.fontWeight) || 400;
+    const rb = el.getBoundingClientRect();
+    const sh = el.offsetHeight > 0 ? rb.height / el.offsetHeight : 0, sw = el.offsetWidth > 0 ? rb.width / el.offsetWidth : 0;
+    const scale = sh && sw ? Math.min(sh, sw) : (sh || sw || 1);
+    const size = css * scale;
     const large = size >= 24 || (size >= 18.66 && weight >= 700);
     const need = large ? 3 : 4.5;
-    if (ratio < need) {
+    // Everything under 4.5:1 is reported with its rendered size; lintCell applies the threshold.
+    if (ratio < 4.5) {
       out.contrast.push({ el: desc(el), text: text(el, 40), ratio: Math.round(ratio * 100) / 100, need,
-        fontPx: Math.round(size * 10) / 10, shadow: cs.textShadow !== "none", gradient: backs.length > 1, box: r4(el.getBoundingClientRect()) });
+        fontPx: Math.round(size * 10) / 10, cssPx: Math.round(css * 10) / 10, scale: Math.round(scale * 100) / 100, weight,
+        shadow: cs.textShadow !== "none", gradient: backs.length > 1, ...(backs.length > 1 ? { best: Math.round(best * 100) / 100 } : {}),
+        ...(disabledOf(el) ? { disabled: true } : {}), box: r4(rb) });
     }
   }
 
@@ -155,6 +176,50 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
   }
   out.checked.controls = ctrls.length;
   const labelOf = (el) => el.closest("label");
+  // Facts lintCell uses to tell an intended layer from a defect (#76):
+  //  - the cover's fixed/sticky layer (itself or an ancestor) and whether the covered control sits in a
+  //    scroll container it can be scrolled out of (a sticky footer over a scrolling list);
+  //  - each side's tabIndex and how much of the covered control is covered (underPct): a tabindex=-1
+  //    backdrop (a big map button) under its small keyboard twin (the DETAIL chip) stays mostly tappable;
+  //  - a modal the cover is in that the covered control is not in, and whether that control is inert.
+  const layerOf = (el) => {
+    for (let n = el; n && n !== document.documentElement; n = n.parentElement) {
+      const p = getComputedStyle(n).position;
+      if (p === "fixed" || p === "sticky") return { n, pos: p };
+    }
+    return null;
+  };
+  const scrollerOf = (el) => {
+    for (let n = el.parentElement; n && n !== document.documentElement; n = n.parentElement) {
+      const cs = getComputedStyle(n);
+      if (/(auto|scroll)/.test(cs.overflowY + cs.overflowX) && (n.scrollHeight > n.clientHeight + 1 || n.scrollWidth > n.clientWidth + 1)) return n;
+    }
+    return null;
+  };
+  const modalOf = (el) => {
+    const d = el.closest("dialog");
+    let native = false;
+    try { native = !!d && d.matches(":modal"); } catch { /* old engine */ }
+    if (native) return { n: d, kind: "native" };
+    const a = el.closest("[aria-modal=true]");
+    return a ? { n: a, kind: "aria" } : null;
+  };
+  const coverFacts = (on, under, ov) => {
+    const f = { underTab: under.el.tabIndex, overTab: on ? on.el.tabIndex : null, underPct: Math.round(ov / (under.v.width * under.v.height) * 100) };
+    if (!on) return f;
+    const L = layerOf(on.el);
+    if (L && !L.n.contains(under.el)) {
+      f.cover = L.pos;
+      const S = scrollerOf(under.el);
+      f.scrollsOut = !!S && !L.n.contains(S) && (L.pos === "fixed" || S.contains(L.n));
+    }
+    const m = modalOf(on.el);
+    if (m && !m.n.contains(under.el)) {
+      f.modal = m.kind;
+      f.underInert = m.kind === "native" || !!under.el.closest("[inert]");
+    }
+    return f;
+  };
   for (let i = 0; i < ctrls.length; i++) for (let j = i + 1; j < ctrls.length; j++) {
     const a = ctrls[i], b = ctrls[j];
     if (a.el.contains(b.el) || b.el.contains(a.el)) continue;
@@ -170,7 +235,7 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     const on = hit && a.el.contains(hit) ? a : hit && b.el.contains(hit) ? b : null;
     const under = on === a ? b : a;
     out.overlaps.push({ el: desc(under.el), text: text(under.el, 24), over: on ? desc(on.el) : (hit ? desc(hit) : null),
-      overText: on ? text(on.el, 24) : "", pct, box: [Math.round(l), Math.round(t), Math.round(w), Math.round(h)] });
+      overText: on ? text(on.el, 24) : "", pct, box: [Math.round(l), Math.round(t), Math.round(w), Math.round(h)], ...coverFacts(on, under, w * h) });
     if (out.overlaps.length >= 60) break;
   }
 
@@ -180,7 +245,20 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     try { list = [...root.querySelectorAll(d)]; if (root.matches(d)) list.unshift(root); } catch { continue; }
     out.boxes[d] = list.filter(shown).slice(0, 8).map((el) => {
       const r = el.getBoundingClientRect();
-      return { box: r4(r), text: (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40), w: Math.round(r.width), h: Math.round(r.height) };
+      const b = { box: r4(r), text: (el.textContent || "").trim().replace(/\s+/g, " ").slice(0, 40), w: Math.round(r.width), h: Math.round(r.height) };
+      // A leaf text element that paints nothing itself (no child elements, background or border): only its
+      // glyphs can be seen, so `ink` (the text's own box: a Range excludes ::before/::after) says whether a
+      // clip cuts anything visible (#117: #hud-energy-n's hidden "▼ " pseudo-element reserves the width).
+      const cs = getComputedStyle(el);
+      const paints = (rgba(cs.backgroundColor) || [0, 0, 0, 0])[3] > 0 || cs.backgroundImage !== "none"
+        || ["Top", "Right", "Bottom", "Left"].some((k) => parseFloat(cs[`border${k}Width`]) > 0) || cs.boxShadow !== "none";
+      if (!el.children.length && !paints && (el.textContent || "").trim()) {
+        const rg = document.createRange();
+        rg.selectNodeContents(el);
+        const ir = rg.getBoundingClientRect();
+        if (ir.width > 0 && ir.height > 0) { b.ink = r4(ir); b.bare = true; }
+      }
+      return b;
     });
   }
 
@@ -205,7 +283,10 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
 export function probeDescs(probe) {
   const out = [];
   for (const v of Object.values(probe || {})) if (Array.isArray(v)) {
-    for (const f of v) if (f && typeof f === "object" && typeof f.el === "string") out.push(f.el);
+    for (const f of v) if (f && typeof f === "object" && typeof f.el === "string") {
+      out.push(f.el);
+      if (typeof f.by === "string" && f.by) out.push(f.by);   // the clipping container's box (clipped ink check)
+    }
   }
   return [...new Set(out)];
 }
@@ -243,6 +324,8 @@ export const RULES = {
     na: "not measured in gallery mode: layout-audit computes it outside PROBE" },
   mapBlank: { sev: "warn", label: "Map canvas blank / cropped", src: "layout-audit" },
   overlap: { sev: "warn", label: "Overlapping controls", src: "archive" },
+  // An overlap whose cover is inside an [aria-modal] the covered control is not in, and that control is not inert (#76).
+  behindModal: { sev: "warn", label: "Control behind modal / not inert", src: "archive" },
   tap44: { sev: "warn", label: "Tap target under 44 px (touch)", src: "archive" },
   contrast: { sev: "warn", label: "Low text contrast", src: "archive" },
   // Measured from the screenshot by build-lint-page.py / ui-lint.py (box from archiveProbe canvases).
@@ -278,6 +361,8 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
   const probe = raw?.probe || {}, arc = raw?.archive || {}, boxes = arc.boxes || {};
   const add = (rule, f, detail, box, sev) => out.push({ rule, sev: sev || RULES[rule].sev, el: f.el || "", text: norm(f.text),
     box: box === undefined ? pickBox(boxes, f) : box, detail });
+  const suppressed = {};
+  const skip = (k) => { suppressed[k] = (suppressed[k] || 0) + 1; };
   if (raw?.error) out.push({ rule: "probeError", sev: "info", el: "", text: "", box: null, detail: String(raw.error).slice(0, 160) });
   const st = raw?.state || {};
   if (st.ready && st.ready.ok === false) add("capturedLoading", { el: st.ready.screen || "" }, `not ready after ${Math.round((st.ready.wait_ms ?? 0) / 1000)}s: ${st.ready.why || "?"}`, null);
@@ -287,6 +372,7 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
     const side = Object.entries(p).filter(([, v]) => v > 1).map(([k, v]) => `${k} ${v}px`).join(", ");
     // Text or a control cut off is a defect; clipped artwork with no text (svg paths, car art) usually is not.
     const deco = !norm(f.text) && !/^(button|a|input|select|label)\b/.test(f.el) ? "info" : undefined;
+    if (inkFits(boxes, f)) { skip("clipped_text_fits"); continue; }
     add("clipped", f, `past ${f.by}${side ? ` (${side})` : ""}${deco ? " (no text: decoration?)" : ""}`, undefined, deco);
   }
   if (probe.docOverflowX) add("overflowX", { el: "html" }, "document is wider than the viewport", [0, 0, arc.vw || 0, arc.vh || 0]);
@@ -313,11 +399,32 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
   }
   for (const f of probe.truncated || []) add("truncated", f, "text-overflow: ellipsis");
   for (const f of probe.deepScroll || []) add("deepScroll", f, `${f.screens} screens of scroll`);
-  for (const f of arc.overlaps || []) add("overlap", f, `${f.pct}% under ${f.over || "?"}${f.overText ? ` "${f.overText}"` : ""}`, f.box);
+  // Overlaps (#76). Suppressed ones are counted per reason (cell.suppressed), never silent:
+  //  - the covered control is inert behind a modal (native showModal or [inert]): correct, not tappable;
+  //  - cover inside an [aria-modal] the control is not in, control NOT inert: relabelled behindModal;
+  //  - cover is a fixed/sticky layer and the control can be scrolled out from under it: intended layer;
+  //  - the covered control is a tabindex=-1 backdrop, under half of it is covered, and the cover is its
+  //    keyboard-reachable twin. A small tabindex=-1 touch control half under another (photo-mode D-pad
+  //    under EXIT) is still an overlap: tabindex=-1 does not make a control untappable.
+  // A fixed control over another control with no scrolling (HUD pedals) is still an overlap.
+  for (const f of arc.overlaps || []) {
+    const under = `${f.pct}% under ${f.over || "?"}${f.overText ? ` "${f.overText}"` : ""}`;
+    if (f.modal && f.underInert) { skip("overlap_inert_behind_modal"); continue; }
+    if (f.modal) { add("behindModal", f, `${under} (modal ${f.over || "?"} is open; this control is not inert)`, f.box); continue; }
+    if (f.cover && f.scrollsOut) { skip("overlap_under_fixed_layer"); continue; }
+    if (f.underTab === -1 && Number.isInteger(f.overTab) && f.overTab >= 0 && f.underPct < 50) { skip("overlap_tabindex_twin"); continue; }
+    add("overlap", f, under, f.box);
+  }
   for (const f of arc.contrast || []) {
+    // Threshold by the RENDERED size and weight (lint v3 facts); older facts carry their own `need`.
+    const need = f.weight != null ? contrastNeed(f.fontPx, f.weight) : (f.need ?? 4.5);
+    if (f.disabled) { skip("contrast_disabled"); continue; }   // WCAG 1.4.3: inactive UI is exempt (#117)
+    if (!(f.ratio < need)) { skip("contrast_large_text"); continue; }
+    f.need = need;
     // Shadowed text can still read on a weak background: warn only when clearly low.
     const soft = f.shadow && f.ratio >= 3;
-    add("contrast", f, `${f.ratio}:1 (needs ${f.need}:1, ${f.fontPx}px${f.shadow ? ", text-shadow" : ""}${f.gradient ? ", best gradient stop" : ""})`, f.box, soft ? "info" : undefined);
+    const px = f.scale && Math.abs(f.scale - 1) >= 0.05 ? `${f.fontPx}px rendered (${f.cssPx}px x${f.scale})` : `${f.fontPx}px`;
+    add("contrast", f, `${f.ratio}:1 (needs ${f.need}:1, ${px}${f.shadow ? ", text-shadow" : ""}${f.gradient ? (f.best != null ? `, worst gradient stop (best ${f.best}:1)` : ", best gradient stop") : ""})`, f.box, soft ? "info" : undefined);
   }
   // De-duplicate (same rule/el/text) and cap each rule; the cap is recorded, never silent.
   const seen = new Set(), per = {}, capped = {};
@@ -330,7 +437,26 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
     if (per[f.rule] > maxPerRule) { capped[f.rule] = (capped[f.rule] || 0) + 1; continue; }
     kept.push(f);
   }
-  return { findings: kept, capped, belowHouseFloor };
+  return { findings: kept, capped, belowHouseFloor, suppressed };
+}
+
+/** WCAG 2.x contrast minimum: 3:1 for large text (>= 24 px, or >= 18.66 px bold), else 4.5:1. px = rendered CSS px. */
+export function contrastNeed(px, weight = 400) {
+  return px >= 24 || (px >= 18.66 && weight >= 700) ? 3 : 4.5;
+}
+
+/**
+ * A clipped finding cuts nothing visible when the element is a bare leaf (archiveProbe `bare`: text only,
+ * no paint of its own) and its glyph box lies inside the clipping container's box (#117 #hud-energy-n).
+ * Needs both boxes measured; anything unknown stays a finding.
+ */
+export function inkFits(boxes, f) {
+  const own = (boxes?.[f.el] || []);
+  const t = norm(f.text);
+  const me = own.find((b) => b.bare && b.ink && (!t || norm(b.text).startsWith(t.slice(0, 20)))) || (own.length === 1 && own[0].bare && own[0].ink ? own[0] : null);
+  if (!me) return false;
+  const by = (boxes?.[f.by] || []).filter((b) => b.box && inside(me.ink, b.box));
+  return by.length > 0;
 }
 
 /** Tap target floors (CSS px): WCAG 2.2 AA target size, and the touch floor (Apple HIG / Material 48dp). */
@@ -399,19 +525,22 @@ export function findingKey(f) {
 export function buildLint({ shots, readRaw, sha = null, maxPerRule }) {
   const out = [], notLinted = [];
   let belowFloor = 0;
+  const suppressedAll = {};
   for (const s of shots || []) {
     const id = { screen: s.screen, profile: s.profile, form: s.form };
     const raw = s.lint ? readRaw(s.lint) : null;
     if (!raw) { notLinted.push({ ...id, reason: s.lint ? "no lint facts written" : (s.lintOff || "shot without lint") }); continue; }
-    const { findings, capped, belowHouseFloor } = lintCell(raw, { maxPerRule });
+    const { findings, capped, belowHouseFloor, suppressed } = lintCell(raw, { maxPerRule });
     belowFloor += belowHouseFloor || 0;
+    for (const [k, v] of Object.entries(suppressed || {})) suppressedAll[k] = (suppressedAll[k] || 0) + v;
     out.push({ ...id, ...(s.viewport ? { viewport: s.viewport } : {}),
       vw: raw.archive?.vw ?? null, vh: raw.archive?.vh ?? null, coarse: raw.archive?.coarse ?? null,
       findings, ...(raw.archive?.canvases ? { canvases: raw.archive.canvases } : {}),
-      ...(belowHouseFloor ? { below_house_floor: belowHouseFloor } : {}), ...(Object.keys(capped).length ? { capped } : {}) });
+      ...(belowHouseFloor ? { below_house_floor: belowHouseFloor } : {}),
+      ...(Object.keys(suppressed || {}).length ? { suppressed } : {}), ...(Object.keys(capped).length ? { capped } : {}) });
   }
   const counts = { error: 0, warn: 0, info: 0 };
   for (const c of out) for (const f of c.findings) counts[f.sev]++;
   return { version: LINT_VERSION, sha, rules: RULES, counts, shots: (shots || []).length, cells_without_lint: notLinted.length,
-    not_linted: notLinted, below_house_floor: belowFloor, cells: out };
+    not_linted: notLinted, below_house_floor: belowFloor, suppressed: suppressedAll, cells: out };
 }
