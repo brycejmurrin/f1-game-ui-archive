@@ -268,9 +268,9 @@ test("waitReady: a reveal_scene screen whose ready signal needs a drawn frame is
     shoot: async () => lit, root: "#carsetup", spec, openAt: 1000, now: k.now, sleep: k.sleep });
   assert.equal(r.ok, true);
   const order = srcs.map((s) => (s.includes("revealScene") ? "reveal" : "facts")).filter((x, i, a) => x !== a[i - 1]);
-  assert.deepEqual(order, ["facts", "reveal", "facts", "reveal", "facts", "reveal", "facts"],
-    "painted while the signal is false, polled between paints, then painted once more before the stability check");
-  assert.equal(paints, 3);
+  assert.deepEqual(order, ["facts", "reveal", "facts", "reveal", "facts"],
+    "painted while the signal is false, polled between paints; already painted, so not again before the stability check");
+  assert.equal(paints, 2);
   assert.ok(r.first.ready >= 1000, "the second paint waited reveal_every_ms (1 s), not every poll");
 });
 
@@ -325,4 +325,39 @@ test("waitReady: reveal_scene screens paint the scene before each stability chec
   assert.deepEqual(order, ["facts", "reveal", "facts"], "facts, then paint, then fresh scene points with #game shown");
   assert.match(srcs[1], /\{"frames":3\}/);
   assert.equal(r.scene.blackPct, 0);
+});
+
+test("waitReady: a revealed scene is repainted only after a black / undrawn check, never after 'not settled' (run 50491581768)", async () => {
+  const lit = png(20, 10, panel(grad)), lit2 = png(20, 10, (x, y) => (x < 10 ? [200, 200, 200] : grad(x, y)));
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10, max_ms: 5000 }, screens: { s: { stable: true, reveal_scene: true } } }, "s");
+  const run = async (frame) => {   // frame(shot index, paints so far)
+    const k = clock();
+    let shots = 0, paints = 0, paintAt = [];
+    const r = await waitReady({ evaluate: async (s) => { if (s.includes("revealScene")) { paints++; paintAt.push(k.now()); return { revealed: true, frames: 3 }; } return ready; },
+      shoot: async () => frame(shots++, paints), root: "#x", spec, openAt: null, now: k.now, sleep: k.sleep });
+    return { r, paints, paintAt };
+  };
+  const moving = await run((i) => [lit, lit2, lit, lit][Math.min(i, 3)]);   // first check: changed; second: settled
+  assert.equal(moving.r.ok, true); assert.equal(moving.paints, 1, "a frame still landing is waited for, not repainted");
+  const blk = png(20, 10, () => [0, 0, 0]);
+  const black = await run((i, paints) => (paints < 2 ? blk : lit));   // black until painted again
+  assert.equal(black.r.ok, true); assert.equal(black.paints, 2, "a black scene is painted again");
+  assert.ok(black.paintAt[1] - black.paintAt[0] >= 1000, "at most every reveal_every_ms");
+});
+
+test("checkStable / waitReady: a screenshot that fails is a failed check with its reason, and the shots get shot_timeout_ms", async () => {
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10, max_ms: 400 }, screens: { s: { stable: true } } }, "s");
+  assert.equal(spec.shot_timeout_ms, 60000);
+  const timeouts = [];
+  const st = await checkStable(async (t) => { timeouts.push(t); throw new Error("page.screenshot: Timeout 12000ms exceeded.\nCall log"); }, spec, async () => {});
+  assert.equal(st.ok, false); assert.equal(st.why, "screenshot failed: page.screenshot: Timeout 12000ms exceeded.");
+  assert.deepEqual(timeouts, [60000]);
+  const k = clock();
+  let n = 0;
+  const lit = png(20, 10, panel(grad));
+  const r = await waitReady({ evaluate: async () => ready, shoot: async () => { if (n++ < 1) throw new Error("Timeout"); return lit; }, root: "#x", spec, openAt: null, now: k.now, sleep: k.sleep });
+  assert.equal(r.ok, true, "one slow shot does not skip the cell; the wait goes on");
+  const k2 = clock();
+  const never = await waitReady({ evaluate: async () => ready, shoot: async () => { throw new Error("Timeout 60000ms exceeded."); }, root: "#x", spec, openAt: null, now: k2.now, sleep: k2.sleep });
+  assert.equal(never.ok, false); assert.match(never.why, /screenshot failed: Timeout 60000ms exceeded/);
 });

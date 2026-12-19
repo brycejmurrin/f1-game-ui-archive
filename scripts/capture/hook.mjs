@@ -230,7 +230,7 @@ export function patchPage(c, page) {
     // layout-audit measures the screen (menu-capture writeMenuCapture) right before its shot.
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) page.__archiveGate = null;
     if (c.shotState && typeof fn === "function" && fn.name === "collectDomInfo" && typeof a[0]?.root === "string") {
-      const shoot = () => rawShot({ scale: "css", animations: "disabled", caret: "hide" });
+      const shoot = (timeout) => rawShot({ scale: "css", animations: "disabled", caret: "hide", ...(timeout ? { timeout } : {}) });
       const st = await prepareShot(evaluate, a[0].root, c.shotState,
         { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1 });
       if (page.__archiveGate && !st.rotate_gate) st.rotate_gate = page.__archiveGate;
