@@ -314,7 +314,7 @@ def main():
         finally:
             sys.stdout = out
     t = step("flow map", t)
-    flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "svg", "json", "mmd")
+    flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "webp", "svg", "json", "mmd")
                   if os.path.isfile(os.path.join(snap, "flow-map", f"ui-flow-map.{ext}"))}
     # UI lint (capture.mjs lint.json -> lint/ page, thumbnails, new vs previous snapshot). Best effort:
     # a lint failure never blocks publishing the screenshots.

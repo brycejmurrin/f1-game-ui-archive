@@ -369,7 +369,14 @@ def render_png(data, path, scale=1):
         lbl, sub = node_text(n)
         d.text((S(x + 9), S(y + 5)), lbl, fill=hexa("#9ca3af" if ghost else "#111827"), font=f115)
         d.text((S(x + 9), S(y + 21)), sub, fill=hexa("#6b7280" if ghost else "#374151"), font=f95)
-    img.convert("RGB").save(path, optimize=True)
+    img = img.convert("RGB")
+    img.save(path, optimize=True)
+    # Lossless WebP beside the PNG (#90 F: about -74% on the 2026-12-19 map, same pixels). Pages links
+    # it; the PNG stays for agents and tools that want PNG. Skipped when Pillow lacks WebP.
+    try:
+        img.save(Path(path).with_suffix(".webp"), "WEBP", lossless=True, method=6)
+    except (OSError, KeyError, ValueError):
+        pass
     return True
 
 
@@ -661,7 +668,7 @@ def build(base, gallery=None, forms=None, thumbs=None):
 
 
 def write_all(data, out_dir, png=False):
-    """Write ui-flow-map.{json,mmd,svg,html} (+ .png) and ui-flow-map.reach.md; returns the extensions written."""
+    """Write ui-flow-map.{json,mmd,svg,html} (+ .png and lossless .webp) and ui-flow-map.reach.md; returns the extensions written."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "ui-flow-map.json").write_text(json.dumps(data, indent=1, ensure_ascii=False))
@@ -674,6 +681,8 @@ def write_all(data, out_dir, png=False):
     if png:
         if render_png(data, out_dir / "ui-flow-map.png"):
             wrote.append("png")
+            if (out_dir / "ui-flow-map.webp").is_file():
+                wrote.append("webp")
         else:
             print("build-flow-map: Pillow not installed, no ui-flow-map.png", file=sys.stderr)
     return wrote
@@ -686,7 +695,7 @@ def main():
     ap.add_argument("--forms", help="no gallery: comma list of forms every node was shot in (e.g. landscape,desktop)")
     ap.add_argument("--compare", help="a snapshot's compare/index.html: node thumbnails and compare links from its data")
     ap.add_argument("--out", required=True)
-    ap.add_argument("--png", action="store_true", help="also draw ui-flow-map.png (Pillow)")
+    ap.add_argument("--png", action="store_true", help="also draw ui-flow-map.png and a lossless ui-flow-map.webp (Pillow)")
     args = ap.parse_args()
     forms = [f for f in (args.forms or "").split(",") if f]
     bad = [f for f in forms if f not in VPS]

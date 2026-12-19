@@ -16,7 +16,12 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let chromium = null;
 try { ({ chromium } = createRequire(import.meta.url)("playwright")); } catch { /* not installed */ }
-const SNAPS = ["2026-12-18-c8db873a26", "2026-12-18-b6020dde34"].filter((s) => fs.existsSync(path.join(ROOT, "site/snapshots", s)));
+// Whatever snapshots site/ holds, newest first (#90 C: retention keeps only the newest, so pinned ids
+// went missing and the test skipped silently). Same order as the old pin: [newest, ..., oldest].
+const SNAP_DIR = path.join(ROOT, "site/snapshots");
+const SNAPS = (fs.existsSync(SNAP_DIR) ? fs.readdirSync(SNAP_DIR) : [])
+  .filter((s) => /^\d{4}-\d{2}-\d{2}-[0-9a-f]+$/.test(s) && fs.existsSync(path.join(SNAP_DIR, s, "compare/index.html")))
+  .sort().reverse().slice(0, 2);
 const TYPES = { ".html": "text/html", ".webp": "image/webp", ".png": "image/png", ".json": "application/json", ".svg": "image/svg+xml" };
 
 function serve(dir) {
