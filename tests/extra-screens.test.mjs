@@ -79,7 +79,7 @@ test("checkRecipes: an unknown selector or start screen breaks only that recipe,
 });
 
 /** A fake Playwright page that records calls and fails on selectors in `fail`. */
-function fakePage({ fail = [], coarse = false, closedDetails = [] } = {}) {
+function fakePage({ fail = [], coarse = false, closedDetails = [], hidden = [] } = {}) {
   const calls = [];
   const open = new Set();
   const chk = (sel) => { if (fail.includes(sel)) throw new Error(`page.x: Timeout 15000ms exceeded.\nCall log:\n  - waiting for ${sel}`); };
@@ -89,6 +89,7 @@ function fakePage({ fail = [], coarse = false, closedDetails = [] } = {}) {
     selectOption: async (sel, v) => { calls.push(["select", sel, v]); chk(sel); },
     waitForSelector: async (sel, o) => { calls.push(["wait", sel, o?.state]); chk(sel); },
     waitForTimeout: async (ms) => { calls.push(["pause", ms]); },
+    isVisible: async (sel) => !hidden.includes(sel),
     waitForFunction: async (fn, arg) => { calls.push(["fn", arg]); if (typeof arg === "string" && closedDetails.includes(arg) && !open.has(arg)) throw new Error("not open"); },
     evaluate: async (fn, arg) => {
       if (fn === x.pointerIs) return arg === "touch" ? coarse : !coarse;
@@ -136,6 +137,13 @@ test("buildScreen: only touch|fine is n/a on the other pointer; open opens a clo
   assert.deepEqual(desk.calls.filter((c) => c[0] === "click").map((c) => c[1]), ["#pausebtn", "#pm-howto"]);
   assert.deepEqual(phone.calls.filter((c) => c[0] === "click").map((c) => c[1]), ["#pm-howto"]);
   assert.match(x.validateConfig({ screens: [recipe({ steps: [{ click: "#a", only: "tablet" }] })] }).join(), /step 1: only must be/);
+  // ifVisible: a gate someone else already passed is not clicked (no timeout, no broken recipe).
+  const gate = x.buildScreen(recipe({ steps: [{ click: "#rotate-race", ifVisible: true }, { click: "#go" }] }), title);
+  const gone = fakePage({ hidden: ["#rotate-race"], fail: ["#rotate-race"] }), up = fakePage();
+  await gate.open(gone);
+  await gate.open(up);
+  assert.deepEqual(gone.calls.filter((c) => c[0] === "click").map((c) => c[1]), ["#go"]);
+  assert.deepEqual(up.calls.filter((c) => c[0] === "click").map((c) => c[1]), ["#rotate-race", "#go"]);
 });
 
 test("injectScreens appends to SCREENS on the parent's route and skips unknown parents and taken ids", () => {
@@ -200,4 +208,17 @@ test("plan.mjs and capture.mjs load the recipes against a checkout", () => {
   assert.deepEqual(loadExtraScreens({ extra: null, f1Game: f1 }, ["title"]).ok, []);
   fs.writeFileSync(cfgFile, JSON.stringify({ screens: [recipe({ steps: [] })] }));
   assert.throws(() => loadExtraScreens({ extra: cfgFile, f1Game: f1 }, ["title"]), (e) => e.exitCode === 2 && /invalid/.test(e.message));
+});
+
+test("catalogSuggestion: paste-ready f1-game SCREENS entries for every recipe, valid JS", () => {
+  const src = x.catalogSuggestion(DOC);
+  const lines = src.split("\n");
+  const helper = lines.find((l) => l.startsWith("const openFrom"));
+  const entries = lines.filter((l) => !l.startsWith("//") && l !== helper).join("\n");
+  const list = new Function("SCREENS", `${helper}\nreturn [\n${entries}\n];`)([]);
+  assert.deepEqual(list.map((s) => s.id), DOC.screens.map((r) => r.id));
+  assert.ok(list.every((s) => typeof s.open === "function" && s.root && s.name));
+  assert.equal(list.find((s) => s.id === "pausephoto").race, "live");
+  assert.equal(list.find((s) => s.id === "hudlive").race, "tail");
+  assert.match(src, /await openFrom\(p, "pause"\);\n\s+await p\.click\("#pm-resume"\);/);
 });

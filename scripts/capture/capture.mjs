@@ -395,7 +395,7 @@ async function main() {
     console.error(`f1-game tool contract changed:\n  - ${bad.join("\n  - ")}`);
     process.exit(3);
   }
-  console.error(`tool contract ok (${graph.edges.length} flow-map edges, ${graph.ghosts.length} uncaptured title doors)`);
+  console.error(`tool contract ok (${graph.edges.length} flow-map edges, ${graph.ghosts.length} title doors outside the catalog, before archive recipes)`);
   if (o.contractOnly) return;
   if (!o.out) throw new Error("--out is required");
 

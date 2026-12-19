@@ -23,7 +23,7 @@
 //   { id, title, area, from, steps: [step], ready: { selector?, state?, apexState?, path?, timeout? },
 //     root?, view?, only?, sweep?: "last", door?, note? }
 //   only: touch|fine|landscape|portrait (other cells are n/a); sweep: "last" (shot after every other screen)
-//   step: { click: SEL [, dispatch: true] } | { open: DETAILS_SEL } (click its summary if closed)
+//   step: { click: SEL [, dispatch: true] [, ifVisible: true] (tap only while it shows) } | { open: DETAILS_SEL } (click its summary if closed)
 //         | { select: SEL, value } | { wait: SEL [, state] }
 //         | { pause: MS }     (every step takes an optional timeout, default 15000, and an optional
 //         only: a step that runs only in cells with that pointer/orientation)
@@ -149,6 +149,7 @@ const stepLabel = (s, i) => {
 export async function runStep(page, s, timeout = DEFAULT_TIMEOUT) {
   const t = s.timeout || timeout;
   if ("click" in s) {
+    if (s.ifVisible && !(await page.isVisible(s.click))) return;
     if (s.dispatch) {
       await page.waitForSelector(s.click, { state: "attached", timeout: t });
       await page.evaluate((sel) => document.querySelector(sel).click(), s.click);
@@ -298,4 +299,50 @@ export function mergeExtra(list) {
     not_applicable: uniq(xs.flatMap((x) => x.not_applicable || [])),
     errors: uniq(xs.flatMap((x) => x.errors || [])),
   };
+}
+
+/**
+ * The recipes as f1-game SCREENS entries (tools/ui/menu-screens.mjs style), for moving them into
+ * f1-game's own catalog: `node scripts/capture/extra-screens.mjs --suggest`. Pure.
+ */
+export function catalogSuggestion(doc) {
+  const q = (v) => JSON.stringify(v);
+  const line = (s) => {
+    const t = s.timeout || DEFAULT_TIMEOUT;
+    const call = (() => {
+      if ("click" in s) return s.dispatch
+        ? `await p.evaluate((sel) => document.querySelector(sel).click(), ${q(s.click)});`
+        : `await p.click(${q(s.click)}${s.timeout ? `, { timeout: ${t} }` : ""});`;
+      if ("open" in s) return `if (!(await p.evaluate((sel) => document.querySelector(sel).open, ${q(s.open)}))) await p.click(${q(`${s.open} > summary`)});`;
+      if ("select" in s) return `await p.selectOption(${q(s.select)}, ${q(s.value)});`;
+      if ("wait" in s) return `await p.waitForSelector(${q(s.wait)}, { state: ${q(s.state || "visible")}, timeout: ${t} });`;
+      return `await p.waitForTimeout(${s.pause});`;
+    })();
+    const gated = s.ifVisible ? `if (await p.isVisible(${q(s.click)})) ${call}` : call;
+    return s.only ? `if (await p.evaluate(() => matchMedia(${q({ touch: "(pointer: coarse)", fine: "(pointer: fine)" }[s.only] || `(orientation: ${s.only})`)}).matches)) ${gated}` : gated;
+  };
+  const out = [
+    "// Screens the archive shoots from UI-click recipes (f1-game-ui-archive config/extra-screens.json, #75).",
+    "// Each starts on a catalog screen's own route. Paste into SCREENS (after the screens they start from).",
+    "const openFrom = (p, id, circuit) => SCREENS.find((s) => s.id === id).open(p, circuit);",
+  ];
+  for (const r of doc.screens) {
+    const rd = r.ready || {}, t = rd.timeout || DEFAULT_TIMEOUT;
+    const body = [];
+    if (r.only) body.push(`// ${r.only === "touch" || r.only === "fine" ? `the door shows on ${r.only} pointers only` : `${r.only} only`}: other cells skip`);
+    body.push(r.from === "title" ? null : `await openFrom(p, ${q(r.from)});`);
+    body.push(...r.steps.map(line));
+    if (rd.apexState) body.push(`await p.waitForFunction((st) => window.__apex.info().state === st, ${q(rd.apexState)}, { polling: 100, timeout: ${t} });`);
+    if (rd.path) body.push(`await p.waitForFunction((x) => location.pathname.endsWith(x), ${q(rd.path)}, { polling: 100, timeout: ${t} });`);
+    if (rd.selector) body.push(`await p.waitForSelector(${q(rd.selector)}, { state: ${q(rd.state || "visible")}, timeout: ${t} });`);
+    const race = r.sweep === "last" ? `race: "tail", ` : ["pause"].includes(r.from) ? `race: "live", ` : "";
+    out.push(`{ id: ${q(r.id)}, ${race}name: ${q(r.title)}, root: ${q(r.root || "(parent root)")}, open: async (p) => {`
+      + body.filter(Boolean).map((b) => `\n    ${b}`).join("") + " } },");
+  }
+  return out.join("\n");
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  if (process.argv.includes("--suggest")) process.stdout.write(catalogSuggestion(loadExtras()) + "\n");
+  else { console.error("usage: node scripts/capture/extra-screens.mjs --suggest   (f1-game SCREENS entries for the recipes)"); process.exit(2); }
 }

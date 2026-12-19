@@ -61,44 +61,44 @@
       "note": "the title once a career exists: MAIN MENU from the career hub; #mb-continue is hidden on a fresh profile"
     },
     {
-      "_pause_doors": "The pause doors start from the catalog's pause screen, which opens the sheet by unhiding it while the race keeps running (the game then closes REVIEW INPUTS on the next frame). RESUME then the HUD's pause button is a real pause, as a player does. Those two steps are landscape-only: in portrait the rotate-device prompt covers the race (and #pausebtn), so portrait keeps the catalog's own pause route.",
+      "_pause_doors": "The pause doors start from the catalog's pause screen, which opens the sheet by unhiding it while the race keeps running (the game then closes REVIEW INPUTS on the next frame). RESUME then the HUD's pause button is a real pause, as a player does. In portrait the capture hook has already passed the rotate-device gate with its RACE IN PORTRAIT button (#74), so the same route works there.",
       "id": "pausephoto", "title": "Pause — Photo (in-race photo studio)", "area": "In-Race / Post-Race", "from": "pause",
-      "steps": [{ "click": "#pm-resume", "only": "landscape" }, { "click": "#pausebtn", "only": "landscape" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-photo" }], "door": "#pm-photo",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-photo" }], "door": "#pm-photo",
       "ready": { "selector": "#photo-studio:not([hidden])", "timeout": 30000 }, "root": "#photo-studio"
     },
     {
       "id": "pausehowto", "title": "Pause — How to play", "area": "In-Race / Post-Race", "from": "pause",
-      "steps": [{ "click": "#pm-resume", "only": "landscape" }, { "click": "#pausebtn", "only": "landscape" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-howto" }], "door": "#pm-howto",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-howto" }], "door": "#pm-howto",
       "ready": { "selector": "#howtoplay:not([hidden])" }, "root": "#howtoplay"
     },
     {
       "id": "pauserestart", "title": "Pause — Restart armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
-      "steps": [{ "click": "#pm-resume", "only": "landscape" }, { "click": "#pausebtn", "only": "landscape" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-restart" }], "door": "#pm-restart",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-restart" }], "door": "#pm-restart",
       "ready": { "selector": "#pm-restart.armed" }, "root": "#pausemenu",
       "note": "RESTART is a two-tap door: the first tap arms it; the second would restart the race"
     },
     {
       "id": "pausequit", "title": "Pause — Quit armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
-      "steps": [{ "click": "#pm-resume", "only": "landscape" }, { "click": "#pausebtn", "only": "landscape" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-quit" }], "door": "#pm-quit",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-quit" }], "door": "#pm-quit",
       "ready": { "selector": "#pm-quit.armed" }, "root": "#pausemenu",
       "note": "QUIT TO MENU is a two-tap door: the first tap arms it"
     },
     {
       "id": "pausecheckpoints", "title": "Pause — Practice checkpoints", "area": "In-Race / Post-Race", "from": "pause",
-      "steps": [{ "click": "#pm-resume", "only": "landscape" }, { "click": "#pausebtn", "only": "landscape" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-checkpoint > summary" }], "door": "#pm-checkpoint > summary",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-checkpoint > summary" }], "door": "#pm-checkpoint > summary",
       "ready": { "selector": "#pm-checkpoint[open]", "state": "attached" }, "root": "#pausemenu"
     },
     {
       "id": "pausemessages", "title": "Pause — Race messages", "area": "In-Race / Post-Race", "from": "pause",
-      "steps": [{ "click": "#pm-resume", "only": "landscape" }, { "click": "#pausebtn", "only": "landscape" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-message-history > summary" }], "door": "#pm-message-history > summary",
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-message-history > summary" }], "door": "#pm-message-history > summary",
       "ready": { "selector": "#pm-message-history[open]", "state": "attached" }, "root": "#pausemenu",
       "note": "race-message-history.js builds #pm-message-history in the pause sheet at run time"
     },
     {
       "id": "pauseinputs", "title": "Pause — Review inputs", "area": "In-Race / Post-Race", "from": "pause",
-      "steps": [{ "click": "#pm-resume", "only": "landscape" }, { "click": "#pausebtn", "only": "landscape" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pausemenu details.input-review > summary" }], "door": "#pausemenu details.input-review > summary",
-      "ready": { "selector": "#pausemenu details.input-review[open]", "state": "attached" }, "root": "#pausemenu", "only": "landscape",
-      "note": "hud-inputs.js builds details.input-review (REVIEW INPUTS) in the pause sheet at run time and closes it while the race runs, so it needs the real pause (landscape)"
+      "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pausemenu details.input-review > summary" }], "door": "#pausemenu details.input-review > summary",
+      "ready": { "selector": "#pausemenu details.input-review[open]", "state": "attached" }, "root": "#pausemenu", 
+      "note": "hud-inputs.js builds details.input-review (REVIEW INPUTS) in the pause sheet at run time and closes it while the race runs, so it needs the real pause"
     },
     {
       "id": "selectseason", "title": "Circuit select — SEASON chip", "area": "Play", "from": "select",
@@ -127,10 +127,11 @@
     },
     {
       "id": "hudlive", "title": "Live race HUD (RACE SETUP > START)", "area": "In-Race / Post-Race", "from": "racesettings",
-      "steps": [{ "open": "#rs-fold-field" }, { "select": "#rs-quali-sel", "value": "tier" }, { "click": "#rs-go" }],
+      "steps": [{ "open": "#rs-fold-field" }, { "select": "#rs-quali-sel", "value": "tier" }, { "click": "#rs-go" },
+        { "wait": "#rotate-race", "only": "portrait", "timeout": 60000 }, { "click": "#rotate-race", "only": "portrait", "ifVisible": true }],
       "ready": { "apexState": "race", "selector": "#hud:not([hidden])", "timeout": 90000 },
-      "root": "#hud", "sweep": "last", "door": "#rs-go", "only": "landscape",
-      "note": "the HUD a player reaches: GRID set to PACE ORDER (the FIELD fold), START RACE, the loading screen, lights out. A real race on software GL: in capture.json `unstable`. Landscape only: in portrait the race waits behind the rotate-device prompt"
+      "root": "#hud", "sweep": "last", "door": "#rs-go",
+      "note": "the HUD a player reaches: GRID set to PACE ORDER (the FIELD fold), START RACE, the loading screen, lights out. A real race on software GL: in capture.json `unstable`. In portrait the race waits behind the rotate-device prompt until RACE IN PORTRAIT (#rotate-race) is tapped, as a player does (the capture hook may already have tapped it: ifVisible)"
     }
   ],
   "edges": [
