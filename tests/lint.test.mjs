@@ -12,6 +12,7 @@ import { extractProbe, checkLintContract, lintCell, buildLint, findingKey, pickB
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SCRIPTS = path.join(ROOT, "scripts");
+const HAS_PIL = spawnSync("python3", ["-c", "import PIL"]).status === 0;
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 
 const AUDIT_SRC = `import x from "y";
@@ -229,7 +230,8 @@ test("build-lint-page.py: page, summary, thumbnails in the asset store, auto pre
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(snap, "lint", "summary.json"), "utf8")), summary);
   const out = JSON.parse(fs.readFileSync(path.join(snap, "lint", "lint.json"), "utf8"));
   const thumbs = out.cells[0].findings.filter((f) => f.thumb).map((f) => f.thumb);
-  assert.equal(thumbs.length, 3, "error + warn with a box get a thumbnail, info does not");
+  // Without Pillow (the no-browser unit job) the page is built without thumbnails.
+  assert.equal(thumbs.length, HAS_PIL ? 3 : 0, "error + warn with a box get a thumbnail, info does not");
   for (const t of thumbs) assert.ok(fs.existsSync(path.join(site, "assets", t)) && /^[0-9a-f]{64}\.webp$/.test(t));
   const page = fs.readFileSync(path.join(snap, "lint", "index.html"), "utf8");
   assert.match(page, /Errors \(2\)/);
@@ -237,7 +239,7 @@ test("build-lint-page.py: page, summary, thumbnails in the asset store, auto pre
   assert.match(page, /Gone since 2026-12-17-aaaaaaaaaa \(1\)/);
   assert.match(page, /&lt;b&gt;/, "finding text is escaped");
   assert.ok(!page.includes("<b>\u201d"));
-  assert.match(page, /src="\.\.\/\.\.\/\.\.\/assets\/[0-9a-f]{64}\.webp"/);
+  if (HAS_PIL) assert.match(page, /src="\.\.\/\.\.\/\.\.\/assets\/[0-9a-f]{64}\.webp"/);
 });
 
 test("landing badge: new / total from lint/summary.json; none without one", () => {
