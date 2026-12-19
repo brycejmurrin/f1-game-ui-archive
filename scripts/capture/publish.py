@@ -62,6 +62,16 @@ def main():
     flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "svg", "json", "mmd")
                   if os.path.isfile(os.path.join(snap, "flow-map", f"ui-flow-map.{ext}"))}
     flow = json.load(open(os.path.join(snap, "flow-map", "ui-flow-map.json")))
+    # UI lint (capture.mjs lint.json -> lint/ page, thumbnails, new vs previous snapshot). Best effort:
+    # a lint failure never blocks publishing the screenshots.
+    lint = None
+    if os.path.isfile(os.path.join(args.capture, "lint.json")):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-lint-page.py"), "--lint", os.path.join(args.capture, "lint.json"),
+                            "--images", args.capture, "--snapshot", snap, "--site", args.site], capture_output=True, text=True)
+        if r.returncode == 0:
+            lint = json.loads(r.stdout.strip().splitlines()[-1])
+        else:
+            print(f"publish: lint page failed, publishing without it:\n{r.stderr[-2000:]}", file=sys.stderr)
 
     s = json.load(open(manifest)).get("summary", {})
     byvp = s.get("pairsByViewport", {})
@@ -80,6 +90,8 @@ def main():
         "total_screenshots": cap["shots"], "skipped_cells": len(cap["skipped"]),
         "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
     }
+    if lint:
+        stats.update({"lint_total": lint["total"], "lint_new": lint["new"], "lint_errors": lint["by_severity"]["error"]["total"]})
     meta = {
         "snapshot_id": sid, "source_repo": "brycejmurrin/f1-game", "deploy_branch": args.deploy_branch,
         "sha": sha, "short_sha": short, "commit_subject": subject,
@@ -91,6 +103,7 @@ def main():
         "compare": {"path": "compare/", "title": "Apex UI — Default vs Bryce's Settings", "image_format": "webp",
                     "asset_store": "../../assets/"},
         "flow_map": {"path": "flow-map/", **flow_files},
+        **({"lint": {"path": "lint/", "summary": "lint/summary.json"}} if lint else {}),
         "stats": stats,
         "capture": {
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
