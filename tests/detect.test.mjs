@@ -1,7 +1,12 @@
-// node --test tests/  — scripts/detect-ui-changes.mjs: UI path rules and the SHA override. No network.
+// node --test tests/*.test.mjs  — scripts/detect-ui-changes.mjs: UI path rules and the SHA override. No network.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isUiPath, resolveDeployedSha } from "../scripts/detect-ui-changes.mjs";
+import fs from "node:fs";
+import {
+  isUiPath, classifyPath, ownerPathsFromBaseline, resolveDeployedSha, changedFiles, detect, setIo,
+} from "../scripts/detect-ui-changes.mjs";
+import { buildOwnersDoc } from "../scripts/sync-dom-owners.mjs";
+import { detectorFullReason, plan } from "../scripts/capture/plan.mjs";
 
 // Real f1-game paths (tree at claude/f1-game-project-26h3ng, Dec 18 2026).
 const UI = [
@@ -14,6 +19,15 @@ const UI = [
   "js/race/ceremony.js", "js/race/retired-card.js", "js/race/parc-ferme.js", "js/race/podium-beat.js",
   "js/career/custom-team.js", "js/career/badges.js", "js/net/lobby.js", "js/learn-drills/drill-card.js",
   "js/learn-drills/aero.js", "js/input/touch-button-actions.js", "js/camera/cam-picker.js", "js/camera/flyby-editor.js",
+  // #46: DOM owners in f1-game's dom-ownership baseline whose names carry no UI word (config/dom-owners.json):
+  "js/camera/cockpit-opts.js", "js/input/steer-tuning.js", "js/audio/spotify.js", "js/xr/xr-opts.js",
+  "js/race/driving-coach-boot.js", "js/race/driving-coach.js", "js/camera/cam-tuner-boot.js", "js/lighting/tuner-boot.js",
+  "js/audio/music-lib.js", "js/audio/driving-cues.js", "js/perf/quality-preset.js", "js/race/lap-retry.js",
+  "js/input/input.js", "js/input/pedal-travel.js", "js/camera/mode-switch.js", "js/career/experience.js",
+  "js/race/replay-broadcast.js", "js/fx/visor-optics.js", "js/camera/cockpit-preview.js", "js/camera/feel.js",
+  "js/render/renderer-boot.js",
+  // #46: track hero stills (select + career screens) and the controller page's script:
+  "assets/stills/monza.webp", "js/input/phone-pad-page.js",
 ];
 const NOT_UI = [
   // engine files whose names merely contain "ui" (b-ui-ld, circ-ui-t), "theme" or "select":
@@ -22,6 +36,9 @@ const NOT_UI = [
   "js/data/circuit-lore.js", "js/render/shared/lod-select.js", "js/perf/menu-teardown.js", "js/perf/title-warm.js",
   "js/physics/tyre-model.js", "js/circuits/monza.js", "js/race/pit-lane.js", "js/race/marshal-panels.js", "js/agent/apex-lobby.js",
   "tests/unit/hud-arrange-create.test.mjs", "tools/ui/layout-audit.mjs", "docs/ARCHITECTURE.md", "js/circuits/AGENTS.md",
+  // #46: never shipped (f1-game STAGE_EXCLUDE), and harness-only or canvas-only DOM owners:
+  "assets/atlases/atlas-arch-albedo.png", "assets/icons/lucide-LICENSE.txt", "js/agent/apex.js", "js/perf/bench-run.js",
+  "js/perf/soak-run.js", "js/car/car-draw.js", "js/fx/droplets.js",
 ];
 
 test("UI path rules match real f1-game UI modules", () => {
@@ -44,4 +61,118 @@ test("SHA override must be a full 40-hex commit id", async () => {
   } finally {
     if (saved === undefined) delete process.env.DETECT_DEPLOYED_SHA; else process.env.DETECT_DEPLOYED_SHA = saved;
   }
+});
+
+// ---- #46: DOM owners generated from f1-game's baseline (fixture = baseline at deploy tip b6020dde34) ----
+const BASELINE = JSON.parse(fs.readFileSync(new URL("./fixtures/dom-ownership-baseline.json", import.meta.url), "utf8"));
+const OWNERS_DOC = JSON.parse(fs.readFileSync(new URL("../config/dom-owners.json", import.meta.url), "utf8"));
+
+test("config/dom-owners.json is generated from the baseline (sync-dom-owners.mjs is a no-op on the fixture)", () => {
+  assert.deepEqual(buildOwnersDoc(OWNERS_DOC, BASELINE, OWNERS_DOC.source).owners, OWNERS_DOC.owners);
+  assert.ok(OWNERS_DOC.owners.length > 100, "owner list unexpectedly small");
+});
+
+test("every owner of a player-visible container is a UI path; skipped containers and harness owners are not", () => {
+  assert.deepEqual(ownerPathsFromBaseline(BASELINE).filter((p) => !isUiPath(p)), []);
+  const all = new Set(Object.values(BASELINE.owners).flat());
+  const left = [...all].filter((p) => !isUiPath(p)).sort();
+  // Only harness files, files that own nothing but the canvas host, and build-client (reads a setting):
+  for (const p of left) assert.match(p, /^js\/(agent\/|perf\/(bench|soak)-run|perf\/(menu|title)-|track\/build-client|car\/car-draw|fx\/droplets)/, p);
+});
+
+test("sync keeps owners that drop out of the shrink-only baseline", () => {
+  const doc = buildOwnersDoc({ owners: ["js/race/old-owner.js"] }, { owners: { hud: ["js/race/new.js"], game: ["js/x/canvas.js"] } }, {});
+  assert.deepEqual(doc.owners, ["js/race/new.js", "js/race/old-owner.js"]);
+});
+
+// ---- #47: capture inputs ----
+test("capture inputs classify separately from UI paths", () => {
+  for (const p of ["tests/data/settings-live-export-2026-12-17.json", "tools/ui/menu-screens.mjs", "tools/ui/layout-audit.mjs",
+    "tools/ui/ui-reset.mjs", "tools/ui/theme-axis.mjs", "tools/lib/bryce-phone.mjs", "tools/lib/harness.mjs", "tools/shot/hud-mock.mjs"]) {
+    assert.equal(classifyPath(p), "capture_input", p);
+  }
+  for (const p of ["tools/ui/layout-audit-timings.mjs", "tests/unit/hud.test.mjs", "tests/data/dom-ownership-baseline.json", "js/track/build-client.js"]) {
+    assert.equal(classifyPath(p), null, p);
+  }
+  assert.equal(classifyPath("js/ui/hud.js"), "ui");
+});
+
+// ---- #48 / #49.1: network failures degrade instead of aborting ----
+const A = "a".repeat(40), B = "b".repeat(40);
+const httpErr = (status) => Object.assign(new Error("GitHub API " + status), { status });
+const tree = (files) => ({ truncated: false, tree: Object.entries(files).map(([p, sha]) => ({ path: p, type: "blob", sha })) });
+// routes: [regex, value | Error] — first match wins; unmatched -> 500.
+function stubGh(routes) {
+  return async (url) => {
+    for (const [re, v] of routes) if (re.test(url)) { if (v instanceof Error) throw v; return v; }
+    throw httpErr(500);
+  };
+}
+async function withSha(sha, fn) {
+  const saved = process.env.DETECT_DEPLOYED_SHA;
+  process.env.DETECT_DEPLOYED_SHA = sha;
+  try { return await fn(); } finally { if (saved === undefined) delete process.env.DETECT_DEPLOYED_SHA; else process.env.DETECT_DEPLOYED_SHA = saved; }
+}
+const ST = { last_captured_sha: A, snapshot_id: "2026-12-18-aaaaaaaaaa" };
+
+test("a failing compare call is not fatal: the tree diff still runs", async () => {
+  for (const status of [404, 500]) {
+    setIo({ gh: stubGh([[/\/compare\//, httpErr(status)], [new RegExp("trees/" + A), tree({ "js/ui/hud.js": "1", "README.md": "1" })],
+      [new RegExp("trees/" + B), tree({ "js/ui/hud.js": "2", "README.md": "2", "tools/ui/menu-screens.mjs": "3" })]]) });
+    const d = await changedFiles(A, B);
+    assert.equal(d.info.status, "unknown");
+    assert.match(d.info.compare_error, new RegExp(String(status)));
+    assert.equal(d.method, "git tree diff");
+    const r = await withSha(B, () => detect(ST));
+    assert.equal(r.ui_changed, true);
+    assert.deepEqual(r.matched_files, [{ filename: "js/ui/hud.js", status: "modified" }]);
+    assert.deepEqual(r.capture_input_files, [{ filename: "tools/ui/menu-screens.mjs", status: "added" }]);
+    assert.equal(r.full_capture, true, "a capture-input change asks for a full capture");
+    assert.equal(r.compare_status, "unknown");
+  }
+});
+
+test("an unreachable last_captured_sha asks for a full capture instead of throwing", async () => {
+  setIo({ gh: stubGh([[/\/compare\//, httpErr(404)], [new RegExp("trees/" + A), httpErr(404)], [new RegExp("trees/" + B), tree({ "x.js": "1" })]]) });
+  const r = await withSha(B, () => detect(ST));
+  assert.equal(r.ui_changed, true);
+  assert.equal(r.full_capture, true);
+  assert.match(r.reason, /unreachable.*full capture/);
+  assert.match(detectorFullReason(JSON.stringify(r)), /^detector: last captured SHA/);
+  assert.equal(plan([], [{ id: "title", root: "#overlay" }], { owners: {} }, { full: detectorFullReason(JSON.stringify(r)) }).mode, "all");
+});
+
+test("no diff at all (trees and compare 5xx) degrades to a full capture", async () => {
+  setIo({ gh: stubGh([]) });
+  const r = await withSha(B, () => detect(ST));
+  assert.equal(r.ui_changed, true);
+  assert.equal(r.full_capture, true);
+  assert.match(r.reason, /could not diff/);
+});
+
+test("a plain UI-only diff does not ask for a full capture; non-UI diff captures nothing", async () => {
+  setIo({ gh: stubGh([[/\/compare\//, { status: "ahead", ahead_by: 3, behind_by: 0 }], [new RegExp("trees/" + A), tree({ "js/ui/hud.js": "1", "README.md": "1" })],
+    [new RegExp("trees/" + B), tree({ "js/ui/hud.js": "2", "README.md": "1" })]]) });
+  let r = await withSha(B, () => detect(ST));
+  assert.equal(r.ui_changed, true);
+  assert.equal(r.full_capture, undefined);
+  assert.equal(detectorFullReason(JSON.stringify(r)), null);
+  setIo({ gh: stubGh([[/\/compare\//, { status: "ahead", ahead_by: 3, behind_by: 0 }], [/trees\//, tree({ "README.md": "1" })]]) });
+  r = await withSha(B, () => detect(ST));
+  assert.equal(r.ui_changed, false);
+});
+
+test("branch-tip fallback is unverified: no capture, and the swallowed errors are listed", async () => {
+  setIo({
+    fetch: async () => { throw new Error("ECONNRESET"); },
+    gh: stubGh([[/\/deployments/, httpErr(503)], [/\/actions\/workflows\//, httpErr(503)], [/\/commits\//, { sha: B }]]),
+  });
+  const dep = await withSha("", () => resolveDeployedSha());
+  assert.equal(dep.verified, false);
+  assert.equal(dep.errors.length, 3);
+  const r = await withSha("", () => detect(ST));
+  assert.equal(r.ui_changed, false);
+  assert.equal(r.deployed_sha, B, "still reported, so a force_capture dispatch can shoot it");
+  assert.match(r.reason, /unverifiable/);
+  assert.deepEqual(r.deployed_sha_errors.map((e) => e.split(":")[0]), ["live meta", "deployments", "pages.yml"]);
 });
