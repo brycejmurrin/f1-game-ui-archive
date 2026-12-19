@@ -151,6 +151,10 @@ export function undoShotState() {
       else localStorage.setItem("apex26.portraitOk", u.portrait.ls);
     } catch { /* private */ }
   }
+  if (u.scene) {   // readiness revealScene (reveal_scene screens): hide #game again (headless is already back on)
+    const g = document.getElementById("game");
+    if (g) g.style.visibility = u.scene.vis;
+  }
   return true;
 }
 
