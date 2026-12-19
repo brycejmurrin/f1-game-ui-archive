@@ -184,6 +184,16 @@ function renderViewer() {
     (i >= 0 ? ` · ${i + 1}/${list.length}` : "") + (im.changed ? " · changed" : "") +
     (C.aliasBadge(s) ? ` · ${C.aliasBadge(s).text}` : "") + (s.na && s.na.portrait && S.form !== "portrait" ? " · no portrait (by design)" : "");
   $("vSub").title = [s.dup && s.dup.why, ...Object.entries(s.na || {}).map(([f, r]) => `${FORM_LABEL[f] || f}: ${r}`)].filter(Boolean).join("\n");
+  // lint badge: findings in this cell, and how many are n/a (the intended HUD layout), for the profile(s) shown
+  const lb = $("vLint"), L = (s.f[S.form] || {}).l;
+  const profs0 = S.profile === "both" ? ["d", "b"] : [S.profile[0]];
+  const [ln, lna] = profs0.reduce((a, p) => { const v = (L && L[p]) || [0, 0]; return [a[0] + v[0], a[1] + v[1]]; }, [0, 0]);
+  lb.hidden = !(D.links.lint && (ln || lna));
+  if (!lb.hidden) {
+    lb.href = D.links.lint + "#" + encodeURIComponent(s.id);
+    lb.textContent = `Lint ${ln}` + (lna ? ` · ${lna} n/a` : "");
+    lb.title = lna ? `${lna} finding(s) are the intended HUD layout (n/a)` : "UI lint findings for this cell";
+  }
   const stage = $("vStage");
   stage.dataset.form = S.form;
   stage.dataset.both = String(S.profile === "both");

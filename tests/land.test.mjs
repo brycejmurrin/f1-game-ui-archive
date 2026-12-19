@@ -148,7 +148,7 @@ test("without LAND_TOKEN, or when it is rejected, Land merges with GITHUB_TOKEN"
   assert.equal(expired.log.warning.filter((w) => /LAND_TOKEN was rejected/.test(w)).length, 1, "warned once, then GITHUB_TOKEN");
 });
 
-test("the capture self-test runs on a PR only when capture code changes", () => {
+test("the capture self-test runs only when capture code changes (PR, main) plus nightly (#77)", () => {
   const t = code(read("test.yml"));
   const job = (name) => t.split(/^  (?=[a-z-]+:$)/m).find((j) => j.startsWith(`${name}:`)) || "";
   const changes = job("changes"), self = job("capture-selftest"), unit = job("unit");
@@ -157,16 +157,11 @@ test("the capture self-test runs on a PR only when capture code changes", () => 
   assert.match(self, /if: needs\.changes\.outputs\.selftest == 'true'/, "skipped (not missing) when false");
   assert.doesNotMatch(unit, /needs:|if:/, "unit tests run on every PR");
   assert.match(changes, /pull-requests: read/);
-  assert.doesNotMatch(changes, /write|uses:/, "read-only, no third-party action");
-  assert.match(changes, /"\$EVENT" != pull_request \]; then echo "selftest=true"/, "push and dispatch always run it");
-  // The paths that count as capture code.
-  const re = new RegExp(changes.match(/grep -qE '([^']+)'/)[1]);
-  for (const f of ["scripts/capture/capture.mjs", "config/capture.json", "config/ui-paths.json", ".github/workflows/test.yml"]) {
-    assert.ok(re.test(f), `${f} runs the self-test`);
-  }
-  for (const f of ["scripts/ui-lint.py", "config/other.json", "tests/land.test.mjs", "site/index.html", ".github/workflows/land.yml"]) {
-    assert.ok(!re.test(f), `${f} does not run the self-test`);
-  }
+  assert.doesNotMatch(changes, /write/, "read-only");
+  assert.deepEqual(changes.match(/uses: \S+/g), ["uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"], "only the pinned checkout");
+  assert.match(changes, /run: node scripts\/selftest-gate\.mjs/);
+  assert.match(t, /schedule:\n\s+- cron: "\d+ \d+ \* \* \*"/, "nightly");
+  assert.match(t, /force_selftest:/);
 });
 
 test("the capture self-test has room for two slow capture runs", () => {

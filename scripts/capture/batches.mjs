@@ -2,15 +2,19 @@
 // batches.mjs — split a capture plan into shoot jobs: form x screen batch (#57).
 //
 //   node scripts/capture/batches.mjs --plan plan.json [--config config/capture.json]
-//        [--site site] [--state state/last-capture.json]
+//        [--site site] [--state state/last-capture.json] [--shot-times state/shot-times.json]
 //
 // Prints { matrix: { include: [{ form, batch, screens }] }, parts: ["<form>-<batch>", ...],
-//          shoot: [screen ids], hud: bool, batches: N, fallback: null | reason } on stdout.
+//          shoot: [screen ids], hud: bool, batches: N, balance: "time"|"count",
+//          est_seconds: [per batch], fallback: null | reason } on stdout.
 //
 // The screens to shoot come from capture.mjs's own selection (selectScreens/selectHud over the
 // plan's catalog and main's previous snapshot), so a screen re-shot for lack of previous images
-// gets a batch too. They are chunked into batches of at most config `batch.screens` (default 12)
-// of near-equal size; the race HUD ("hudmock") is a batch of its own. Every form gets the same
+// gets a batch too. They go into ceil(n / config `batch.screens` (default 12)) batches, balanced
+// by time (#77): LPT bin-packing on the per-screen seconds the previous captures recorded in
+// state/shot-times.json (shot-times.mjs; a screen with no record costs the median), so one slow
+// screen (photostudiocircuit, ~2 min) no longer makes its batch the critical path. Without any
+// recorded times: consecutive chunks of near-equal count. The race HUD ("hudmock") is a batch of its own. Every form gets the same
 // batches. Each batch runs `capture.mjs --plan plan.json --forms <form> --screens <screens>`;
 // merge.mjs then checks that the parts together shot the whole selection.
 // When nothing is to be shot (everything reused), one "none" batch still runs so the parts carry
@@ -26,14 +30,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectScreens, selectHud, previousSnapshot, pairForms } from "./capture.mjs";
 import { PREFIX as HUD, planHud } from "./hud.mjs";
+import { secondsOf } from "./shot-times.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const DEFAULT_BATCH = 12;
 
-/** `ids` in ceil(n/size) consecutive chunks whose sizes differ by at most one. */
-export function chunk(ids, size) {
-  if (!(size >= 1)) throw new Error(`batch size must be >= 1, got ${size}`);
-  const n = Math.ceil(ids.length / size);
+/** `ids` in `n` consecutive chunks whose sizes differ by at most one. */
+export function split(ids, n) {
   const out = [];
   for (let i = 0, at = 0; i < n; i++) {
     const len = Math.floor(ids.length / n) + (i < ids.length % n ? 1 : 0);
@@ -43,13 +46,54 @@ export function chunk(ids, size) {
   return out;
 }
 
-/** The matrix for a selection: { shoot: [ids], hud: bool } x forms. Pure. */
-export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH }) {
-  const batches = chunk(shoot, size).map((screens, i) => ({ batch: `b${i + 1}`, screens }));
+/** `ids` in ceil(n/size) consecutive chunks whose sizes differ by at most one. */
+export function chunk(ids, size) {
+  if (!(size >= 1)) throw new Error(`batch size must be >= 1, got ${size}`);
+  return split(ids, Math.ceil(ids.length / size));
+}
+
+const median = (xs) => { const v = [...xs].sort((a, b) => a - b); const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+
+/**
+ * `ids` in `n` batches of near-equal total time: LPT (longest processing time first) — screens by
+ * recorded seconds, slowest first, each into the batch with the least time so far (ties: the
+ * lower batch, so the result is deterministic). A screen without a record costs the median of the
+ * recorded ones. Each batch keeps the input (catalog) order. No records at all: equal counts
+ * (chunk). Returns { batches: [[ids]], est: [seconds per batch] | null, balance }.
+ */
+export function balance(ids, n, seconds = {}) {
+  n = Math.max(1, Math.min(n, ids.length));
+  const known = ids.map((id) => seconds[id]).filter((s) => Number.isFinite(s));
+  if (!ids.length) return { batches: [], est: null, balance: "count" };
+  if (!known.length) return { batches: split(ids, n), est: null, balance: "count" };
+  const fill = median(known);
+  const cost = (id) => (Number.isFinite(seconds[id]) ? seconds[id] : fill);
+  const items = ids.map((id, i) => ({ id, i, c: cost(id) })).sort((a, b) => b.c - a.c || a.i - b.i);
+  const bins = Array.from({ length: n }, () => ({ load: 0, items: [] }));
+  for (const x of items) {
+    let best = bins[0];
+    for (const b of bins) if (b.load < best.load) best = b;
+    best.items.push(x);
+    best.load += x.c;
+  }
+  const used = bins.filter((b) => b.items.length);
+  return {
+    batches: used.map((b) => b.items.sort((p, q) => p.i - q.i).map((x) => x.id)),
+    est: used.map((b) => Math.round(b.load)),
+    balance: "time",
+  };
+}
+
+/** The matrix for a selection: { shoot: [ids], hud: bool } x forms. Pure. `seconds`: recorded per-screen seconds. */
+export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds = {} }) {
+  if (!(size >= 1)) throw new Error(`batch size must be >= 1, got ${size}`);
+  const bal = balance(shoot, Math.ceil(shoot.length / size), seconds);
+  const batches = bal.batches.map((screens, i) => ({ batch: `b${i + 1}`, screens }));
   if (hud) batches.push({ batch: "hud", screens: [HUD] });
   if (!batches.length) batches.push({ batch: "none", screens: ["none"] });
   const include = forms.flatMap((form) => batches.map((b) => ({ form, batch: b.batch, screens: b.screens.join(",") })));
-  return { matrix: { include }, parts: include.map((j) => `${j.form}-${j.batch}`), shoot, hud, batches: batches.length };
+  return { matrix: { include }, parts: include.map((j) => `${j.form}-${j.batch}`), shoot, hud, batches: batches.length,
+    balance: bal.balance, est_seconds: bal.est };
 }
 
 /** What capture.mjs --plan would shoot, judged exactly as capture.mjs judges it. */
@@ -91,10 +135,11 @@ export function usablePlan(plan, prev, now = new Date()) {
 }
 
 function main(argv) {
-  const o = { config: path.join(ROOT, "config/capture.json"), site: path.join(ROOT, "site"), state: path.join(ROOT, "state/last-capture.json") };
+  const o = { config: path.join(ROOT, "config/capture.json"), site: path.join(ROOT, "site"), state: path.join(ROOT, "state/last-capture.json"),
+    "shot-times": path.join(ROOT, "state/shot-times.json") };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i].replace(/^--/, "");
-    if (["plan", "config", "site", "state"].includes(k)) o[k] = argv[++i];
+    if (["plan", "config", "site", "state", "shot-times"].includes(k)) o[k] = argv[++i];
     else { console.error(`unknown flag ${argv[i]}`); return 2; }
   }
   if (!o.plan) { console.error("usage: batches.mjs --plan plan.json [--config F] [--site D] [--state F]"); return 2; }
@@ -110,8 +155,11 @@ function main(argv) {
     console.error(`batches: ${used.fallback}; full capture over ${plan.catalog.length} screens from ${prev.sid} (plan.json rewritten)`);
   }
   const sel = selection({ cfg, plan, prev });
-  const out = { ...buildMatrix({ ...sel, forms: forms(cfg), size: cfg.batch?.screens ?? DEFAULT_BATCH }), fallback: used.fallback };
-  console.error(`batches: ${out.shoot.length} screen(s)${out.hud ? " + race HUD" : ""} -> ${out.batches} batch(es) x ${forms(cfg).length} form(s) = ${out.parts.length} shoot job(s)`);
+  let seconds = {};
+  try { seconds = secondsOf(JSON.parse(fs.readFileSync(o["shot-times"], "utf8"))); } catch (e) { console.error(`batches: no shot times (${e.code || e.message}); balancing by count`); }
+  const out = { ...buildMatrix({ ...sel, forms: forms(cfg), size: cfg.batch?.screens ?? DEFAULT_BATCH, seconds }), fallback: used.fallback };
+  console.error(`batches: ${out.shoot.length} screen(s)${out.hud ? " + race HUD" : ""} -> ${out.batches} batch(es) x ${forms(cfg).length} form(s) = ${out.parts.length} shoot job(s)` +
+    `, balanced by ${out.balance}${out.est_seconds ? ` (est. ${out.est_seconds.join("/")} s)` : ""}`);
   process.stdout.write(JSON.stringify(out) + "\n");
   return 0;
 }
