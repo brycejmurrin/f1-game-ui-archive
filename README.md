@@ -95,6 +95,23 @@ python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: p
 
 Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
 
+## For agents
+
+### Candidate capture (try a UI design idea before it ships)
+
+`scripts/capture-candidate.mjs` captures an **unshipped** f1-game UI through the same path as the scheduled snapshots (`capture.mjs` with `config/capture.json`, then `publish.py --candidate`) and compares it with the baseline snapshot (default: `state/last-capture.json`).
+
+| Want | Command |
+| --- | --- |
+| Capture your f1-game working tree (uncommitted edits count) | `node scripts/capture-candidate.mjs --f1-game ../f1-game` |
+| Capture a branch, PR number or SHA (read-only clone into `.candidate-src/`) | `node scripts/capture-candidate.mjs --ref 13801` |
+| Choose screens | `--screens title,settings` · `--screens all` · default `changed`: only screens whose files changed vs the baseline's f1-game SHA (detector path rules + `plan.mjs`) |
+| Choose cells | `--cells default/landscape,desktop` (profile/form, form, profile or viewport name) |
+| See the plan without a browser | `--dry-run` |
+| Publish to the site (`site/candidates/<id>/`, kept out of snapshot history, the index and state) | `--publish`, or ask a session that may dispatch runs to start `capture-candidate.yml` with `ref` |
+
+Output: `candidates/<id>/` (gitignored) with `meta.json` (a snapshot's `meta.json` plus `candidate: {ref, sha, dirty, base_snapshot, base_sha, changed_files, screen_selection}`), `compare/index.html`, `flow-map/`, `assets/` and the raw `capture/`. It then runs whichever review tools exist in the checkout (`review-compare.py <baseline> <candidate>`, ui-lint `--baseline --candidate`, snapshot-diff) and prints the rest. Exit 6: partial capture (still written and recorded).
+
 ## Landing a PR
 
 No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks on new labels, pushes, each finished `Check` run, every 30 minutes, and on manual dispatch. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `deploy-pages.yml` if `main` changed the Pages site since the last successful deploy. Land never checks out or runs PR code.

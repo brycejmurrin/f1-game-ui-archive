@@ -7,6 +7,11 @@ Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/u
 meta.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store),
 updates state/last-capture.json and rebuilds the landing pages. Never deletes anything.
 Prints the snapshot id on stdout.
+
+Candidate mode (scripts/capture-candidate.mjs): --candidate FILE (JSON {id, ref, sha, dirty, base_snapshot, ...})
+writes the same meta.json shape plus a `candidate` block into --out (default <site>/candidates/<id>), with
+images in --asset-store/--asset-url; it never touches state/last-capture.json or the landing pages, and
+records a partial capture instead of refusing it (an unshipped design idea is still worth looking at).
 """
 import argparse, datetime, json, os, subprocess, sys
 from zoneinfo import ZoneInfo
@@ -32,11 +37,16 @@ def main():
     ap.add_argument("--site", default=os.path.join(ROOT, "site"))
     ap.add_argument("--state", default=os.path.join(ROOT, "state", "last-capture.json"))
     ap.add_argument("--deploy-branch", default="claude/f1-game-project-26h3ng")
+    ap.add_argument("--candidate", default=None, help="candidate JSON (capture-candidate.mjs); see the docstring")
+    ap.add_argument("--out", default=None, help="candidate mode: output dir (default <site>/candidates/<id>)")
+    ap.add_argument("--asset-store", default=None, help="default <site>/assets")
+    ap.add_argument("--asset-url", default="../../../assets/", help="asset store URL as seen from <out>/compare/")
     args = ap.parse_args()
+    cand = json.load(open(args.candidate)) if args.candidate else None
 
     cap = json.load(open(os.path.join(args.capture, "capture.json")))
     # capture.mjs already exits non-zero on a partial gallery; never publish one as complete.
-    if cap.get("layout_audit_exit", 0) != 0 or cap.get("skipped"):
+    if not cand and (cap.get("layout_audit_exit", 0) != 0 or cap.get("skipped")):
         sys.exit(f"partial capture (layout-audit exit {cap.get('layout_audit_exit')}, "
                  f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
     sha = cap["sha"]
@@ -44,17 +54,17 @@ def main():
     subject = git(args.f1_game, "log", "-1", "--format=%s")
     commit_utc = datetime.datetime.fromtimestamp(int(git(args.f1_game, "log", "-1", "--format=%ct")), datetime.timezone.utc)
     now = datetime.datetime.now(datetime.timezone.utc)
-    sid = f"{now.astimezone(PT):%Y-%m-%d}-{short}"
-    snap = os.path.join(args.site, "snapshots", sid)
-    if os.path.exists(snap):
-        sys.exit(f"snapshot {sid} already exists; not overwriting")
+    sid = cand["id"] if cand else f"{now.astimezone(PT):%Y-%m-%d}-{short}"
+    snap = args.out or os.path.join(args.site, "candidates" if cand else "snapshots", sid)
+    if os.path.exists(os.path.join(snap, "meta.json")) or os.path.exists(os.path.join(snap, "compare")):
+        sys.exit(f"{'candidate' if cand else 'snapshot'} {sid} already exists; not overwriting")
     comp = os.path.join(snap, "compare")
     os.makedirs(comp)
     manifest = os.path.join(args.capture, "compare-manifest.json")
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-compare-site.py"),
                     "--gallery", args.capture, "--flowmap", os.path.join(args.capture, "ui-flow-map.json"),
                     "--mode", "linked", "--linked-dir", comp, "--manifest", manifest,
-                    "--asset-store", os.path.join(args.site, "assets"), "--asset-url", "../../../assets/"],
+                    "--asset-store", args.asset_store or os.path.join(args.site, "assets"), "--asset-url", args.asset_url],
                    check=True, stdout=subprocess.DEVNULL)
     # Same flow-map set as the seed snapshot: ui-flow-map.{json,mmd,svg,html,png} (pure Python, no browser).
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-flow-map.py"), "--base", os.path.join(args.capture, "ui-flow-map.json"),
@@ -99,9 +109,15 @@ def main():
             "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
         },
     }
+    if cand:
+        meta["candidate"] = {k: cand.get(k) for k in ("ref", "sha", "dirty", "base_snapshot", "base_sha", "changed_files", "screen_selection")}
+        meta["compare"]["asset_store"] = os.path.relpath(args.asset_store or os.path.join(args.site, "assets"), snap) + "/"
     with open(os.path.join(snap, "meta.json"), "w") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    if cand:
+        print(sid)
+        return
     state = {
         "last_captured_sha": sha, "short_sha": short, "snapshot_id": sid,
         "captured_at_pt": now.astimezone(PT).strftime("%Y-%m-%d %I:%M %p PT"),
