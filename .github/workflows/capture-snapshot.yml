@@ -330,7 +330,8 @@ jobs:
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          echo "prev_snapshot_id=$(jq -r '.snapshot_id // ""' state/last-capture.json)" >> "$GITHUB_OUTPUT"
+          prev=$(jq -r '.snapshot_id // ""' state/last-capture.json)
+          echo "prev_snapshot_id=$prev" >> "$GITHUB_OUTPUT"
           # force_capture re-archives an already-captured SHA as <id>-rN (#49).
           extra=()
           if [ "$FORCE" = true ]; then extra=(--recapture); fi
@@ -350,6 +351,14 @@ jobs:
             fi
             sid=$(python3 scripts/capture/publish.py capture --f1-game f1-game --plan plan.json "${extra[@]}")
             echo "snapshot_id=$sid" >> "$GITHUB_OUTPUT"
+            # The closing comment diffs against the previous snapshot's pages, which the
+            # prune below removes from the tree: write it now (the close step reuses it).
+            node scripts/detect-ui-changes.mjs --capture-comment "$sid" --prev "$prev" > comment.md
+            # Retention (#21): now that $sid is published, keep only the newest
+            # config/retention.json keep_snapshots (and $sid), then reindex. Git history
+            # keeps what this removes.
+            python3 scripts/prune_snapshots.py --site site --protect "$sid" --apply >&2
+            python3 scripts/build-archive-index.py --site site >&2
             git add site state
             if git diff --cached --quiet; then
               echo "main already has snapshot $sid for ${SHA:0:10}; nothing to push"
@@ -397,7 +406,9 @@ jobs:
           SID: ${{ steps.sid.outputs.sid }}
           PREV: ${{ steps.publish.outputs.prev_snapshot_id }}
         run: |
-          node scripts/detect-ui-changes.mjs --capture-comment "$SID" --prev "$PREV" > comment.md
+          # Written by Publish snapshot before the retention prune; an already-archived SHA
+          # (no publish this run) builds it here.
+          [ -s comment.md ] || node scripts/detect-ui-changes.mjs --capture-comment "$SID" --prev "$PREV" > comment.md
           for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
             gh api "repos/${{ github.repository }}/issues/$n/comments" -F body=@comment.md >/dev/null
             gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed >/dev/null

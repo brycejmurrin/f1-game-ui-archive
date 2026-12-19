@@ -116,3 +116,27 @@ test("deploy-pages.yml applies retention before packing, then indexes, guards an
   assert.match(wf, /- "config\/retention\.json"/, "a retention change redeploys");
   assert.match(wf, /- "scripts\/prune_snapshots\.py"/);
 });
+
+test("--protect keeps a just-published snapshot even when it is not the newest (force_capture of an older SHA)", () => {
+  const site = copy();
+  const { status, json, stderr } = prune(site, "--protect", "2026-12-01-aaaaaaaaaa", "--apply");
+  assert.equal(status, 0, stderr);
+  assert.deepEqual(json.kept, [NEWEST, "2026-12-01-aaaaaaaaaa"]);
+  assert.deepEqual(json.dropped, ["2026-12-02-bbbbbbbbbb"]);
+  assert.deepEqual(danglingRefs(site), []);
+  const bad = prune(copy(), "--protect", "2099-01-01-nope", "--apply");
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /not a snapshot/);
+});
+
+test("capture-snapshot.yml prunes after publish.py, protecting the new snapshot, and reindexes before the commit", () => {
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/capture-snapshot.yml"), "utf8");
+  const at = (s) => wf.indexOf(s);
+  // the closing comment diffs against the previous snapshot, so it is written before the prune removes it
+  const order = ["sid=$(python3 scripts/capture/publish.py", '--capture-comment "$sid" --prev "$prev" > comment.md',
+    'prune_snapshots.py --site site --protect "$sid" --apply',
+    "build-archive-index.py --site site", "git add site state", "git commit -q"].map(at);
+  assert.ok(order.every((i) => i > 0), String(order));
+  assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.match(wf, /\[ -s comment\.md \] \|\| node scripts\/detect-ui-changes\.mjs --capture-comment "\$SID"/, "close step reuses it");
+});
