@@ -231,6 +231,9 @@ export const RULES = {
   truncated: { sev: "info", label: "Ellipsised text", src: "layout-audit" },
   deepScroll: { sev: "info", label: "Very long scroll", src: "layout-audit" },
   probeError: { sev: "info", label: "Lint probe failed", src: "archive" },
+  // Capture quality, not UI (#74): the shot may not show the screen as a player sees it.
+  capturedLoading: { sev: "warn", label: "Captured while still loading", src: "archive" },
+  rotateGate: { sev: "warn", label: "Shot shows the rotate-to-landscape gate", src: "archive" },
 };
 
 const norm = (s) => String(s || "").trim().replace(/\s+/g, " ").slice(0, 40);
@@ -255,6 +258,9 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
   const add = (rule, f, detail, box, sev) => out.push({ rule, sev: sev || RULES[rule].sev, el: f.el || "", text: norm(f.text),
     box: box === undefined ? pickBox(boxes, f) : box, detail });
   if (raw?.error) out.push({ rule: "probeError", sev: "info", el: "", text: "", box: null, detail: String(raw.error).slice(0, 160) });
+  const st = raw?.state || {};
+  for (const el of st.loading || []) add("capturedLoading", { el: String(el) }, `still loading after ${st.busy_wait_ms ?? "?"} ms`, null);
+  if (st.rotate_gate && !st.rotate_gate.passed) add("rotateGate", { el: "#rotate-device" }, st.rotate_gate.why || "RACE IN PORTRAIT did not lift the gate", null);
   for (const f of probe.clipped || []) {
     const p = f.past || {};
     const side = Object.entries(p).filter(([, v]) => v > 1).map(([k, v]) => `${k} ${v}px`).join(", ");

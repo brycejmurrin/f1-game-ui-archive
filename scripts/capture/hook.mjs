@@ -15,13 +15,20 @@
 //   3. owner seed (hud.mjs only): tools/shot/hud-mock.mjs has no profile flag, so for the
 //      archive's `bryce` HUD run every context is seeded with his live settings export
 //      (f1-game tools/lib/bryce-phone.mjs, the same store layout-audit's bryce-* cells boot on).
-//   4. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
+//   4. the shot shows the real screen (#74, cfg.shotState): right before layout-audit measures a
+//      screen (its collectDomInfo), the portrait race gate is passed through the player's own
+//      RACE IN PORTRAIT door, an in-race screen gets one real rendered frame of the track behind
+//      it (the gallery boots with #game hidden and render() off), and loading indicators
+//      (.dh-loading, aria-busy, a "loading…" select) are waited out. What was done, or a screen
+//      still loading at the deadline, is recorded per cell in <gallery>/state/<cell>.json; every
+//      change is undone at the next screen start, so a screen shot alone matches a full run;
+//   5. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
 //      archive checks in lint.mjs run in the page and land in <gallery>/lint/<cell>.json.
 //      Read-only and best effort: a lint failure is recorded, never fails the shot.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
-//     extraViewports[], ownerWindow?, lint }
+//     extraViewports[], ownerWindow?, lint, shotState? }
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -106,6 +113,128 @@ export async function settleAfterReset(ms) {
   await new Promise((r) => setTimeout(r, ms));
 }
 
+/** In-page: the portrait race gate (f1-game #rotate-device, CSS-gated on body.in-race on a
+ *  held portrait phone) covers the screen. Pass it the way a player does, through its own
+ *  RACE IN PORTRAIT button (game.js racePortrait: body.rotate-ok + apex26.portraitOk), and
+ *  remember what to put back. null when no gate is up. */
+export async function passRotateGate() {
+  const gate = document.getElementById("rotate-device");
+  const up = () => !!gate && getComputedStyle(gate).display !== "none";
+  if (!up()) return null;
+  const btn = document.getElementById("rotate-race");
+  if (!btn || btn.disabled) return { gate: true, passed: false, why: "no RACE IN PORTRAIT button" };
+  const undo = (globalThis.__archiveShotUndo ||= {});
+  if (!undo.portrait) {
+    let ls = null;
+    try { ls = localStorage.getItem("apex26.portraitOk"); } catch { /* private */ }
+    undo.portrait = { cls: document.body.classList.contains("rotate-ok"), ls };
+  }
+  btn.click();
+  for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  return { gate: true, passed: !up(), via: "#rotate-race" };
+}
+
+/** In-page: an in-race screen is shot over one real frame of the track. The gallery boots with
+ *  #game hidden and render() off (layout-audit bootPage: __apex.headless(true)), which put the
+ *  race HUD and the studio tuners over black, or over the title's garage scene on desktop. Same
+ *  steps as f1-game's own HUD survey (tools/shot/hud-survey.mjs): render on, two frames, wait for
+ *  the soft-GL present, render off again, so later waits do not keep painting. null off-race. */
+export async function renderRaceScene({ timeoutMs = 15000 } = {}) {
+  const a = globalThis.__apex;
+  let info = null;
+  try { info = a?.info?.(); } catch { /* old tree */ }
+  if (!a || !info?.track || !document.body.classList.contains("in-race")) return null;
+  const g = document.getElementById("game");
+  const undo = (globalThis.__archiveShotUndo ||= {});
+  if (!("scene" in undo)) undo.scene = { hidden: !!g && g.style.visibility === "hidden", headless: !!a.headless?.() };
+  if (g) g.style.visibility = "";
+  a.headless?.(false);
+  for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  let presented = null;
+  try { presented = await a.awaitPresent?.(timeoutMs); } catch (e) { presented = `error: ${String(e?.message || e).slice(0, 80)}`; }
+  if (undo.scene.headless) a.headless?.(true);
+  return { track: info.track, state: info.state ?? null, presented: presented ?? null };
+}
+
+/** In-page: loading indicators still showing in the screen root (Data Hub's .dh-loading spinner,
+ *  aria-busy, a select whose chosen option reads "loading…"). Empty = data ready. */
+export function busyIndicators(rootSel) {
+  const root = (rootSel && document.querySelector(rootSel)) || document.body;
+  const shown = (el) => {
+    const r = el.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1) return false;
+    return typeof el.checkVisibility !== "function" || el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  };
+  const desc = (el) => el.id ? "#" + el.id : el.tagName.toLowerCase() + (typeof el.className === "string" && el.className.trim() ? "." + el.className.trim().split(/\s+/)[0] : "");
+  const out = [];
+  for (const el of root.querySelectorAll('.dh-loading, [aria-busy="true"]')) if (shown(el)) out.push(desc(el));
+  for (const s of root.querySelectorAll("select")) {
+    const t = (s.selectedOptions?.[0]?.textContent || "").trim();
+    if (shown(s) && /^loading\b/i.test(t)) out.push(`${desc(s)} "${t}"`);
+  }
+  return out;
+}
+
+/** In-page: wait until busyIndicators(root) is empty, up to `ms`. Returns what still loads ([] = ready). */
+export async function waitNotBusy({ root, ms = 20000, poll = 200 }) {
+  // eslint-disable-next-line no-undef
+  const busy = typeof busyIndicators === "function" ? busyIndicators : globalThis.__archiveBusyIndicators;
+  const t0 = performance.now();
+  let left = busy(root);
+  while (left.length && performance.now() - t0 < ms) {
+    await new Promise((r) => setTimeout(r, poll));
+    left = busy(root);
+  }
+  return { left, waitedMs: Math.round(performance.now() - t0) };
+}
+
+/** In-page, at the next screen start: put back what passRotateGate / renderRaceScene changed. */
+export function undoShotState() {
+  const u = globalThis.__archiveShotUndo;
+  if (!u) return false;
+  delete globalThis.__archiveShotUndo;
+  if (u.portrait) {
+    document.body.classList.toggle("rotate-ok", u.portrait.cls);
+    try {
+      if (u.portrait.ls == null) localStorage.removeItem("apex26.portraitOk");
+      else localStorage.setItem("apex26.portraitOk", u.portrait.ls);
+    } catch { /* private */ }
+  }
+  if (u.scene) {
+    const g = document.getElementById("game");
+    if (g && u.scene.hidden) g.style.visibility = "hidden";
+    if (u.scene.headless) globalThis.__apex?.headless?.(true);
+  }
+  return true;
+}
+
+/** Shot state for the open screen, in the page (cfg.shotState; see header 4). Never throws. */
+export async function prepareShot(evaluate, root, o = {}) {
+  const st = {};
+  const msg = (e) => String(e?.message || e).split("\n")[0].slice(0, 160);
+  if (o.rotateGate !== false) {
+    try { const g = await evaluate(passRotateGate); if (g) st.rotate_gate = g; } catch (e) { st.error = `rotate gate: ${msg(e)}`; }
+  }
+  if (o.raceScene !== false) {
+    try { const s = await evaluate(renderRaceScene, { timeoutMs: o.presentTimeoutMs ?? 15000 }); if (s) st.race_scene = s; } catch (e) { st.error = `${st.error ? st.error + "; " : ""}race scene: ${msg(e)}`; }
+  }
+  if (o.busyWaitMs !== 0) {
+    try {
+      await evaluate(`globalThis.__archiveBusyIndicators = ${busyIndicators.toString()}`);
+      const w = await evaluate(waitNotBusy, { root, ms: o.busyWaitMs ?? 20000 });
+      if (w.waitedMs >= 250 || w.left.length) st.busy_wait_ms = w.waitedMs;
+      if (w.left.length) st.loading = w.left;
+    } catch (e) { st.error = `${st.error ? st.error + "; " : ""}busy wait: ${msg(e)}`; }
+  }
+  return st;
+}
+
+/** The hook's own in-page functions (no gate check after them). */
+const OWN_FNS = new Set(["passRotateGate", "renderRaceScene", "waitNotBusy", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo"]);
+
+/** Functions after which the next screen starts (ui-reset, or menu-capture's live-race reuse). */
+export const SCREEN_RESET_FNS = new Set(["resetOverlays", "closeRaceLayers"]);
+
 /** The f1-game function every layout tool evaluates once at the start of each screen
  *  (tools/ui/ui-reset.mjs; also in config tool_contract.exports so a rename fails the contract). */
 export const SCREEN_START_FN = "resetOverlays";
@@ -127,9 +256,25 @@ export function patchPage(c, page) {
   const evaluate = page.evaluate.bind(page);
   page.evaluate = async (fn, ...a) => {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
+    if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
     if (screenStart) await evaluate(() => globalThis.__archiveReseed?.());
+    // layout-audit measures the screen (menu-capture writeMenuCapture) right before its shot.
+    if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) page.__archiveGate = null;
+    if (c.shotState && typeof fn === "function" && fn.name === "collectDomInfo" && typeof a[0]?.root === "string") {
+      const st = await prepareShot(evaluate, a[0].root, c.shotState);
+      if (page.__archiveGate && !st.rotate_gate) st.rotate_gate = page.__archiveGate;
+      page.__archiveGate = null;
+      page.__archiveShotState = st;
+    }
     try {
       const r = await evaluate(fn, ...a);
+      // The gate comes up when the race starts, inside the screen's open(). A player passes it
+      // there, before opening anything on top: passed at shot time instead, RACE IN PORTRAIT
+      // resumes the race and closes the pause -> SETTINGS -> tuner stack the screen opened.
+      if (c.shotState?.rotateGate && !screenStart && typeof fn === "function" && !OWN_FNS.has(fn.name)) {
+        const g = await evaluate(passRotateGate).catch(() => null);
+        if (g) page.__archiveGate = g;
+      }
       // Leaving a screen (e.g. quitting hudpause's race) queues deferred menu writes ("a frame,
       // then a task" on software GL). Let them land now, the same way for every screen, so the
       // next screen's __apex.race() is not cancelled by them and nothing depends on runner speed.
@@ -162,6 +307,13 @@ export function patchPage(c, page) {
   }
   const screenshot = page.screenshot.bind(page);
   page.screenshot = async (o = {}) => {
+    const st = page.__archiveShotState;
+    page.__archiveShotState = null;
+    const sp = o && o.path;
+    if (st && Object.keys(st).length && sp && path.basename(path.dirname(sp)) === "shots" && sp.endsWith(".png")) {
+      const dst = path.join(path.dirname(path.dirname(sp)), "state", path.basename(sp).replace(/\.png$/, ".json"));
+      try { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, JSON.stringify(st)); } catch {}
+    }
     if (c.freezeAnimations) await evaluate(settleForShot).catch(() => {});
     else await evaluate(() => document.fonts?.ready).catch(() => {});
     return screenshot(c.freezeAnimations ? { animations: "disabled", caret: "hide", ...o } : o);
@@ -245,6 +397,7 @@ function patchPageForLint(c, page) {
     const p = o && o.path;
     if (root && p && path.basename(path.dirname(p)) === "shots" && p.endsWith(".png")) {
       const raw = await lintPage(c, page, root);
+      if (page.__archiveShotState && Object.keys(page.__archiveShotState).length) raw.state = page.__archiveShotState;
       const dst = path.join(path.dirname(path.dirname(p)), "lint", path.basename(p).replace(/\.png$/, ".json"));
       try { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, JSON.stringify(raw)); } catch {}
       root = null;
