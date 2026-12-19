@@ -201,6 +201,8 @@ The capture job above is the normal path. By hand (for example with screenshots 
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the open `ui-change-detected` issue.
 
+**Retention (#21).** Only the newest `config/retention.json` `keep_snapshots` snapshots (currently 1) are published. Before packing, `deploy-pages.yml` runs `python3 scripts/prune_snapshots.py --site site --apply` on the runner's checkout. It drops older snapshots and the images only they used, and repoints links to them at their git history. Run it without `--apply` for a dry run. On `main`, run it only after a new snapshot has published, because capture reuses the newest snapshot's images and diffs against it. Git history keeps everything it removes. `scripts/storage_report.py` measures the site (size, new vs reused images per snapshot), and the deploy fails before upload above 950 MiB.
+
 ## Capturing screenshots in this repo
 
 Design: issue #5. `scripts/capture/capture.mjs` shoots the UI from an **f1-game checkout at a given SHA** using f1-game's own `tools/ui/layout-audit.mjs --gallery` (its screen catalog and routes are right for that SHA), with `scripts/capture/hook.mjs` preloaded for determinism (reduced motion, clock fixed to the commit time, seeded `Math.random`, zero-length CSS animations) and for archive-only viewports. The hook wraps every way f1-game's harness can get a browser (`launch`, and the `launchServer` + `connect` pair that `tools/lib/harness.mjs` `launchChromium` uses).
