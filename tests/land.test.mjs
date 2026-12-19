@@ -147,3 +147,24 @@ test("without LAND_TOKEN, or when it is rejected, Land merges with GITHUB_TOKEN"
   assert.deepEqual(expired.merged, [58, 51, 50]);
   assert.equal(expired.log.warning.filter((w) => /LAND_TOKEN was rejected/.test(w)).length, 1, "warned once, then GITHUB_TOKEN");
 });
+
+test("the capture self-test runs on a PR only when capture code changes", () => {
+  const t = code(read("test.yml"));
+  const job = (name) => t.split(/^  (?=[a-z-]+:$)/m).find((j) => j.startsWith(`${name}:`)) || "";
+  const changes = job("changes"), self = job("capture-selftest"), unit = job("unit");
+  assert.ok(changes, "test.yml has a changes job");
+  assert.match(self, /needs: changes/);
+  assert.match(self, /if: needs\.changes\.outputs\.selftest == 'true'/, "skipped (not missing) when false");
+  assert.doesNotMatch(unit, /needs:|if:/, "unit tests run on every PR");
+  assert.match(changes, /pull-requests: read/);
+  assert.doesNotMatch(changes, /write|uses:/, "read-only, no third-party action");
+  assert.match(changes, /"\$EVENT" != pull_request \]; then echo "selftest=true"/, "push and dispatch always run it");
+  // The paths that count as capture code.
+  const re = new RegExp(changes.match(/grep -qE '([^']+)'/)[1]);
+  for (const f of ["scripts/capture/capture.mjs", "config/capture.json", "config/ui-paths.json", ".github/workflows/test.yml"]) {
+    assert.ok(re.test(f), `${f} runs the self-test`);
+  }
+  for (const f of ["scripts/ui-lint.py", "config/other.json", "tests/land.test.mjs", "site/index.html", ".github/workflows/land.yml"]) {
+    assert.ok(!re.test(f), `${f} does not run the self-test`);
+  }
+});
