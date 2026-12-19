@@ -8,7 +8,10 @@
 //      lacks (Bryce's settings on desktop) are appended to that same array;
 //   3. owner seed (hud.mjs only): tools/shot/hud-mock.mjs has no profile flag, so for the
 //      archive's `bryce` HUD run every context is seeded with his live settings export
-//      (f1-game tools/lib/bryce-phone.mjs, the same store layout-audit's bryce-* cells boot on).
+//      (f1-game tools/lib/bryce-phone.mjs, the same store layout-audit's bryce-* cells boot on);
+//   4. race-start settle: before any page.evaluate that calls `__apex.race(`, wait until the
+//      menu's deferred return has landed and the race-start inputs stopped moving (see
+//      settleRaceStart). Archive issue: hudmanual "Race start settings changed".
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, extraViewports[], ownerWindow? }
@@ -57,6 +60,73 @@ export function pageDeterminism({ t0, seed, freeze }) {
   }
 }
 
+/**
+ * Runs in the page. Waits until a race start would not be cancelled by a menu write that is
+ * still queued. f1-game's startRace snapshots entrySettings() (track, laps, weather, time of
+ * day, grid, ...) and cancels with "settings changed" if it differs once the circuit is built.
+ * On the software renderer, leaving a menu defers its return (MenuTeardown.deferUi: a frame,
+ * then a task), and that return (buildSelect -> preparePickerTrack) re-stages the solo-GP
+ * draft. When the previous cell's reset leaves that write queued, it lands inside the next
+ * cell's __apex.race() and cancels it. f1-game's own tests wait for the same thing
+ * (tests/helpers/shared-page.js peelLanded). Settled = the game is not in the menu, or it is
+ * and a screen other than #loading is showing, and nothing visible to the page changed for
+ * `quiet` consecutive frame+task cycles (each one flushes a deferUi).
+ */
+export async function settleRaceStart({ quiet = 4, timeoutMs = 8000 } = {}) {
+  const cycle = () => new Promise((r) => {
+    if (typeof requestAnimationFrame === "function") requestAnimationFrame(() => setTimeout(r, 0));
+    else setTimeout(r, 0);
+  });
+  const showing = (n) => !!n && !n.hidden;
+  const stamp = () => {
+    const a = globalThis.__apex;
+    const info = a && typeof a.info === "function" ? a.info() : null;
+    const screens = [...document.querySelectorAll(".screen")].filter(showing).map((n) => n.id);
+    const landed = !info || info.state !== "menu" || showing(document.getElementById("overlay"))
+      || screens.some((id) => id !== "loading");
+    return { landed, key: JSON.stringify([info && info.state, info && info.flow, info && info.raceGrid,
+      info && info.lapsTarget, showing(document.getElementById("overlay")), screens]) };
+  };
+  const end = Date.now() + timeoutMs;
+  let last = null, still = 0;
+  while (Date.now() < end) {
+    await cycle();
+    const s = stamp();
+    still = s.landed && s.key === last ? still + 1 : 0;
+    last = s.key;
+    if (still >= quiet) return true;
+  }
+  return false;
+}
+
+export const RACE_START = /__apex\.race\(/;
+/**
+ * Wraps page.evaluate: an evaluate whose function starts a race first waits for settleRaceStart.
+ * Nothing is retried or excused: if the game still cancels the start, the error reaches
+ * layout-audit unchanged and the cell fails as before.
+ */
+export function patchPage(page, log = (m) => process.stderr.write(m + "\n")) {
+  if (!page || page.__archiveRaceSettle || typeof page.evaluate !== "function") return page;
+  page.__archiveRaceSettle = true;
+  const evaluate = page.evaluate.bind(page);
+  page.evaluate = async (fn, ...rest) => {
+    const src = typeof fn === "function" ? fn.toString() : String(fn);
+    if (RACE_START.test(src) && !(await evaluate(settleRaceStart).catch(() => true)))
+      log("[archive-hook] race start: menu did not settle in 8 s; starting anyway");
+    return evaluate(fn, ...rest);
+  };
+  return page;
+}
+
+function patchContext(ctx) {
+  if (ctx.__archiveRaceSettle || typeof ctx.newPage !== "function") return ctx;
+  ctx.__archiveRaceSettle = true;
+  const newPage = ctx.newPage.bind(ctx);
+  ctx.newPage = async (...a) => patchPage(await newPage(...a));
+  if (typeof ctx.pages === "function") for (const p of ctx.pages()) patchPage(p);
+  return ctx;
+}
+
 function wrapContextOptions(c, opts = {}) {
   return c.reducedMotion ? { reducedMotion: "reduce", ...opts } : opts;
 }
@@ -64,7 +134,7 @@ function wrapContextOptions(c, opts = {}) {
 async function prepContext(c, ctx) {
   await ctx.addInitScript(pageDeterminism, { t0: c.fixedTimeMs ?? null, seed: c.seed ?? null, freeze: !!c.freezeAnimations });
   if (c.ownerSeed) await ctx.addInitScript(c.ownerSeed.fn, c.ownerSeed.entries);
-  return ctx;
+  return patchContext(ctx);
 }
 
 /** { fn, entries } for the owner's localStorage seed, from the checkout's own bryce-phone.mjs. */
