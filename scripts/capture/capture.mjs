@@ -154,7 +154,7 @@ export function collectShotState(shots, resolve, read) {
     const st = read(shotStatePath(resolve(s.src)));
     if (!st) continue;
     const { ready: r, ...rest } = st;
-    if (r) (ready[s.screen] ||= {})[`${s.profile}/${s.form}`] = { ms: r.ready_ms, wait_ms: r.wait_ms, first: r.first, ...(r.stable ? { stable: r.stable } : {}), ...(r.ok ? {} : { not_ready: r.why }) };
+    if (r) (ready[s.screen] ||= {})[`${s.profile}/${s.form}`] = { ms: r.ready_ms, wait_ms: r.wait_ms, first: r.first, ...(r.stable ? { stable: r.stable } : {}), ...(r.scene !== undefined ? { scene: r.scene } : {}), ...(r.reveal ? { reveal: r.reveal } : {}), ...(r.ok ? {} : { not_ready: r.why }) };
     if (Object.keys(rest).length || (r && !r.ok)) state.push({ screen: s.screen, profile: s.profile, form: s.form, ...rest, ...(r && !r.ok ? { not_ready: r.why } : {}) });
   }
   return { state, ready };
