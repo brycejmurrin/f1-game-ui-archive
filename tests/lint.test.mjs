@@ -259,3 +259,47 @@ print(json.dumps({"none": none, "item": item, "hero": hero, "base": idx.history_
   assert.match(r.hero, />UI lint: 2 new \/ 9 findings</);
   assert.match(r.base, /class="lint ok"[^>]*>0 lint</);
 });
+
+// ---- ui-lint.py (agent CLI) --------------------------------------------------------------------
+
+function cli(args) {
+  const r = spawnSync("python3", [path.join(SCRIPTS, "ui-lint.py"), ...args], { encoding: "utf8" });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+test("ui-lint.py: single mode fails on errors, resolves capture dirs / capture.json / snapshot dirs", () => {
+  const d = tmp("lint-cli-");
+  const doc = { sha: "a", cells: [cell("settings", [F("clipped", "#a"), F("truncated", "s", "info")])] };
+  fs.writeFileSync(path.join(d, "lint.json"), JSON.stringify(doc));
+  fs.writeFileSync(path.join(d, "capture.json"), "{}");
+  for (const arg of [d, path.join(d, "capture.json"), path.join(d, "lint.json")]) {
+    const r = cli([arg, "--json"]);
+    assert.equal(r.code, 1, r.err);
+    const rep = JSON.parse(r.out);
+    assert.deepEqual([rep.mode, rep.pass, rep.failing, rep.counts.error, rep.counts.info], ["single", false, 1, 1, 1]);
+  }
+  const snap = tmp("lint-cli-snap-");
+  fs.mkdirSync(path.join(snap, "lint"));
+  fs.writeFileSync(path.join(snap, "lint", "lint.json"), JSON.stringify({ cells: [cell("t", [F("truncated", "s", "info")])] }));
+  assert.equal(cli([snap]).code, 0);
+  assert.match(cli([snap]).out, /PASS/);
+  assert.equal(cli([path.join(d, "missing")]).code, 2);
+  assert.equal(cli([d, "--fail-on", "none"]).code, 0);
+});
+
+test("ui-lint.py: baseline vs candidate passes on old problems, fails on a new one", () => {
+  const b = tmp("lint-cli-b-"), c = tmp("lint-cli-c-");
+  fs.writeFileSync(path.join(b, "lint.json"), JSON.stringify({ sha: "b", cells: [cell("settings", [F("clipped", "#a"), F("clipped", "#gone")])] }));
+  const write = (fs_) => fs.writeFileSync(path.join(c, "lint.json"), JSON.stringify({ sha: "c", cells: [cell("settings", fs_)] }));
+  write([F("clipped", "#a"), F("overlap", "#n", "warn")]);
+  let r = cli(["--baseline", b, "--candidate", c, "--json"]);
+  assert.equal(r.code, 0, "a new warn does not fail at the default --fail-on error");
+  let rep = JSON.parse(r.out);
+  assert.deepEqual([rep.new.map((x) => x.el), rep.fixed.map((x) => x.el), rep.unchanged.map((x) => x.el)], [["#n"], ["#gone"], ["#a"]]);
+  assert.equal(cli(["--baseline", b, "--candidate", c, "--fail-on", "warn"]).code, 1);
+  write([F("clipped", "#a"), F("offscreen", "#x")]);
+  r = cli(["--baseline", b, "--candidate", c]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /NEW: 1 error[\s\S]*offscreen #x[\s\S]*FAIL: 1 new finding/);
+  assert.equal(cli(["--baseline", b]).code, 2, "argparse error: needs both");
+});
