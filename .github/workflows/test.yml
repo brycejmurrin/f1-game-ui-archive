@@ -128,6 +128,8 @@ jobs:
           jq -e '[.shot_state[] | select(.rotate_gate and (.rotate_gate.passed | not))] | length == 0' run-a/capture.json
           jq -e '[.shot_state[] | select(.loading)] | length == 0' run-a/capture.json
           jq -e '[.shot_state[] | select(.screen == "standings" and .form == "portrait" and .rotate_gate.passed)] | length == 2' run-a/capture.json
+          # #74: the live-race HUD (hudmanual) is posed (sim frozen) over a lit, rendered track frame in every cell.
+          jq -e '(.cells | length) as $n | [.shot_state[] | select(.screen == "hudmanual" and .race_hud.pose.frozen and .race_hud.frame.lit)] | length == $n' run-a/capture.json
           python3 -c "from PIL import Image; im = Image.open('run-a/images/default/landscape/title.png'); assert im.size == (2556, 1179), im.size; im = Image.open('run-a/images/default/desktop/title.png'); assert im.size == (1280, 800), im.size"
           if [ "$hud" -gt 0 ]; then
             python3 -c "from PIL import Image; im = Image.open('run-a/images/bryce/landscape/hudmock-shipped-chase.png'); assert im.size == (852, 393), im.size; im = Image.open('run-a/images/default/desktop/hudmock-all-on-cockpit.png'); assert im.size == (1280, 800), im.size"

@@ -35,7 +35,7 @@ import { spawnSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
+import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId, raceHudConfig } from "./hud.mjs";
 import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edges.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
 
@@ -429,6 +429,7 @@ async function main() {
   if (lintBad.length) console.error(`lint off: ${lintBad.join("; ")}`);
   hookCfg.lint = !lintBad.length;
   hookCfg.shotState = shotStateConfig(cfg.shot_state);
+  hookCfg.raceHud = hookCfg.shotState ? raceHudConfig(cfg.hud?.in_race) : null;   // in-race HUD (hud.mjs); gallery only
   const env = { ...process.env };
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
@@ -497,12 +498,12 @@ async function main() {
   const auditFailed = code !== 0 && !(firstSkips > 0 && !skipped.length);
   const seconds = Math.round((Date.now() - t0) / 1000) - retrySeconds;
   const hudRetried = [];
-  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? { ...hookCfg, lint: false, shotState: null } : null }) : null;
+  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? { ...hookCfg, lint: false, shotState: null, raceHud: null } : null }) : null;
   for (let n = 1; hud && n <= o.retrySkipped; n++) {
     const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
     if (!bad.length) break;
     console.error(`hud retry ${n}: re-running ${bad.map((r) => r.profile).join(", ")}`);
-    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? { ...hookCfg, lint: false, shotState: null } : null });
+    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? { ...hookCfg, lint: false, shotState: null, raceHud: null } : null });
     const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
     hud = { ...hud, shots: [...hud.shots.filter(other), ...r.shots], skipped: [...hud.skipped.filter(other), ...r.skipped],
       errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };

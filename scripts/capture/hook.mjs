@@ -32,6 +32,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { archiveProbe, extractProbe, probeDescs } from "./lint.mjs";
+import { prepareRaceHud, unposeRaceHud } from "./hud.mjs";
 import { pathToFileURL } from "node:url";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
@@ -199,7 +200,8 @@ export async function prepareShot(evaluate, root, o = {}) {
 }
 
 /** The hook's own in-page functions (no gate check after them). */
-const OWN_FNS = new Set(["passRotateGate", "waitNotBusy", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo"]);
+const OWN_FNS = new Set(["passRotateGate", "waitNotBusy", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo",
+  "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
 
 /** Functions after which the next screen starts (ui-reset, or menu-capture's live-race reuse). */
 export const SCREEN_RESET_FNS = new Set(["resetOverlays", "closeRaceLayers"]);
@@ -226,11 +228,15 @@ export function patchPage(c, page) {
   page.evaluate = async (fn, ...a) => {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
+    if (c.raceHud && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(unposeRaceHud).catch(() => {});
     if (screenStart) await evaluate(() => globalThis.__archiveReseed?.());
     // layout-audit measures the screen (menu-capture writeMenuCapture) right before its shot.
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) page.__archiveGate = null;
     if (c.shotState && typeof fn === "function" && fn.name === "collectDomInfo" && typeof a[0]?.root === "string") {
+      // In-race HUD screens (hud.mjs, config hud.in_race): fixed pose, one real race frame, lit check.
+      const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, c.raceHud) : null;
       const st = await prepareShot(evaluate, a[0].root, c.shotState);
+      if (rh) st.race_hud = rh;
       if (page.__archiveGate && !st.rotate_gate) st.rotate_gate = page.__archiveGate;
       page.__archiveGate = null;
       page.__archiveShotState = st;
