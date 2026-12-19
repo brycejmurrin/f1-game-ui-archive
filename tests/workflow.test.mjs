@@ -201,3 +201,83 @@ test("shoot jobs pass the matrix's heavy-lane cells to capture.mjs (heavy.mjs)",
   assert.match(wf, /HEAVY: \$\{\{ matrix\.heavy \|\| '' \}\}/);
   assert.match(wf, /capture\.mjs [^\n]*--plan plan\.json [^\n]*\$\{HEAVY:\+--heavy "\$HEAVY"\}/);
 });
+
+// ---- f1-game code never shares a job with a write token, in any workflow (#37) ----------
+
+/** Steps of a job body (each starts at `      - `). */
+const steps = (body) => body.split(/\n(?= {6}- )/).filter((s) => /^ {6}- /m.test(s));
+
+/** Does this step run f1-game code (its tools, its node_modules, its catalog import)? */
+function runsF1Game(step) {
+  const run = step.match(/^ {6}[- ] {1,2}run:[\s\S]*/m)?.[0] || "";
+  if (!run) return false;
+  const wd = step.match(/^ {8}working-directory:\s*(\S+)/m)?.[1] || "";
+  if (/f1-game/.test(wd)) return true;
+  return /\b(?:capture-candidate|capture\/capture|capture\/plan)\.mjs\b|layout-audit|\bcd\s+\.?\/?f1-game\b|--prefix\s+f1-game|-C\s+f1-game\s+(?:ci|install|run|exec)/.test(run);
+}
+
+/** Write scopes a job's token gets: its own `permissions:`, else the workflow's, else the repo default (assume write). */
+function writeScopes(text, body) {
+  const block = (src, indent) => {
+    const re = new RegExp(`^ {${indent}}permissions:(.*)\\n((?: {${indent + 2}}.*\\n)*)`, "m");
+    const m = src.match(re);
+    if (!m) return null;
+    const inline = m[1].trim();
+    if (inline === "write-all") return ["write-all"];
+    if (inline === "{}" || inline === "read-all") return [];
+    return [...m[2].matchAll(/^\s+([\w-]+):\s*write\b/gm)].map((x) => x[1]);
+  };
+  return block(body, 4) ?? block(text.split(/^jobs:/m)[0], 0) ?? ["(repo default)"];
+}
+
+const TOKEN_ENV = /^\s+(GH_TOKEN|GITHUB_TOKEN|[\w]*TOKEN[\w]*):|\$\{\{\s*(?:github\.token|secrets\.)/m;
+/** The `env:` block of a job (indent 4) or step (indent 8). */
+const envBlock = (src, indent) => src.match(new RegExp(`^ {${indent}}env:\\n((?: {${indent + 2}}.*\\n?)*)`, "m"))?.[1] || "";
+
+test("no job that runs f1-game code holds a write token or a token in its env, in any workflow (#37)", () => {
+  const bad = [], seen = [];
+  for (const f of FILES.filter((f) => !EXEMPT(f))) {
+    const text = read(f);
+    const wfEnv = envBlock(text.split(/^jobs:/m)[0], 0);
+    for (const [name, body] of Object.entries(jobs(text))) {
+      const f1 = steps(body).filter(runsF1Game);
+      if (!f1.length) continue;
+      seen.push(`${f}:${name}`);
+      const w = writeScopes(text, body);
+      if (w.length) bad.push(`${f}:${name} runs f1-game code with write scopes ${w.join(",")}`);
+      if (TOKEN_ENV.test(wfEnv)) bad.push(`${f}: workflow env holds a token`);
+      if (TOKEN_ENV.test(envBlock(body, 4))) bad.push(`${f}:${name} job env holds a token`);
+      for (const s of f1) if (TOKEN_ENV.test(envBlock(s + "\n", 8))) bad.push(`${f}:${name} step "${s.match(/name:\s*(.*)/)?.[1] || s.trim().split("\n")[0]}" runs f1-game code with a token in env`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  // The detector must actually see the jobs it guards, or the check above proves nothing.
+  for (const j of ["capture-snapshot.yml:gate", "capture-snapshot.yml:shoot", "capture-candidate.yml:capture"]) assert.ok(seen.includes(j), `${j} not recognised as running f1-game code`);
+  for (const j of ["capture-snapshot.yml:publish", "capture-candidate.yml:publish"]) assert.ok(!seen.includes(j), `${j} must not run f1-game code`);
+});
+
+test("the f1-game detector and the scope reader catch what they should (#37)", () => {
+  assert.ok(runsF1Game("      - name: x\n        working-directory: f1-game\n        run: npx playwright install\n"));
+  assert.ok(runsF1Game("      - run: node scripts/capture-candidate.mjs --ref 1 --dry-run\n"));
+  assert.ok(runsF1Game("      - name: y\n        run: |\n          cd f1-game && npm test\n"));
+  assert.ok(!runsF1Game("      - name: z\n        run: git -C f1-game log -1\n"));
+  assert.ok(!runsF1Game("      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          path: f1-game\n"));
+  const wf = "on: push\npermissions:\n  contents: write\njobs:\n";
+  assert.deepEqual(writeScopes(wf, "    runs-on: x\n"), ["contents"]);
+  assert.deepEqual(writeScopes(wf, "    permissions:\n      contents: read\n"), []);
+  assert.deepEqual(writeScopes("on: push\njobs:\n", "    runs-on: x\n"), ["(repo default)"]);
+  assert.ok(TOKEN_ENV.test(envBlock("      - run: x\n        env:\n          GH_TOKEN: ${{ github.token }}\n", 8)));
+});
+
+test("capture-candidate.yml: read-only capture uploads, archive-only publish pushes (#37)", () => {
+  const j = jobs(read("capture-candidate.yml"));
+  assert.deepEqual(Object.keys(j).sort(), ["capture", "publish", "report"]);
+  assert.match(j.capture, /^ {4}permissions:\n {6}contents: read\n(?! {6})/m, "capture is contents: read only");
+  assert.doesNotMatch(j.capture, /GH_TOKEN|GITHUB_TOKEN|github\.token|secrets\.|git push/);
+  assert.match(j.capture, /upload-artifact@[\s\S]*name: candidate\n\s+path: candidate-out/);
+  assert.match(j.publish, /needs: capture\n/);
+  assert.match(j.publish, /download-artifact@[\s\S]*name: candidate\n\s+path: incoming/);
+  assert.match(j.publish, /node scripts\/publish-candidate\.mjs --in incoming --id "\$ID"/);
+  assert.doesNotMatch(j.publish, /github\.com\/brycejmurrin\/f1-game|--f1-game|--src|working-directory|npm |npx |capture-candidate\.mjs|capture\.mjs|playwright/, "publish never fetches or runs f1-game code");
+  assert.match(j.report, /needs: \[capture, publish\]/);
+});

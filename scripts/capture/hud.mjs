@@ -24,6 +24,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { childEnv } from "./child-env.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TOOL = "tools/shot/hud-mock.mjs";
@@ -89,12 +90,12 @@ export function checkList(listText, runs) {
 
 /** Tool contract for hud-mock (files, --help flags, exports, and a --list dry run of every run). */
 export function checkHudContract(f1Game, hud, runs, checkContract) {
-  const help = spawnSync(process.execPath, [TOOL, "--help"], { cwd: f1Game, encoding: "utf8" });
+  const help = spawnSync(process.execPath, [TOOL, "--help"], { cwd: f1Game, env: childEnv(), encoding: "utf8" });
   const bad = checkContract(f1Game, hud.tool_contract || {}, (help.stdout || "") + (help.stderr || ""))
     .map((m) => m.replace("layout-audit --help", "hud-mock --help"));
   if (bad.length) return bad;   // a missing tool cannot answer --list
   for (const r of runs) {
-    const l = spawnSync(process.execPath, hudArgs(hud, r, "artifacts/archive-hud/list").concat("--list"), { cwd: f1Game, encoding: "utf8" });
+    const l = spawnSync(process.execPath, hudArgs(hud, r, "artifacts/archive-hud/list").concat("--list"), { cwd: f1Game, env: childEnv(), encoding: "utf8" });
     if (l.status !== 0) { bad.push(`hud-mock --list failed for ${r.profile}: ${(l.stderr || l.stdout).trim().split("\n").pop()}`); continue; }
     bad.push(...checkList(l.stdout, [r]));
   }
@@ -247,7 +248,7 @@ export async function runHud({ f1Game, out, hud, runs, hookCfg }) {
     // Shot-time sidecars (hook.mjs -> dom.mjs): <out>/raw-hud/<profile>/{dom,lint}/<hud-mock cell id>.json.
     const side = path.join(out, "raw-hud", run.profile);
     fs.rmSync(side, { recursive: true, force: true });
-    const env = { ...process.env };
+    const env = childEnv();   // allow-listed: f1-game code never sees a token (#37)
     if (hookCfg) {
       env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraViewports: [], ownerWindow: run.ownerWindow, sideDir: side });
       env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${pathToFileURL(path.join(HERE, "hook.mjs")).href}`.trim();
