@@ -125,7 +125,10 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   // Retention keeps only the newest snapshot(s) on main: compare against whichever real one is there.
   const realSnap = fs.readdirSync(path.join(ROOT, "site/snapshots")).filter((d) => fs.existsSync(path.join(ROOT, "site/snapshots", d, "meta.json"))).sort().pop();
   const snapKeys = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "site/snapshots", realSnap, "meta.json"), "utf8")));
-  for (const k of snapKeys) assert.ok(k in meta, `candidate meta.json lacks snapshot key ${k}`);
+  // `dom` is written only when the capture has DOM outlines (publish.py meta), and this fixture has none:
+  // the first snapshot on main with outlines (2026-12-19-0897260a05) made the check depend on which one is newest.
+  const OPTIONAL = new Set(["dom"]);
+  for (const k of snapKeys) if (!OPTIONAL.has(k)) assert.ok(k in meta, `candidate meta.json lacks snapshot key ${k}`);
   assert.deepEqual(Object.keys(meta.candidate).slice(0, 4), ["ref", "sha", "dirty", "base_snapshot"]);
   assert.equal(meta.candidate.base_snapshot, "2026-12-18-b6020dde34");
   assert.equal(meta.candidate.dirty, true);
