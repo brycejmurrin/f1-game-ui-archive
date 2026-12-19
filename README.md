@@ -6,6 +6,8 @@ Automated archive of the **live deployed UI** of [brycejmurrin/f1-game](https://
 
 - Seed snapshot: [`2026-12-18-03d0825dd1`](https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-03d0825dd1/compare/) — 255 Default vs Bryce pairs (519 screenshots), [UI flow map](https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-18-03d0825dd1/flow-map/ui-flow-map.html) with 94 nodes / 141 edges, captured Fri Dec 18, 2026, 3:28 AM PT on three WebGL2.
 
+**Agents:** start at [For agents](#for-agents) (find issues in the latest snapshot, or test a UI idea against it).
+
 This repository only **reads** f1-game (public API + live Pages). It never pushes to or modifies f1-game.
 
 ## Structure
@@ -19,14 +21,23 @@ scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site
 scripts/screen_history.py     Per-screen history pages (called by build-archive-index.py)
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
+scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs the previous snapshot; see below)
+scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
+scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
+scripts/review_pages.py       Writes each snapshot's review/index.html shell (called by build-archive-index.py)
+scripts/flag-screen.py        Writes a review-flag issue for one screen (agents: pipe to gh api)
 scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
 config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
-scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
+scripts/ui-lint.py            Agent CLI: UI lint pass/fail for one capture, or new/fixed vs a baseline
+scripts/build-lint-page.py    Builds a snapshot's UI lint page + summary (diff vs previous, thumbnails)
+scripts/capture/              capture.mjs (shoot), hook.mjs, lint.mjs (UI lint rules), plan.mjs,
+                              publish.py (build snapshot), stability.py
 config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the newest snapshot's compare site
+  review/                     Shared phone review app (review.mjs, review-core.mjs, review.css)
   screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
                               screens.json
   assets/                     Content-addressed images (<sha256>.webp), shared across snapshots.
@@ -35,6 +46,8 @@ site/                         What GitHub Pages serves
                               snapshots' compare/web/ into it on the Pages runner
   snapshots/<YYYY-MM-DD>-<sha>/
     meta.json                 Snapshot metadata
+    digest/                   Review digest: digest.md, digest.json, sheets/*.jpg, index.html (phone page)
+    review/index.html         Phone review page (shell for site/review/)
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
     changes/                  What changed vs the previous snapshot: index.html + changes.json
@@ -42,10 +55,13 @@ site/                         What GitHub Pages serves
     flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots get the same set
                               from scripts/build-flow-map.py (pure Python + Pillow, no browser); the
                               landing page shows each flow-map button when its file exists
+    lint/                     UI lint: index.html, lint.json (findings + new/still + gone),
+                              summary.json (counts; see "UI lint")
 .github/workflows/deploy-pages.yml      Publishes site/ to GitHub Pages on push to main
 .github/workflows/detect-ui-changes.yml Detects UI changes, keeps the rolling ui-change-detected issue,
-                                        captures and commits a snapshot to main, dispatches Pages,
-                                        closes the issue
+                                        calls capture-snapshot.yml when the UI changed
+.github/workflows/capture-snapshot.yml  Gate -> shoot jobs (form x batch) -> publish (commit snapshot,
+                                        dispatch Pages + CI, close the issue) / report a failure
 .github/workflows/check.yml             PR checks (actionlint, node --check, py_compile, JSON validation)
 .github/workflows/test.yml              Unit tests (node --test tests/*.test.mjs)
 .github/workflows/land.yml              Merges `land`-labelled PRs once green
@@ -54,15 +70,21 @@ site/                         What GitHub Pages serves
 
 ## How UI-change detection works
 
-1. `detect-ui-changes.yml` runs on `repository_dispatch` (type `f1-game-pages-deployed`, payload `{ "sha": "<40-hex>" }`) and on manual `workflow_dispatch`. f1-game's `pages.yml` sends `f1-game-pages-deployed` after verify-live (proved by run 50411148951), so a UI-affecting f1-game deploy starts a run on its own; manual dispatch remains for reruns.
+1. `detect-ui-changes.yml` runs on `repository_dispatch` (type `f1-game-pages-deployed`, payload `{ "sha": "<40-hex>" }`) on manual `workflow_dispatch`, and on a 2-hourly `schedule` (`23 */2 * * *`). f1-game's `pages.yml` sends `f1-game-pages-deployed` after verify-live (proved by run 50411148951), so a UI-affecting f1-game deploy starts a run on its own; manual dispatch remains for reruns. The schedule is a safety net for a missed dispatch or a failed capture nobody retried: it resolves the live SHA, and when that is already archived the run ends in `detect` (no capture, no issue edit; `tests/trigger.test.mjs`).
 2. `scripts/detect-ui-changes.mjs` takes the SHA from the dispatch (`client_payload.sha` or the `sha` input) when one is given; it must be a full 40-hex commit SHA or the run fails. Otherwise it resolves the **live deployed SHA** of https://brycejmurrin.github.io/f1-game/ from the `apex-sha` meta tag in the live shell, falling back to the latest successful `github-pages` deployment, then the latest successful `pages.yml` run on `claude/f1-game-project-26h3ng`. If all three fail it reads the branch tip but treats it as **unverified** (the tip is usually ahead of what is live): `ui_changed=false`, the three errors in `deployed_sha_errors`, and only a `force_capture` dispatch shoots it.
 3. If that SHA equals `last_captured_sha` in `state/last-capture.json`, nothing changed.
 4. Otherwise it computes the net file diff between the two commits (recursive git trees, exact even past the Compare API's 300-file cap) and keeps files matching `config/ui-paths.json` `include` but not `exclude`: CSS, HTML shells, `js/ui`, `js/garage`, `js/overlay`, `js/learn-drills`, the Data Hub modules, js/ files whose name has a UI word (`hud-layout.js`, `career-ui.js`, `race-settings.js`; whole hyphen-separated words, not substrings), locales, fonts, icons and `learn/`; `assets/stills` (track hero images); minus docs, tests, tools, workflows, native app shells, `js/agent`, the unshipped `assets/atlases`, etc. A file also counts when `config/dom-owners.json` lists it: every f1-game file that names an id inside a player-visible shell container, generated from f1-game's `tests/data/dom-ownership-baseline.json` by `node scripts/sync-dom-owners.mjs` (minus the canvas host and harness owners in `ui-paths.json` `domOwners`; the baseline is shrink-only, so the list is a union over syncs). `tests/detect.test.mjs` pins real paths both ways and checks the list against a fixture copy of the baseline.
    - **Capture inputs** (`ui-paths.json` `captureInputs`): Bryce's settings export (`tests/data/settings-live-export-*.json`), the screen catalog and shooter (`tools/ui/menu-screens.mjs`, `layout-audit.mjs`, ...), `tools/shot/hud-mock.mjs`. They ship nothing to the live site but change what the archive shoots, so a change sets `ui_changed=true` with `full_capture=true`, listed as `capture_input_files` (not `matched_files`); `plan.mjs` then plans a full capture.
    - **Never wedges:** a failing compare call only loses `compare_status` (the tree diff does the work). A `last_captured_sha` that is no longer reachable (404 on its tree), or no diff at all (trees and compare both fail), reports `ui_changed=true`, `full_capture=true` with the reason, so the capture re-bases `state/last-capture.json` instead of every later run failing.
 5. If any UI files matched, it keeps ONE open issue labeled `ui-change-detected`: it edits the open one (whatever SHA it tracked) to the new SHA, the compare URL and the matched files, and opens a new issue only when none is open.
-6. The `capture` job then checks out f1-game at that SHA, plans the re-capture with `scripts/capture/plan.mjs` and shoots it with `scripts/capture/capture.mjs --plan plan.json`. The plan is **full** (every screen) when a shared file changed (`index.html`, shared CSS, a `js/` file no container owns in f1-game's `tests/data/dom-ownership-baseline.json`, locales, ...), on the first run after 00:00 PT (daily safety net: `state/last-capture.json` `last_full_pt_day` is an earlier Pacific day), on `force_capture`, or when the detector result asks for one (`full_capture`: capture inputs changed, last captured SHA unreachable, no diff); otherwise it is **selective**: only the screens whose owning container's files changed are shot. Every other screen is reused from the previous snapshot, provided its pair exists there in every configured form with all images in `site/assets/`; a screen without them (new screen, new form, missing asset) is re-shot. `scripts/capture/publish.py` then builds the snapshot (a same-day re-capture of the same SHA gets a `-r2` suffix rather than failing; new images into `site/assets/`, reused screens' compare entries pointing at the previous snapshot's content-addressed images, so every snapshot shows the full set), updates `state/last-capture.json` (including `plan: { mode, pt_day }`; only a full run moves `last_full_pt_day`, so a selective run that finishes after midnight does not count as the day's full capture) and rebuilds the landing pages, then commits `site/` and `state/` to `main`, dispatches `deploy-pages.yml`, comments the snapshot link plus thumbnails of a few screens that changed since the previous snapshot (from `site/assets/` via the Pages URL) on the issue, and closes it. A partial capture (layout-audit exits non-zero or any cell is skipped) fails the job: nothing is published, the state does not move, the reason (skipped cells, or the failed step) is commented on the issue and the issue stays open, so the next run retries the SHA.
-7. Bursts collapse to the newest SHA: the detect job runs in concurrency group `detect-ui-changes` and the capture job in `capture-ui` (both `cancel-in-progress: false`, so a running capture is never cancelled and GitHub keeps only the newest pending one). When a capture starts, its gate step (`detect-ui-changes.mjs --should-capture`, pure decision `decideCaptureSkip`) skips it if a newer dispatched run of the workflow is already queued or running; that run re-resolves the live SHA and diffs it against `last_captured_sha`, so it captures everything the skipped one would have.
+6. The `capture` job then calls `capture-snapshot.yml`:
+   - **gate** re-reads `state/last-capture.json` on `main` and re-runs the detector against it, because a capture that finished while this run queued may have archived the change already (#33). It skips when a newer deploy is queued or `main` shows no UI change any more. When `main` already archived this exact SHA (a re-run, or a retried dispatch) and `force_capture` is off, it goes straight to publish, which only redeploys Pages and closes the issue. Otherwise it plans the re-capture once with `scripts/capture/plan.mjs` (see below), for every shoot job, and splits it with `scripts/capture/batches.mjs` into **form x screen batches** (#57): capture.mjs's own selection over `main`'s previous snapshot, chunked into batches of at most `batch.screens` from `config/capture.json` (default 12) of near-equal size, with the race HUD (`hudmock`) a batch of its own, for every form. A full plan of 63 screens is 6 gallery batches + 1 HUD batch per form, so 21 shoot jobs.
+   - **shoot** runs once per form x batch (`capture.mjs --plan plan.json --forms <form> --screens <batch>`, 15-min timeout, `fail-fast: false`). Each job checks out f1-game at that SHA and shoots its batch for the form's two cells (or the form's HUD cells). With `--screens`, `--plan` judges reuse over the whole catalog as usual and then shoots only the batch's share, so every part carries the same selection. `capture.mjs --retry-skipped N` (default 1) re-shoots only the skipped screen x cell pairs, and failed HUD runs, in a fresh layout-audit process (fresh browser), then replaces their skip entries (`capture.json` `retried`). This also covers the Capture self-test. Anything still skipped fails the job. A red batch is fixed with **Re-run failed jobs** on that run: the green batches' parts (`capture-part-<form>-<batch>`) stay, and publish then runs. These jobs run f1-game's code, so they hold only `contents: read`, and the checkout does not keep its token (#37).
+   - **publish** is the only job with a write token, and it runs archive code only. It merges the parts (`scripts/capture/merge.mjs`): every part the gate planned must be present (`--expect`), the parts must agree on which screens were reused, and each form's batches together must have shot the whole selection, builds the snapshot with `scripts/capture/publish.py` (new images into `site/assets/`, reused screens' compare entries pointing at the previous snapshot's content-addressed images, so every snapshot shows the full set; `state/last-capture.json` updated, including `plan: { mode, pt_day }`; landing pages rebuilt), commits `site/` and `state/`, and pushes to `main` with the token passed to that one `git push`. `publish.py` is idempotent per SHA: if `main` already has a snapshot for the SHA, it prints that id and writes nothing. A `force_capture` run passes `--recapture`, so a deliberate re-capture of an archived SHA publishes as `<id>-r2`, `-r3`, ... instead (#49). If `main` moved during the capture, the step resets to the new `main` and publishes again rather than rebasing. Then it dispatches `deploy-pages.yml`, `check.yml` and `test.yml`, comments the snapshot link on the issue with thumbnails of a few screens that changed since the previous snapshot (from `site/assets/` via the Pages URL), and closes the issue. It warns when a batch used more than 70% of its 15-min job.
+   - **report**: if a capture is partial (layout-audit exits non-zero or any cell is still skipped after the in-job re-shoot) or a shoot job fails, nothing is published and the state does not move. The reason (skipped cells, or the failed step) is commented on the issue and the issue stays open, so the next run retries the SHA.
+
+   **Selective re-capture.** The plan is **full** (every screen) when a shared file changed (`index.html`, shared CSS, a `js/` file no container owns in f1-game's `tests/data/dom-ownership-baseline.json`, locales, ...), on the first run after 00:00 PT (daily safety net: `state/last-capture.json` `last_full_pt_day` is an earlier Pacific day), on `force_capture`, or when the detector result asks for one (`full_capture`: capture inputs changed, last captured SHA unreachable, no diff); otherwise it is **selective**: only the screens whose owning container's files changed are shot. Every other screen is reused from the previous snapshot, provided its pair exists there in every configured form with all images in `site/assets/`; a screen without them (new screen, new form, missing asset) is re-shot in every form. Only a full run moves `last_full_pt_day`, so a selective run that finishes after midnight does not count as the day's full capture.
+7. Bursts collapse to the newest SHA: the detect job runs in concurrency group `detect-ui-changes` and the capture job (the whole `capture-snapshot.yml` call) in `capture-ui` (both `cancel-in-progress: false`, so a running capture is never cancelled and GitHub keeps only the newest pending one). When a capture starts, its gate job (`detect-ui-changes.mjs --should-capture`, pure decision `decideCaptureSkip`) skips it if a newer dispatched or scheduled run of the workflow is already queued or running; that run re-resolves the live SHA and diffs it against `last_captured_sha`, so it captures everything the skipped one would have.
 
 ### Measured runtime
 
@@ -80,7 +102,14 @@ First end-to-end automated run: [run 50411148951](https://github.com/brycejmurri
 
 That run shot everything. A selective run shoots only the planned screens (x the configured cells, at about the same ~2.8 s/shot) and reuses the rest; publish time is unchanged. The first run of each Pacific day, and any run whose previous snapshot lacks a form now in `config/capture.json` (e.g. right after portrait cells were added), is full.
 
-Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (the portrait form added since) scales the capture line roughly linearly.
+Capture is the slow part (about 1.5x the estimate per shot). The last single-job run ([50458239221](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50458239221), full plan, 6 cells + HUD) shot 274 of 438 images (378 gallery + 60 HUD) in 24 min 30 s and was cancelled at its 25-min timeout. That is about 5.4 s/shot wall at `--jobs=2`, versus ~2.8 s/shot in run 50411148951, and it includes two 90 s `photostudiocircuit` timeouts per form. Capture therefore runs as form x screen batches (#57). Budget per batch job (15 min):
+
+| Batch | Shots | At 2.8 s/shot | At 5.4 s/shot | Worst case (setup ~1.5 min, browser start ~1 min, two 90 s timeouts, one re-shoot of them) |
+|---|---|---|---|---|
+| Gallery (<= 11 screens x 2 cells) | <= 22 | ~1 min | ~2 min | ~11 min |
+| HUD (2 hud-mock runs) | 20 | ~1.5 min (boot 18-49 s each) | | ~5.5 min |
+
+A full plan runs 21 jobs. They take about 4 min each, so the run uses about 80 runner minutes in all (one job per form used ~45). Wall time is the gate, then the slowest batch, then publish: about 8-10 min when the jobs run concurrently. `capture.json` records `parts.<form>-<batch>.seconds` and `hud_seconds`, so a creeping budget shows up in the publish warning before a job times out.
 
 ## What changed since the last snapshot
 
@@ -101,6 +130,26 @@ Byte-identical images (same content hash) short-circuit to 0 %. When one side on
 
 ## For agents
 
+Start here. You need a checkout of this repo (`python3` + Pillow + numpy) or just the Pages URLs.
+The archive holds f1-game's live UI as **snapshots**: every screen, shot per **cell** = profile x form
+(`default|bryce` x `portrait|landscape|desktop`; Bryce plays on an iPhone 15, so `bryce/landscape`
+852x393 matters most). A **candidate** is the same manifest shape for UI that is not live yet (an f1-game
+branch, PR head or working tree), under `site/candidates/<id>/` or `candidates/<id>/`.
+
+**Job 1: look for issues in the latest snapshot.**
+1. Latest id: `site/history.json[0].id` (or `state/last-capture.json` `snapshot_id`).
+2. Read `site/snapshots/<id>/digest/digest.md` (Pages: `.../snapshots/<id>/digest/digest.md`). The first line
+   says what changed vs the previous snapshot. Then look at the contact sheets it lists.
+3. Drill in with `digest.json`, crop with `review-crop.py`, file findings (see the reference below).
+
+**Job 2: test a new UI design idea.**
+1. Capture the candidate (f1-game branch/PR/working tree) into `candidates/<id>/` (see *Candidate capture* below the table).
+2. `python3 scripts/review-compare.py <latest-id> <candidate-id> --digest` prints every changed (screen, cell),
+   writes A | B side-by-side sheets to `review-compare/<a>..<b>/`, and writes `candidates/<id>/digest/`
+   (digest.md, digest.json, contact sheets). `--screen <id>` / `--cell bryce/landscape` narrow it.
+3. Read the candidate's `digest.md`, the sheets, and its lint deltas. Check that the intended screens changed,
+   that nothing else did, and that the change works on `bryce/landscape` and portrait. Then flag problems.
+
 Entry points an agent can run from a checkout or fetch from Pages. Each review tool adds its rows here. Image paths in the screen-history JSON are relative to the site root (in `changes.json`, to that file): `site/<path>` in a checkout, `https://brycejmurrin.github.io/f1-game-ui-archive/<path>` live.
 
 | Job | Run / fetch | Output |
@@ -110,8 +159,17 @@ Entry points an agent can run from a checkout or fetch from Pages. Each review t
 | Place a candidate design against a screen's history | `python3 scripts/screen_history.py <screen> --candidate candidates/<id>/ --json` | `candidate.cells[cell]`: `matches_v` (archived version it equals, or null = new image), `same_as_latest`, `latest` image path |
 | Cheap visual read | add `--sheet out.png` (needs Pillow) | Contact sheet: one row per cell, every version's thumbnail labelled with version, f1-game SHA and capture time (PT); the candidate last, in blue |
 | Same data without a checkout | `screens/<screen>/history.json`, `screens/index.json` on Pages | Built by `build-archive-index.py` on every publish and deploy |
+| File a UI problem you found (no browser, no token in the script) | `python3 scripts/flag-screen.py <snapshot-id\|candidates/<id>> <screen> [<profile>/<form>] --note "..." [--crop x,y,w,h] [--base <id>] --format json \| gh api repos/brycejmurrin/f1-game-ui-archive/issues --input -` | The `review-flag` issue (title `review: <screen> <cell> @ <id>`, image links for this capture and its baseline, f1-game commit, review deep link, crop, note). `--format body\|title\|url`, `--out FILE`; exit 2 when the target, screen or cell is unknown (the message lists the screens). Same template as the review page's Flag button. |
+| Show a human your design idea next to the current UI | Open `candidates/<id>/review/` or any `.../review/?base=<snapshot-id\|candidates/<id>>`; deep link with `#screen=<screen>&cell=<profile>/<form>` | Phone review page; baseline is the candidate's `meta.json` `baseline`, else the latest snapshot. The mode button flips tap to Baseline / After |
+| Is anything broken in this capture? (UI lint) | `python3 scripts/ui-lint.py <manifest> [--json] [--fail-on error\|warn\|info\|none] [-v]` | Findings by severity; exit 0 pass, 1 fail (any finding at or above `--fail-on`, default `error`), 2 no lint data |
+| Did my design idea add UI problems? (UI lint) | `python3 scripts/ui-lint.py --baseline <manifest> --candidate <manifest> [--json] [--fail-on ...]` | NEW / FIXED / UNCHANGED findings; exit 1 only on a **new** finding at or above `--fail-on` |
 | What changed in snapshot `<id>` vs the previous one | already built: `site/snapshots/<id>/changes/changes.json` (live: `https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/<id>/changes/changes.json`); rebuild with `python3 scripts/build-snapshot-diff.py --snapshot <id> --force` | `changes.json`, then `contact.webp` (one image: the 24 biggest changes as before / after / heatmap strips), then each row's `crops` |
 | Test a UI idea: candidate vs baseline | `python3 scripts/build-snapshot-diff.py --candidate candidates/<id> [--baseline latest\|<snapshot id>\|DIR] [--out DIR] [--fail-on-change]` | stdout brief (counts, top 20 changed cells with boxes and crop paths, added / removed keys), then `<out>/changes.json`, `<out>/contact.webp` |
+| Look for issues in snapshot `<id>` (Job 1) | `site/snapshots/<id>/digest/digest.md` (rebuild: `python3 scripts/review-digest.py <id>` or `--all`; publish.py runs it) | `digest/`: md summary, `digest.json`, contact sheets per cell, phone page (see *Reference: digest files*) |
+| Compare any two snapshots or candidates (Job 2) | `python3 scripts/review-compare.py A B [--digest] [--screen <id>] [--cell bryce/landscape]` | Every changed (screen, cell), A \| B side-by-side sheets in `review-compare/<a>..<b>/`; `--digest` also writes the candidate's `digest/` |
+| Close look at one screen | `python3 scripts/review-crop.py <id> <screen> <cell> --box x0,y0,x1,y1 [--scale 2] --out crop.png` | Full-resolution crop (`--box` takes a digest `bbox` as is) |
+
+UI lint: `<manifest>` is a `lint.json`, a `capture.json`, a capture `--out` dir, a snapshot or candidate dir (`<dir>/lint/lint.json`), or a snapshot id under `site/snapshots/`. Lint facts are recorded by `scripts/capture/capture.mjs` itself, so any capture (snapshot, candidate, local run) can be linted. No browser is needed, only the standard library. A finding is identified by screen, cell, rule, element and text, so it still matches if it only moved. `--json` gives `{mode, pass, failing, fail_on, cells, sha, counts}`. Single mode adds `findings`; diff mode adds `baseline_sha`, `new`, `fixed`, `unchanged` and `counts_new|fixed|unchanged`. Each finding is `{screen, profile, form, rule, sev, el, text, detail, box}`, with `box` in CSS px. Rules and severities are listed under "UI lint".
 
 `--candidate` / `--baseline` take any manifest: a dir with `compare/index.html` (`site/snapshots/<id>/`, `candidates/<id>/`), a compare `index.html`, or a `build-compare-site.py --manifest` JSON; a snapshot id also works. `--baseline` defaults to the latest snapshot. `--out` defaults to `<candidate>/changes/`, images go to `<out>/assets/` (`--store` to change). `--fail-on-change` exits 1 when any cell changed. Needs Pillow + numpy.
 
@@ -134,6 +192,51 @@ rows[]  one per cell, biggest pct first:
   crops [..]                before|after side-by-side crops of the 3 largest regions (changed rows)
 ```
 
+Other inputs the digest uses or points at:
+
+- Deterministic race HUD (`scripts/capture/hud.mjs`): screens `hudmock-<set>-<cam>` (f1-game hud-mock, 5 cameras, default+bryce, landscape+desktop). Use these for HUD review; `hud`, `hudbuttons`, `hudtouch` are on the unstable list.
+- UI lint (`lint.json`): layout findings; the digest attaches them under `screens.<id>.lint`. Check a capture with `scripts/ui-lint.py` (rows above).
+- Candidate capture: `candidates/<id>/` from an f1-game branch, PR head or working tree (candidate-capture worker).
+
+### Reference: digest files
+
+`site/snapshots/<id>/digest/` (rebuild all with `python3 scripts/review-digest.py --all`) compares each image with
+the baseline's image of the same screen and cell. Bryce: **What Changed (Review Digest)** on the landing page.
+
+- `digest.md`: a headline ("8 of 63 screens changed vs ... (+3 unstable, likely 3D noise); biggest: ..."), the
+  biggest changes, and the sheets per cell.
+- `sheets/<profile>-<viewport>-<n>.jpg`: 1179 px wide (iPhone width at 3x), up to 12 numbered screens per sheet.
+  Order: stable changes (biggest % first), then unstable-screen changes (labelled "unstable"), then new
+  screens. The changed region is outlined red. At most 3 sheets per cell; the rest are named in `not_on_sheets`.
+- `digest.json` `screens.<id>`: `status` (`new` / `changed` / `same`), `unstable` (reason, when the screen is in
+  `config/capture.json` `unstable`: a 3D canvas that renders differently run to run, so its pixel change is
+  usually noise), `lint`, `diff`. Per cell under `cells.<cell>`: `pct` (% pixels changed vs the baseline),
+  `bbox` (changed region, fractions `[x0, y0, x1, y1]`), `url` / `prev_url` (full images on Pages),
+  `hash` / `prev_hash` (sha256) and `default_vs_bryce_pct`. Also `removed.screens` and `cells_not_captured`.
+  A renamed screen id shows as one gone and one new.
+- Crop: `python3 scripts/review-crop.py <id> <screen> <cell> --box 0.6,0.4,1,1 --scale 2 --out crop.png`
+  (`--box` takes `bbox` as is; stored images are 1280 px on the longest side). Without a checkout, download
+  `url` and crop it with Pillow: `im.crop((x0*W, y0*H, x1*W, y1*H))`.
+
+### Reference: filing a finding
+
+One issue per problem in this repo, with the label `review-flag`. Search first and comment on an open issue for the same screen
+instead of filing a duplicate:
+`gh api -X GET search/issues -f q='repo:brycejmurrin/f1-game-ui-archive label:review-flag <screen>'`
+
+`scripts/flag-screen.py` (in the table above) writes the issue in the review page's template; or file it by hand:
+
+```bash
+gh api repos/brycejmurrin/f1-game-ui-archive/issues -f title="review-flag: <screen> <cell>: <what is wrong>" \
+  -f body="Snapshot or candidate <id> (f1-game <short sha or branch>) · screen <screen> · cell <cell> · bbox <x0,y0,x1,y1>
+Image: <url> (baseline: <prev_url>) · digest: <digest url or path>
+What is wrong / expected: ...
+Since: first seen in <id> (changed <pct>% vs <baseline id>)" -f 'labels[]=review-flag'
+```
+
+Flag real UI defects: clipped or overlapping text, unreadable contrast, a wrong screen, a broken layout, or a
+regression vs the baseline. Don't flag 3D-scene noise (unstable screens, or a red box spanning the background).
+
 ## Screen history (find when a screen changed)
 
 [`site/screens/`](https://brycejmurrin.github.io/f1-game-ui-archive/screens/) follows ONE screen through every retained snapshot. The landing page links it ("Screen history").
@@ -144,6 +247,21 @@ rows[]  one per cell, biggest pct first:
 - **Machine-readable** (see [For agents](#for-agents)): `screens/<screen>/history.json` (schema `apex-screen-history/1`), `screens/index.json`, and the CLI `python3 scripts/screen_history.py`, which reads `site/` in a checkout directly (no build needed).
 
 How it is built: `scripts/build-archive-index.py` calls `screen_history.build()`, so it runs wherever the index is rebuilt: in `publish.py` (automated snapshots) and in `deploy-pages.yml` after `--pack-site` (manual and automated snapshots alike). It reads each snapshot's `meta.json` and the manifest embedded in `compare/index.html` (`<script id="apex-data">`). An image's identity is its sha256: the file name of a content-addressed `site/assets/<sha256>.webp`, else the hash of the `compare/web/` file, which is the name `--pack-site` gives it, so the history is the same before and after packing. Single-profile screens that only have a thumbnail compare by thumbnail hash. Pages are regenerated from scratch each build (screens dropped by retention disappear) and are not committed (`.gitignore`). Tests: `tests/screen-history.test.mjs`.
+
+## Reviewing a snapshot on a phone
+
+Every snapshot has a phone review page at `snapshots/<id>/review/` (the landing page's **Review latest** button opens the newest). One screen at a time, full-bleed, built for an iPhone in either orientation:
+
+- **Swipe** left/right (or arrow keys, or the `‹` `›` buttons) to move; the bar on top shows `n / N`.
+- **Tap** the image to toggle Default / Bryce. The mode button switches tap to Before / After (before = the same screen in the previous snapshot in `history.json`, or the baseline named by `?base=<snapshot id | candidates/<id>>`; candidates under `site/candidates/<id>/` get the same page and default to their `meta.json` `baseline`, else the latest snapshot). Space / up / down also toggle; `m` switches mode.
+- **Pinch** to zoom, drag to pan while zoomed; `1×` (or double-click, or `0`) resets.
+- **Chips:** Changed / All, and Any form / Landscape / Portrait / Desktop.
+- **Flag** opens a prefilled GitHub new-issue form in this repo (title `review: <screen> <profile/form> @ <snapshot>`, label `review-flag`, image links, the f1-game commit, a prompt to describe the problem). No token and no server: GitHub asks you to sign in. Agents use `scripts/flag-screen.py` (see "For agents"), which writes the same issue. Seen / flagged marks are kept per browser in `localStorage` (`apexReview:<snapshot>`); a private window simply starts fresh.
+- **Deep links:** `snapshots/<id>/review/#screen=<screen>&cell=<profile>/<form>` (for example `#screen=settings&cell=bryce/landscape`) opens that screen; the hash follows you as you swipe, so the address bar is always a shareable link.
+
+"Changed" comes from a snapshot-diff changes file when the snapshot has one (`changes.json`, `diff/changes.json` or `compare/changes.json`; any of a few shapes, see `parseChanges` in `site/review/review-core.mjs`). Without it a screen counts as changed when its content-addressed image differs from the previous snapshot's, or it is new; with no previous snapshot every screen is shown.
+
+How it is built: the app is static and shared, `site/review/` (`review.mjs` UI, `review-core.mjs` pure logic, `review.css`), and reads the snapshot's own `compare/index.html` data at runtime, so it works before and after the Pages pack step. `scripts/review_pages.py` writes the small per-snapshot shell; `build-archive-index.py` calls it for every snapshot on each run, so `publish.py` and `deploy-pages.yml` cover new snapshots and old ones are backfilled. Tests: `tests/review.test.mjs`. Screenshots from a local iPhone 15 check: `docs/review-mode/`.
 
 ## Adding a snapshot by hand
 
@@ -171,6 +289,18 @@ python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: p
 ```
 
 Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Flow-map edges come from f1-game's own `SCREENS` catalog at that SHA: `scripts/capture/flow-edges.mjs` reads each screen's `open()` route as steps and links a screen to the one whose route is its longest prefix (one route per screen, so a spanning tree of nodes - 1 edges; the hand-made seed also drew back edges); the capture exits 3 when the catalog is missing or too few routes read (`tool_contract.flow_edges`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
+
+## UI lint
+
+Every capture also records, per screen x cell, the layout facts that suggest a UI problem, so a reviewer can open the suspicious screens first.
+
+- **Source.** During the gallery, `hook.mjs` runs f1-game's own layout-audit geometry probe on each screen just before its screenshot. The probe is the `const PROBE = (rootSel) => {...}` in `tools/ui/layout-audit.mjs`, read from the checkout at that SHA and never vendored. It reports clipped/overflowing text, off-screen elements, elements under the notch or home indicator, starved scrollers, tap targets under the house floor and under 24 px, truncated text, deep scrolls, blank maps and page-wide horizontal overflow. The hook calls f1-game's `ensureTapFloor` first. Facts layout-audit does not have are computed by the archive in `scripts/capture/lint.mjs` `archiveProbe`: WCAG text contrast (gradient stops count as backgrounds; text over an image is skipped), overlapping controls, 44 px touch targets on coarse-pointer cells, and element boxes for the thumbnails.
+- **Contract.** `config/capture.json` `tool_contract.lint` lists what is needed. If f1-game renames any of it, lint turns off for that run (`capture.json` `lint.off` says why) and the capture still succeeds. Set `lint.enabled` to `false` to turn it off.
+- **Severities.** `error`: clipped text, page overflow, off-screen, under hardware, starved scroller, tap target under 24 px. `warn`: blank map, overlapping controls, under 44 px on touch, low contrast. `info`: under the house tap floor, truncated, deep scroll, probe errors, clipped decoration without text, low contrast softened by a text shadow (at least 3:1). Each rule keeps at most `lint.max_per_rule` findings per cell.
+- **Files.** `capture.mjs` writes `<out>/lint/<shot>.json` (raw) and `<out>/lint.json` (`{version, sha, rules, counts, cells: [{screen, profile, form, viewport, vw, vh, coarse, findings: [{rule, sev, el, text, detail, box}]}]}`; `box` is in CSS px). `publish.py` runs `scripts/build-lint-page.py`, which compares against the newest older snapshot that has `lint/lint.json`. A finding is the same if its screen, cell, rule, element and text match, wherever its box is. Each finding is marked `new` or `still`, and findings that disappeared from cells captured both times are listed as gone. The script writes `snapshots/<id>/lint/index.html`, `lint.json` and `summary.json`.
+- **Summary for automation.** `snapshots/<id>/lint/summary.json` holds `{snapshot_id, sha, baseline, previous, new, total, fixed, by_severity: {error|warn|info: {total, new}}, cells, page}`. `total` and `new` count errors and warnings only; `new` is `null` on the first linted snapshot. The same `lint_total`, `lint_new` and `lint_errors` go into `meta.json` `stats` and into `state/last-capture.json` `stats`.
+- **Pages.** The lint page groups findings by severity. Errors and warnings appear as cards with a crop of the screenshot showing the offending box (content-addressed in `site/assets/`); several elements with the same cause share a card. It has a "New only" toggle. The landing page shows a badge on each snapshot row (`N new / T lint`) linking to it.
+- **No backfill.** Snapshots captured before lint existed have no DOM facts stored, so they have no lint page and no badge. The first linted snapshot is the baseline.
 
 ## Landing a PR
 

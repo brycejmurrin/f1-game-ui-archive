@@ -13,8 +13,14 @@ selection.reused is filled from the previous snapshot (selection.reuse_from): it
 point at the same content-addressed site/assets/ images, so the new snapshot still shows the full
 set without re-shooting. state/last-capture.json records the run's plan mode and PT day; only a
 full run moves last_full_pt_day, which plan.mjs's daily safety net reads.
+
+Idempotent per SHA (#33): when state/last-capture.json already names this SHA, or a
+site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothing and
+exits 0, so a re-run or a queued duplicate never mints a second snapshot for one SHA.
+--recapture (force_capture) skips that check: a deliberate re-capture of an archived SHA
+gets <id>-r2, -r3, ... (#49) instead of being dropped.
 """
-import argparse, datetime, importlib.util, json, os, re, subprocess, sys
+import argparse, datetime, glob, importlib.util, json, os, re, subprocess, sys
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -96,6 +102,39 @@ def pt_label(dt):
     return dt.astimezone(PT).strftime("%a %b %-d, %Y, %-I:%M %p PT")
 
 
+def existing_snapshot(site, state_path, sha):
+    """The snapshot id already published for `sha`, or None.
+
+    When a snapshot dir for `sha` exists but the state names another SHA (it was rolled back,
+    e.g. by a late re-run of an older capture), the state is pointed back at that snapshot, so
+    the detector stops re-capturing an archived SHA on every run (#57)."""
+    state = {}
+    try:
+        with open(state_path) as f:
+            state = json.load(f)
+        if state.get("last_captured_sha") == sha and state.get("snapshot_id"):
+            return state["snapshot_id"]
+    except (OSError, ValueError):
+        pass
+    hits = sorted(os.path.basename(d) for d in glob.glob(os.path.join(site, "snapshots", f"*-{sha[:10]}")) if os.path.isdir(d))
+    if not hits:
+        return None
+    sid = hits[-1]
+    try:
+        with open(os.path.join(site, "snapshots", sid, "meta.json")) as f:
+            stats = json.load(f).get("stats")
+    except (OSError, ValueError):
+        stats = None
+    print(f"publish: state named {str(state.get('last_captured_sha'))[:10]}; repointing it at {sid}", file=sys.stderr)
+    state.update({"last_captured_sha": sha, "short_sha": sha[:10], "snapshot_id": sid})
+    if stats is not None:
+        state["stats"] = stats
+    with open(state_path, "w") as f:
+        json.dump(state, f, indent=2)
+        f.write("\n")
+    return sid
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("capture")
@@ -104,6 +143,8 @@ def main():
     ap.add_argument("--site", default=os.path.join(ROOT, "site"))
     ap.add_argument("--state", default=os.path.join(ROOT, "state", "last-capture.json"))
     ap.add_argument("--deploy-branch", default="claude/f1-game-project-26h3ng")
+    ap.add_argument("--recapture", action="store_true",
+                    help="force_capture: publish even if the SHA is already archived (as <id>-rN)")
     args = ap.parse_args()
 
     cap = json.load(open(os.path.join(args.capture, "capture.json")))
@@ -113,6 +154,11 @@ def main():
                  f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
     sha = cap["sha"]
     short = sha[:10]
+    done = None if args.recapture else existing_snapshot(args.site, args.state, sha)
+    if done:
+        print(f"publish: {short} is already published as {done}; nothing to do", file=sys.stderr)
+        print(done)
+        return
     subject = git(args.f1_game, "log", "-1", "--format=%s")
     commit_utc = datetime.datetime.fromtimestamp(int(git(args.f1_game, "log", "-1", "--format=%ct")), datetime.timezone.utc)
     now = datetime.datetime.now(datetime.timezone.utc)
@@ -176,6 +222,16 @@ def main():
             sys.stdout = out
     flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "svg", "json", "mmd")
                   if os.path.isfile(os.path.join(snap, "flow-map", f"ui-flow-map.{ext}"))}
+    # UI lint (capture.mjs lint.json -> lint/ page, thumbnails, new vs previous snapshot). Best effort:
+    # a lint failure never blocks publishing the screenshots.
+    lint = None
+    if os.path.isfile(os.path.join(args.capture, "lint.json")):
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-lint-page.py"), "--lint", os.path.join(args.capture, "lint.json"),
+                            "--images", args.capture, "--snapshot", snap, "--site", args.site], capture_output=True, text=True)
+        if r.returncode == 0:
+            lint = json.loads(r.stdout.strip().splitlines()[-1])
+        else:
+            print(f"publish: lint page failed, publishing without it:\n{r.stderr[-2000:]}", file=sys.stderr)
 
     s = data.get("summary", {})
     byvp = s.get("pairsByViewport", {})
@@ -195,6 +251,8 @@ def main():
         "shot_screenshots": cap["shots"], "reused_pairs": len(carried), "skipped_cells": len(cap["skipped"]),
         "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
     }
+    if lint:
+        stats.update({"lint_total": lint["total"], "lint_new": lint["new"], "lint_errors": lint["by_severity"]["error"]["total"]})
     # Plan mode + PT day for the daily safety net. No selection (no --plan) = everything shot = full.
     run_mode = "selective" if sel.get("mode") == "selective" else "full"
     run_day = sel.get("pt_day") if DAY_RE.match(str(sel.get("pt_day") or "")) else None
@@ -224,6 +282,7 @@ def main():
         "compare": {"path": "compare/", "title": "Apex UI — Default vs Bryce's Settings", "image_format": "webp",
                     "asset_store": "../../assets/"},
         "flow_map": {"path": "flow-map/", **flow_files},
+        **({"lint": {"path": "lint/", "summary": "lint/summary.json"}} if lint else {}),
         "stats": stats,
         "capture": {
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
@@ -251,6 +310,10 @@ def main():
     # What changed since the previous snapshot: heatmaps into site/assets/, snapshots/<sid>/changes/.
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-snapshot-diff.py"), "--site", args.site,
                     "--snapshot", sid], check=True, stdout=subprocess.DEVNULL)
+    # Review digest (digest/: summary, digest.json, contact sheets of what changed). Never blocks publishing.
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "review-digest.py"), snap], stdout=subprocess.DEVNULL)
+    if r.returncode:
+        print(f"publish: review-digest.py exited {r.returncode}; snapshot published without a digest", file=sys.stderr)
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],
                    check=True, stdout=subprocess.DEVNULL)
     print(sid)

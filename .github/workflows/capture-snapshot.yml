@@ -1,0 +1,469 @@
+name: Capture snapshot
+
+# Called by detect-ui-changes.yml (job `capture`, which holds the `capture-ui`
+# concurrency group for this whole workflow, so captures never overlap and a burst
+# queues only its newest). Four stages:
+#
+#   gate     re-reads state/last-capture.json on main and re-runs the detector against it
+#            (#33): skip when a newer deploy is queued or main's state shows no UI change
+#            since this SHA's base; `already` when main already archived this SHA, so a
+#            re-run or a duplicate dispatch only redeploys Pages and closes the issue.
+#            Plans the selective re-capture once (plan.mjs, #25) for all shoot jobs and
+#            splits it into form x screen batches (batches.mjs, #57).
+#   shoot    one job per form x batch (#40, #57): f1-game code runs here, with a read-only
+#            token that is not persisted in .git/config (#37). capture.mjs --plan --screens
+#            shoots the batch; capture.mjs re-shoots skipped cells once with a fresh
+#            browser. Uploads capture-part-<form>-<batch>. A red batch is fixed with
+#            "Re-run failed jobs": the green batches' parts stay, then publish runs.
+#   publish  the only job with a write token; runs archive code only (f1-game is fetched
+#            for `git log`, never executed). Merges the parts (one selection, merge.mjs),
+#            publish.py (idempotent per SHA), push, Pages + CI dispatch, close the issue.
+#   report   when shoot or publish failed: comments the reason on the rolling issue.
+
+on:
+  workflow_call:
+    inputs:
+      sha:
+        type: string
+        required: true
+      force_capture:
+        type: boolean
+        default: false
+
+permissions: {}
+
+env:
+  SHA: ${{ inputs.sha }}
+  CAPTURE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  SHOOT_TIMEOUT: 15
+
+jobs:
+  gate:
+    name: Gate (newer deploy queued? already archived? still a UI change vs main?)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read   # list this workflow's queued runs
+    outputs:
+      skip: ${{ steps.decide.outputs.skip }}
+      already: ${{ steps.decide.outputs.already }}
+      snapshot_id: ${{ steps.decide.outputs.snapshot_id }}
+      last_sha: ${{ steps.decide.outputs.last_sha }}
+      reason: ${{ steps.decide.outputs.reason }}
+      matrix: ${{ steps.batches.outputs.matrix }}
+      parts: ${{ steps.batches.outputs.parts }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Skip if a newer deploy is already queued
+        id: queue
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/detect-ui-changes.mjs --should-capture
+
+      # The detect job's verdict can be stale: a capture that finished while this run
+      # waited in `capture-ui` has moved state/last-capture.json on main (#33).
+      - name: Re-detect against main's state
+        id: redetect
+        if: steps.queue.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DETECT_DEPLOYED_SHA: ${{ inputs.sha }}
+        shell: bash
+        run: node scripts/detect-ui-changes.mjs | tee detect-result.json
+
+      - name: Decide
+        id: decide
+        env:
+          QUEUE_SKIP: ${{ steps.queue.outputs.skip }}
+          QUEUE_REASON: ${{ steps.queue.outputs.reason }}
+          UI_CHANGED: ${{ steps.redetect.outputs.ui_changed }}
+          FORCE: ${{ inputs.force_capture }}
+        run: |
+          last=$(jq -r '.last_captured_sha // ""' state/last-capture.json)
+          sid=$(jq -r '.snapshot_id // ""' state/last-capture.json)
+          skip=false already=false
+          if [ "$QUEUE_SKIP" = true ]; then
+            skip=true reason="$QUEUE_REASON"
+          elif [ "$last" = "$SHA" ] && [ "$FORCE" != true ]; then
+            already=true reason="main already archived ${SHA:0:10} as $sid"
+          elif [ "$UI_CHANGED" != true ] && [ "$FORCE" != true ]; then
+            skip=true reason="no UI change since main's last capture ${last:0:10}"
+          else
+            reason="capturing ${SHA:0:10} (main's last capture ${last:0:10})"
+          fi
+          printf 'skip=%s\nalready=%s\nreason=%s\nsnapshot_id=%s\nlast_sha=%s\n' "$skip" "$already" "$reason" "$sid" "$last" | tee -a "$GITHUB_OUTPUT"
+
+      # Plan the re-capture once (#25), here, so every shoot job uses the same plan (same PT
+      # day, same last_full_pt_day) and they agree on what to reuse. plan.mjs imports f1-game's
+      # tools/ui/menu-screens.mjs, so f1-game code does run here: fine, this job's token is
+      # read-only (contents: read, actions: read).
+      - name: Fetch f1-game at the deployed SHA (read only)
+        id: f1game
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        run: |
+          git init -q f1-game
+          git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
+          for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
+          git -C f1-game checkout -q FETCH_HEAD
+
+      # plan.mjs imports f1-game's tools/ui/menu-screens.mjs, which requires playwright: without
+      # node_modules the plan is empty and batches.mjs fails the gate (run 50467779997). Same
+      # cache as the shoot jobs; no Chromium (nothing is launched here); scripts ignored.
+      - name: Cache f1-game node_modules
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: f1-game/node_modules
+          key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
+
+      - name: Install f1-game dependencies (for plan.mjs's catalog import)
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        working-directory: f1-game
+        run: '[ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund'
+
+      # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json; the
+      # batches step below then warns and falls back to a full plan over the previous
+      # snapshot's screens, so a plan failure never blocks a capture.
+      - name: Plan (selective re-capture)
+        id: plan
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        env:
+          FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
+        run: |
+          extra=()
+          if [ "$FORCE" = true ]; then extra=(--full); fi
+          node scripts/capture/plan.mjs --f1-game f1-game --changed detect-result.json "${extra[@]}" | tee plan.json
+
+      # Form x screen batch (#57): capture.mjs's own selection over main's previous snapshot,
+      # chunked by config/capture.json batch.screens; the race HUD is a batch of its own.
+      - name: Split into shoot batches
+        id: batches
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        shell: bash
+        run: |
+          node scripts/capture/batches.mjs --plan plan.json > batches.json
+          fb=$(jq -r '.fallback // empty' batches.json)
+          if [ -n "$fb" ]; then echo "::warning title=Plan unusable, capturing everything::$fb; batches.mjs rewrote plan.json as a full plan over the previous snapshot's screens"; fi
+          echo "matrix=$(jq -c .matrix batches.json)" >> "$GITHUB_OUTPUT"
+          echo "parts=$(jq -r '.parts | join(",")' batches.json)" >> "$GITHUB_OUTPUT"
+          jq -r '.matrix.include[] | "\(.form)-\(.batch): \(.screens)"' batches.json
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
+        with:
+          name: gate-detect-result
+          path: |
+            detect-result.json
+            plan.json
+            batches.json
+
+  shoot:
+    name: Shoot ${{ matrix.form }} ${{ matrix.batch }}
+    needs: gate
+    if: needs.gate.outputs.skip != 'true' && needs.gate.outputs.already != 'true'
+    runs-on: ubuntu-latest
+    # One batch (<= 12 screens x 2 viewports, or the HUD) plus capture.mjs's one re-shoot.
+    # Keep in step with SHOOT_TIMEOUT.
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      PART: capture-part-${{ matrix.form }}-${{ matrix.batch }}
+      FORM: ${{ matrix.form }}
+      SCREENS: ${{ matrix.screens }}
+    strategy:
+      # Let every batch finish: the failure comment lists all skipped cells, and
+      # "Re-run failed jobs" re-shoots only the red ones.
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.gate.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - name: Check out f1-game at the deployed SHA
+        id: f1game
+        run: |
+          git init -q f1-game
+          git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
+          for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
+          git -C f1-game checkout -q FETCH_HEAD
+          git -C f1-game log -1 --format='%H %s'
+          echo "pw=$(jq -r '.packages["node_modules/playwright"].version // "none"' f1-game/package-lock.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache f1-game node_modules
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: f1-game/node_modules
+          key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
+
+      - name: Cache Playwright's Chromium
+        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ steps.f1game.outputs.pw }}
+
+      - name: Install f1-game dependencies and Chromium
+        id: deps
+        working-directory: f1-game
+        run: |
+          [ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund
+          npx playwright install --with-deps chromium
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: gate-detect-result
+
+      # The gate's plan; reuse is judged over every configured form and the whole catalog
+      # (capture.mjs), so every batch agrees on which screens come from main's previous snapshot.
+      # capture.mjs re-shoots skipped cells once with a fresh browser (--retry-skipped, default
+      # 1); still skipped fails the job, never a partial publish.
+      - name: Capture
+        id: capture
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json
+
+      - name: Record step outcomes for the failure comment
+        if: always()
+        env:
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: mkdir -p "$PART" && printf '%s' "$STEPS_JSON" > "$PART/steps.json"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ${{ env.PART }}
+          path: |
+            ${{ env.PART }}/capture.json
+            ${{ env.PART }}/ui-flow-map.json
+            ${{ env.PART }}/lint.json
+            ${{ env.PART }}/steps.json
+            ${{ env.PART }}/images/
+          if-no-files-found: ignore
+          retention-days: 7
+          # "Re-run failed jobs" uploads the red batch's part again under the same name.
+          overwrite: true
+
+  publish:
+    name: Publish snapshot, redeploy Pages, close the issue
+    needs: [gate, shoot]
+    # Runs after a full capture, or (already archived) to redeploy and close without shooting.
+    if: >-
+      always() && needs.gate.result == 'success' && needs.gate.outputs.skip != 'true' &&
+      (needs.shoot.result == 'success' || (needs.shoot.result == 'skipped' && needs.gate.outputs.already == 'true'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # push the snapshot commit
+      issues: write     # close the rolling issue
+      actions: write    # dispatch deploy-pages, check, test
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.gate.outputs.already != 'true'
+        with:
+          pattern: capture-part-*
+          path: parts
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: needs.gate.outputs.already != 'true'
+        with:
+          name: gate-detect-result
+
+      # Every part the gate planned must be here (a re-run of failed jobs keeps the green
+      # batches' parts from the earlier attempt); together they must shoot the whole selection.
+      - name: Merge the shoot batches
+        id: merge
+        if: needs.gate.outputs.already != 'true'
+        env:
+          PARTS: ${{ needs.gate.outputs.parts }}
+        run: node scripts/capture/merge.mjs --out capture --timeout-minutes "$SHOOT_TIMEOUT" --expect "$PARTS" parts/capture-part-*
+
+      # Archive code only: f1-game is fetched for `git log` (publish.py); nothing from it is
+      # executed in this job. plan.json is the gate's (downloaded above).
+      - name: Fetch f1-game at the deployed SHA (read only)
+        id: f1game
+        if: needs.gate.outputs.already != 'true'
+        run: |
+          git init -q f1-game
+          git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
+          for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
+          git -C f1-game checkout -q FETCH_HEAD
+
+      - name: Install Pillow + numpy (compare-site build)
+        if: needs.gate.outputs.already != 'true'
+        run: pip install --quiet pillow numpy
+
+      # Regenerate instead of rebasing (#39.6): publish.py is deterministic from capture/,
+      # so when main moved, reset to it and publish again; never left mid-rebase. The
+      # write token is passed to `git push` alone, never stored in .git/config (#37).
+      - name: Publish snapshot
+        id: publish
+        if: needs.gate.outputs.already != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
+          GATE_LAST: ${{ needs.gate.outputs.last_sha }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "prev_snapshot_id=$(jq -r '.snapshot_id // ""' state/last-capture.json)" >> "$GITHUB_OUTPUT"
+          # force_capture re-archives an already-captured SHA as <id>-rN (#49).
+          extra=()
+          if [ "$FORCE" = true ]; then extra=(--recapture); fi
+          for i in 1 2 3 4; do
+            if [ "$i" -gt 1 ]; then
+              sleep $((i * 5))
+              git fetch -q origin main && git reset -q --hard origin/main && git clean -fdq site state
+            fi
+            # A late "Re-run failed jobs" must not roll main's state back to an older SHA: when
+            # another capture moved state/last-capture.json since this run's gate, do nothing.
+            # (State at this SHA = our own earlier push: publish.py is idempotent, go on.)
+            cur=$(jq -r '.last_captured_sha // ""' state/last-capture.json)
+            if [ "$cur" != "$GATE_LAST" ] && [ "$cur" != "$SHA" ]; then
+              echo "::warning title=Stale capture not published::main's state moved from ${GATE_LAST:0:10} to ${cur:0:10} since this run's gate; not publishing ${SHA:0:10}"
+              printf 'stale=true\npushed=false\n' >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sid=$(python3 scripts/capture/publish.py capture --f1-game f1-game --plan plan.json "${extra[@]}")
+            echo "snapshot_id=$sid" >> "$GITHUB_OUTPUT"
+            git add site state
+            if git diff --cached --quiet; then
+              echo "main already has snapshot $sid for ${SHA:0:10}; nothing to push"
+              echo "pushed=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            git commit -q -m "Snapshot $sid: in-repo capture of f1-game ${SHA:0:10}" -m "Run: $CAPTURE_RUN_URL"
+            if git -c http.https://github.com/.extraheader="$auth" push -q origin HEAD:main; then
+              echo "pushed=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          exit 1
+
+      - name: Snapshot id
+        id: sid
+        if: steps.publish.outputs.stale != 'true'
+        env:
+          PUBLISHED: ${{ steps.publish.outputs.snapshot_id }}
+          ALREADY: ${{ needs.gate.outputs.snapshot_id }}
+        run: echo "sid=${PUBLISHED:-$ALREADY}" >> "$GITHUB_OUTPUT"
+
+      # A push made with GITHUB_TOKEN starts no push workflows; workflow_dispatch is the
+      # documented exception. Check + Test run on the snapshot commit too (#35).
+      - name: Redeploy Pages
+        id: redeploy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUSHED: ${{ steps.publish.outputs.pushed }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" -f ref=main
+          if [ "$PUSHED" = true ]; then
+            for wf in check.yml test.yml; do
+              gh api -X POST "repos/${{ github.repository }}/actions/workflows/$wf/dispatches" -f ref=main
+            done
+          fi
+
+      # Snapshot link + a few changed-screen thumbnails (site/assets via the Pages URL),
+      # then close.
+      - name: Close the rolling issue with the snapshot link and thumbnails
+        id: close
+        if: steps.publish.outputs.stale != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SID: ${{ steps.sid.outputs.sid }}
+          PREV: ${{ steps.publish.outputs.prev_snapshot_id }}
+        run: |
+          node scripts/detect-ui-changes.mjs --capture-comment "$SID" --prev "$PREV" > comment.md
+          for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
+            gh api "repos/${{ github.repository }}/issues/$n/comments" -F body=@comment.md >/dev/null
+            gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed >/dev/null
+          done
+
+      - name: Comment the failure reason on the rolling issue
+        if: failure() || cancelled()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STEPS_JSON: ${{ toJSON(steps) }}
+        run: |
+          node scripts/detect-ui-changes.mjs --capture-failed --capture-json capture/capture.json > comment.md
+          for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
+            gh api "repos/${{ github.repository }}/issues/$n/comments" -F body=@comment.md >/dev/null
+          done
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Capture"
+            echo "Gate: ${{ needs.gate.outputs.reason }}"
+            echo "Snapshot: \`${{ steps.sid.outputs.sid }}\` (pushed: ${{ steps.publish.outputs.pushed || 'false' }})"
+            echo '~~~json'
+            cat plan.json 2>/dev/null | head -c 4000
+            echo
+            jq '{sha, shots, seconds, parts, skipped}' capture/capture.json 2>/dev/null
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  report:
+    name: Report a failed capture on the rolling issue
+    needs: [gate, shoot]
+    if: >-
+      always() && needs.gate.outputs.skip != 'true' &&
+      (needs.gate.result == 'failure' || needs.shoot.result == 'failure' || needs.shoot.result == 'cancelled')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: capture-part-*
+          path: parts
+
+      - name: Comment the failure reason
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PARTS: ${{ needs.gate.outputs.parts }}
+        run: |
+          mkdir -p parts
+          for p in ${PARTS//,/ }; do mkdir -p "parts/capture-part-$p"; done
+          node scripts/capture/merge.mjs --out capture --allow-partial parts/capture-part-*
+          STEPS_JSON=$(cat capture/steps.json) node scripts/detect-ui-changes.mjs --capture-failed --capture-json capture/capture.json > comment.md
+          cat comment.md >> "$GITHUB_STEP_SUMMARY"
+          for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
+            gh api "repos/${{ github.repository }}/issues/$n/comments" -F body=@comment.md >/dev/null
+          done

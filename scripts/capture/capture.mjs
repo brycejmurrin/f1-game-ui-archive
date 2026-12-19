@@ -13,27 +13,37 @@
 //      the flow-map edges from its screen catalog's open() routes (flow-edges.mjs);
 //   2. runs the gallery for the configured cells (profile x form -> viewport);
 //   3. writes <out>/images/<profile>/<form>/<screen>.png, <out>/ui-flow-map.json (screen
-//      labels/areas for build-compare-site.py) and <out>/capture.json (what ran, what skipped).
+//      labels/areas for build-compare-site.py) and <out>/capture.json (what ran, what skipped);
+//   4. writes <out>/lint.json (per screen x cell UI lint, lint.mjs) unless config lint.enabled is false
+//      or the checkout no longer offers tool_contract.lint (then lint is skipped, the capture is not).
 //
 // Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
+//   --retry-skipped N (default 1): re-shoot skipped cells (and failed HUD runs) up to N passes, each cell alone
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
+//   --no-retry (= --retry-skipped 0; a cell still skipped after the retries fails the capture as partial)
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
 //     reused from the previous snapshot's site/assets/ images, or re-shot when they are missing)
+//     with --screens: shoot only those of the plan's shots (one batch; "hudmock" = the race HUD)
 //   --site DIR (default site/)  --state FILE (default state/last-capture.json): where the previous snapshot is
 //   The race HUD (config "hud", scripts/capture/hud.mjs) runs with screens=all or the pseudo-screen "hudmock".
+//   An empty --screens captures nothing (exit 0, no output); everything is --screens all.
+// Exit codes: 1 error  2 bad arguments (unknown --forms/--profiles, --sha != checkout HEAD)
+//   3 f1-game tool contract changed (flags, exports, manifest keys)  4 no manifest
+//   5 no shots  6 partial capture  7 layout-audit could not run (crash, missing deps, old Node)
 import { spawnSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
 import { loadCatalog, deriveEdges, restrictEdges, checkEdges } from "./flow-edges.mjs";
+import { buildLint, checkLintContract } from "./lint.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 
 export function parseArgs(argv) {
-  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true };
+  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true, retrySkipped: 1 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => { const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : argv[++i]; if (v == null) throw new Error(`${a} needs a value`); return v; };
@@ -41,13 +51,15 @@ export function parseArgs(argv) {
     switch (key) {
       case "f1-game": o.f1Game = path.resolve(val()); break;
       case "out": o.out = path.resolve(val()); break;
-      case "screens": o.screens = val(); break;
+      case "screens": o.screens = val().trim(); break;
       case "plan": o.plan = path.resolve(val()); break;
       case "site": o.site = path.resolve(val()); break;
       case "state": o.state = path.resolve(val()); break;
       case "config": o.config = path.resolve(val()); break;
       case "sha": o.sha = val(); break;
       case "jobs": o.jobs = Number(val()); break;
+      case "retry-skipped": o.retrySkipped = Number(val()); break;
+      case "no-retry": o.retrySkipped = 0; break;
       case "forms": o.forms = val().split(","); break;
       case "profiles": o.profiles = val().split(","); break;
       case "contract-only": o.contractOnly = true; break;
@@ -73,6 +85,51 @@ export function checkContract(f1Game, contract, helpText) {
   return bad;
 }
 
+/** A spawnSync result that did not exit 0: the command, how it ended and the tail of its output. */
+export function runFailure(label, r, tail = 20) {
+  if (!r.error && r.status === 0) return null;
+  const how = r.error ? `failed to start: ${r.error.message}` : r.signal ? `killed by ${r.signal}` : `exited ${r.status}`;
+  const out = `${r.stderr || ""}\n${r.stdout || ""}`.trim().split("\n").slice(-tail).join("\n  ");
+  return `${label} ${how}\n  ${out || "(no output)"}`;
+}
+
+/** Keys the archive reads from layout-audit's gallery manifest (config tool_contract.manifest_keys /
+ *  manifest_cell_keys). Returns problems; a renamed key is a contract change, not N skipped cells. */
+export function checkManifest(manifest, contract = {}) {
+  const bad = [];
+  for (const k of contract.manifest_keys || []) if (!(k in (manifest || {}))) bad.push(`layout-audit manifest no longer has ${k}`);
+  const missing = new Set();
+  for (const c of manifest?.cells || []) for (const k of contract.manifest_cell_keys || []) if (!(k in c)) missing.add(k);
+  for (const k of missing) bad.push(`layout-audit manifest cells no longer have ${k}`);
+  return bad;
+}
+
+/** Config cells for --forms/--profiles. Throws (exit 2) when a filter matches nothing, so a typo
+ *  never reaches layout-audit as an empty --viewports= (which it reads as "its defaults"). */
+export function selectCells(cfgCells, { forms, profiles } = {}) {
+  const cells = cfgCells.filter((c) => (!forms || forms.includes(c.form)) && (!profiles || profiles.includes(c.profile)));
+  if (!cells.length) {
+    const e = new Error(`no cells match --forms ${forms?.join(",") ?? "(any)"} / --profiles ${profiles?.join(",") ?? "(any)"}; `
+      + `config has ${cfgCells.map((c) => `${c.profile}/${c.form}`).join(", ")}`);
+    e.exitCode = 2;
+    throw e;
+  }
+  return cells;
+}
+
+/** Pinned page environment handed to hook.mjs (also used by hud.mjs), from config "determinism". */
+export function hookConfig(det = {}, { f1Game, commitTime } = {}) {
+  return {
+    f1Game,
+    fixedTimeMs: det.fixed_time === "commit" ? commitTime ?? null : (typeof det.fixed_time === "number" ? det.fixed_time : null),
+    seed: det.seed ?? null,
+    reducedMotion: !!det.reduced_motion,
+    freezeAnimations: !!det.freeze_animations,
+    timezoneId: det.timezone_id || null,
+    locale: det.locale || null,
+  };
+}
+
 /** "screens: a, b, c" line of `layout-audit --list`. */
 export function parseScreenList(listText) {
   const line = listText.split("\n").find((l) => l.startsWith("screens:"));
@@ -91,8 +148,10 @@ export function areaFor(id) {
   return "Mode Flows";
 }
 
-/** Map layout-audit gallery manifest cells to archive slots. */
-export function normalise(manifest, cells) {
+/** Map layout-audit gallery manifest cells to archive slots. With `screens`, every
+ *  (screen, cell) pair the manifest does not mention is a skip ("not in manifest"), so
+ *  shots + skipped always covers screens x cells. */
+export function normalise(manifest, cells, screens = null) {
   const byVp = new Map(cells.map((c) => [c.viewport, c]));
   const shots = [], skipped = [];
   for (const c of manifest.cells || []) {
@@ -101,7 +160,53 @@ export function normalise(manifest, cells) {
     if (c.shot && !c.skipped) shots.push({ screen: c.screen, profile: slot.profile, form: slot.form, src: c.shot });
     else skipped.push({ screen: c.screen, profile: slot.profile, form: slot.form, reason: String(c.skipped || "no shot") });
   }
+  if (screens) {
+    const seen = new Set([...shots, ...skipped].map((x) => `${x.screen}\0${x.profile}\0${x.form}`));
+    for (const screen of screens) for (const c of cells) {
+      if (!seen.has(`${screen}\0${c.profile}\0${c.form}`)) skipped.push({ screen, profile: c.profile, form: c.form, reason: "not in manifest" });
+    }
+  }
   return { shots, skipped };
+}
+
+/** Second pass for skipped cells (bounded retry): one layout-audit run per viewport with only
+ *  that viewport's skipped screens, so each cell is shot alone on an otherwise idle runner. */
+export function retryPlan(skipped, cells) {
+  const vpOf = new Map(cells.map((c) => [`${c.profile}\0${c.form}`, c.viewport]));
+  const by = new Map();
+  for (const s of skipped) {
+    const vp = vpOf.get(`${s.profile}\0${s.form}`);
+    if (!vp) continue;
+    if (!by.has(vp)) by.set(vp, []);
+    if (!by.get(vp).includes(s.screen)) by.get(vp).push(s.screen);
+  }
+  return [...by].map(([viewport, screens]) => ({ viewport, screens }));
+}
+
+/** Fold a retry pass into the first pass: a retried cell that shot replaces its skip; one still
+ *  skipped keeps the retry's reason (and its first one). Returns shots, skipped and a per-cell record. */
+export function mergeRetry(first, retry) {
+  const key = (x) => `${x.screen}\0${x.profile}\0${x.form}`;
+  const got = new Map(retry.shots.map((s) => [key(s), s]));
+  const again = new Map(retry.skipped.map((s) => [key(s), s]));
+  const record = [], skipped = [], shots = [...first.shots];
+  for (const s of first.skipped) {
+    const k = key(s), shot = got.get(k);
+    if (shot) {
+      shots.push(shot);
+      record.push({ screen: s.screen, profile: s.profile, form: s.form, first: s.reason, outcome: "shot" });
+    } else {
+      const r = again.get(k)?.reason || "not retried";
+      skipped.push({ ...s, reason: r, first_reason: s.reason });
+      record.push({ screen: s.screen, profile: s.profile, form: s.form, first: s.reason, outcome: `skipped: ${r}` });
+    }
+  }
+  return { shots, skipped, retried: record };
+}
+
+/** GitHub runner image (ImageOS/ImageVersion), so a pixel diff across runs can be traced to it. */
+export function runnerImage(env = process.env) {
+  return env.ImageOS || env.ImageVersion ? { os: env.ImageOS || null, version: env.ImageVersion || null } : null;
 }
 
 // ---- selective re-capture (#5 §5) -------------------------------------------------------
@@ -205,8 +310,22 @@ async function main() {
     process.exit(o.help ? 0 : 2);
   }
   const cfg = JSON.parse(fs.readFileSync(o.config, "utf8"));
+  const head = git(o.f1Game, "rev-parse", "HEAD");
+  if (o.sha && head && !head.startsWith(o.sha.toLowerCase())) {
+    console.error(`--sha ${o.sha} but the f1-game checkout is at ${head}: refusing to label one commit with another`);
+    process.exit(2);
+  }
+  if (o.screens === "") { console.error("--screens is empty: nothing to capture (use --screens all for everything)"); return; }
+  const cells = selectCells(cfg.cells, o);
   const audit = path.join(o.f1Game, "tools/ui/layout-audit.mjs");
+  const engines = () => { try { return JSON.parse(fs.readFileSync(path.join(o.f1Game, "package.json"), "utf8")).engines?.node; } catch { return null; } };
+  const cannotRun = (msg) => {
+    console.error(`layout-audit could not run (not a contract change):\n  ${msg}\n  node ${process.version}; f1-game engines.node ${engines() ?? "?"}`);
+    process.exit(7);
+  };
   const help = spawnSync(process.execPath, [audit, "--help"], { cwd: o.f1Game, encoding: "utf8" });
+  const helpFail = runFailure(`node ${path.relative(o.f1Game, audit)} --help`, help);
+  if (helpFail && fs.existsSync(audit)) cannotRun(helpFail);
   const bad = checkContract(o.f1Game, cfg.tool_contract || {}, (help.stdout || "") + (help.stderr || ""));
   const hudRuns = cfg.hud ? planHud(cfg.hud, { profiles: o.profiles, forms: o.forms }) : [];
   if (cfg.hud) bad.push(...checkHudContract(o.f1Game, cfg.hud, hudRuns, checkContract));
@@ -225,11 +344,17 @@ async function main() {
   if (o.contractOnly) return;
   if (!o.out) throw new Error("--out is required");
 
-  const sha = o.sha || git(o.f1Game, "rev-parse", "HEAD");
+  const sha = o.sha || head;
   const commitTime = Number(git(o.f1Game, "log", "-1", "--format=%ct")) * 1000 || null;
-  const cells = cfg.cells.filter((c) => (!o.forms || o.forms.includes(c.form)) && (!o.profiles || o.profiles.includes(c.profile)));
   const list = spawnSync(process.execPath, [audit, "--list"], { cwd: o.f1Game, encoding: "utf8" });
+  const listFail = runFailure(`node ${path.relative(o.f1Game, audit)} --list`, list);
+  if (listFail) cannotRun(listFail);
   const catalog = parseScreenList(list.stdout || "");
+  if (!catalog.length) cannotRun(`--list printed no "screens:" line, so the catalog is unknown:\n  ${(list.stdout || "").trim().split("\n").slice(-20).join("\n  ")}`);
+  // --plan with --screens: one shoot batch of capture-snapshot.yml. The selection is judged over
+  // the whole catalog, as in every other batch, then only this batch's screens are shot.
+  const batch = o.plan && o.screens ? new Set(o.screens.split(",")) : null;
+  if (batch) o.screens = null;
   let want = !o.screens || o.screens === "all" ? (cfg.screens === "all" ? catalog : cfg.screens) : o.screens.split(",");
   let wantHud = !!cfg.hud && (!o.screens || o.screens === "all" ? cfg.screens === "all" : want.includes(HUD));
   want = want.filter((s) => s !== HUD);
@@ -241,13 +366,15 @@ async function main() {
   let selection = null, screens = universe;
   const hudIds = wantHud ? hudScreenIds(cfg.hud) : [];
   if (o.plan) {
-    if (o.screens) throw new Error("--plan and --screens are exclusive");
     let planDoc = null;
     try { planDoc = JSON.parse(fs.readFileSync(o.plan, "utf8")); } catch (e) { console.error(`unreadable plan ${o.plan} (${e.message}): full capture`); }
     const prev = previousSnapshot(o.site || path.join(ROOT, "site"), o.state || path.join(ROOT, "state/last-capture.json"));
-    const sel = selectScreens({ catalog: universe, plan: planDoc, prev, forms: pairForms(cells) });
+    // Reuse is judged over every configured form, not just --forms: publish.py carries a reused
+    // screen's pairs in all forms, and the per-form jobs of capture-snapshot.yml (#40) must all
+    // reach the same decision so their parts merge into one consistent selection.
+    const sel = selectScreens({ catalog: universe, plan: planDoc, prev, forms: pairForms(cfg.cells) });
     // The race HUD is one hud-mock run for every set x cam: reused as a whole, or shot as a whole.
-    const hudSel = wantHud ? selectHud({ hud: cfg.hud, plan: planDoc, prev, forms: pairForms(hudRuns.flatMap((r) => r.cells)) }) : null;
+    const hudSel = wantHud ? selectHud({ hud: cfg.hud, plan: planDoc, prev, forms: pairForms(planHud(cfg.hud, {}).flatMap((r) => r.cells)) }) : null;
     if (hudSel && hudSel.reuse.length) wantHud = false;
     const reuse = [...sel.reuse, ...(hudSel ? hudSel.reuse : [])];
     const fallback = { ...sel.fallback, ...(hudSel ? hudSel.fallback : {}) };
@@ -261,19 +388,16 @@ async function main() {
     console.error(`plan: ${mode} (${sel.why || "selective"}); shoot ${sel.shoot.length}${wantHud ? " + race HUD" : ""}, reuse ${reuse.length}` +
       (selection.reuse_from ? ` from ${selection.reuse_from}` : "") + (fb.length ? `; re-shoot for lack of previous images: ${fb.map(([k]) => k).join(", ")}` : ""));
     screens = sel.shoot;
+    if (batch) { screens = screens.filter((s) => batch.has(s)); if (!batch.has(HUD)) wantHud = false; }
   }
 
   const raw = path.join(o.out, "raw");
   fs.mkdirSync(raw, { recursive: true });
-  const det = cfg.determinism || {};
-  const hookCfg = {
-    f1Game: o.f1Game,
-    fixedTimeMs: det.fixed_time === "commit" ? commitTime : (typeof det.fixed_time === "number" ? det.fixed_time : null),
-    seed: det.seed ?? null,
-    reducedMotion: !!det.reduced_motion,
-    freezeAnimations: !!det.freeze_animations,
-    extraViewports: cfg.extra_viewports || [],
-  };
+  const hookCfg = { ...hookConfig(cfg.determinism, { f1Game: o.f1Game, commitTime }), extraViewports: cfg.extra_viewports || [] };
+  const lintCfg = cfg.lint || {};
+  const lintBad = o.hook && lintCfg.enabled !== false ? checkLintContract(o.f1Game, cfg.tool_contract?.lint || {}) : ["lint disabled"];
+  if (lintBad.length) console.error(`lint off: ${lintBad.join("; ")}`);
+  hookCfg.lint = !lintBad.length;
   const env = { ...process.env };
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
@@ -282,22 +406,75 @@ async function main() {
     // Without the hook, archive-only viewports do not exist in the catalog.
     const extra = new Set((cfg.extra_viewports || []).map((v) => v.name));
     cells.splice(0, cells.length, ...cells.filter((c) => !extra.has(c.viewport)));
+    if (!cells.length && screens.length) throw Object.assign(new Error("--no-hook leaves no cells (all selected cells are archive-only viewports)"), { exitCode: 2 });
   }
   const t0 = Date.now();
-  const code = !screens.length ? 0 : await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
-    `--viewports=${cells.map((c) => c.viewport).join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${raw}`], env);
-  const seconds = Math.round((Date.now() - t0) / 1000);
+  const gallery = (list, vps, dir) => runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${list.join(",")}`,
+    `--viewports=${vps.join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${dir}`], env);
+  let code = !screens.length ? 0 : await gallery(screens, cells.map((c) => c.viewport), raw);
   const mpath = path.join(raw, "manifest.json");
   if (!screens.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
   if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
   const manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
-  const { shots, skipped } = normalise(manifest, cells);
+  const badManifest = screens.length ? checkManifest(manifest, cfg.tool_contract) : [];
+  if (badManifest.length) { console.error(`f1-game tool contract changed:\n  - ${badManifest.join("\n  - ")}`); process.exit(3); }
+  let { shots, skipped } = normalise(manifest, cells, screens);
+  // Bounded retry: a cell skipped in the parallel sweep is shot again alone (one layout-audit per
+  // viewport, --jobs=1, fresh browser). On a loaded runner a click or a SwiftShader-heavy screen
+  // (photostudiocircuit) can outrun f1-game's timeouts while the other worker renders; the screen
+  // itself is fine. --retry-skipped N passes (default 1; --no-retry = 0), each over the cells still
+  // skipped; retried[] has one record per cell per pass. A cell still skipped fails the capture.
+  let retried = [], retrySeconds = 0;
+  const firstSkips = skipped.length;
+  for (let pass = 1; pass <= o.retrySkipped && skipped.length; pass++) {
+    const plan = retryPlan(skipped, cells);
+    if (!plan.length) break;
+    console.error(`retry ${pass}: re-shooting ${skipped.length} skipped cell(s) alone, one viewport at a time: `
+      + plan.map((p) => `${p.viewport} [${p.screens.join(",")}]`).join("; "));
+    const t1 = Date.now();
+    const rshots = [], rskipped = [];
+    for (const [i, p] of plan.entries()) {
+      const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
+      fs.mkdirSync(rdir, { recursive: true });
+      const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
+        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], env);
+      const rcells = cells.filter((c) => c.viewport === p.viewport);
+      const rpath = path.join(rdir, "manifest.json");
+      const rman = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] };
+      const r = normalise(rman, rcells, p.screens);
+      if (rcode !== 0 && !r.skipped.length && !r.shots.length) console.error(`retry layout-audit exited ${rcode} without cells`);
+      rshots.push(...r.shots.map((x) => ({ ...x, src: path.join(rdir, x.src) })));
+      rskipped.push(...r.skipped);
+    }
+    // First-pass shots are relative to raw/; retry shots are absolute (path.resolve below takes both).
+    const merged = mergeRetry({ shots, skipped }, { shots: rshots, skipped: rskipped });
+    ({ shots, skipped } = merged);
+    retried.push(...merged.retried.map((r) => ({ pass, ...r })));
+    retrySeconds += Math.round((Date.now() - t1) / 1000);
+    console.error(`retry ${pass}: ${merged.retried.filter((r) => r.outcome === "shot").length}/${merged.retried.length} cell(s) shot in ${retrySeconds}s`
+      + (skipped.length ? `; still skipped: ${skipped.map((s) => `${s.screen} ${s.profile}/${s.form} (${s.reason})`).join(", ")}` : ""));
+  }
   for (const s of shots) {
     const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
     fs.mkdirSync(path.dirname(dst), { recursive: true });
-    fs.copyFileSync(path.join(raw, s.src), dst);
+    fs.copyFileSync(path.resolve(raw, s.src), dst);
   }
-  const hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? hookCfg : null }) : null;
+  // layout-audit exits non-zero when it skipped a cell. When the retries shot every first-pass skip,
+  // that exit does not count against the run (judged on the skip list, not on retried[]'s shape).
+  const auditFailed = code !== 0 && !(firstSkips > 0 && !skipped.length);
+  const seconds = Math.round((Date.now() - t0) / 1000) - retrySeconds;
+  const hudRetried = [];
+  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? { ...hookCfg, lint: false } : null }) : null;
+  for (let n = 1; hud && n <= o.retrySkipped; n++) {
+    const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
+    if (!bad.length) break;
+    console.error(`hud retry ${n}: re-running ${bad.map((r) => r.profile).join(", ")}`);
+    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? { ...hookCfg, lint: false } : null });
+    const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
+    hud = { ...hud, shots: [...hud.shots.filter(other), ...r.shots], skipped: [...hud.skipped.filter(other), ...r.skipped],
+      errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
+    hudRetried.push({ pass: n, profiles: [...redo], exits: r.exits });
+  }
   if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
@@ -312,22 +489,31 @@ async function main() {
   const summary = {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
     started_at: startedAt.toISOString(), selection,
-    shots: shots.length, skipped, unstable: cfg.unstable || {}, layout_audit_exit: code, seconds,
+    shots: shots.length, skipped, retried, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
+    // publish.py refuses a non-zero layout_audit_exit: a first pass whose every skip the retry shot counts as 0.
+    layout_audit_exit: auditFailed ? code : 0, layout_audit_first_exit: code, seconds,
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
-    determinism: o.hook ? hookCfg && { ...hookCfg, f1Game: undefined } : null,
+    determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
   };
+  if (hookCfg.lint) {
+    const readRaw = (rel) => { try { return JSON.parse(fs.readFileSync(path.join(raw, rel), "utf8")); } catch { return null; } };
+    const lint = buildLint({ manifest, cells, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
+    fs.writeFileSync(path.join(o.out, "lint.json"), JSON.stringify(lint));
+    summary.lint = { ...lint.counts, cells: lint.cells.length, cells_without_lint: lint.cells_without_lint };
+    console.error(`lint: ${lint.counts.error} error, ${lint.counts.warn} warn, ${lint.counts.info} info over ${lint.cells.length} cells`);
+  } else summary.lint = { off: lintBad };
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
   if (!shots.length && screens.length) process.exit(5);
   // A partial gallery is not a snapshot: fail so the workflow neither publishes it, advances
   // state/last-capture.json nor closes the issue (the next run retries the whole SHA).
   const hudExit = hud ? Object.values(hud.exits).find((c) => c !== 0) ?? 0 : 0;
-  if (code !== 0 || hudExit !== 0 || skipped.length) {
+  if (auditFailed || hudExit !== 0 || skipped.length) {
     console.error(`partial capture (layout-audit exit ${code}, hud-mock exit ${hudExit}, ${skipped.length} cell(s) skipped): not publishing`);
     process.exit(6);
   }
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  main().catch((e) => { console.error(e.stack || String(e)); process.exit(1); });
+  main().catch((e) => { console.error(e.exitCode ? e.message : e.stack || String(e)); process.exit(e.exitCode || 1); });
 }
