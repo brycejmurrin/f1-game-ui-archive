@@ -22,7 +22,9 @@
 //      (readiness.mjs, config readiness: no spinner, fonts, images, network idle, the
 //      screen's own f1-game signal, stable non-blank frames for 3D screens), or the cell is
 //      skipped as "not ready after Ns" rather than shot mid-load. While a screen is open, its recipe's own
-//      Playwright timeouts get the screen's readiness `open_timeout_ms` floor (withTimeoutFloor). What was done, or a screen
+//      Playwright timeouts get the screen's readiness `open_timeout_ms` floor (withTimeoutFloor), a pick f1-game
+//      dropped while the recipe waits is made again (readiness `repick`, withRepick), and a recipe call that still
+//      times out prints the screen's `open_why` page state. What was done, or a screen
 //      still loading at the deadline, is recorded per cell in <gallery>/state/<cell>.json; every
 //      change is undone at the next screen start, so a screen shot alone matches a full run;
 //   5. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
@@ -262,6 +264,33 @@ export function callLogNote(method, target, e, tail = 8) {
   return `archive hook: ${method}(${what}) timed out\n  ${[lines[0], ...lines.slice(1).slice(-tail)].join("\n  ")}`;
 }
 
+/** Run `wait` (the recipe's waitForFunction) while watching for a dropped pick (readiness `repick`): when the page
+ *  expression `fell_back` holds on two polls in a row, `select` is set to `value` again (page.selectOption, the
+ *  player's own control), at most `tries` times. photostudiocircuit: f1-game gives the SUBJECT pick 20 s to build and
+ *  draw the circuit (js/ui/experience.js photoSubject); past that it reopens the studio on the garage (source
+ *  "home") and the recipe's wait for "home-track" could never hold (run 50526332090). A second pick finds the
+ *  downloads, bundles and (once its build finished) the world already there. Resolves/rejects as `wait` does;
+ *  the picks made are on page.__archiveRepicks. */
+export async function withRepick(wait, evaluate, page, r, { log = console.error, sleep = (ms) => new Promise((res) => setTimeout(res, ms)) } = {}) {
+  let done = false, seen = 0;
+  page.__archiveRepicks = 0;
+  const run = Promise.resolve().then(wait).finally(() => { done = true; });
+  const watch = (async () => {
+    while (!done && page.__archiveRepicks < (r.tries ?? 3)) {
+      await sleep(r.poll_ms ?? 1000);
+      if (done) return;
+      const fell = await evaluate(`(() => { try { return !!(${r.fell_back}); } catch (e) { return false; } })()`).catch(() => false);
+      seen = fell === true ? seen + 1 : 0;
+      if (seen < 2 || done) continue;
+      seen = 0;
+      page.__archiveRepicks++;
+      log(`archive hook: ${page.__archiveScreen} pick fell back; ${r.select} = ${r.value} again (${page.__archiveRepicks}/${r.tries ?? 3})`);
+      await page.selectOption(r.select, r.value, { timeout: r.select_timeout_ms ?? 30000 }).catch((e) => log(`  re-pick failed: ${String(e?.message || e).split("\n")[0]}`));
+    }
+  })();
+  try { return await run; } finally { done = true; await watch.catch(() => {}); }
+}
+
 /** Per-screen reseed + screenshot settle (+ one retry of a cancelled race start), on one Page. Idempotent. */
 export function patchPage(c, page) {
   if (!page || page.__archivePatched) return page;
@@ -323,8 +352,17 @@ export function patchPage(c, page) {
       // the open screen's recipe timeouts get the screen's floor (readiness open_timeout_ms; retry pass scaled)
       const floor = c.readiness && page.__archiveScreen ? readinessFor(c.readiness, page.__archiveScreen, c.waitScale ?? 1).open_timeout_ms : 0;
       a = withTimeoutFloor(m, a, floor);
-      try { return await orig(...a); } catch (e) {
-        if (/Timeout \d+ms exceeded/.test(String(e?.message))) console.error(callLogNote(m, a[0], e));
+      const spec = c.readiness && page.__archiveScreen ? readinessFor(c.readiness, page.__archiveScreen, c.waitScale ?? 1) : null;
+      try {
+        // readiness `repick` (photostudiocircuit): while the recipe waits, a pick that f1-game dropped is made again
+        if (m === "waitForFunction" && spec?.repick) return await withRepick(() => orig(...a), evaluate, page, spec.repick);
+        return await orig(...a);
+      } catch (e) {
+        if (/Timeout \d+ms exceeded/.test(String(e?.message))) {
+          console.error(callLogNote(m, a[0], e));
+          // what the page was doing when the recipe gave up (readiness open_why, e.g. the studio's source)
+          if (spec?.open_why) console.error(`  ${page.__archiveScreen} page state: ${await evaluate(`(() => { try { return String(${spec.open_why}); } catch (e) { return "open_why threw: " + e.message; } })()`).catch((x) => "unavailable: " + String(x?.message || x).split("\n")[0])}`);
+        }
         throw e;
       }
     };

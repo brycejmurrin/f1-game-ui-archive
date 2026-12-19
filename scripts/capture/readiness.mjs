@@ -67,6 +67,11 @@
 //              WebGL canvas on CI SwiftShader ("page.screenshot: Timeout 12000ms exceeded" on
 //              cameratuner, lightingtuner, photocontrols, flybyeditor in run 50491581768; 0.4-5.5 s
 //              locally). A shot that still fails is a failed check (the wait goes on to max_ms), not a throw.
+//   repick:    (hook.mjs withRepick) { fell_back: JS expression, select, value, tries, poll_ms }: while the screen's
+//              recipe waits (waitForFunction), a pick f1-game dropped is made again through the same control.
+//              photostudiocircuit: f1-game gives SUBJECT circuit 20 s, then reopens the studio on the garage.
+//   open_why:  (hook.mjs) optional JS expression printed with a timed-out recipe call's log: the
+//              page state the recipe was waiting on (e.g. Photo Studio's source and the menu prep).
 //   ready_why: optional JS expression giving a short in-page diagnosis, appended to the skip
 //              reason when the `ready` signal never held (e.g. the garage's prebuild state).
 // The time each condition first held, and the total ready time from open(), are recorded per
@@ -210,7 +215,7 @@ export async function revealScene({ frames = 3, cap_ms = 6000, freeze = false, p
 }
 
 const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null, ready_why: null, reveal_every_ms: 1000, shot_timeout_ms: 60000,
-  freeze_scene: false, present_timeout_ms: 45000, ready_selector: null, open_timeout_ms: 0,
+  freeze_scene: false, present_timeout_ms: 45000, ready_selector: null, open_timeout_ms: 0, open_why: null, repick: null,
   network: true, stable: false, stable_gap_ms: 400, stable_max_pct: 0.1, blank_max_pct: 60,
   scene: false, reveal_scene: false, reveal_frames: 3, scene_grid: 24, scene_min_points: 12, scene_black_max_pct: 80, scene_min_luma: 12 };
 
