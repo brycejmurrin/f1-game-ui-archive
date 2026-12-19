@@ -11,6 +11,8 @@ on:
       - "scripts/review_pages.py"
       - "scripts/build-flow-map.py"
       - "scripts/snapshot_order.py"
+      - "scripts/prune_snapshots.py"
+      - "config/retention.json"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
@@ -37,20 +39,29 @@ jobs:
           persist-credentials: false
       - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
       # Pages publishes at most 1 GB. On the runner's checkout only (git keeps
-      # every snapshot): store each image once by content hash under
-      # site/assets/, keep the newest 40 snapshots (fewer if needed to fit
-      # 900 MiB), then rebuild the index for the snapshots that remain.
-      - name: Pack images by content hash and cap retained snapshots
+      # every snapshot): keep the newest config/retention.json keep_snapshots
+      # snapshots and the images they use (#21), store each image once by
+      # content hash under site/assets/ (40 / 900 MiB stay as a backstop),
+      # then rebuild the index for the snapshots that remain.
+      - name: Apply retention, pack images by content hash
         run: |
           set -euo pipefail
+          python3 scripts/prune_snapshots.py --site site --apply | tee prune-report.json
           python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900 | tee pack-report.json
           python3 scripts/build-archive-index.py
           {
             echo "### Pages artifact"
             echo '~~~json'
+            cat prune-report.json
             cat pack-report.json
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+      # Size guard (#21): measure the packed site as the tar upload-pages-artifact
+      # builds. Warns above 700 MiB; above 950 MiB it fails here, before upload.
+      - name: Storage guard
+        run: |
+          set -euo pipefail
+          python3 scripts/storage_report.py site --warn-mib 700 --fail-mib 950 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
