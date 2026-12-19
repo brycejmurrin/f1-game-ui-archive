@@ -189,3 +189,9 @@ test("the gate installs f1-game's node_modules before plan.mjs imports menu-scre
   assert.match(gate, /path: f1-game\/node_modules\n\s+key: f1-node-\$\{\{ hashFiles\('f1-game\/package-lock\.json'\) \}\}/, "same cache as shoot");
   assert.doesNotMatch(gate, /playwright install/, "no browser in the gate");
 });
+
+test("shoot jobs pass the matrix's HUD profile to capture.mjs (HUD split, #77)", () => {
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/capture-snapshot.yml"), "utf8");
+  assert.match(wf, /PROFILES: \$\{\{ matrix\.profiles \|\| '' \}\}/);
+  assert.match(wf, /capture\.mjs [^\n]*--plan plan\.json \$\{PROFILES:\+--profiles "\$PROFILES"\}/);
+});

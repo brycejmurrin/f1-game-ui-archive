@@ -81,8 +81,10 @@ jobs:
     runs-on: ubuntu-latest
     # Measured 2026-12-19: each capture run is 241s on a fast runner and up to 624s on a busy
     # one (gallery incl. lint probe 58-112s; HUD mock 180-508s, mostly its desktop boot;
-    # building lint.json <1s). Two runs + setup reach ~22 min when slow: 30 leaves headroom.
-    timeout-minutes: 30
+    # building lint.json <1s). Since #93 (in-race HUD) and the readiness waits, one run took
+    # 966s on a busy runner (run 50494317709: hudmanual 50-180s per cell, HUD mock 461s), so
+    # two runs + setup reach ~33 min when slow: 45 leaves headroom.
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
