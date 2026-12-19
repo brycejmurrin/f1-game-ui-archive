@@ -339,6 +339,7 @@ SUPPRESSED_LABELS = {
     "contrast_large_text": "contrast results that pass the 3:1 large-text minimum at their rendered size",
     "contrast_disabled": "low-contrast labels on disabled controls (exempt in WCAG 1.4.3)",
     "clipped_text_fits": "clipped boxes whose text glyphs all fit (only empty box space is cut)",
+    "clipped_subpixel": "clipped boxes over by at most 1 px on every side (line-box rounding)",
 }
 
 CSS = """

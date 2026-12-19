@@ -610,3 +610,15 @@ test("#117 lint rules: disabled text is exempt from contrast; clipped ink check 
   assert.deepEqual(findings.map((f) => `${f.rule}:${f.el}:${f.sev}`), ["clipped:#hud-sectors:error"]);
   assert.deepEqual(suppressed, { clipped_text_fits: 1 });
 });
+
+test("clipped by at most 1 px on every side is counted, not listed; 2 px or more stays (#117 #hud-energy-n)", () => {
+  const { findings, suppressed } = lintCell({ probe: { clipped: [
+    // Live raw facts (hud mock, Bryce 852x393): 1 px over top and bottom, inside left/right.
+    { el: "#hud-energy-n", by: "#hud-energy", past: { top: 1, bottom: 1, left: -51, right: -11 }, text: "4.0 MJ" },
+    { el: "#two", by: "#box", past: { top: 0, bottom: 2, left: 0, right: 0 }, text: "TWO" },
+    { el: "#hud-sectors", by: "body.desktop.in-race", past: { top: 0, bottom: 0, left: 0, right: 50 }, text: "S1--S2--S3--" },
+    { el: "#nopast", by: "#box", text: "NO PAST" },
+  ] } });
+  assert.deepEqual(findings.map((f) => f.el), ["#two", "#hud-sectors", "#nopast"], "unknown overflow is kept");
+  assert.deepEqual(suppressed, { clipped_subpixel: 1 });
+});

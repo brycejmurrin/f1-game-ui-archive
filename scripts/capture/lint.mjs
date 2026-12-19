@@ -372,6 +372,10 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
     const side = Object.entries(p).filter(([, v]) => v > 1).map(([k, v]) => `${k} ${v}px`).join(", ");
     // Text or a control cut off is a defect; clipped artwork with no text (svg paths, car art) usually is not.
     const deco = !norm(f.text) && !/^(button|a|input|select|label)\b/.test(f.el) ? "info" : undefined;
+    // A clip of at most 1 px on every side is a line box rounding past its container, not visible
+    // clipping (#117 #hud-energy-n: a 17 px line box in a 15 px bar, 1 px over top and bottom; the
+    // glyph-box check cannot clear it because a Range reports the font's full line height).
+    if (Object.keys(p).length && Object.values(p).every((v) => Number(v) <= 1)) { skip("clipped_subpixel"); continue; }
     if (inkFits(boxes, f)) { skip("clipped_text_fits"); continue; }
     add("clipped", f, `past ${f.by}${side ? ` (${side})` : ""}${deco ? " (no text: decoration?)" : ""}`, undefined, deco);
   }
