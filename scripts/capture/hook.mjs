@@ -236,7 +236,7 @@ export function patchPage(c, page) {
       // In-race HUD screens (hud.mjs, config hud.in_race): fixed pose, one real race frame, lit check,
       // before readiness, so its waits and frame checks see the rendered race.
       const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, c.raceHud) : null;
-      const shoot = () => rawShot({ scale: "css", animations: "disabled", caret: "hide" });
+      const shoot = (timeout) => rawShot({ scale: "css", animations: "disabled", caret: "hide", ...(timeout ? { timeout } : {}) });
       const st = await prepareShot(evaluate, a[0].root, c.shotState,
         { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1 });
       if (rh) st.race_hud = rh;

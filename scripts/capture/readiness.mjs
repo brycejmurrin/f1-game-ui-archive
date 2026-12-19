@@ -28,6 +28,21 @@
 //              check the hook shows #game and paints `reveal_frames` frames with headless off, then
 //              turns headless back on so that frame holds still (revealScene); the between-cell reset
 //              hides #game again (hook.mjs undoShotState, __archiveShotUndo.scene).
+//              A reveal_scene screen whose `ready` signal is only stamped by a DRAWN frame (the garage:
+//              GaragePrebuild firstFrame) is also painted while that signal is false, at most every
+//              `reveal_every_ms`: headless, the game never draws, so the signal never comes (#74
+//              garage "not ready ... (ready signal)" in random cells, run 50490410050).
+//              The scene is painted once before the first stability check, and again only after a
+//              check that found it black / not drawn (at most every `reveal_every_ms`): repainting
+//              before EVERY check left a frame still landing during the two shots on a slow CI host
+//              (flybyeditor "frame not settled (0.75%)", run 50491581768), so it never settled.
+//   shots:     the stability shots get `shot_timeout_ms` (default 60 s; layout-audit gives its own
+//              shot 300 s). Playwright's 12 s page default was too short for a frame with a visible
+//              WebGL canvas on CI SwiftShader ("page.screenshot: Timeout 12000ms exceeded" on
+//              cameratuner, lightingtuner, photocontrols, flybyeditor in run 50491581768; 0.4-5.5 s
+//              locally). A shot that still fails is a failed check (the wait goes on to max_ms), not a throw.
+//   ready_why: optional JS expression giving a short in-page diagnosis, appended to the skip
+//              reason when the `ready` signal never held (e.g. the garage's prebuild state).
 // The time each condition first held, and the total ready time from open(), are recorded per
 // cell (capture.json `ready`). A screen not ready by `max_ms` is not shot: the hook throws, so
 // layout-audit skips the cell with "not ready after Ns (...)". capture.mjs's retry pass runs it
@@ -61,7 +76,7 @@ export function networkTracker() {
 }
 
 /** In-page facts for one readiness poll. Self-contained (runs in the page). */
-export function readyFacts({ root: rootSel, ready = null, scene = 0 }) {
+export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null }) {
   const root = (rootSel && document.querySelector(rootSel)) || document.body;
   const shown = (el) => {
     const r = el.getBoundingClientRect();
@@ -85,6 +100,10 @@ export function readyFacts({ root: rootSel, ready = null, scene = 0 }) {
   if (ready) {
     try { custom = !!(0, eval)(ready); } catch (e) { custom = "error: " + String(e && e.message || e).slice(0, 80); }
   }
+  let readyWhy = null;
+  if (why && custom !== true) {
+    try { readyWhy = String((0, eval)(why)).slice(0, 160); } catch (e) { readyWhy = "error: " + String(e && e.message || e).slice(0, 80); }
+  }
   // 3D scene sample points: grid points (CSS px) whose topmost element is a canvas
   let scenePts = null;
   if (scene > 0) {
@@ -103,7 +122,7 @@ export function readyFacts({ root: rootSel, ready = null, scene = 0 }) {
     fonts: !document.fonts || document.fonts.status === "loaded",
     inflight: net ? net.inflight : 0,
     idleMs: net ? Math.round(performance.now() - net.last) : 1e9,
-    custom,
+    custom, readyWhy,
   };
 }
 
@@ -129,7 +148,7 @@ export async function revealScene({ frames = 3, cap_ms = 6000 } = {}) {
   return { revealed: true, frames: n, ms: Math.round(performance.now() - t0), was: u.scene.vis || "" };
 }
 
-const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null,
+const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null, ready_why: null, reveal_every_ms: 1000, shot_timeout_ms: 60000,
   network: true, stable: false, stable_gap_ms: 400, stable_max_pct: 0.1, blank_max_pct: 60,
   scene: false, reveal_scene: false, reveal_frames: 3, scene_grid: 24, scene_min_points: 12, scene_black_max_pct: 80, scene_min_luma: 12 };
 
@@ -166,7 +185,7 @@ export function describeNotReady(conds, facts, stable) {
   if (!conds.fonts) out.push("fonts");
   if (!conds.images) out.push(`images: ${facts.images.slice(0, 2).join(", ")}`);
   if (!conds.network) out.push(`network: ${facts.inflight} in flight`);
-  if (!conds.ready) out.push(`ready signal${typeof facts.custom === "string" ? " " + facts.custom : ""}`);
+  if (!conds.ready) out.push(`ready signal${typeof facts.custom === "string" ? " " + facts.custom : ""}${facts.readyWhy ? ": " + facts.readyWhy : ""}`);
   if (!conds.min) out.push("min time");
   if (stable && !stable.ok) out.push(stable.why);
   return out.join("; ");
@@ -241,9 +260,14 @@ export function judgeScene(scene, spec) {
 /** Two shots `gap` ms apart: settled and drawn? `shoot()` returns a PNG Buffer. scenePts: the
  *  3D scene's sample points (readyFacts), judged on the second frame when given. */
 export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), scenePts = null) {
-  const a = decodePng(await shoot());
-  await sleep(spec.stable_gap_ms);
-  const b = decodePng(await shoot());
+  let a, b;
+  try {
+    a = decodePng(await shoot(spec.shot_timeout_ms));
+    await sleep(spec.stable_gap_ms);
+    b = decodePng(await shoot(spec.shot_timeout_ms));
+  } catch (e) {
+    return { ok: false, why: `screenshot failed: ${String(e && e.message || e).split("\n")[0].slice(0, 100)}`, shotError: true, changedPct: null, blackPct: null };
+  }
   const s = frameStats(a, b);
   const sc = scenePts ? judgeScene(sceneStats(b, scenePts), spec) : null;
   const ok = s.changedPct <= spec.stable_max_pct && s.blackPct <= spec.blank_max_pct && (!sc || sc.ok);
@@ -259,9 +283,10 @@ export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) =
 export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const t0 = now(), base = openAt ?? t0, deadline = t0 + spec.max_ms;
   const first = {};
-  const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0 })})`;
-  let facts = null, conds = null, stable = null, reveal = null;
+  const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0, why: spec.ready_why })})`;
+  let facts = null, conds = null, stable = null, reveal = null, paintedAt = -Infinity;
   const paint = async () => {
+    paintedAt = now();
     try { reveal = await evaluate(`(${revealScene})(${JSON.stringify({ frames: spec.reveal_frames })})`); }
     catch (e) { reveal = { revealed: false, why: String(e && e.message || e).split("\n")[0].slice(0, 120) }; }
   };
@@ -270,9 +295,19 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
     const t = now();
     conds = conditions(facts, spec, t - base);
     for (const [k, v] of Object.entries(conds)) if (v && first[k] == null) first[k] = t - base;
+    // a frame-stamped ready signal (the garage's firstFrame) needs a drawn frame: paint, then poll again
+    if (spec.reveal_scene && spec.ready && !conds.ready && t - paintedAt >= spec.reveal_every_ms && t < deadline) {
+      await paint();
+      continue;
+    }
     if (Object.values(conds).every(Boolean)) {
       if (!spec.stable && !spec.scene) break;
-      if (spec.reveal_scene) { await paint(); facts = await evaluate(src); }   // scene points with #game shown
+      // paint before the first check, then only after a check that found the scene black / not
+      // drawn: a repaint before every check can land mid-check and never settle (see header)
+      const undrawn = stable && !stable.ok && !stable.shotError && !/not settled/.test(stable.why);
+      if (spec.reveal_scene && (!reveal || (undrawn && t - paintedAt >= spec.reveal_every_ms))) {
+        await paint(); facts = await evaluate(src);   // scene points with #game shown
+      }
       stable = await checkStable(shoot, spec.stable ? spec : { ...spec, stable_max_pct: 100, blank_max_pct: 100 }, sleep, spec.scene ? facts.scenePts : null);
       if (stable.ok) { first.stable ??= now() - base; break; }
     }
