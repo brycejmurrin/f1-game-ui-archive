@@ -122,7 +122,9 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), "t1");
   const meta = JSON.parse(fs.readFileSync(path.join(out, "meta.json"), "utf8"));
-  const snapKeys = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "site/snapshots/2026-12-18-b6020dde34/meta.json"), "utf8")));
+  // Retention keeps only the newest snapshot(s) on main: compare against whichever real one is there.
+  const realSnap = fs.readdirSync(path.join(ROOT, "site/snapshots")).filter((d) => fs.existsSync(path.join(ROOT, "site/snapshots", d, "meta.json"))).sort().pop();
+  const snapKeys = Object.keys(JSON.parse(fs.readFileSync(path.join(ROOT, "site/snapshots", realSnap, "meta.json"), "utf8")));
   for (const k of snapKeys) assert.ok(k in meta, `candidate meta.json lacks snapshot key ${k}`);
   assert.deepEqual(Object.keys(meta.candidate).slice(0, 4), ["ref", "sha", "dirty", "base_snapshot"]);
   assert.equal(meta.candidate.base_snapshot, "2026-12-18-b6020dde34");
