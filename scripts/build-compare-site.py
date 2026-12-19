@@ -21,7 +21,9 @@ Archive maintenance (no Pillow/numpy needed):
       Moves every snapshot's compare/web/** into SITE/assets/<sha256>.<ext> (stored
       once), rewrites compare/index.html to point there, keeps only the newest N
       snapshots (then drops more, oldest first, until SITE fits in MB), and deletes
-      assets no kept snapshot references. Idempotent; edits SITE in place.
+      assets no kept snapshot references, and re-renders each kept snapshot's compare
+      and flow-map pages with the current templates (data kept as is), so template
+      fixes reach old snapshots. Idempotent; edits SITE in place.
       deploy-pages.yml runs it on the runner's checkout before upload, so git keeps
       every snapshot and the Pages artifact stays under the 1 GB limit.
 
@@ -211,6 +213,7 @@ def build(args):
             imgs[name] = encode_webp(fit(im, args.max_dim), args.quality)
             imgs[name + "Thumb"] = encode_webp(thumb(im, args.thumb_dim), args.thumb_quality)
         e["_imgs"] = imgs
+        e["bytes"] = {k: len(b) for k, b in imgs.items()}  # #21 storage report tracks the cost of full-res frames
         e["sources"] = {p: os.path.relpath(found[p][vp][s], args.gallery) for p in PROFILES}
         return e
 
@@ -278,7 +281,7 @@ def build(args):
         "build": fmap.get("build"), "backend": fmap.get("backend"),
         "bryceSettings": fmap.get("bryceSettings", {}),
         "draft": bool(args.draft),
-        "threshold": args.threshold, "maxDim": args.max_dim, "quality": args.quality,
+        "threshold": args.threshold, "maxDim": args.max_dim, "thumbDim": args.thumb_dim, "quality": args.quality,
         "areas": AREAS, "viewports": VPS, "viewportDesc": VP_DESC,
         "summary": summary,
     }
@@ -308,7 +311,34 @@ def public_entry(e, linked):
     return out
 
 
-def render(meta_doc, pairs, singles, linked, only_vp=None):
+def snapshot_info(meta):
+    """The compare page's view of a snapshot's meta.json (identity, commit link, sibling pages)."""
+    fm = meta.get("flow_map") or {}
+    sha = meta.get("sha") or ""
+    return {
+        "id": meta.get("snapshot_id") or meta.get("_dir"),
+        "sha": sha, "shortSha": meta.get("short_sha") or sha[:10],
+        "repo": meta.get("source_repo") or "brycejmurrin/f1-game",
+        "subject": meta.get("commit_subject") or "",
+        "commitDatePT": meta.get("commit_date_pt") or "",
+        "dateLabel": meta.get("date_label") or "",
+        "flowMap": fm.get("html"),
+    }
+
+
+def crumbs_html(snap):
+    """Static nav row for a compare page that lives at site/snapshots/<id>/compare/."""
+    if not snap:
+        return ""
+    esc = lambda t: str(t).replace("&", "&amp;").replace("<", "&lt;").replace('"', "&quot;")
+    links = ['<a href="../../../">← Archive</a>', '<a href="../../../latest/">Latest</a>']
+    if snap.get("flowMap"):
+        links.append(f'<a href="../{esc(snap["flowMap"])}">Flow map</a>')
+    return "".join(links)
+
+
+def render(meta_doc, pairs, singles, linked, only_vp=None, snapshot=None):
+    """snapshot: snapshot_info(meta.json) when the page is part of the archive (adds nav, title, SHA, triage key)."""
     if only_vp:
         pairs = [p for p in pairs if p["viewport"] == only_vp]
         singles = [p for p in singles if p["viewport"] == only_vp]
@@ -318,11 +348,26 @@ def render(meta_doc, pairs, singles, linked, only_vp=None):
     data["linked"] = linked
     data["pairs"] = [public_entry(e, linked) for e in pairs]
     data["singles"] = [public_entry(e, linked) for e in singles]
-    html = TEMPLATE.replace("/*__DATA__*/null", safe_json(data))
-    title = meta_doc["title"] + (f" — {VP_LABEL[only_vp]}" if only_vp else "") + (" (draft)" if meta_doc["draft"] else "")
+    return render_data(data, snapshot)
+
+
+def render_data(data, snapshot=None):
+    """HTML for a compare page from its DATA dict (pairs already public). Also used to re-render
+    an existing page with the current template (--pack-site), so fixes reach old snapshots."""
+    data = dict(data)
+    snapshot = snapshot or data.get("snapshot")
+    if snapshot:
+        data["snapshot"] = snapshot
+    only_vp = data.get("onlyViewport")
+    title = data["title"] + (f" — {VP_LABEL[only_vp]}" if only_vp else "")
+    if snapshot:
+        title += " — " + " · ".join(x for x in (snapshot.get("shortSha"), snapshot.get("dateLabel")) if x)
+    title += " (draft)" if data.get("draft") else ""
+    html = TEMPLATE.replace('<nav class="crumbs" id="crumbs" aria-label="Archive"></nav>',
+                            f'<nav class="crumbs" id="crumbs" aria-label="Archive"{"" if snapshot else " hidden"}>{crumbs_html(snapshot)}</nav>')
     html = html.replace("<\\/script>", "</" + "script>")  # EMIT_CLOSE: always emit closing tags unescaped
-    html = html.replace("__TITLE__", title.replace("<", "&lt;"))
-    return html
+    html = html.replace("__TITLE__", title.replace("&", "&amp;").replace("<", "&lt;"))
+    return html.replace("/*__DATA__*/null", safe_json(data))  # last, so no template edit can touch the data
 
 
 # ---- content-addressed image store + snapshot retention ----------------------
@@ -392,6 +437,53 @@ def pack_snapshot(site, sid):
     return len(mapping)
 
 
+DATA_RE = re.compile(r'(<script id="apex-data" type="application/json">)(.*?)(</script>)', re.S)
+
+
+def _flow_map_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_flow_map", os.path.join(os.path.dirname(os.path.abspath(__file__)), "build-flow-map.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def retemplate_snapshot(site, sid, flow_mod=None):
+    """Re-render a snapshot's compare page (and flow-map page) with the current templates and its
+    meta.json identity. The page's data (pairs, metrics, image paths) is kept exactly; only the
+    template around it changes. Returns the number of pages rewritten."""
+    snap_dir = os.path.join(site, "snapshots", sid)
+    try:
+        with open(os.path.join(snap_dir, "meta.json")) as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return 0
+    meta.setdefault("_dir", sid)
+    n = 0
+    idx = os.path.join(snap_dir, "compare", "index.html")
+    if os.path.isfile(idx):
+        with open(idx, encoding="utf-8") as f:
+            m = DATA_RE.search(f.read())
+        if m:
+            html = render_data(json.loads(m.group(2)), snapshot_info(meta))
+            with open(idx + ".tmp", "w", encoding="utf-8") as f:
+                f.write(html)
+            os.replace(idx + ".tmp", idx)
+            n += 1
+    fm = os.path.join(snap_dir, "flow-map")
+    paths = {ext: os.path.join(fm, f"ui-flow-map.{ext}") for ext in ("html", "json", "svg")}
+    if flow_mod and all(os.path.isfile(p) for p in paths.values()):
+        with open(paths["json"], encoding="utf-8") as f:
+            fdata = json.load(f)
+        with open(paths["svg"], encoding="utf-8") as f:
+            svg = f.read()
+        with open(paths["html"] + ".tmp", "w", encoding="utf-8") as f:
+            f.write(flow_mod.render_html(fdata, svg, nav=True))
+        os.replace(paths["html"] + ".tmp", paths["html"])
+        n += 1
+    return n
+
+
 def gc_assets(site, kept):
     store = os.path.join(site, "assets")
     if not os.path.isdir(store):
@@ -418,6 +510,8 @@ def pack_site(site, keep, budget_mb):
     for sid in pruned:
         shutil.rmtree(os.path.join(site, "snapshots", sid))
     moved = sum(pack_snapshot(site, sid) for sid in kept)
+    flow_mod = _flow_map_module()
+    retemplated = sum(retemplate_snapshot(site, sid, flow_mod) for sid in kept)
     gc = gc_assets(site, kept)
     budget = budget_mb * 1048576
     while tree_size(site)[1] > budget and len(kept) > 1:
@@ -430,7 +524,7 @@ def pack_site(site, keep, budget_mb):
     return {
         "site": site, "keep": keep, "budgetMiB": budget_mb,
         "snapshotsKept": kept, "snapshotsPruned": pruned,
-        "imageRefsPacked": moved, "uniqueAssets": n_assets, "assetsCollected": gc,
+        "imageRefsPacked": moved, "pagesRetemplated": retemplated, "uniqueAssets": n_assets, "assetsCollected": gc,
         "filesBefore": files_before, "filesAfter": files_after,
         "bytesBefore": bytes_before, "bytesAfter": bytes_after,
         "MiBBefore": round(bytes_before / 1048576, 2), "MiBAfter": round(bytes_after / 1048576, 2),
@@ -445,9 +539,10 @@ def main():
     ap.add_argument("--out", default=None, help="output .html (self-contained) or directory base name")
     ap.add_argument("--manifest", default=None, help="manifest json path")
     ap.add_argument("--linked-dir", default=None, help="directory for linked index.html (default <gallery>/linked)")
-    ap.add_argument("--max-dim", type=int, default=1280)
+    ap.add_argument("--max-dim", type=int, default=2560,
+                    help="longest edge of full frames (default 2560: the native @3x phone captures, 2556 px, are kept as is)")
     ap.add_argument("--quality", type=int, default=78)
-    ap.add_argument("--thumb-dim", type=int, default=220)
+    ap.add_argument("--thumb-dim", type=int, default=360, help="thumbnail longest edge (shown at 120 CSS px: 360 = @3x)")
     ap.add_argument("--thumb-quality", type=int, default=60)
     ap.add_argument("--threshold", type=int, default=30)
     ap.add_argument("--jobs", type=int, default=os.cpu_count() or 4)
@@ -535,7 +630,7 @@ TEMPLATE = r"""<!doctype html>
 <meta name="color-scheme" content="dark light">
 <title>__TITLE__</title>
 <script>
-(function(){try{var t=localStorage.getItem("apexCompareTheme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();
+(function(){try{var t=localStorage.getItem("apexArchiveTheme")||localStorage.getItem("apexCompareTheme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();
 <\/script>
 <style>
 :root{color-scheme:dark light;
@@ -560,6 +655,9 @@ select{min-height:44px;border:1px solid var(--line);background:var(--panel2);bor
 header.top{padding:12px 14px 6px;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
 header.top h1{font-size:clamp(1.05rem,2.4vw,1.45rem);margin:0;flex:1 1 auto}
 .sub{color:var(--muted);font-size:.85rem;width:100%}
+.sub a{color:inherit}
+.crumbs{display:flex;flex-wrap:wrap;gap:6px;width:100%}.crumbs[hidden]{display:none}
+.crumbs a{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:10px;background:var(--panel2);color:var(--text);text-decoration:none;border:1px solid var(--line);font-size:.9rem}
 .summary{display:flex;flex-wrap:wrap;gap:6px;width:100%}
 .chip{font-size:.8rem;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--panel)}
 .chip b{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -580,12 +678,13 @@ main{padding:10px 14px 24px;max-width:1800px;margin:0 auto}
 .stagewrap{display:flex;justify-content:center}
 .stage{position:relative;z-index:0;isolation:isolate;background:var(--stage);border-radius:12px;overflow:hidden;border:1px solid var(--line);
  width:min(100%, calc(var(--ar,0.4613) * var(--maxh,78dvh)));aspect-ratio:var(--ar,0.4613);--maxh:78dvh;
- touch-action:pan-y;user-select:none;-webkit-user-select:none}
-.stage.slide{touch-action:none;cursor:ew-resize}
+ touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.stage.slide{cursor:ew-resize}
 .stage img.lay,.stage canvas.diff{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;pointer-events:none}
 .stage .clipB{position:absolute;inset:0;clip-path:inset(0 0 0 var(--split,50%));-webkit-clip-path:inset(0 0 0 var(--split,50%))}
 .stage img.lay,.stage .handle{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
-.stage.slide,.stage.slide *{touch-action:none}
+/* Vertical page pan and pinch-zoom stay with the browser; a horizontal drag moves the wipe (see the touch handler). */
+.stage *{touch-action:pan-y pinch-zoom}
 .stage canvas.diff{z-index:4;opacity:0;transition:opacity .15s}
 .stage.diffon canvas.diff{opacity:1}
 .divider{position:absolute;top:0;bottom:0;left:var(--split,50%);width:2px;margin-left:-1px;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.45);z-index:6;display:none;pointer-events:none}
@@ -607,7 +706,7 @@ body.mode-sbs .sbs{display:flex}
 @media (max-width:700px) and (orientation:portrait){body.mode-sbs .sbs{flex-direction:column}}
 .modebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 4px}
 .modebar .grp{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.modebar[hidden],.grp[hidden]{display:none}
+.modebar[hidden],.grp[hidden],.stagewrap[hidden]{display:none}
 input[type=range]{-webkit-appearance:none;appearance:none;height:44px;background:transparent;flex:1 1 180px;min-width:140px;max-width:520px;margin:0}
 input[type=range]::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:var(--line)}
 input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:30px;height:30px;border-radius:50%;background:var(--ember);margin-top:-12px;border:3px solid #fff}
@@ -646,6 +745,7 @@ details.other summary{min-height:44px;display:flex;align-items:center;cursor:poi
 </head>
 <body class="mode-slide">
 <header class="top">
+  <nav class="crumbs" id="crumbs" aria-label="Archive"></nav>
   <h1 id="ttl">Apex UI — Default vs Bryce's Settings</h1>
   <button id="themeBtn" type="button" aria-label="Toggle light/dark theme" title="Theme (T)">◐ Theme</button>
   <div class="sub" id="sub"></div>
@@ -719,7 +819,13 @@ var VPL = {portrait:"Portrait",landscape:"Landscape",desktop:"Desktop"};
 var pairs = DATA.pairs || [], singles = DATA.singles || [];
 var byId = {}; pairs.forEach(function(p,i){p._i=i; byId[p.id]=p;});
 var state = {vp:"all", area:"all", sort:"play", mode:"slide", diff:false, cur:null, split:50, fade:50, flipB:false, auto:false};
-var LS_T = "apexCompareTriage:" + (DATA.build||"") ;
+var SNAP = DATA.snapshot || null;
+/* QA marks are per snapshot: pair ids repeat across snapshots, and many snapshots share a build number (or none). */
+var LS_T = "apexCompareTriage:" + ((SNAP && SNAP.id) || DATA.build || "");
+(function(){ try{  /* one-time copy of marks saved under the old build key */
+  if(!SNAP || !SNAP.id || DATA.build==null || localStorage.getItem(LS_T)!=null) return;
+  var old=localStorage.getItem("apexCompareTriage:"+DATA.build); if(old) localStorage.setItem(LS_T, old);
+}catch(e){} })();
 
 function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
 function toast(msg){var t=$("toast");t.textContent=msg;t.classList.add("show");clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove("show");},1800);}
@@ -738,14 +844,24 @@ function animIn(el){
 
 /* ---------- theme ---------- */
 function curTheme(){var t=document.documentElement.getAttribute("data-theme");if(t)return t;return (window.matchMedia&&matchMedia("(prefers-color-scheme: light)").matches)?"light":"dark";}
-function toggleTheme(){var n=curTheme()==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",n);store("apexCompareTheme",n);}
+function toggleTheme(){var n=curTheme()==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",n);store("apexArchiveTheme",n);}
 $("themeBtn").addEventListener("click",toggleTheme);
 
 /* ---------- header ---------- */
 (function(){
   var s = DATA.summary||{};
   if(DATA.draft){var d=document.createElement("span");d.className="draft";d.textContent="DRAFT";$("ttl").appendChild(document.createTextNode(" "));$("ttl").appendChild(d);}
-  $("sub").textContent = "Build " + (DATA.build||"?") + " · " + (DATA.backend||"") + " · generated " + (DATA.generatedAtPT||"") + (DATA.onlyViewport? " · " + VPL[DATA.onlyViewport] + " only":"");
+  var sub=$("sub"), bits=[];
+  if(DATA.build!=null && (!SNAP || String(DATA.build)!==SNAP.shortSha)) bits.push("Build " + DATA.build);
+  if(SNAP && SNAP.sha){
+    sub.appendChild(document.createTextNode((bits.length? bits.join(" · ")+" · ":"") + "f1-game "));
+    var a=document.createElement("a"); a.href="https://github.com/"+(SNAP.repo||"brycejmurrin/f1-game")+"/commit/"+SNAP.sha; a.className="mono";
+    a.textContent=SNAP.shortSha+" ↗"; a.title=SNAP.subject||SNAP.sha; a.target="_blank"; a.rel="noopener"; sub.appendChild(a);
+    bits=[]; if(SNAP.commitDatePT) bits.push("committed " + SNAP.commitDatePT);
+  } else if(!bits.length) bits.push("Build ?");
+  bits.push(DATA.backend||""); bits.push("generated " + (DATA.generatedAtPT||""));
+  if(DATA.onlyViewport) bits.push(VPL[DATA.onlyViewport] + " only");
+  sub.appendChild(document.createTextNode((sub.childNodes.length? " · ":"") + bits.filter(Boolean).join(" · ")));
   var bs = DATA.bryceSettings||{}; var bsTxt = Object.keys(bs).map(function(k){return k+"="+bs[k];}).join(", ");
   var chips = [
     ["Matched pairs", s.pairs], ["Changed", s.changedPairs], ["Identical", s.identicalPairs],
@@ -763,11 +879,14 @@ $("themeBtn").addEventListener("click",toggleTheme);
 /* ---------- filters ---------- */
 function pill(parent, label, val, attr, pressed){var b=document.createElement("button");b.type="button";b.textContent=label;b.setAttribute(attr,val);b.setAttribute("aria-pressed",pressed?"true":"false");parent.appendChild(b);return b;}
 (function(){
+  /* A pill only for values some pair has: a 0-pair pill would only lead to "No pairs match". */
+  var has=function(f){return pairs.some(f);};
   var v=$("vpPills"); pill(v,"All","all","data-vp",true);
-  VPS.forEach(function(x){ if(!DATA.onlyViewport || DATA.onlyViewport===x) pill(v,VPL[x],x,"data-vp",false); });
+  VPS.forEach(function(x){ if((!DATA.onlyViewport || DATA.onlyViewport===x) && has(function(p){return p.viewport===x;})) pill(v,VPL[x],x,"data-vp",false); });
   var a=$("areaPills"); pill(a,"All areas","all","data-area",true);
-  (DATA.areas||[]).forEach(function(x){pill(a,x,x,"data-area",false);});
-  pill(a,"Bryce-shaped","__shaped","data-area",false).classList.add("shapedPill");
+  (DATA.areas||[]).forEach(function(x){ if(has(function(p){return p.area===x;})) pill(a,x,x,"data-area",false);});
+  pairs.forEach(function(p){ if(p.area && (DATA.areas||[]).indexOf(p.area)<0 && !a.querySelector('[data-area="'+CSS.escape(p.area)+'"]')) pill(a,p.area,p.area,"data-area",false); });
+  if(has(function(p){return p.bryceShaped;})) pill(a,"Bryce-shaped","__shaped","data-area",false).classList.add("shapedPill");
   var snaps=$("slideSnaps"); [0,25,50,75,100].forEach(function(n){var b=document.createElement("button");b.type="button";b.textContent=n+"%";b.setAttribute("data-snap",n);snaps.appendChild(b);});
 })();
 function syncPressed(parent, attr, val){[].forEach.call(parent.querySelectorAll("button"),function(b){b.setAttribute("aria-pressed", b.getAttribute(attr)===val?"true":"false");});}
@@ -785,10 +904,17 @@ function filtered(){
 }
 
 /* ---------- diff lens (client canvas) ---------- */
-var diffCache = {};
+/* Small LRU: each entry is a full-size canvas, and WebKit caps total canvas memory per page (#29). */
+var DIFF_KEEP = 3, diffCache = {}, diffOrder = [];
+function freeCanvas(c){ if(c){ c.width = 0; c.height = 0; } }  /* WebKit frees the backing store at once */
+function touchDiff(id){
+  var i=diffOrder.indexOf(id); if(i>=0) diffOrder.splice(i,1); diffOrder.push(id);
+  while(diffOrder.length>DIFF_KEEP){ var old=diffOrder.shift(), pr=diffCache[old]; delete diffCache[old]; if(pr) pr.then(freeCanvas); }
+}
+window.__apexCompare = {diffCacheSize: function(){ return diffOrder.length; }, diffKeep: DIFF_KEEP};
 function loadImg(src){return new Promise(function(res,rej){var i=new Image();i.onload=function(){res(i);};i.onerror=rej;i.src=src;});}
 function computeDiff(p){
-  if(diffCache[p.id]) return diffCache[p.id];
+  if(diffCache[p.id]){ touchDiff(p.id); return diffCache[p.id]; }
   diffCache[p.id] = Promise.all([loadImg(p.img["default"]), loadImg(p.img["bryce"])]).then(function(ims){
     var a=ims[0], b=ims[1]; var w=a.naturalWidth, h=a.naturalHeight;
     var ca=document.createElement("canvas"); ca.width=w; ca.height=h; var xa=ca.getContext("2d",{willReadFrequently:true}); xa.drawImage(a,0,0,w,h);
@@ -801,8 +927,10 @@ function computeDiff(p){
       else{var g=(0.299*A[i]+0.587*A[i+1]+0.114*A[i+2])*0.45+18;O[i]=O[i+1]=O[i+2]=g;O[i+3]=255;}
     }
     xa.putImageData(out,0,0);
+    freeCanvas(cb);
     return ca;
-  }).catch(function(e){ delete diffCache[p.id]; return null; });
+  }).catch(function(e){ if(diffCache[p.id]){ delete diffCache[p.id]; var i=diffOrder.indexOf(p.id); if(i>=0) diffOrder.splice(i,1); } return null; });
+  touchDiff(p.id);
   return diffCache[p.id];
 }
 function paintCanvas(dst, src){
@@ -814,11 +942,13 @@ function updateDiff(){
   $("stage").classList.toggle("diffon", state.diff && !!p);
   $("sbs").classList.toggle("diffon", state.diff && !!p);
   $("diffBtn").setAttribute("aria-pressed", state.diff?"true":"false");
-  if(!state.diff || !p) return;
+  if(!state.diff || !p){ ["diffCv","sbsDiffA","sbsDiffB"].forEach(function(k){freeCanvas($(k));}); return; }
   computeDiff(p).then(function(c){
     if(state.cur!==p.id) return;
     if(!c){toast("Diff lens unavailable for this pair");return;}
-    paintCanvas($("diffCv"),c); paintCanvas($("sbsDiffA"),c); paintCanvas($("sbsDiffB"),c);
+    /* Paint only the canvases this mode shows; the others hold no pixels. */
+    if(state.mode==="sbs"){ freeCanvas($("diffCv")); paintCanvas($("sbsDiffA"),c); paintCanvas($("sbsDiffB"),c); }
+    else { freeCanvas($("sbsDiffA")); freeCanvas($("sbsDiffB")); paintCanvas($("diffCv"),c); }
   });
 }
 
@@ -853,7 +983,9 @@ function setMode(m){
 }
 function renderPair(p){
   var head=$("pairhead");
-  if(!p){ head.innerHTML=""; $("imgA").removeAttribute("src"); $("imgB").removeAttribute("src"); return; }
+  document.querySelector(".stagewrap").hidden = !p;
+  if(!p){ head.innerHTML=""; ["imgA","imgB","sbsA","sbsB"].forEach(function(k){$(k).removeAttribute("src");});
+    ["diffCv","sbsDiffA","sbsDiffB"].forEach(function(k){freeCanvas($(k));}); return; }
   var sz = p.size? p.size[0]+"×"+p.size[1] : "";
   var ar = p.size? (p.size[0]/p.size[1]) : 0.4613;
   $("stage").style.setProperty("--ar", ar.toFixed(4));
@@ -887,6 +1019,17 @@ function renderStrip(list){
   list.forEach(function(p){var o=document.createElement("option");o.value=p.id;o.textContent=p.label+" — "+(VPL[p.viewport]||p.viewport)+" ("+fmtPct(p.pctChanged)+")";sel.appendChild(o);});
   if(state.cur) sel.value=state.cur;
 }
+/* Mark the current thumb and scroll the strip (only the strip, never the page) so it is in view. */
+function markStrip(){
+  var strip=$("strip"), t=null;
+  [].forEach.call(strip.querySelectorAll('[aria-current="true"]'),function(b){b.removeAttribute("aria-current");});
+  if(state.cur){ t=strip.querySelector('[data-id="'+CSS.escape(state.cur)+'"]'); if(t) t.setAttribute("aria-current","true"); }
+  var sel=$("screenSel"); if(state.cur && sel.value!==state.cur) sel.value=state.cur;
+  if(!t) return;
+  var sr=strip.getBoundingClientRect(), tr=t.getBoundingClientRect();
+  if(tr.left>=sr.left && tr.right<=sr.right) return;  /* already fully visible: leave the strip where the user put it */
+  strip.scrollLeft += (tr.left - sr.left) - (sr.width - tr.width)/2;
+}
 function refresh(keepCur){
   var list=filtered();
   var ids=list.map(function(p){return p.id;});
@@ -894,6 +1037,7 @@ function refresh(keepCur){
   $("empty").hidden = list.length>0;
   renderStrip(list);
   renderPair(state.cur?byId[state.cur]:null);
+  markStrip();
   var idx=ids.indexOf(state.cur);
   $("pos").textContent = list.length? (idx+1)+" / "+list.length : "0 / 0";
   writeHash();
@@ -907,10 +1051,10 @@ function go(delta){
 function select(id){
   if(!byId[id]) return;
   state.cur=id; state.flipB=false; applyLayers();
-  var list=filtered(); renderStrip(list); renderPair(byId[id]);
+  var list=filtered(); renderPair(byId[id]);
   var idx=list.map(function(p){return p.id;}).indexOf(id);
   $("pos").textContent=(idx+1)+" / "+list.length;
-  var t=$("strip").querySelector('[data-id="'+CSS.escape(id)+'"]'); if(t&&t.scrollIntoView) t.scrollIntoView({block:"nearest",inline:"nearest"});
+  markStrip();  /* the strip is not rebuilt here, and only the strip scrolls, never the page (#27) */
   writeHash();
 }
 
@@ -925,9 +1069,10 @@ document.addEventListener("visibilitychange", function(){ if(document.hidden) st
 (function(){
   var stage=$("stage"), active=null;
   function pos(e){var r=stage.getBoundingClientRect(); if(!r.width) return; setSplit((e.clientX-r.left)/r.width*100);}
+  /* Mouse and pen: pointer capture. Touch has its own direction-locked handler below. */
+  stage.addEventListener("click", function(){ if(state.mode==="flip") flip(); });
   stage.addEventListener("pointerdown", function(e){
-    if(state.mode==="flip"){ flip(); return; }
-    if(state.mode!=="slide") return;
+    if(e.pointerType==="touch" || state.mode!=="slide") return;
     if(e.button!=null && e.button!==0 && e.pointerType==="mouse") return;
     active=e.pointerId;
     try{stage.setPointerCapture(e.pointerId);}catch(err){}
@@ -936,11 +1081,26 @@ document.addEventListener("visibilitychange", function(){ if(document.hidden) st
   stage.addEventListener("pointermove", function(e){ if(active===null||e.pointerId!==active) return; pos(e); e.preventDefault(); });
   function end(e){ if(active===null||e.pointerId!==active) return; active=null; try{stage.releasePointerCapture(e.pointerId);}catch(err){} }
   stage.addEventListener("pointerup", end); stage.addEventListener("pointercancel", end); stage.addEventListener("lostpointercapture", function(){active=null;});
-  /* Touch fallback for browsers that cancel pointer streams mid-drag (e.g. iOS Safari
-     when it starts treating the gesture as a scroll). Non-passive so we can stop it. */
-  function tpos(e){ if(state.mode!=="slide"||!e.touches||!e.touches.length) return; pos(e.touches[0]); if(e.cancelable) e.preventDefault(); }
-  stage.addEventListener("touchstart", tpos, {passive:false});
-  stage.addEventListener("touchmove", tpos, {passive:false});
+  /* Touch (#28): the browser keeps vertical pan and pinch (touch-action: pan-y pinch-zoom).
+     A drag is taken for the wipe only once it is clearly horizontal; a still tap moves the
+     divider on touchend. Non-passive so a horizontal drag can stop the browser. */
+  var t0=null;
+  stage.addEventListener("touchstart", function(e){
+    if(state.mode!=="slide" || e.touches.length!==1){ t0=null; return; }
+    t0={x:e.touches[0].clientX, y:e.touches[0].clientY, lock:null};
+  }, {passive:true});
+  stage.addEventListener("touchmove", function(e){
+    if(!t0) return;
+    if(e.touches.length!==1){ t0=null; return; }  /* second finger: a pinch, leave it to the browser */
+    var tc=e.touches[0], dx=tc.clientX-t0.x, dy=tc.clientY-t0.y;
+    if(!t0.lock){ if(Math.abs(dx)>8 && Math.abs(dx)>Math.abs(dy)) t0.lock="x"; else if(Math.abs(dy)>8) t0.lock="y"; }
+    if(t0.lock==="x"){ pos(tc); if(e.cancelable) e.preventDefault(); }
+  }, {passive:false});
+  stage.addEventListener("touchend", function(e){
+    if(t0 && !t0.lock && e.changedTouches && e.changedTouches.length) pos(e.changedTouches[0]);
+    t0=null;
+  });
+  stage.addEventListener("touchcancel", function(){ t0=null; });
 })();
 
 /* ---------- triage ---------- */
@@ -960,7 +1120,8 @@ $("triage").addEventListener("click", function(e){
 });
 $("triageNote").addEventListener("input", function(){ if(!state.cur) return; var all=triageAll(), r=all[state.cur]||{}; r.note=this.value; all[state.cur]=r; triageSave(all); });
 function bugMarkdown(){
-  var all=triageAll(), lines=["# Apex UI QA — Default vs Bryce's Settings (build "+(DATA.build||"?")+")",""];
+  var all=triageAll(), id=SNAP? "snapshot "+SNAP.id+", f1-game "+SNAP.sha : "build "+(DATA.build||"?");
+  var lines=["# Apex UI QA — Default vs Bryce's Settings ("+id+")",""];
   var any=false;
   ["bug","note","ok"].forEach(function(st){
     var ids=Object.keys(all).filter(function(k){return all[k].status===st && byId[k];});
@@ -995,7 +1156,9 @@ function writeHash(){
 }
 function readHash(){
   var h=location.hash.replace(/^#/,""); if(!h) return {};
-  var o={}; h.split("&").forEach(function(kv){var i=kv.indexOf("="); if(i>0) o[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1));});
+  var o={}; h.split("&").forEach(function(kv){var i=kv.indexOf("="); if(i<=0) return;
+    try{ o[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1)); }catch(e){}  /* a cut-off link (#pair=%E0) must not stop init */
+  });
   return o;
 }
 function applyHash(){

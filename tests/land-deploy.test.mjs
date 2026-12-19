@@ -90,10 +90,6 @@ test("a tip that already has a Check run (person's push, or an earlier sweep) is
   assert.deepEqual(ci, []);
 });
 
-test("snapshot_order.py changes deploy (#39.1)", async () => {
-  assert.equal((await runLandDeploy([run(GOOD, "success")], ["scripts/snapshot_order.py"])).length, 1);
-});
-
 test("DEPLOY_PATHS covers exactly deploy-pages.yml's push paths, and every local module the site builders import", () => {
   const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy-pages.yml"), "utf8");
   const block = wf.split("\n    paths:\n")[1].split(/\n  \w/)[0];
@@ -110,4 +106,14 @@ test("DEPLOY_PATHS covers exactly deploy-pages.yml's push paths, and every local
       }
     }
   }
+});
+
+test("a change to a module the site builders import (snapshot_order.py, build-flow-map.py) redeploys", async () => {
+  for (const f of ["scripts/snapshot_order.py", "scripts/build-flow-map.py"]) {
+    const d = await runLandDeploy([run(GOOD, "success")], [f]);
+    assert.equal(d.length, 1, `${f} decides what the live site shows`);
+  }
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy-pages.yml"), "utf8");
+  assert.match(wf, /- "scripts\/snapshot_order\.py"/, "deploy-pages.yml push paths");
+  assert.match(wf, /- "scripts\/build-flow-map\.py"/);
 });

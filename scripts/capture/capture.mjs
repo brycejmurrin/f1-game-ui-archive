@@ -8,7 +8,8 @@
 // f1-game's own tools/ui/layout-audit.mjs --gallery does the shooting (its screen
 // catalog and open() routes are right for that SHA by definition); scripts/capture/hook.mjs
 // is preloaded into it for determinism and the archive's extra viewports. This script:
-//   1. checks the checkout still offers the tool contract in config/capture.json;
+//   1. checks the checkout still offers the tool contract in config/capture.json, and derives
+//      the flow-map edges from its screen catalog's open() routes (flow-edges.mjs);
 //   2. runs the gallery for the configured cells (profile x form -> viewport);
 //   3. writes <out>/images/<profile>/<form>/<screen>.png, <out>/ui-flow-map.json (screen
 //      labels/areas for build-compare-site.py) and <out>/capture.json (what ran, what skipped).
@@ -22,6 +23,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud } from "./hud.mjs";
+import { loadCatalog, deriveEdges, restrictEdges, checkEdges } from "./flow-edges.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -119,11 +121,18 @@ async function main() {
   const bad = checkContract(o.f1Game, cfg.tool_contract || {}, (help.stdout || "") + (help.stderr || ""));
   const hudRuns = cfg.hud ? planHud(cfg.hud, { profiles: o.profiles, forms: o.forms }) : [];
   if (cfg.hud) bad.push(...checkHudContract(o.f1Game, cfg.hud, hudRuns, checkContract));
+  // Flow-map edges come from the catalog's own open() routes (scripts/capture/flow-edges.mjs).
+  let flowEdges;
+  try {
+    const catalog = await loadCatalog(o.f1Game, fs);
+    flowEdges = deriveEdges(catalog);
+    bad.push(...checkEdges(flowEdges, catalog.length, cfg.tool_contract?.flow_edges));
+  } catch (e) { bad.push(`flow-map edges: ${e.message}`); }
   if (bad.length) {
     console.error(`f1-game tool contract changed:\n  - ${bad.join("\n  - ")}`);
     process.exit(3);
   }
-  console.error("tool contract ok");
+  console.error(`tool contract ok (${flowEdges.length} flow-map edges)`);
   if (o.contractOnly) return;
   if (!o.out) throw new Error("--out is required");
 
@@ -182,7 +191,7 @@ async function main() {
     backend: "three WebGL2 (headless Chromium, software GL)",
     settingsSource: "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
     nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || []),
-    edges: [],
+    edges: restrictEdges(flowEdges, screens),
   };
   fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flow, null, 1));
   const summary = {
