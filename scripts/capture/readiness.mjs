@@ -36,6 +36,26 @@
 //              check that found it black / not drawn (at most every `reveal_every_ms`): repainting
 //              before EVERY check left a frame still landing during the two shots on a slow CI host
 //              (flybyeditor "frame not settled (0.75%)", run 50491581768), so it never settled.
+//   freeze_scene: (the race-view tuner screens: cameratuner, lightingtuner*, flybyeditor,
+//              photocontrols) these are live 3D scenes: the race runs under the open panel and the
+//              reveal's frames were never waited for, so on CI SwiftShader a frame was still being
+//              rasterised during the two stability shots and the check never settled ("frame not
+//              settled (48.6% / 61% changed)", or the shot itself timed out behind the GPU backlog;
+//              run 50497969959: the 3-frame reveal alone took 18-69 s there). With freeze_scene the
+//              reveal freezes the sim (__apex.freeze(true); undone at the next screen start) and,
+//              after its frames, waits for f1-game's own soft present (__apex.awaitPresent: the
+//              frame's synchronous readback blitted onto #game-soft, so no GL work is left in
+//              flight) before render() goes off again. The frame on screen is then a finished,
+//              still frame: the check is ONE shot for "drawn, not black" (blank_max_pct and the
+//              scene grid) instead of two shots that must match. When f1-game has no soft present
+//              (headed, or an old tree) the two-shot settle check runs as before.
+//   ready_selector: optional CSS selector that must match for the screen to be ready (a positive
+//              "done" signal, e.g. datalive's settled tab body). Kept apart from `ready` so it is
+//              a one-line config switch (to `#datahub[aria-busy="false"]` once f1-game #13930 lands).
+//   open_timeout_ms: (hook.mjs) a floor for the Playwright timeouts of the screen's own recipe
+//              (waitForFunction / waitForSelector / selectOption / click) while it is the open
+//              screen: f1-game's recipes budget for f1-game's runners, not for two archive cells
+//              sharing a CI runner (photostudiocircuit's cold circuit switch, see config).
 //   shots:     the stability shots get `shot_timeout_ms` (default 60 s; layout-audit gives its own
 //              shot 300 s). Playwright's 12 s page default was too short for a frame with a visible
 //              WebGL canvas on CI SwiftShader ("page.screenshot: Timeout 12000ms exceeded" on
@@ -76,7 +96,7 @@ export function networkTracker() {
 }
 
 /** In-page facts for one readiness poll. Self-contained (runs in the page). */
-export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null }) {
+export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null, sel = null }) {
   const root = (rootSel && document.querySelector(rootSel)) || document.body;
   const shown = (el) => {
     const r = el.getBoundingClientRect();
@@ -100,6 +120,10 @@ export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null 
   if (ready) {
     try { custom = !!(0, eval)(ready); } catch (e) { custom = "error: " + String(e && e.message || e).slice(0, 80); }
   }
+  let selected = null;
+  if (sel) {
+    try { selected = !!document.querySelector(sel); } catch (e) { selected = "error: " + String(e && e.message || e).slice(0, 80); }
+  }
   let readyWhy = null;
   if (why && custom !== true) {
     try { readyWhy = String((0, eval)(why)).slice(0, 160); } catch (e) { readyWhy = "error: " + String(e && e.message || e).slice(0, 80); }
@@ -122,33 +146,59 @@ export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null 
     fonts: !document.fonts || document.fonts.status === "loaded",
     inflight: net ? net.inflight : 0,
     idleMs: net ? Math.round(performance.now() - net.last) : 1e9,
-    custom, readyWhy,
+    custom, readyWhy, ...(sel ? { selected } : {}),
   };
 }
 
 /** In-page: show the race's 3D view for this shot (see reveal_scene above): #game visible, render
  *  `frames` animation frames (headless off), then headless again so the drawn frame holds still
- *  for the stability check and the shot. Self-contained; resolves within `cap_ms`. */
-export async function revealScene({ frames = 3, cap_ms = 6000 } = {}) {
+ *  for the stability check and the shot. Self-contained; the frames resolve within `cap_ms`.
+ *  freeze (freeze_scene above): the live race's sim is frozen first (undo keeps the prior state),
+ *  and after the frames f1-game's soft present is awaited (`present_ms`), so the frame left on
+ *  screen is finished: `presented` is the blit generation, or null with `present_why`. */
+export async function revealScene({ frames = 3, cap_ms = 6000, freeze = false, present_ms = 0 } = {}) {
   const g = document.getElementById("game");
   const a = globalThis.__apex;
   if (!g || !a || typeof a.headless !== "function") return { revealed: false, why: "no #game or __apex.headless()" };
   const u = (globalThis.__archiveShotUndo ||= {});
   if (!u.scene) u.scene = { vis: g.style.visibility };
   g.style.visibility = "visible";
+  let frozen = null;
+  if (freeze && typeof a.freeze === "function") {
+    let info = null;
+    try { info = a.info?.(); } catch { /* old tree */ }
+    if (info?.track && (info.state === "race" || info.state === "count")) {
+      if (!("frozen" in u.scene)) u.scene.frozen = !!a.freeze();
+      a.freeze(true);
+      frozen = true;
+    }
+  }
   const t0 = performance.now();
   a.headless(false);
-  let n = 0;
-  await new Promise((done) => {
-    const cap = setTimeout(done, cap_ms);
-    const tick = () => { if (++n >= frames) { clearTimeout(cap); done(); } else requestAnimationFrame(tick); };
-    requestAnimationFrame(tick);
-  });
-  a.headless(true);
-  return { revealed: true, frames: n, ms: Math.round(performance.now() - t0), was: u.scene.vis || "" };
+  let n = 0, presented = null, presentWhy = null;
+  try {
+    await new Promise((done) => {
+      const cap = setTimeout(done, cap_ms);
+      const tick = () => { if (++n >= frames) { clearTimeout(cap); done(); } else requestAnimationFrame(tick); };
+      requestAnimationFrame(tick);
+    });
+    if (present_ms > 0) {
+      // GLX is a top-level lexical global in f1-game (not window.GLX); this runs as a page script.
+      // eslint-disable-next-line no-undef
+      const soft = typeof GLX !== "undefined" && GLX && typeof GLX.softPresentState === "function" ? GLX.softPresentState() : null;
+      if (!soft || !soft.on || typeof a.awaitPresent !== "function") presentWhy = soft ? "soft present off" : "no soft present";
+      else {
+        try { presented = await a.awaitPresent(present_ms); } catch (e) { presentWhy = String(e && e.message || e).slice(0, 80); }
+        if (typeof presented !== "number") { presentWhy ??= `awaitPresent gave ${String(presented)}`; presented = null; }
+      }
+    }
+  } finally { a.headless(true); }
+  return { revealed: true, frames: n, ms: Math.round(performance.now() - t0), was: u.scene.vis || "",
+    ...(freeze ? { frozen, presented, ...(presentWhy ? { present_why: presentWhy } : {}) } : {}) };
 }
 
 const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null, ready_why: null, reveal_every_ms: 1000, shot_timeout_ms: 60000,
+  freeze_scene: false, present_timeout_ms: 45000, ready_selector: null, open_timeout_ms: 0,
   network: true, stable: false, stable_gap_ms: 400, stable_max_pct: 0.1, blank_max_pct: 60,
   scene: false, reveal_scene: false, reveal_frames: 3, scene_grid: 24, scene_min_points: 12, scene_black_max_pct: 80, scene_min_luma: 12 };
 
@@ -162,6 +212,7 @@ export function readinessFor(cfg = {}, screen = null, scale = 1) {
   for (const k of Object.keys(spec)) if (k.startsWith("_")) delete spec[k];
   spec.max_ms = Math.round(spec.max_ms * scale);
   spec.min_ms = Math.round(spec.min_ms * scale);
+  spec.open_timeout_ms = Math.round((spec.open_timeout_ms || 0) * scale);
   spec.pattern = hit ? hit[0] : null;
   return spec;
 }
@@ -173,7 +224,7 @@ export function conditions(facts, spec, sinceOpenMs) {
     fonts: !!facts.fonts,
     images: facts.images.length === 0,
     network: !spec.network || (facts.inflight === 0 && facts.idleMs >= spec.network_idle_ms),
-    ready: !spec.ready || facts.custom === true,
+    ready: (!spec.ready || facts.custom === true) && (!spec.ready_selector || facts.selected === true),
     min: sinceOpenMs >= spec.min_ms,
   };
 }
@@ -185,7 +236,8 @@ export function describeNotReady(conds, facts, stable) {
   if (!conds.fonts) out.push("fonts");
   if (!conds.images) out.push(`images: ${facts.images.slice(0, 2).join(", ")}`);
   if (!conds.network) out.push(`network: ${facts.inflight} in flight`);
-  if (!conds.ready) out.push(`ready signal${typeof facts.custom === "string" ? " " + facts.custom : ""}${facts.readyWhy ? ": " + facts.readyWhy : ""}`);
+  if (!conds.ready && facts.custom !== true && facts.custom != null) out.push(`ready signal${typeof facts.custom === "string" ? " " + facts.custom : ""}${facts.readyWhy ? ": " + facts.readyWhy : ""}`);
+  if (!conds.ready && "selected" in facts && facts.selected !== true) out.push(`ready selector${typeof facts.selected === "string" ? " " + facts.selected : " not matched"}`);
   if (!conds.min) out.push("min time");
   if (stable && !stable.ok) out.push(stable.why);
   return out.join("; ");
@@ -258,20 +310,26 @@ export function judgeScene(scene, spec) {
 }
 
 /** Two shots `gap` ms apart: settled and drawn? `shoot()` returns a PNG Buffer. scenePts: the
- *  3D scene's sample points (readyFacts), judged on the second frame when given. */
-export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), scenePts = null) {
-  let a, b;
+ *  3D scene's sample points (readyFacts), judged on the second frame when given.
+ *  single: one shot, judged only for "drawn" (a frozen, presented frame: freeze_scene above);
+ *  changedPct is then null. */
+export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), scenePts = null, { single = false } = {}) {
+  let a = null, b;
   try {
-    a = decodePng(await shoot(spec.shot_timeout_ms));
-    await sleep(spec.stable_gap_ms);
+    if (!single) {
+      a = decodePng(await shoot(spec.shot_timeout_ms));
+      await sleep(spec.stable_gap_ms);
+    }
     b = decodePng(await shoot(spec.shot_timeout_ms));
   } catch (e) {
     return { ok: false, why: `screenshot failed: ${String(e && e.message || e).split("\n")[0].slice(0, 100)}`, shotError: true, changedPct: null, blackPct: null };
   }
   const s = frameStats(a, b);
+  if (single) s.changedPct = null;
+  const settled = single || s.changedPct <= spec.stable_max_pct;
   const sc = scenePts ? judgeScene(sceneStats(b, scenePts), spec) : null;
-  const ok = s.changedPct <= spec.stable_max_pct && s.blackPct <= spec.blank_max_pct && (!sc || sc.ok);
-  const why = s.changedPct > spec.stable_max_pct ? `frame not settled (${s.changedPct}% changed)` : s.blackPct > spec.blank_max_pct ? `frame mostly black (${s.blackPct}%)` : sc && !sc.ok ? sc.why : "";
+  const ok = settled && s.blackPct <= spec.blank_max_pct && (!sc || sc.ok);
+  const why = !settled ? `frame not settled (${s.changedPct}% changed)` : s.blackPct > spec.blank_max_pct ? `frame mostly black (${s.blackPct}%)` : sc && !sc.ok ? sc.why : "";
   return { ok, why, ...s, ...(sc ? { scene: sc.scene } : {}) };
 }
 
@@ -283,11 +341,12 @@ export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) =
 export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   const t0 = now(), base = openAt ?? t0, deadline = t0 + spec.max_ms;
   const first = {};
-  const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0, why: spec.ready_why })})`;
+  const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0, why: spec.ready_why, sel: spec.ready_selector })})`;
   let facts = null, conds = null, stable = null, reveal = null, paintedAt = -Infinity;
   const paint = async () => {
     paintedAt = now();
-    try { reveal = await evaluate(`(${revealScene})(${JSON.stringify({ frames: spec.reveal_frames })})`); }
+    const freeze = spec.freeze_scene ? { freeze: true, present_ms: Math.max(1000, Math.min(spec.present_timeout_ms, deadline - now())) } : {};
+    try { reveal = await evaluate(`(${revealScene})(${JSON.stringify({ frames: spec.reveal_frames, ...freeze })})`); }
     catch (e) { reveal = { revealed: false, why: String(e && e.message || e).split("\n")[0].slice(0, 120) }; }
   };
   for (;;) {
@@ -308,7 +367,9 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
       if (spec.reveal_scene && (!reveal || (undrawn && t - paintedAt >= spec.reveal_every_ms))) {
         await paint(); facts = await evaluate(src);   // scene points with #game shown
       }
-      stable = await checkStable(shoot, spec.stable ? spec : { ...spec, stable_max_pct: 100, blank_max_pct: 100 }, sleep, spec.scene ? facts.scenePts : null);
+      // a frozen scene whose frame f1-game presented holds still by construction: one shot, judged for "drawn"
+      const single = !!(spec.freeze_scene && reveal && typeof reveal.presented === "number");
+      stable = await checkStable(shoot, spec.stable ? spec : { ...spec, stable_max_pct: 100, blank_max_pct: 100 }, sleep, spec.scene ? facts.scenePts : null, { single });
       if (stable.ok) { first.stable ??= now() - base; break; }
     }
     if (now() >= deadline) {

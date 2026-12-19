@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { passRotateGate, undoShotState, prepareShot, patchPage, tagScreenOpens } from "../scripts/capture/hook.mjs";
+import { passRotateGate, undoShotState, prepareShot, patchPage, tagScreenOpens, withTimeoutFloor } from "../scripts/capture/hook.mjs";
 import { revealScene } from "../scripts/capture/readiness.mjs";
 import { shotStateConfig, shotStatePath, collectShotState, readySummary, retryEnv } from "../scripts/capture/capture.mjs";
 import { lintCell, RULES } from "../scripts/capture/lint.mjs";
@@ -211,4 +211,51 @@ test("revealScene's undo: the between-cell undoShotState hides #game again (#74 
     assert.equal(game.style.visibility, "hidden", "the next cell gets the gallery's hidden #game back");
     assert.equal(undoShotState(), false);
   });
+});
+
+test("undoShotState: a frozen reveal (freeze_scene) runs the race again as it was", () => withDom({
+  document: { getElementById: (id) => (id === "game" ? { style: { visibility: "visible" } } : null), body: body() },
+}, async () => {
+  const seen = [];
+  globalThis.__apex = { freeze: (v) => seen.push(v) };
+  globalThis.__archiveShotUndo = { scene: { vis: "hidden", frozen: false } };
+  assert.equal(undoShotState(), true);
+  assert.deepEqual(seen, [false]);
+  globalThis.__archiveShotUndo = { scene: { vis: "hidden" } };   // no freeze recorded: freeze untouched
+  undoShotState();
+  assert.deepEqual(seen, [false]);
+}));
+
+test("withTimeoutFloor: the open screen's recipe timeouts are raised to its floor, never lowered", () => {
+  const fn = () => true;
+  assert.deepEqual(withTimeoutFloor("waitForFunction", [fn, "home-track", { polling: 250, timeout: 90000 }], 180000)[2], { polling: 250, timeout: 180000 });
+  assert.deepEqual(withTimeoutFloor("selectOption", ["#ps-subject", "circuit", { timeout: 90000 }], 180000)[2], { timeout: 180000 });
+  assert.deepEqual(withTimeoutFloor("waitForSelector", ["#x", { timeout: 15000 }], 180000)[1], { timeout: 180000 });
+  const keep = [fn, null, { timeout: 200000 }];
+  assert.equal(withTimeoutFloor("waitForFunction", keep, 180000), keep, "already longer");
+  const none = ["#x"];
+  assert.equal(withTimeoutFloor("click", none, 180000), none, "no options: Playwright's default stays");
+  const inf = ["#x", { timeout: 0 }];
+  assert.equal(withTimeoutFloor("waitForSelector", inf, 180000), inf, "timeout 0 (no limit) stays");
+  const a = [fn, null, { timeout: 1000 }];
+  assert.equal(withTimeoutFloor("waitForFunction", a, 0), a, "no floor configured");
+  assert.equal(withTimeoutFloor("evaluate", a, 180000), a);
+  assert.equal(a[2].timeout, 1000, "the caller's options object is not mutated");
+});
+
+test("patchPage: only the open screen with a floor gets it (photostudiocircuit), others keep the recipe's timeout", async () => {
+  const got = [];
+  const page = { evaluate: async () => null, screenshot: async () => Buffer.alloc(0),
+    waitForFunction: async (f, arg, o) => { got.push(o?.timeout); return true; }, click: async () => {}, selectOption: async () => {}, waitForSelector: async () => {} };
+  const readiness = { screens: { "photostudio*": { open_timeout_ms: 180000 } } };
+  patchPage({ shotState: {}, readiness }, page);
+  page.__archiveScreen = "photostudiocircuit";
+  await page.waitForFunction(() => true, null, { timeout: 90000 });
+  page.__archiveScreen = "title";
+  await page.waitForFunction(() => true, null, { timeout: 15000 });
+  const retry = { evaluate: async () => null, screenshot: async () => Buffer.alloc(0), waitForFunction: async (f, arg, o) => { got.push(o?.timeout); } };
+  patchPage({ shotState: {}, readiness, waitScale: 2 }, retry);
+  retry.__archiveScreen = "photostudiocircuit";
+  await retry.waitForFunction(() => true, null, { timeout: 90000 });
+  assert.deepEqual(got, [180000, 15000, 360000]);
 });
