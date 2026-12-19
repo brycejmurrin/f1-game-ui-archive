@@ -33,7 +33,7 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
   const root = document.querySelector(rootSel);
   const vw = innerWidth, vh = innerHeight;
   const out = { vw, vh, dpr: devicePixelRatio, coarse: matchMedia("(pointer: coarse)").matches,
-    contrast: [], overlaps: [], boxes: {} };
+    contrast: [], overlaps: [], boxes: {}, checked: { texts: 0, contrast: 0, controls: 0 } };
   if (!root) return out;
   const r4 = (r) => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
   const shown = (el) => {
@@ -63,30 +63,58 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
   };
 
   // CONTRAST: text colour composited over the first opaque stack of backgrounds behind it.
+  // Computed colours come back as rgb(), oklab(), color(srgb ...): let a 1x1 canvas convert any of them.
+  const cv = document.createElement("canvas"); cv.width = cv.height = 1;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  const memo = new Map();
   const rgba = (s) => {
-    const m = /rgba?\(([^)]+)\)/.exec(s || "");
-    if (!m) return null;
-    const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
-    return p.length >= 3 && p.slice(0, 3).every(Number.isFinite) ? [p[0], p[1], p[2], p.length > 3 && Number.isFinite(p[3]) ? p[3] : 1] : null;
+    if (!s || s === "transparent") return null;
+    if (memo.has(s)) return memo.get(s);
+    let v = null;
+    const m = /^rgba?\(([^)]+)\)$/.exec(s);
+    if (m) {
+      const p = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      if (p.length >= 3 && p.slice(0, 3).every(Number.isFinite)) v = [p[0], p[1], p[2], p.length > 3 && Number.isFinite(p[3]) ? p[3] : 1];
+    } else if (g) {
+      g.clearRect(0, 0, 1, 1); g.fillStyle = "#000"; g.fillStyle = s; g.fillRect(0, 0, 1, 1);
+      const d = g.getImageData(0, 0, 1, 1).data;
+      v = [d[0], d[1], d[2], d[3] / 255];
+    }
+    memo.set(s, v);
+    return v;
   };
   const over = (top, bot) => [0, 1, 2].map((i) => top[i] * top[3] + bot[i] * (1 - top[3])).concat(1);
   const lum = (c) => {
     const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
     return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
   };
-  const background = (el) => {
+  // Paint layers behind the text, top to bottom, down to the first fully opaque one: each node's
+  // background-image gradient (every colour stop is a candidate) then its background-color. A url()
+  // image means unknown; nothing opaque at all (the 3D canvas) means unknown. Returns candidate
+  // backgrounds; the text is flagged only if it fails against every one (best case).
+  const STOP = /(rgba?\([^)]*\)|hsla?\([^)]*\)|oklab\([^)]*\)|oklch\([^)]*\)|lab\([^)]*\)|lch\([^)]*\)|color\([^)]*\)|#[0-9a-f]{3,8}\b|transparent)/gi;
+  const backgrounds = (el) => {
     const layers = [];
-    for (let n = el; n; n = n.parentElement) {
+    let opaque = false;
+    for (let n = el; n && !opaque; n = n.parentElement) {
       const cs = getComputedStyle(n);
-      if (cs.backgroundImage && cs.backgroundImage !== "none") return null;  // gradient/image: unknown
+      const img = cs.backgroundImage;
+      if (img && img !== "none") {
+        if (/url\(/.test(img)) return null;
+        const stops = (img.match(STOP) || []).map((x) => x.toLowerCase() === "transparent" ? [0, 0, 0, 0] : rgba(x)).filter(Boolean);
+        if (stops.length) { layers.push(stops); if (stops.every((c) => c[3] >= 0.999)) { opaque = true; break; } }
+      }
       const c = rgba(cs.backgroundColor);
-      if (c && c[3] > 0) { layers.push(c); if (c[3] >= 0.999) break; }
-      if (!n.parentElement) return null;   // nothing opaque behind it (3D canvas, page bg): unknown
+      if (c && c[3] > 0) { layers.push([c]); if (c[3] >= 0.999) opaque = true; }
     }
-    if (!layers.length || layers[layers.length - 1][3] < 0.999) return null;
-    let bg = layers.pop();
-    while (layers.length) bg = over(layers.pop(), bg);
-    return bg;
+    if (!opaque) return null;
+    let opts = layers.pop();
+    while (layers.length) {
+      const top = layers.pop(), next = [];
+      for (const t of top) for (const b of opts) if (next.length < 12) next.push(t[3] >= 0.999 ? t : over(t, b));
+      opts = next;
+    }
+    return opts;
   };
   const opacityOf = (el) => { let o = 1; for (let n = el; n; n = n.parentElement) o *= Number(getComputedStyle(n).opacity) || 0; return o; };
   let seen = 0;
@@ -95,18 +123,23 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     const own = [...el.childNodes].some((c) => c.nodeType === 3 && c.textContent.trim());
     if (!own || !shown(el) || !visibleRect(el)) continue;
     seen++;
+    out.checked.texts++;
     const cs = getComputedStyle(el);
-    const fg = rgba(cs.color), bg = background(el);
-    if (!fg || !bg) continue;
-    const ink = over([fg[0], fg[1], fg[2], fg[3] * opacityOf(el)], bg);
-    const L1 = lum(ink), L2 = lum(bg);
-    const ratio = (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05);
+    const fg = rgba(cs.color), backs = backgrounds(el);
+    if (!fg || !backs || !backs.length) continue;
+    out.checked.contrast++;
+    const alpha = fg[3] * opacityOf(el);
+    let ratio = 0;
+    for (const bg of backs) {
+      const L1 = lum(over([fg[0], fg[1], fg[2], alpha], bg)), L2 = lum(bg);
+      ratio = Math.max(ratio, (Math.max(L1, L2) + 0.05) / (Math.min(L1, L2) + 0.05));
+    }
     const size = parseFloat(cs.fontSize) || 16, weight = Number(cs.fontWeight) || 400;
     const large = size >= 24 || (size >= 18.66 && weight >= 700);
     const need = large ? 3 : 4.5;
     if (ratio < need) {
       out.contrast.push({ el: desc(el), text: text(el, 40), ratio: Math.round(ratio * 100) / 100, need,
-        fontPx: Math.round(size * 10) / 10, shadow: cs.textShadow !== "none", box: r4(el.getBoundingClientRect()) });
+        fontPx: Math.round(size * 10) / 10, shadow: cs.textShadow !== "none", gradient: backs.length > 1, box: r4(el.getBoundingClientRect()) });
     }
   }
 
@@ -120,6 +153,7 @@ export function archiveProbe({ root: rootSel, descs = [], maxText = 400, maxCont
     const v = visibleRect(el);
     if (v) ctrls.push({ el, v });
   }
+  out.checked.controls = ctrls.length;
   const labelOf = (el) => el.closest("label");
   for (let i = 0; i < ctrls.length; i++) for (let j = i + 1; j < ctrls.length; j++) {
     const a = ctrls[i], b = ctrls[j];
@@ -224,7 +258,9 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
   for (const f of probe.clipped || []) {
     const p = f.past || {};
     const side = Object.entries(p).filter(([, v]) => v > 1).map(([k, v]) => `${k} ${v}px`).join(", ");
-    add("clipped", f, `past ${f.by}${side ? ` (${side})` : ""}`);
+    // Text or a control cut off is a defect; clipped artwork with no text (svg paths, car art) usually is not.
+    const deco = !norm(f.text) && !/^(button|a|input|select|label)\b/.test(f.el) ? "info" : undefined;
+    add("clipped", f, `past ${f.by}${side ? ` (${side})` : ""}${deco ? " (no text: decoration?)" : ""}`, undefined, deco);
   }
   if (probe.docOverflowX) add("overflowX", { el: "html" }, "document is wider than the viewport", [0, 0, arc.vw || 0, arc.vh || 0]);
   for (const f of probe.offscreen || []) add("offscreen", f, `box ${(f.box || []).join(",")}`, f.box || null);
@@ -246,7 +282,11 @@ export function lintCell(raw, { maxPerRule = 25 } = {}) {
   for (const f of probe.truncated || []) add("truncated", f, "text-overflow: ellipsis");
   for (const f of probe.deepScroll || []) add("deepScroll", f, `${f.screens} screens of scroll`);
   for (const f of arc.overlaps || []) add("overlap", f, `${f.pct}% under ${f.over || "?"}${f.overText ? ` "${f.overText}"` : ""}`, f.box);
-  for (const f of arc.contrast || []) add("contrast", f, `${f.ratio}:1 (needs ${f.need}:1, ${f.fontPx}px${f.shadow ? ", has text-shadow" : ""})`, f.box, f.shadow ? "info" : undefined);
+  for (const f of arc.contrast || []) {
+    // Shadowed text can still read on a weak background: warn only when clearly low.
+    const soft = f.shadow && f.ratio >= 3;
+    add("contrast", f, `${f.ratio}:1 (needs ${f.need}:1, ${f.fontPx}px${f.shadow ? ", text-shadow" : ""}${f.gradient ? ", best gradient stop" : ""})`, f.box, soft ? "info" : undefined);
+  }
   // De-duplicate (same rule/el/text) and cap each rule; the cap is recorded, never silent.
   const seen = new Set(), per = {}, capped = {};
   const kept = [];
