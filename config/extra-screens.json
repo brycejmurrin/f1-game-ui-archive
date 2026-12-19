@@ -75,13 +75,13 @@
       "id": "pauserestart", "title": "Pause — Restart armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
       "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-restart" }], "door": "#pm-restart",
       "ready": { "selector": "#pm-restart.armed" }, "root": "#pausemenu",
-      "note": "RESTART is a two-tap door: the first tap arms it; the second would restart the race KNOWN GAP (#74): pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (a real setTimeout, Dom.armSlot), and the gallery shoots ~50 s after open() returns (hook readiness + collectDomInfo), so the shot shows the disarmed sheet in every cell. The ready check proves the arm happened; showing it needs a re-arm just before the shot (hook.mjs, not a recipe step)."
+      "note": "RESTART is a two-tap door: the first tap arms it; the second would restart the race. pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (a real setTimeout, Dom.armSlot), and the gallery shoots ~50 s after open() returns (in-race HUD pose + readiness), so the ready check proves the arm happened and config/capture.json readiness pauserestart pre_shot arms it again right before the measure and the shot (scripts/capture/pre-shot.mjs: el.click() only when not .armed, guarded on CONFIRM QUIT on; #117)."
     },
     {
       "id": "pausequit", "title": "Pause — Quit armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
       "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-quit" }], "door": "#pm-quit",
       "ready": { "selector": "#pm-quit.armed" }, "root": "#pausemenu",
-      "note": "QUIT TO MENU is a two-tap door: the first tap arms it KNOWN GAP (#74): pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (a real setTimeout, Dom.armSlot), and the gallery shoots ~50 s after open() returns (hook readiness + collectDomInfo), so the shot shows the disarmed sheet in every cell. The ready check proves the arm happened; showing it needs a re-arm just before the shot (hook.mjs, not a recipe step)."
+      "note": "QUIT TO MENU is a two-tap door: the first tap arms it. The arm expires after ARM_MAX_MS = 5000 ms, long before the shot, so config/capture.json readiness pausequit pre_shot arms it again right before the measure and the shot, as for pauserestart (#117)."
     },
     {
       "id": "pausecheckpoints", "title": "Pause — Practice checkpoints", "area": "In-Race / Post-Race", "from": "pause",
@@ -98,7 +98,7 @@
       "id": "pauseinputs", "title": "Pause — Review inputs", "area": "In-Race / Post-Race", "from": "pause",
       "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pausemenu details.input-review > summary" }], "door": "#pausemenu details.input-review > summary",
       "ready": { "selector": "#pausemenu details.input-review[open]", "state": "attached" }, "root": "#pausemenu", 
-      "note": "hud-inputs.js builds details.input-review (REVIEW INPUTS) in the pause sheet at run time and closes it while the race runs, so it needs the real pause. KNOWN GAP (#74, #117): the fold is open when ready passes, but closed at the shot ~50 s later with the pause sheet still up (local repro, f1-game 966c1a554b). Likely cause, not yet confirmed: hud-inputs.js frame() resets the fold (reset() -> review.open = false) on any frame with the INPUTS HUD off. Like the armed pause doors, it needs a re-open just before the shot (hook.mjs, not a recipe step)."
+      "note": "hud-inputs.js builds details.input-review (REVIEW INPUTS) in the pause sheet at run time and closes it while the race runs, so it needs the real pause. The fold is open when ready passes; the archive's own in-race HUD pose then closed it (local trace, f1-game 966c1a554b: hud.mjs poseRaceHud -> __apex.jump -> refreshHud -> updateHud -> HudInputs.frame -> reset() -> review.open = false, with the INPUTS HUD off), so config/capture.json readiness pauseinputs pre_shot opens it again right before the measure and the shot (#117)."
     },
     {
       "id": "selectseason", "title": "Circuit select — SEASON chip", "area": "Play", "from": "select",

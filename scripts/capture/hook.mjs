@@ -46,6 +46,7 @@ import { prepareRaceHud, unposeRaceHud } from "./hud.mjs";
 import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
+import { applyPreShot, preShotSteps, preShotWhy } from "./pre-shot.mjs";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
 
@@ -57,13 +58,22 @@ export function pageDeterminism({ t0, seed, freeze }) {
   const resets = [];
   if (typeof t0 === "number") {
     const RealDate = Date;
-    let off = 0;
-    resets.push(() => { off = t0 - RealDate.now(); });
+    let off = 0, held = null;
+    const now = () => (held ?? RealDate.now() + off);
+    resets.push(() => { off = t0 - RealDate.now(); held = null; });
     class FixedDate extends RealDate {
-      constructor(...a) { if (a.length === 0) super(RealDate.now() + off); else super(...a); }
-      static now() { return RealDate.now() + off; }
+      constructor(...a) { if (a.length === 0) super(now()); else super(...a); }
+      static now() { return now(); }
     }
     globalThis.Date = FixedDate;
+    // readiness hold_clock (hook.mjs holdClockFor): the clock stands at t0 while a screen's open() runs, so a
+    // screen that seeds from Date.now() on open (trackdesigner's blank RANDOMISE) gets the same seed in every
+    // cell; on release it runs on from t0.
+    globalThis.__archiveClockHold = (on) => {
+      if (on) held = t0;
+      else if (held != null) { off = held - RealDate.now(); held = null; }
+      return held != null;
+    };
   }
   if (typeof seed === "number") {
     let s = 0;
@@ -157,11 +167,27 @@ export async function passRotateGate() {
   return { gate: true, passed: !up(), via: "#rotate-race" };
 }
 
+/** In-page: a phone's motion sensor at rest (readiness motion_sensor), on touch cells only: a deviceorientation
+ *  reading every `every_ms` until the next screen start (undoShotState). The emulated phones have no sensor, so
+ *  f1-game's enableTilt() (js/game.js) switched TILT back to BUTTONS after 1.5 s without a reading once the archive
+ *  turned headless off for the race frame, and BUTTONS forces automatic gears (hudmanual in portrait, #117).
+ *  A real phone reports; calibrate() levels whatever angle it holds. null when not started. */
+export function startMotionSensor({ beta = 30, gamma = 0, every_ms = 50 } = {}) {
+  if (typeof DeviceOrientationEvent === "undefined" || !matchMedia("(pointer: coarse)").matches) return null;
+  const undo = (globalThis.__archiveShotUndo ||= {});
+  if (undo.motion) return { beta, gamma, every_ms, already: true };
+  const fire = () => window.dispatchEvent(new DeviceOrientationEvent("deviceorientation", { alpha: 0, beta, gamma, absolute: false }));
+  fire();
+  undo.motion = setInterval(fire, every_ms);
+  return { beta, gamma, every_ms };
+}
+
 /** In-page, at the next screen start: put back what passRotateGate changed. */
 export function undoShotState() {
   const u = globalThis.__archiveShotUndo;
   if (!u) return false;
   delete globalThis.__archiveShotUndo;
+  if (u.motion) clearInterval(u.motion);   // startMotionSensor
   if (u.portrait) {
     document.body.classList.toggle("rotate-ok", u.portrait.cls);
     try {
@@ -219,7 +245,7 @@ export function withTimeoutFloor(method, args, floorMs) {
 }
 
 /** The hook's own in-page functions (no gate check after them). */
-const OWN_FNS = new Set(["passRotateGate", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo",
+const OWN_FNS = new Set(["passRotateGate", "undoShotState", "startMotionSensor", "settleForShot", "settleAfterReset", "collectDomInfo",
   "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
 
 /** Wrap each catalog screen's open() so the page knows which screen is opening, and when
@@ -234,9 +260,17 @@ export function tagScreenOpens(screens) {
     s.__archiveTagged = true;
     s.open = function (p, ...r) {
       if (!p || typeof p !== "object") return orig.call(this, p, ...r);
-      if (!p.__archiveOpening) { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); }
+      const outer = !p.__archiveOpening;
+      if (outer) { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); }
       p.__archiveOpening = (p.__archiveOpening || 0) + 1;
       const done = () => { p.__archiveOpening = Math.max(0, (p.__archiveOpening || 1) - 1); };
+      // patchPage's open hooks (readiness hold_clock): around the OUTERMOST open only
+      if (outer && typeof p.__archiveOnOpen === "function") {
+        const after = () => (typeof p.__archiveOnOpened === "function" ? p.__archiveOnOpened(s.id) : null);
+        return Promise.resolve(p.__archiveOnOpen(s.id))
+          .then(() => orig.call(this, p, ...r))
+          .then(async (v) => { done(); await after(); return v; }, async (e) => { done(); await after(); throw e; });
+      }
       let out;
       try { out = orig.call(this, p, ...r); } catch (e) { done(); throw e; }
       if (out && typeof out.then === "function") return out.then((v) => { done(); return v; }, (e) => { done(); throw e; });
@@ -297,6 +331,26 @@ export function patchPage(c, page) {
   page.__archivePatched = true;
   const evaluate = page.evaluate.bind(page);
   const rawShot = page.screenshot.bind(page);
+  const specOf = (id) => (c.readiness && id ? readinessFor(c.readiness, id, c.waitScale ?? 1) : null);
+  // readiness hold_clock: the page clock stands at t0 while this screen's open() runs (tagScreenOpens calls these)
+  if (c.readiness) {
+    page.__archiveOnOpen = async (id) => {
+      const spec = specOf(id);
+      page.__archiveClockHeld = !!spec?.hold_clock;
+      if (page.__archiveClockHeld) await evaluate(() => globalThis.__archiveClockHold?.(true)).catch(() => {});
+      // readiness motion_sensor: before open(), so the recipe's TILT pick sees readings from its first frame
+      page.__archiveMotion = spec?.motion_sensor && c.shotState
+        ? await evaluate(startMotionSensor, spec.motion_sensor === true ? {} : spec.motion_sensor).catch((e) => ({ error: String(e?.message || e).split("\n")[0] }))
+        : null;
+    };
+    page.__archiveOnOpened = async () => {
+      if (!page.__archiveClockHeld) return;
+      page.__archiveClockHeld = false;
+      await evaluate(() => globalThis.__archiveClockHold?.(false)).catch(() => {});
+    };
+  }
+  // readiness pre_shot (pre-shot.mjs): the screen's state re-asserted after readiness and again right before the shot
+  const preShotFor = (id) => { try { return preShotSteps(specOf(id)); } catch (e) { console.error(`archive hook: ${id}: ${e.message}`); return []; } };
   page.evaluate = async (fn, ...a) => {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
@@ -312,8 +366,19 @@ export function patchPage(c, page) {
       const st = await prepareShot(evaluate, a[0].root, c.shotState,
         { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1 });
       if (rh) st.race_hud = rh;
+      if (page.__archiveMotion) st.motion_sensor = page.__archiveMotion;
       if (page.__archiveGate && !st.rotate_gate) st.rotate_gate = page.__archiveGate;
       page.__archiveGate = null;
+      const pre = await applyPreShot(evaluate, preShotFor(page.__archiveScreen), "measure");
+      if (pre) {
+        st.pre_shot = [pre];
+        if (!pre.ok && c.readiness?.enforce !== false) {
+          const e = new Error(`not ready (${preShotWhy(pre)})`);
+          e.shotState = st;
+          page.__archiveShotState = null;
+          throw e;
+        }
+      }
       page.__archiveShotState = st;
     }
     try {
@@ -372,12 +437,19 @@ export function patchPage(c, page) {
     const st = page.__archiveShotState;
     page.__archiveShotState = null;
     const sp = o && o.path;
-    if (st && Object.keys(st).length && sp && path.basename(path.dirname(sp)) === "shots" && sp.endsWith(".png")) {
+    const gallery = sp && path.basename(path.dirname(sp)) === "shots" && sp.endsWith(".png");
+    await evaluate(fontsSettled).catch(() => {});
+    if (c.freezeAnimations) await evaluate(settleForShot).catch(() => {});
+    // pre_shot again, last thing before the pixels: lint and the DOM outline ran since the measuring pass
+    if (c.shotState && gallery) {
+      const pre = await applyPreShot(evaluate, preShotFor(page.__archiveScreen), "shot");
+      if (pre && st) (st.pre_shot ||= []).push(pre);
+      if (pre && !pre.ok) console.error(`archive hook: ${page.__archiveScreen} at the shot: ${preShotWhy(pre)}`);
+    }
+    if (st && Object.keys(st).length && gallery) {
       const dst = path.join(path.dirname(path.dirname(sp)), "state", path.basename(sp).replace(/\.png$/, ".json"));
       try { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, JSON.stringify(st)); } catch {}
     }
-    await evaluate(fontsSettled).catch(() => {});
-    if (c.freezeAnimations) await evaluate(settleForShot).catch(() => {});
     return screenshot(c.freezeAnimations ? { animations: "disabled", caret: "hide", ...o } : o);
   };
   return page;
