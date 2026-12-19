@@ -106,6 +106,15 @@ test("detect and the capture gate read state/last-capture.json from main, not th
   assert.match(gate, /\[ "\$last" = "\$SHA" \]/, "gate recognises a SHA main already archived");
 });
 
+test("force_capture re-archives an already-captured SHA: gate does not short-circuit, publish passes --recapture (#49)", () => {
+  const cap = read("capture-snapshot.yml");
+  const { gate, publish } = jobs(cap);
+  assert.match(gate, /\[ "\$last" = "\$SHA" \] && \[ "\$FORCE" != true \]/, "already only without force_capture");
+  assert.match(publish, /FORCE: \$\{\{ inputs\.force_capture && 'true' \|\| 'false' \}\}/);
+  assert.match(publish, /extra=\(--recapture\)/);
+  assert.match(publish, /publish\.py capture [^\n]*"\$\{extra\[@\]\}"/);
+});
+
 test("f1-game code runs only in jobs without a write token (#37)", () => {
   const j = jobs(read("capture-snapshot.yml"));
   assert.match(j.shoot, /capture\/capture\.mjs/);
