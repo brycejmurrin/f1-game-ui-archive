@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2026-12-19-0483c8a401",
+  "latest": "2026-12-19-78ae42e329",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-19-0483c8a401",
+      "snapshot_id": "2026-12-19-78ae42e329",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "0483c8a401b77563ecf4fcaafd2ace11b7761c0d",
-      "short_sha": "0483c8a401",
-      "commit_subject": "Merge pull request #13891 from brycejmurrin/train/20261219T1047-13802",
-      "commit_date_utc": "2026-12-19T11:08:13Z",
-      "commit_date_pt": "Sat Dec 19, 2026, 3:08 AM PT",
-      "captured_at_pt": "Sat Dec 19, 2026, 3:23 AM PT",
-      "captured_at_utc": "2026-12-19T11:23:51.639888Z",
+      "sha": "78ae42e32923763de9a513855815913d02d41774",
+      "short_sha": "78ae42e329",
+      "commit_subject": "Merge pull request #13916 from brycejmurrin/train/20261219T1129-13897-13893-13896",
+      "commit_date_utc": "2026-12-19T11:49:23Z",
+      "commit_date_pt": "Sat Dec 19, 2026, 3:49 AM PT",
+      "captured_at_pt": "Sat Dec 19, 2026, 4:04 AM PT",
+      "captured_at_utc": "2026-12-19T12:04:43.446321Z",
       "date_label": "Dec 19, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -44,8 +44,8 @@
         "portrait_pairs": 63,
         "landscape_pairs": 73,
         "desktop_pairs": 73,
-        "changed_pairs": 200,
-        "identical_pairs": 9,
+        "changed_pairs": 209,
+        "identical_pairs": 0,
         "bryce_shaped_pairs": 0,
         "total_screenshots": 418,
         "shot_screenshots": 418,
@@ -53,13 +53,13 @@
         "skipped_cells": 0,
         "flow_nodes": 73,
         "flow_edges": 85,
-        "lint_total": 301,
-        "lint_new": 0,
+        "lint_total": 305,
+        "lint_new": 4,
         "lint_errors": 18
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 254,
+        "seconds": 285,
         "cells": [
           {
             "profile": "default",
@@ -116,6 +116,10 @@
             }
           ],
           "lint": true,
+          "shotState": {
+            "rotateGate": true,
+            "busyWaitMs": 20000
+          },
           "runner_image": {
             "os": "ubuntu26",
             "version": "20261214.36.1"
@@ -133,25 +137,26 @@
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50480426953"
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50484187760"
       },
       "paths": {
-        "meta": "snapshots/2026-12-19-0483c8a401/meta.json",
-        "compare": "snapshots/2026-12-19-0483c8a401/compare/",
-        "review": "snapshots/2026-12-19-0483c8a401/review/",
-        "flow_map_html": "snapshots/2026-12-19-0483c8a401/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-19-0483c8a401/flow-map/ui-flow-map.png",
-        "changes": "snapshots/2026-12-19-0483c8a401/changes/"
+        "meta": "snapshots/2026-12-19-78ae42e329/meta.json",
+        "compare": "snapshots/2026-12-19-78ae42e329/compare/",
+        "review": "snapshots/2026-12-19-78ae42e329/review/",
+        "flow_map_html": "snapshots/2026-12-19-78ae42e329/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-19-78ae42e329/flow-map/ui-flow-map.png",
+        "flow_map_webp": null,
+        "changes": "snapshots/2026-12-19-78ae42e329/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-19-6236e8499d",
-        "screens_changed": 14,
-        "changed": 24,
-        "unchanged": 378,
+        "base": "2026-12-19-0483c8a401",
+        "screens_changed": 9,
+        "changed": 17,
+        "unchanged": 367,
         "added": 0,
         "removed": 0,
-        "unstable": 16
+        "unstable": 34
       }
     }
   ]

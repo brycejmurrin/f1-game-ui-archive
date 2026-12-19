@@ -230,7 +230,7 @@ test("landing page links the flow-map WebP when a snapshot has one, else the PNG
   const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
   const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
-  assert.match(index, /2026-12-19-cccccccccc\/flow-map\/ui-flow-map\.webp">View Flow Map Image/);
+  assert.match(index, /2026-12-19-cccccccccc\/flow-map\/ui-flow-map\.webp">Flow map image/);
   assert.doesNotMatch(index, /2026-12-19-cccccccccc\/flow-map\/ui-flow-map\.png/);
   assert.match(index, /2026-12-18-dddddddddd\/flow-map\/ui-flow-map\.png">Flow image/, "older snapshot without a WebP keeps its PNG link");
   const hist = JSON.parse(fs.readFileSync(path.join(site, "history.json"), "utf8"));

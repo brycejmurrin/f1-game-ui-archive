@@ -101,7 +101,7 @@ test("publish: two deploys committed in the same second; the later capture is la
   const hist = JSON.parse(fs.readFileSync(path.join(site, "history.json"), "utf8"));
   const ids = JSON.stringify(hist).match(/2026-\d\d-\d\d-[0-9a-f]{10}/g);
   assert.equal(ids[0], b, "latest = the later capture");
-  assert.match(fs.readFileSync(path.join(site, "latest/index.html"), "utf8"), new RegExp(`snapshots/${b}/`));
+  assert.match(fs.readFileSync(path.join(site, "latest/gallery/index.html"), "utf8"), new RegExp(`"snapshot":"${b}"`), "latest/ (the gallery) shows the later capture");
   const changes = JSON.parse(fs.readFileSync(path.join(site, "snapshots", b, "changes/changes.json"), "utf8"));
   assert.equal(changes.base, a, "the later snapshot is diffed against the earlier one");
   fs.rmSync(dir, { recursive: true, force: true });

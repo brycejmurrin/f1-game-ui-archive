@@ -5,8 +5,8 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { passRotateGate, busyIndicators, waitNotBusy, undoShotState, prepareShot, patchPage } from "../scripts/capture/hook.mjs";
-import { shotStateConfig, shotStatePath, collectShotState } from "../scripts/capture/capture.mjs";
+import { passRotateGate, undoShotState, prepareShot, patchPage, tagScreenOpens } from "../scripts/capture/hook.mjs";
+import { shotStateConfig, shotStatePath, collectShotState, readySummary, retryEnv } from "../scripts/capture/capture.mjs";
 import { lintCell, RULES } from "../scripts/capture/lint.mjs";
 
 // ---- a tiny DOM: just what the in-page helpers read ----------------------------------
@@ -73,31 +73,6 @@ test("passRotateGate: a gate it cannot pass is reported, not hidden", () => with
   assert.match(r.why, /RACE IN PORTRAIT/);
 }));
 
-test("busyIndicators / waitNotBusy: Data Hub spinner and a 'loading…' select hold the shot until they clear", () => {
-  const spinner = el("", { cls: "dh-loading" });
-  const sel = el("dh-gp"); sel.tagName = "SELECT"; sel.selectedOptions = [{ textContent: "loading…" }];
-  const hidden = el("", { cls: "dh-loading", display: "none" });
-  let busy = [spinner, hidden], selects = [sel];
-  const root = { querySelectorAll: (q) => (q === "select" ? selects : busy) };
-  return withDom({ document: { querySelector: () => root, body: root } }, async () => {
-    assert.deepEqual(busyIndicators("#datahub"), ["div.dh-loading", '#dh-gp "loading…"']);
-    setTimeout(() => { busy = [hidden]; sel.selectedOptions = [{ textContent: "Abu Dhabi Grand Prix" }]; }, 30);
-    globalThis.__archiveBusyIndicators = busyIndicators;
-    const w = await waitNotBusy({ root: "#datahub", ms: 2000, poll: 10 });
-    assert.deepEqual(w.left, []);
-    assert.ok(w.waitedMs >= 20);
-  });
-});
-
-test("waitNotBusy: still loading at the deadline is returned, never treated as ready", () => {
-  const root = { querySelectorAll: (q) => (q === "select" ? [] : [el("", { cls: "dh-loading" })]) };
-  return withDom({ document: { querySelector: () => root, body: root } }, async () => {
-    globalThis.__archiveBusyIndicators = busyIndicators;
-    const w = await waitNotBusy({ root: "#datahub", ms: 30, poll: 5 });
-    assert.deepEqual(w.left, ["div.dh-loading"]);
-  });
-});
-
 // ---- the hook on a Page: when each step runs ----------------------------------------
 function fakePage(results = {}, seen = []) {
   return {
@@ -111,25 +86,29 @@ function fakePage(results = {}, seen = []) {
   };
 }
 
-test("prepareShot: records the gate and a slow load; disabled steps do not run", async () => {
-  const seen = [];
-  const ev = fakePage({ passRotateGate: { gate: true, passed: true, via: "#rotate-race" },
-    waitNotBusy: { left: ["div.dh-loading"], waitedMs: 20000 } }, seen).evaluate;
-  const st = await prepareShot(ev, "#datahub", {});
-  assert.deepEqual(st, { rotate_gate: { gate: true, passed: true, via: "#rotate-race" }, busy_wait_ms: 20000, loading: ["div.dh-loading"] });
-  seen.length = 0;
-  assert.deepEqual(await prepareShot(ev, "#x", { rotateGate: false, busyWaitMs: 0 }), {});
-  assert.deepEqual(seen, []);
+test("prepareShot: records the gate and the ready time; a screen not ready in its budget throws (the cell is skipped)", async () => {
+  const facts = (o) => ({ busy: [], images: [], fonts: true, inflight: 0, idleMs: 9999, custom: null, ...o });
+  let f = facts();
+  const ev = async (fn) => (typeof fn === "function" && fn.name === "passRotateGate" ? { gate: true, passed: true, via: "#rotate-race" } : f);
+  const readiness = { default: { max_ms: 300, poll_ms: 10 } };
+  const st = await prepareShot(ev, "#datahub", {}, { screen: "datalive", openAt: Date.now() - 1000, readiness });
+  assert.deepEqual(st.rotate_gate, { gate: true, passed: true, via: "#rotate-race" });
+  assert.equal(st.ready.ok, true);
+  assert.ok(st.ready.ready_ms >= 1000, "measured from open()");
+  f = facts({ busy: ["div.dh-loading"] });
+  await assert.rejects(prepareShot(ev, "#datahub", { rotateGate: false }, { screen: "datalive", readiness }), /not ready after \d+s \(loading: div\.dh-loading\)/);
+  const rec = await prepareShot(ev, "#datahub", { rotateGate: false }, { screen: "datalive", readiness: { ...readiness, enforce: false } });
+  assert.equal(rec.ready.ok, false, "enforce:false only records");
+  assert.deepEqual(await prepareShot(ev, "#x", { rotateGate: false }, {}), {}, "no readiness config: nothing waits");
 });
 
 test("patchPage: gate passed right after the race starts (inside open()), state written next to the shot, undone at the next screen", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shotstate-"));
   const seen = [];
   let gateUp = false;
-  const page = patchPage({ shotState: { rotateGate: true, busyWaitMs: 1000 } }, fakePage({
+  const page = patchPage({ shotState: { rotateGate: true } }, fakePage({
     startRace: () => { gateUp = true; },
     passRotateGate: () => (gateUp ? (gateUp = false, { gate: true, passed: true, via: "#rotate-race" }) : null),
-    waitNotBusy: { left: [], waitedMs: 0 },
   }, seen));
   await page.evaluate(function resetOverlays() {});
   await page.evaluate(function startRace() {});
@@ -140,7 +119,7 @@ test("patchPage: gate passed right after the race starts (inside open()), state 
   await page.screenshot({ path: shot });
   const st = JSON.parse(fs.readFileSync(shotStatePath(shot), "utf8"));
   assert.deepEqual(st, { rotate_gate: { gate: true, passed: true, via: "#rotate-race" } });
-  assert.ok(seen.indexOf("waitNotBusy") < seen.indexOf("collectDomInfo"), "the busy wait runs before layout-audit measures");
+
   seen.length = 0;
   await page.evaluate(function closeRaceLayers() {});
   assert.equal(seen[0], "undoShotState", "a reused live race is a new screen too");
@@ -160,17 +139,17 @@ test("patchPage: without shotState nothing extra runs (hud-mock, --no-hook basel
 
 // ---- capture.mjs / lint.mjs ------------------------------------------------------------
 test("shotStateConfig: defaults on, each step switchable, whole thing off", () => {
-  assert.deepEqual(shotStateConfig({}), { rotateGate: true, busyWaitMs: 20000 });
-  assert.deepEqual(shotStateConfig({ rotate_gate: false, busy_wait_ms: 0 }), { rotateGate: false, busyWaitMs: 0 });
+  assert.deepEqual(shotStateConfig({}), { rotateGate: true });
+  assert.deepEqual(shotStateConfig({ rotate_gate: false }), { rotateGate: false });
   assert.equal(shotStateConfig({ enabled: false }), null);
   assert.equal(shotStateConfig(undefined), null);
 });
 
-test("collectShotState: per-cell records from first-pass and retry galleries, empty states dropped", () => {
+test("collectShotState: ready times for every cell, notable state per cell, from first-pass and retry galleries", () => {
   const files = {
-    [path.join("/raw", "state", "a__v.json")]: { rotate_gate: { passed: true } },
-    [path.join("/retry", "state", "b__v.json")]: { loading: ["div.dh-loading"], busy_wait_ms: 20000 },
-    [path.join("/raw", "state", "c__v.json")]: {},
+    [path.join("/raw", "state", "a__v.json")]: { rotate_gate: { passed: true }, ready: { ok: true, ready_ms: 1200, wait_ms: 30, first: { busy: 900 } } },
+    [path.join("/retry", "state", "b__v.json")]: { ready: { ok: false, ready_ms: null, wait_ms: 20000, first: {}, why: "loading: div.dh-loading" } },
+    [path.join("/raw", "state", "c__v.json")]: { ready: { ok: true, ready_ms: 400, wait_ms: 0, first: {} } },
   };
   const shots = [
     { screen: "a", profile: "default", form: "portrait", src: "shots/a__v.png" },
@@ -178,18 +157,43 @@ test("collectShotState: per-cell records from first-pass and retry galleries, em
     { screen: "c", profile: "default", form: "desktop", src: "shots/c__v.png" },
     { screen: "d", profile: "default", form: "desktop", src: "shots/d__v.png" },
   ];
-  const got = collectShotState(shots, (s) => path.resolve("/raw", s), (p) => files[p] ?? null);
-  assert.deepEqual(got, [
+  const { state, ready } = collectShotState(shots, (s) => path.resolve("/raw", s), (p) => files[p] ?? null);
+  assert.deepEqual(state, [
     { screen: "a", profile: "default", form: "portrait", rotate_gate: { passed: true } },
-    { screen: "b", profile: "bryce", form: "landscape", loading: ["div.dh-loading"], busy_wait_ms: 20000 },
+    { screen: "b", profile: "bryce", form: "landscape", not_ready: "loading: div.dh-loading" },
   ]);
+  assert.deepEqual(ready, {
+    a: { "default/portrait": { ms: 1200, wait_ms: 30, first: { busy: 900 } } },
+    b: { "bryce/landscape": { ms: null, wait_ms: 20000, first: {}, not_ready: "loading: div.dh-loading" } },
+    c: { "default/desktop": { ms: 400, wait_ms: 0, first: {} } },
+  });
+  assert.deepEqual(readySummary(ready), [["a", 1200], ["c", 400], ["b", 0]]);
 });
 
-test("lint: a cell shot while loading, or on the rotate gate, is flagged", () => {
-  const { findings } = lintCell({ state: { loading: ["div.dh-loading", '#dh-gp "loading…"'], busy_wait_ms: 20000, rotate_gate: { gate: true, passed: false, why: "no RACE IN PORTRAIT button" } } });
-  assert.deepEqual(findings.map((f) => [f.rule, f.sev, f.el]), [
-    ["capturedLoading", "warn", "div.dh-loading"], ["capturedLoading", "warn", '#dh-gp "loading…"'], ["rotateGate", "warn", "#rotate-device"]]);
-  assert.match(findings[0].detail, /20000 ms/);
+test("retryEnv: the retry pass gets every readiness budget x retry_scale", () => {
+  const env = { ARCHIVE_CAPTURE_HOOK: "{}", PATH: "x" };
+  const hookCfg = { seed: 1, readiness: { default: {} } };
+  assert.equal(JSON.parse(retryEnv(env, hookCfg, { retry_scale: 3 }).ARCHIVE_CAPTURE_HOOK).waitScale, 3);
+  assert.equal(JSON.parse(retryEnv(env, hookCfg, {}).ARCHIVE_CAPTURE_HOOK).waitScale, 2);
+  assert.equal(retryEnv(env, { seed: 1 }, {}), env, "no readiness: unchanged");
+  assert.equal(retryEnv({ PATH: "x" }, hookCfg, {}).ARCHIVE_CAPTURE_HOOK, undefined, "--no-hook: unchanged");
+});
+
+test("tagScreenOpens: open() stamps the screen id and start time on the page, once", async () => {
+  const p = {};
+  const screens = [{ id: "garage", open: async (page, x) => `opened ${x}` }, { id: "noop" }];
+  tagScreenOpens(screens); tagScreenOpens(screens);
+  const t = Date.now();
+  assert.equal(await screens[0].open(p, 1), "opened 1");
+  assert.equal(p.__archiveScreen, "garage");
+  assert.ok(p.__archiveOpenAt >= t);
+  assert.equal(screens[1].open, undefined);
+});
+
+test("lint: a cell recorded not ready, or on the rotate gate, is flagged", () => {
+  const { findings } = lintCell({ state: { ready: { ok: false, wait_ms: 20000, why: "loading: div.dh-loading", screen: "datalive" }, rotate_gate: { gate: true, passed: false, why: "no RACE IN PORTRAIT button" } } });
+  assert.deepEqual(findings.map((f) => [f.rule, f.sev, f.el]), [["capturedLoading", "warn", "datalive"], ["rotateGate", "warn", "#rotate-device"]]);
+  assert.match(findings[0].detail, /not ready after 20s: loading/);
   assert.ok(RULES.capturedLoading && RULES.rotateGate);
-  assert.deepEqual(lintCell({ state: { rotate_gate: { passed: true } } }).findings, [], "a passed gate is not a finding");
+  assert.deepEqual(lintCell({ state: { rotate_gate: { passed: true }, ready: { ok: true } } }).findings, [], "ready and a passed gate are not findings");
 });

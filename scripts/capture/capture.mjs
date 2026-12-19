@@ -15,7 +15,9 @@
 //   3. writes <out>/images/<profile>/<form>/<screen>.png, <out>/ui-flow-map.json (screen
 //      labels/areas for build-compare-site.py) and <out>/capture.json (what ran, what skipped);
 //   4. writes <out>/lint.json (per screen x cell UI lint, lint.mjs) unless config lint.enabled is false
-//      or the checkout no longer offers tool_contract.lint (then lint is skipped, the capture is not).
+//      or the checkout no longer offers tool_contract.lint (then lint is skipped, the capture is not);
+//   5. writes <out>/dom/<profile>/<form>/<screen>.json, the trimmed DOM / a11y outline of each shot
+//      (dom.mjs), unless config dom.enabled is false.
 //
 // Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
@@ -38,6 +40,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
 import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edges.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
+import { GALLERY_DOM_DIR, gallerySidecar } from "./dom.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -133,8 +136,7 @@ export function hookConfig(det = {}, { f1Game, commitTime } = {}) {
 /** Shot-state options handed to hook.mjs (config "shot_state", #74); null when disabled. */
 export function shotStateConfig(ss) {
   if (!ss || ss.enabled === false) return null;
-  return { rotateGate: ss.rotate_gate !== false,
-    busyWaitMs: typeof ss.busy_wait_ms === "number" ? ss.busy_wait_ms : 20000 };
+  return { rotateGate: ss.rotate_gate !== false };
 }
 
 /** hook.mjs writes <gallery>/state/<cell>.json next to <gallery>/shots/<cell>.png: what it did to
@@ -143,14 +145,31 @@ export function shotStatePath(shotAbs) {
   return path.join(path.dirname(path.dirname(shotAbs)), "state", path.basename(shotAbs).replace(/\.png$/, ".json"));
 }
 
-/** Per-cell shot state for capture.json (only cells the hook changed or flagged). */
+/** Per-cell shot state for capture.json: `state` lists the cells the hook changed or flagged
+ *  (rotate gate, errors, a recorded not-ready); `ready` is every cell's ready time,
+ *  { <screen>: { "<profile>/<form>": { ms, wait_ms, first } } } (batch balancing, slow-down watch). */
 export function collectShotState(shots, resolve, read) {
-  const out = [];
+  const state = [], ready = {};
   for (const s of shots) {
     const st = read(shotStatePath(resolve(s.src)));
-    if (st && Object.keys(st).length) out.push({ screen: s.screen, profile: s.profile, form: s.form, ...st });
+    if (!st) continue;
+    const { ready: r, ...rest } = st;
+    if (r) (ready[s.screen] ||= {})[`${s.profile}/${s.form}`] = { ms: r.ready_ms, wait_ms: r.wait_ms, first: r.first, ...(r.stable ? { stable: r.stable } : {}), ...(r.ok ? {} : { not_ready: r.why }) };
+    if (Object.keys(rest).length || (r && !r.ok)) state.push({ screen: s.screen, profile: s.profile, form: s.form, ...rest, ...(r && !r.ok ? { not_ready: r.why } : {}) });
   }
-  return out;
+  return { state, ready };
+}
+
+/** Slowest ready time per screen (ms), slowest first: the capture log line and batch hints. */
+export function readySummary(ready) {
+  return Object.entries(ready).map(([screen, cells]) => [screen, Math.max(...Object.values(cells).map((c) => c.ms ?? 0))])
+    .sort((a, b) => b[1] - a[1]);
+}
+
+/** The retry pass's hook env: every readiness budget scaled by readiness.retry_scale (default 2). */
+export function retryEnv(env, hookCfg, readiness) {
+  if (!env.ARCHIVE_CAPTURE_HOOK || !hookCfg.readiness) return env;
+  return { ...env, ARCHIVE_CAPTURE_HOOK: JSON.stringify({ ...hookCfg, waitScale: readiness?.retry_scale ?? 2 }) };
 }
 
 /** "screens: a, b, c" line of `layout-audit --list`. */
@@ -222,6 +241,30 @@ export function mergeRetry(first, retry) {
     }
   }
   return { shots, skipped, retried: record };
+}
+
+/**
+ * Copy each shot's DOM outline (dom.mjs) to <out>/dom/<profile>/<form>/<screen>.json, stamped with its cell.
+ * Returns capture.json's `dom` block: { version, cells, bytes, missing: [{ screen, profile, form, reason }] }.
+ */
+export function fileDom(shots, out, read = (f) => fs.readFileSync(f, "utf8")) {
+  const res = { version: 1, cells: 0, bytes: 0, missing: [] };
+  for (const s of shots) {
+    const id = { screen: s.screen, profile: s.profile, form: s.form };
+    let doc = null, why = s.dom ? null : "shot without the DOM hook";
+    if (s.dom) {
+      try { doc = JSON.parse(read(s.dom)); } catch { why = "no outline written"; }
+      if (doc && doc.error) { why = `outline failed: ${doc.error}`; doc = null; }
+    }
+    if (!doc) { res.missing.push({ ...id, reason: why }); continue; }
+    const text = JSON.stringify({ ...doc, ...id, viewport: s.viewport ?? null });
+    const dst = path.join(out, "dom", s.profile, s.form, `${s.screen}.json`);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.writeFileSync(dst, text);
+    res.cells++;
+    res.bytes += text.length;
+  }
+  return res;
 }
 
 /** The raw lint file hook.mjs writes for a gallery shot <dir>/shots/<cell>.png: <dir>/lint/<cell>.json. */
@@ -429,6 +472,8 @@ async function main() {
   if (lintBad.length) console.error(`lint off: ${lintBad.join("; ")}`);
   hookCfg.lint = !lintBad.length;
   hookCfg.shotState = shotStateConfig(cfg.shot_state);
+  hookCfg.readiness = hookCfg.shotState ? cfg.readiness || null : null;
+  hookCfg.dom = o.hook && cfg.dom?.enabled !== false;
   const env = { ...process.env };
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
@@ -468,7 +513,7 @@ async function main() {
       const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
       fs.mkdirSync(rdir, { recursive: true });
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
-        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], env);
+        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, hookCfg, cfg.readiness));
       const rcells = cells.filter((c) => c.viewport === p.viewport);
       const rpath = path.join(rdir, "manifest.json");
       const rman = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] };
@@ -485,7 +530,7 @@ async function main() {
     console.error(`retry ${pass}: ${merged.retried.filter((r) => r.outcome === "shot").length}/${merged.retried.length} cell(s) shot in ${retrySeconds}s`
       + (skipped.length ? `; still skipped: ${skipped.map((s) => `${s.screen} ${s.profile}/${s.form} (${s.reason})`).join(", ")}` : ""));
   }
-  const shotState = collectShotState(shots, (src) => path.resolve(raw, src),
+  const { state: shotState, ready: readyTimes } = collectShotState(shots, (src) => path.resolve(raw, src),
     (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } });
   for (const s of shots) {
     const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
@@ -497,26 +542,29 @@ async function main() {
   const auditFailed = code !== 0 && !(firstSkips > 0 && !skipped.length);
   const seconds = Math.round((Date.now() - t0) / 1000) - retrySeconds;
   const hudRetried = [];
-  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? { ...hookCfg, lint: false, shotState: null } : null }) : null;
+  // hud-mock never calls collectDomInfo (the gallery lint's cue): its lint runs at the CDP shot instead (hudLint).
+  const hudHook = o.hook ? { ...hookCfg, lint: false, shotState: null, hudLint: hookCfg.lint } : null;
+  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: hudHook }) : null;
   for (let n = 1; hud && n <= o.retrySkipped; n++) {
     const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
     if (!bad.length) break;
     console.error(`hud retry ${n}: re-running ${bad.map((r) => r.profile).join(", ")}`);
-    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? { ...hookCfg, lint: false, shotState: null } : null });
+    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: hudHook });
     const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
     hud = { ...hud, shots: [...hud.shots.filter(other), ...r.shots], skipped: [...hud.skipped.filter(other), ...r.skipped],
       errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
     hudRetried.push({ pass: n, profiles: [...redo], exits: r.exits });
   }
-  // Lint facts sit next to each gallery shot: <raw dir>/lint/<cell>.json (first pass: src relative to raw/;
-  // retries: absolute under raw-retry*/). hud-mock has no lint hook yet: its cells are listed as not linted.
-  for (const s of shots) s.lint = hookCfg.lint ? lintSidecar(path.resolve(raw, s.src)) : null;
-  if (hud) {
-    for (const s of hud.shots) Object.assign(s, { lint: null, lintOff: "hud-mock runs without the lint hook" });
-    shots.push(...hud.shots); skipped.push(...hud.skipped);
+  // Gallery shots (first pass: src relative to raw/; retries: absolute) carry their sidecars next to shots/.
+  for (const s of shots) {
+    const png = path.resolve(raw, s.src);
+    s.lint = hookCfg.lint ? lintSidecar(png) : null;
+    s.dom = hookCfg.dom ? gallerySidecar(png, GALLERY_DOM_DIR) : null;
   }
+  if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
   const vpOf = new Map(cells.map((c) => [`${c.profile}\0${c.form}`, c.viewport]));
   for (const s of shots) s.viewport ??= vpOf.get(`${s.profile}\0${s.form}`) ?? null;
+  const dom = hookCfg.dom ? fileDom(shots, o.out) : null;
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
     build: manifest.build ?? null,
@@ -534,21 +582,23 @@ async function main() {
   const summary = {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
     started_at: startedAt.toISOString(), selection,
-    shots: shots.length, skipped, retried, shot_state: shotState, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
+    shots: shots.length, skipped, retried, shot_state: shotState, ready: readyTimes, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
     // publish.py refuses a non-zero layout_audit_exit: a first pass whose every skip the retry shot counts as 0.
     layout_audit_exit: auditFailed ? code : 0, layout_audit_first_exit: code, seconds,
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
     determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
   };
+  if (dom) summary.dom = dom;
   if (hookCfg.lint) {
     const readRaw = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
     const lint = buildLint({ shots, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
     fs.writeFileSync(path.join(o.out, "lint.json"), JSON.stringify(lint));
     summary.lint = { ...lint.counts, cells: lint.cells.length, cells_without_lint: lint.cells_without_lint };
     if (lint.cells_without_lint) console.error(`lint: ${lint.cells_without_lint} shot cell(s) without lint, e.g. ${lint.not_linted.slice(0, 4).map((x) => `${x.screen} ${x.profile}/${x.form} (${x.reason})`).join(", ")}`);
-    if (shotState.some((x) => x.loading?.length)) console.error(`captured while loading: ${shotState.filter((x) => x.loading?.length).map((x) => `${x.screen} ${x.profile}/${x.form}`).join(", ")}`);
     console.error(`lint: ${lint.counts.error} error, ${lint.counts.warn} warn, ${lint.counts.info} info over ${lint.cells.length} cells`);
   } else summary.lint = { off: lintBad };
+  const slow = readySummary(readyTimes).slice(0, 8);
+  if (slow.length) console.error(`ready times (slowest cell per screen): ${slow.map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join(", ")}`);
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
   if (!shots.length && screens.length) process.exit(5);
