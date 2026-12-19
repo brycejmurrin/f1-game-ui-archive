@@ -339,7 +339,10 @@ test("selective publish reuses the previous snapshot's assets for unchanged scre
   }
   assert.notDeepEqual(after.pairs.find((e) => e.screen === "garage").src, before.pairs.find((e) => e.screen === "garage").src, "garage re-shot");
   const garage = new Set(Object.values(after.pairs.find((e) => e.screen === "garage").src).map((u) => path.basename(u)));
-  const added = fs.readdirSync(path.join(c.site, "assets")).filter((a) => !assets.has(a));
+  // build-snapshot-diff.py also stores heatmaps/crops for the changed screen; those are not compare images
+  const changesPage = path.join(c.site, "snapshots", sel, "changes", "index.html");
+  const diffRefs = fs.existsSync(changesPage) ? fs.readFileSync(changesPage, "utf8") : "";
+  const added = fs.readdirSync(path.join(c.site, "assets")).filter((a) => !assets.has(a) && !(diffRefs.includes(a) && !garage.has(a)));
   assert.ok(added.length > 0 && added.every((a) => garage.has(a)), `only the re-shot screen added images: ${added}`);
   const count = assetCount(c.site);
   assert.equal(after.summary.pairs, 3);
