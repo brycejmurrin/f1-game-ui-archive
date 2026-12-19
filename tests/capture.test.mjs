@@ -129,6 +129,8 @@ test("patchPlaywright still covers launch()", async () => {
 function fakeF1Game(exitCode) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "fake-f1-"));
   fs.mkdirSync(path.join(dir, "tools/ui"), { recursive: true });
+  for (const f of ["menu-screens.mjs", "menu-readiness.mjs"])  // flow-map edges come from the catalog
+    fs.copyFileSync(path.join(ROOT, "tests/fixtures/flow-catalog/tools/ui", f), path.join(dir, "tools/ui", f));
   fs.writeFileSync(path.join(dir, "tools/ui/layout-audit.mjs"), `
 import fs from "node:fs"; import path from "node:path";
 const a = process.argv.slice(2);
@@ -168,4 +170,14 @@ test("capture exits 0 on a complete gallery", () => {
   const { dir, cfg } = fakeF1Game(0);
   const r = runCapture(dir, cfg, path.join(dir, "out"));
   assert.equal(r.status, 0, r.stderr);
+  const flow = JSON.parse(fs.readFileSync(path.join(dir, "out/ui-flow-map.json"), "utf8"));
+  assert.deepEqual(flow.edges.map((e) => [e.from, e.to, e.kind]), [["title", "garage", "nav"]], "edges from the catalog's open() routes");
+});
+
+test("capture fails loudly when the checkout has no screen catalog to derive edges from", () => {
+  const { dir, cfg } = fakeF1Game(0);
+  fs.rmSync(path.join(dir, "tools/ui/menu-screens.mjs"));
+  const r = runCapture(dir, cfg, path.join(dir, "out"));
+  assert.equal(r.status, 3);
+  assert.match(r.stderr, /tool contract changed:[\s\S]*flow-map edges/);
 });
