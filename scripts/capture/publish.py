@@ -5,7 +5,7 @@
 
 Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.{json,mmd,svg,html,png},
 meta.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store),
-updates state/last-capture.json and rebuilds the landing pages. Never deletes anything.
+updates state/last-capture.json (and state/shot-times.json from merge.mjs) and rebuilds the landing pages. Never deletes anything.
 Prints the snapshot id on stdout.
 
 Selective captures (capture.mjs --plan, #5 section 5): every screen capture.json lists under
@@ -26,7 +26,7 @@ images in --asset-store/--asset-url; it never touches state/last-capture.json or
 reuses screens from a snapshot, and records a partial capture instead of refusing it (an unshipped design
 idea is still worth looking at).
 """
-import argparse, datetime, glob, importlib.util, json, os, re, subprocess, sys
+import argparse, datetime, glob, importlib.util, json, os, re, shutil, subprocess, sys
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -339,6 +339,10 @@ def main():
     with open(args.state, "w") as f:
         json.dump(state, f, indent=2)
         f.write("\n")
+    # Per-screen shoot seconds (merge.mjs), which batches.mjs balances the next run's shoot jobs on.
+    times = os.path.join(args.capture, "shot-times.json")
+    if os.path.isfile(times):
+        shutil.copyfile(times, os.path.join(os.path.dirname(args.state), "shot-times.json"))
     # What changed since the previous snapshot: heatmaps into site/assets/, snapshots/<sid>/changes/.
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-snapshot-diff.py"), "--site", args.site,
                     "--snapshot", sid], check=True, stdout=subprocess.DEVNULL)

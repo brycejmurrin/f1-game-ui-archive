@@ -137,3 +137,63 @@ test("no usable plan and no previous snapshot: batches exits 2 (nothing to fall 
   assert.equal(r.status, 2);
   assert.match(r.stderr, /no previous snapshot/);
 });
+
+test("balance: LPT on recorded seconds keeps every screen once, in catalog order per batch, and evens the load", async () => {
+  const { balance } = await import("../scripts/capture/batches.mjs");
+  const all = ids(12);
+  const seconds = Object.fromEntries(all.map((id, i) => [id, i < 2 ? 100 : 10])); // two slow screens at the front
+  const count = chunk(all, 6);
+  const load = (b) => b.reduce((a, id) => a + seconds[id], 0);
+  assert.deepEqual(count.map(load), [240, 60]); // equal counts: both slow screens in b1
+  const b = balance(all, 2, seconds);
+  assert.equal(b.balance, "time");
+  assert.deepEqual(b.batches.map(load), [150, 150]);
+  assert.deepEqual(b.est, [150, 150]);
+  assert.ok(b.batches.every((x) => x.filter((id) => seconds[id] === 100).length === 1), "one slow screen per batch");
+  assert.deepEqual(b.batches.flat().sort(), [...all].sort());
+  for (const batch of b.batches) assert.deepEqual(batch, [...batch].sort((x, y) => all.indexOf(x) - all.indexOf(y)));
+  assert.deepEqual(balance(all, 2, seconds), b, "deterministic");
+});
+
+test("balance: unknown screens cost the median; no records at all falls back to equal counts", async () => {
+  const { balance } = await import("../scripts/capture/batches.mjs");
+  const b = balance(["a", "b", "c", "d"], 2, { a: 30, b: 10 }); // median 20 for c, d
+  assert.deepEqual(b.est, [40, 40]);
+  assert.deepEqual(b.batches, [["a", "b"], ["c", "d"]]);
+  const none = balance(ids(63), 6, {});
+  assert.equal(none.balance, "count");
+  assert.deepEqual(none.batches, chunk(ids(63), 12));
+  assert.deepEqual(balance([], 3, { a: 1 }).batches, []);
+  assert.equal(balance(["a", "b"], 5, { a: 1, b: 2 }).batches.length, 2, "never more batches than screens");
+});
+
+test("buildMatrix with seconds: same batch count and coverage as by count, the slow screens split apart", () => {
+  const seconds = Object.fromEntries(ids(63).map((id, i) => [id, i < 3 ? 120 : 5]));
+  const m = buildMatrix({ shoot: ids(63), hud: true, forms: ["landscape"], size: 12, seconds });
+  assert.equal(m.batches, 7);
+  assert.equal(m.balance, "time");
+  const shot = m.matrix.include.filter((j) => j.batch !== "hud").map((j) => j.screens.split(","));
+  assert.deepEqual(shot.flat().sort(), ids(63).sort());
+  assert.ok(shot.every((b) => b.filter((id) => seconds[id] === 120).length <= 1), "one slow screen per batch");
+  assert.ok(Math.max(...m.est_seconds) - Math.min(...m.est_seconds) <= 120);
+});
+
+test("the CLI balances on --shot-times and falls back to counts without it", () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "batches-times-"));
+  const plan = path.join(tmp, "plan.json"), times = path.join(tmp, "times.json");
+  const cat = ids(24);
+  fs.writeFileSync(plan, JSON.stringify({ mode: "all", full: true, screens: cat, catalog: cat }));
+  fs.writeFileSync(times, JSON.stringify({ screens: { s0: { s: 200 }, s1: { s: 200, boot: true } } }));
+  const run = (extra) => spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/batches.mjs"), "--plan", plan,
+    "--site", path.join(tmp, "site"), "--state", path.join(tmp, "none.json"), ...extra], { encoding: "utf8" });
+  const timed = run(["--shot-times", times]);
+  assert.equal(timed.status, 0, timed.stderr);
+  const t = JSON.parse(timed.stdout);
+  assert.equal(t.balance, "time");
+  const first = t.matrix.include.filter((j) => j.form === t.matrix.include[0].form && j.batch !== "hud");
+  assert.ok(!first.some((j) => j.screens.split(",").includes("s0") && j.screens.split(",").includes("s1")), "s0 and s1 in different batches");
+  const counted = run(["--shot-times", path.join(tmp, "missing.json")]);
+  assert.equal(counted.status, 0, counted.stderr);
+  assert.equal(JSON.parse(counted.stdout).balance, "count");
+  assert.match(counted.stderr, /balancing by count/);
+});

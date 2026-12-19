@@ -38,6 +38,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
 import { loadCatalog, deriveEdges, restrictEdges, checkEdges } from "./flow-edges.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
+import { shotClock } from "./shot-times.mjs";
+import readline from "node:readline";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -296,10 +298,18 @@ function git(dir, ...args) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
-function runNode(cwd, args, env) {
+/** Run node in `cwd`; with `onLine`, its stdout is passed through line by line and each line also goes to onLine. */
+function runNode(cwd, args, env, onLine = null) {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", "inherit", "inherit"] });
-    p.on("exit", (code) => resolve(code ?? 1));
+    const p = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", onLine ? "pipe" : "inherit", "inherit"] });
+    let closed = !onLine, code = null;
+    const done = () => { if (closed && code !== null) resolve(code); };
+    if (onLine) {
+      const rl = readline.createInterface({ input: p.stdout, crlfDelay: Infinity });
+      rl.on("line", (l) => { process.stdout.write(l + "\n"); try { onLine(l); } catch {} });
+      rl.on("close", () => { closed = true; done(); });
+    }
+    p.on("exit", (c) => { code = c ?? 1; done(); });
   });
 }
 
@@ -409,8 +419,10 @@ async function main() {
     if (!cells.length && screens.length) throw Object.assign(new Error("--no-hook leaves no cells (all selected cells are archive-only viewports)"), { exitCode: 2 });
   }
   const t0 = Date.now();
+  // Per-screen seconds from the gallery's per-cell lines (shot-times.mjs), for time-balanced batches.
+  const clock = shotClock();
   const gallery = (list, vps, dir) => runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${list.join(",")}`,
-    `--viewports=${vps.join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${dir}`], env);
+    `--viewports=${vps.join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${dir}`], env, clock.run());
   let code = !screens.length ? 0 : await gallery(screens, cells.map((c) => c.viewport), raw);
   const mpath = path.join(raw, "manifest.json");
   if (!screens.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
@@ -437,7 +449,7 @@ async function main() {
       const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
       fs.mkdirSync(rdir, { recursive: true });
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
-        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], env);
+        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], env, clock.run());
       const rcells = cells.filter((c) => c.viewport === p.viewport);
       const rpath = path.join(rdir, "manifest.json");
       const rman = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] };
@@ -491,7 +503,7 @@ async function main() {
     started_at: startedAt.toISOString(), selection,
     shots: shots.length, skipped, retried, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
     // publish.py refuses a non-zero layout_audit_exit: a first pass whose every skip the retry shot counts as 0.
-    layout_audit_exit: auditFailed ? code : 0, layout_audit_first_exit: code, seconds,
+    layout_audit_exit: auditFailed ? code : 0, layout_audit_first_exit: code, seconds, screen_seconds: clock.screens(),
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
     determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
   };
