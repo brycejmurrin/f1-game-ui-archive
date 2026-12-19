@@ -1,6 +1,6 @@
 {
  "_doc": "Per-screen shoot seconds (slowest form, slowest viewport) from the latest captures that shot each screen; batches.mjs balances shoot jobs on them (LPT). boot: the value includes a page boot (the screen was first in its batch). Written by scripts/capture/merge.mjs, committed by publish.py.",
- "sha": "0897260a0513c1c7fc7c4606ae9bd0276a1c8beb",
+ "sha": "017167e695bd4e3658ae2243b5f0d242eb50630b",
  "screens": {
   "advanced": {
    "s": 3.6,
@@ -15,7 +15,7 @@
    "boot": false
   },
   "cameratuner": {
-   "s": 107.8,
+   "s": 100.9,
    "boot": false
   },
   "career": {
@@ -91,7 +91,7 @@
    "boot": false
   },
   "flybyeditor": {
-   "s": 29.4,
+   "s": 67.4,
    "boot": false
   },
   "garage": {
@@ -139,15 +139,15 @@
    "boot": false
   },
   "learn": {
-   "s": 6.2,
+   "s": 4.7,
    "boot": false
   },
   "lightingtuner": {
-   "s": 68.8,
+   "s": 139.7,
    "boot": false
   },
   "lightingtunerfly": {
-   "s": 89,
+   "s": 112.9,
    "boot": false
   },
   "loading": {
@@ -155,7 +155,7 @@
    "boot": false
   },
   "pause": {
-   "s": 86.3,
+   "s": 53.9,
    "boot": false
   },
   "pausecheckpoints": {
@@ -187,11 +187,11 @@
    "boot": false
   },
   "phonepad": {
-   "s": 3.9,
+   "s": 26.3,
    "boot": false
   },
   "photocontrols": {
-   "s": 96.6,
+   "s": 90.2,
    "boot": false
   },
   "photostudio": {
@@ -287,11 +287,11 @@
    "boot": false
   },
   "settingsreview": {
-   "s": 4.6,
+   "s": 4.5,
    "boot": false
   },
   "settingsstrategy": {
-   "s": 4,
+   "s": 6.9,
    "boot": false
   },
   "settingsvisual": {
@@ -303,11 +303,11 @@
    "boot": false
   },
   "standings": {
-   "s": 6.2,
+   "s": 10.3,
    "boot": false
   },
   "steerphone": {
-   "s": 2.5,
+   "s": 3.1,
    "boot": false
   },
   "teampicker": {
