@@ -1,6 +1,6 @@
 # f1-game-ui-archive
 
-Automated archive of the **live deployed UI** of [brycejmurrin/f1-game](https://github.com/brycejmurrin/f1-game). When the live GitHub Pages build of f1-game changes UI-affecting files, a new snapshot (Default vs Bryce's settings compare site + UI flow map) is stored here, versioned by date and commit SHA.
+Automated archive of the **live deployed UI** of [brycejmurrin/f1-game](https://github.com/brycejmurrin/f1-game). When the live GitHub Pages build of f1-game changes UI-affecting files, a new snapshot (Default vs Bryce's settings compare site + UI flow map) is captured and replaces the previous one. Pages serves only the newest snapshot (id `<YYYY-MM-DD>-<short sha>`, see Retention); older snapshots live in git history.
 
 **Live site:** https://brycejmurrin.github.io/f1-game-ui-archive/
 
@@ -109,28 +109,21 @@ site/                         What GitHub Pages serves
 
 ### Measured runtime
 
-First end-to-end automated run: [run 50411148951](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50411148951) (repository_dispatch, 2026-12-18), f1-game `b6020dde34` -> snapshot [`2026-12-18-b6020dde34`](https://github.com/brycejmurrin/f1-game-ui-archive/tree/5d7c3439a17fcc8db0af802dae5085b5b17585c5/site/snapshots/2026-12-18-b6020dde34) (git history; pruned from Pages): 63 screens x 4 cells = 252 screenshots (126 pairs), 0 skipped.
+Capture runs as a **form x batch matrix** (#57): LPT-balanced gallery batches per form (#84, per-cell plans #108), one HUD job per form x profile, and heavy screens shot alone at the end of their job (heavy lane, `config/capture.json` `heavy`, #111). Each shoot job has a 15-min timeout and publish a 20-min one; there is no whole-run timeout. A **full run takes about 15 min** from dispatch to a published snapshot. Example: [run 50526332090](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50526332090) (2026-12-19, full plan, 29 shoot jobs), 15 min 12 s:
 
-| Phase | Steps | Measured | #5 §7 estimate |
-|---|---|---|---|
-| Detect job | detector, rolling issue | 8 s | ~20 s |
-| Setup | checkout f1-game, cached `node_modules`, Chromium, Pillow, plan | 1 min 5 s | 2-3 min |
-| Capture | `capture.mjs` (layout-audit `--gallery`, `--jobs=2`) | 11 min 40 s (~2.8 s/shot) | 5-8 min |
-| Build + publish | `publish.py`, commit, push, dispatch Pages, close issue | 22 s | ~1 min |
-| Capture job total | | 13 min 8 s | 10-13 min |
-| Whole run (queued to done) | | 13 min 43 s | hard timeout 25 min |
-| Pages deploy (separate run) | `deploy-pages.yml` | 23 s | |
+| Phase | Measured |
+|---|---|
+| Detect job | 9 s |
+| Gate (re-check, plan, batches) | 24 s |
+| Shoot jobs (concurrent) | 86 s to 11 min 38 s each; the slowest batch (landscape b5) sets the pace |
+| Publish (merge, `publish.py`, gate, prune, commit, push, dispatch Pages, close issue) | 2 min 25 s |
+| Whole run (queued to done) | 15 min 12 s |
 
-That run shot everything. A selective run shoots only the planned screens (x the configured cells, at about the same ~2.8 s/shot) and reuses the rest; publish time is unchanged. The first run of each Pacific day, and any run whose previous snapshot lacks a form now in `config/capture.json` (e.g. right after portrait cells were added), is full.
+Another full run, [50521899346](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50521899346), took 14 min 21 s (slowest batch 10 min 21 s, publish 2 min 54 s). Wall time is the gate, plus the slowest shoot job (queueing for runners included), plus publish. A selective run shoots only the planned screens and reuses the rest, so it is usually shorter; publish time is about the same. The first run of each Pacific day, and any run whose previous snapshot lacks a form now in `config/capture.json`, is full.
 
-Capture is the slow part (about 1.5x the estimate per shot). The last single-job run ([50458239221](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50458239221), full plan, 6 cells + HUD) shot 274 of 438 images (378 gallery + 60 HUD) in 24 min 30 s and was cancelled at its 25-min timeout. That is about 5.4 s/shot wall at `--jobs=2`, versus ~2.8 s/shot in run 50411148951, and it includes two 90 s `photostudiocircuit` timeouts per form. Capture therefore runs as form x screen batches (#57). Budget per batch job (15 min):
+History: the first end-to-end run ([50411148951](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50411148951), 2026-12-18, 4 cells) was a single job of 13 min 8 s. With 6 cells and HUD a single job no longer fit its old 25-min timeout, which is why capture was split.
 
-| Batch | Shots | At 2.8 s/shot | At 5.4 s/shot | Worst case (setup ~1.5 min, browser start ~1 min, two 90 s timeouts, one re-shoot of them) |
-|---|---|---|---|---|
-| Gallery (<= 11 screens x 2 cells) | <= 22 | ~1 min | ~2 min | ~11 min |
-| HUD (2 hud-mock runs) | 20 | ~1.5 min (boot 18-49 s each) | | ~5.5 min |
-
-A full plan runs 21 jobs. They take about 4 min each, so the run uses about 80 runner minutes in all (one job per form used ~45). Wall time is the gate, then the slowest batch, then publish: about 8-10 min when the jobs run concurrently. `capture.json` records `parts.<form>-<batch>.seconds` and `hud_seconds`, so a creeping budget shows up in the publish warning before a job times out.
+Per-job budget: the publish step warns when a batch used more than 70% of its 15-min job; `capture.json` records `parts.<form>-<batch>.seconds` and `hud_seconds`, and `state/shot-times.json` feeds the next plan, so a creeping batch shows up before it times out.
 
 ## What changed since the last snapshot
 
@@ -338,7 +331,7 @@ The capture job above is the normal path. By hand (for example with screenshots 
 2. Build the compare site with `scripts/build-compare-site.py --mode linked` and copy `linked/index.html` + `linked/web/` to `site/snapshots/<YYYY-MM-DD>-<shortsha>/compare/`, and the flow map files to `.../flow-map/`. Commit the snapshot with its `web/` images as-is; do not pack them by hand (see step 5).
 3. Write `site/snapshots/<YYYY-MM-DD>-<shortsha>/meta.json` (same shape as the seed snapshot).
 4. Update `state/last-capture.json` to the new SHA, snapshot id, capture time and stats.
-5. Run `python3 scripts/build-snapshot-diff.py --snapshot <id>` (needs Pillow + numpy) and `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB; after the retention prune below that is just the newest `keep_snapshots`), re-renders each kept snapshot's compare and flow-map pages with the current templates (their data and images unchanged, so page fixes reach old snapshots), rebuilds the index and publishes `site/`. Full compare frames are stored at native capture resolution (`--max-dim 2560`; the @3x phone shots are 2556 px), thumbnails at 360 px. Git keeps every snapshot in full.
+5. Run `python3 scripts/build-snapshot-diff.py --snapshot <id>` (needs Pillow + numpy) and `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs the retention prune (below; `keep_snapshots` is 1) and `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only (after the prune only `keep_snapshots` snapshots are left, so `--keep 40` and the 900 MiB budget are backstops that no longer bind): it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, re-renders each kept snapshot's compare and flow-map pages with the current templates (their data and images unchanged, so page fixes reach old snapshots), rebuilds the index and publishes `site/`. Full compare frames are stored at native capture resolution (`--max-dim 2560`; the @3x phone shots are 2556 px), thumbnails at 360 px. Git keeps every snapshot in full.
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the open `ui-change-detected` issue.
 

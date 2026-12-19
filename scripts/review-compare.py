@@ -5,7 +5,7 @@
 
 BASELINE and CANDIDATE are any two manifests: archived snapshot ids, candidate ids (site/candidates/<id>/ or
 candidates/<id>/: an f1-game branch, PR head or working tree captured with the same manifest shape), or paths
-to a dir holding compare/index.html. Typical: the newest snapshot (site/history.json[0].id) vs your candidate. Prints one
+to a dir holding compare/index.html. Typical: the newest snapshot (site/history.json .latest) vs your candidate. Prints one
 line per changed/new/gone (screen, cell), biggest change first. Writes DIR/compare-<n>.jpg (default
 DIR: ./review-compare/<A>..<B>/): rows of A | B per changed image, change outlined red, ~6 rows per
 1179px-wide sheet. --screen limits to one screen (all its cells, changed or not). Screens on the
