@@ -50,6 +50,7 @@ import { shotClock } from "./shot-times.mjs";
 import { heavyRule, parseHeavy, splitLane } from "./heavy.mjs";
 import readline from "node:readline";
 import { GALLERY_DOM_DIR, gallerySidecar } from "./dom.mjs";
+import { childEnv } from "./child-env.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -432,7 +433,7 @@ async function main() {
     console.error(`layout-audit could not run (not a contract change):\n  ${msg}\n  node ${process.version}; f1-game engines.node ${engines() ?? "?"}`);
     process.exit(7);
   };
-  const help = spawnSync(process.execPath, [audit, "--help"], { cwd: o.f1Game, encoding: "utf8" });
+  const help = spawnSync(process.execPath, [audit, "--help"], { cwd: o.f1Game, env: childEnv(), encoding: "utf8" });
   const helpFail = runFailure(`node ${path.relative(o.f1Game, audit)} --help`, help);
   if (helpFail && fs.existsSync(audit)) cannotRun(helpFail);
   const bad = checkContract(o.f1Game, cfg.tool_contract || {}, (help.stdout || "") + (help.stderr || ""));
@@ -460,7 +461,7 @@ async function main() {
 
   const sha = o.sha || head;
   const commitTime = Number(git(o.f1Game, "log", "-1", "--format=%ct")) * 1000 || null;
-  const list = spawnSync(process.execPath, [audit, "--list"], { cwd: o.f1Game, encoding: "utf8" });
+  const list = spawnSync(process.execPath, [audit, "--list"], { cwd: o.f1Game, env: childEnv(), encoding: "utf8" });
   const listFail = runFailure(`node ${path.relative(o.f1Game, audit)} --list`, list);
   if (listFail) cannotRun(listFail);
   const catalog = parseScreenList(list.stdout || "");
@@ -527,7 +528,7 @@ async function main() {
   hookCfg.raceHud = hookCfg.shotState ? raceHudConfig(cfg.hud?.in_race) : null;   // in-race HUD (hud.mjs); gallery only
   hookCfg.readiness = hookCfg.shotState ? cfg.readiness || null : null;
   hookCfg.dom = o.hook && cfg.dom?.enabled !== false;
-  const env = { ...process.env };
+  const env = childEnv();   // allow-listed: f1-game code never sees a token (#37)
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraScreens: extraRun });
     env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${pathToFileURL(path.join(HERE, "hook.mjs")).href}`.trim();

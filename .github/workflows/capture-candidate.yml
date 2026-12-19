@@ -4,7 +4,8 @@ name: Capture a candidate (unshipped f1-game UI)
 # branch, PR number or SHA, or opens a `capture-request` issue (capture-request.yml validates it
 # and dispatches this with `request`; the report job then comments the result and closes it). Same capture path as the scheduled snapshots (scripts/capture-candidate.mjs
 # -> capture.mjs -> publish.py --candidate); the result lands in site/candidates/<id>/, outside
-# site/snapshots, the landing pages and state/last-capture.json.
+# site/snapshots, the landing pages and state/last-capture.json. The capture job runs f1-game code
+# with a read-only token and uploads an artifact; only the archive-only publish job can push (#37).
 on:
   workflow_dispatch:
     inputs:
@@ -34,22 +35,23 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  candidate:
+  # Runs f1-game code (the ref may be an unreviewed PR), so it holds no write token (#37):
+  # contents: read, persist-credentials: false, no GH_TOKEN/GITHUB_TOKEN in any env. It uploads
+  # the candidate as an artifact; the publish job commits it.
+  capture:
     name: Capture candidate ${{ inputs.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
-      contents: write
-      actions: write
+      contents: read
     outputs:
       id: ${{ steps.cap.outputs.id }}
-      pushed: ${{ steps.cap.outputs.pushed }}
+      captured: ${{ steps.cap.outputs.captured }}
     env:
       REF: ${{ inputs.ref }}
       SCREENS: ${{ inputs.screens }}
       CELLS: ${{ inputs.cells }}
       BASE: ${{ inputs.base }}
-      CAPTURE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
@@ -67,11 +69,10 @@ jobs:
       - name: Install Chromium
         working-directory: f1-game
         run: npx playwright install --with-deps chromium
-      # The write token is passed to git alone, never stored in .git/config (#37).
-      - name: Capture and publish under site/candidates/
+      # --publish writes site/candidates/<id>/ and index.json in this workspace only; nothing is
+      # pushed from this job.
+      - name: Capture under site/candidates/
         id: cap
-        env:
-          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           args=(--ref "$REF" --src f1-game --screens "$SCREENS" --cells "$CELLS" --publish)
@@ -79,7 +80,66 @@ jobs:
           node scripts/capture-candidate.mjs "${args[@]}" 2>&1 | tee candidate.log
           id=$(sed -n 's/^\[candidate\] candidate \([A-Za-z0-9._-]*\) -> site\/candidates\/.*/\1/p' candidate.log | tail -1)
           echo "id=$id" >> "$GITHUB_OUTPUT"
-          test -n "$(git status --porcelain site/candidates)" || { echo "nothing captured (no UI change vs the baseline?)"; exit 0; }
+          if [ -z "$id" ] || [ ! -d "site/candidates/$id" ]; then echo "nothing captured (no UI change vs the baseline?)"; exit 0; fi
+          mkdir candidate-out
+          cp -r "site/candidates/$id" "candidate-out/$id"
+          jq '.[0]' site/candidates/index.json > candidate-out/entry.json
+          echo "captured=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.cap.outputs.captured == 'true'
+        with:
+          name: candidate
+          path: candidate-out
+          if-no-files-found: error
+          retention-days: 3
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Candidate capture: \`$REF\`"
+            echo '~~~'
+            cat candidate.log 2>/dev/null || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # The write half (#37): archive code only. It never checks out or runs f1-game code; it checks
+  # the capture job's artifact (scripts/publish-candidate.mjs), commits it and pushes, with the
+  # token passed to git alone, never stored in .git/config.
+  publish:
+    name: Publish under site/candidates/
+    needs: capture
+    if: needs.capture.outputs.captured == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
+    outputs:
+      pushed: ${{ steps.push.outputs.pushed }}
+    env:
+      REF: ${{ inputs.ref }}
+      ID: ${{ needs.capture.outputs.id }}
+      CAPTURE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: candidate
+          path: incoming
+      - name: Commit and push
+        id: push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          node scripts/publish-candidate.mjs --in incoming --id "$ID" --site site
+          rm -rf incoming
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
           git add site/candidates
@@ -97,25 +157,16 @@ jobs:
           exit 1
       # A push made with GITHUB_TOKEN does not start deploy-pages.yml's push trigger.
       - name: Redeploy Pages
-        if: steps.cap.outputs.pushed == 'true'
+        if: steps.push.outputs.pushed == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" -f ref=main
-      - name: Summary
-        if: always()
-        run: |
-          {
-            echo "### Candidate capture: \`$REF\`"
-            echo '~~~'
-            cat candidate.log 2>/dev/null || true
-            echo '~~~'
-          } >> "$GITHUB_STEP_SUMMARY"
 
   # capture-request.yml asked for this run: comment the result on its issue and close it on
   # success. Archive data only (no checkout, no f1-game code); issues: write only.
   report:
     name: Report to the capture-request issue
-    needs: candidate
+    needs: [capture, publish]
     if: always() && inputs.request != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -126,15 +177,19 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REQUEST: ${{ inputs.request }}
           REF: ${{ inputs.ref }}
-          RESULT: ${{ needs.candidate.result }}
-          ID: ${{ needs.candidate.outputs.id }}
-          PUSHED: ${{ needs.candidate.outputs.pushed }}
+          CAPTURE: ${{ needs.capture.result }}
+          PUBLISH: ${{ needs.publish.result }}
+          ID: ${{ needs.capture.outputs.id }}
+          PUSHED: ${{ needs.publish.outputs.pushed }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           PAGES: https://brycejmurrin.github.io/f1-game-ui-archive/
         run: |
           set -euo pipefail
           [[ "$REQUEST" =~ ^[0-9]{1,7}$ ]] || { echo "request is not an issue number"; exit 1; }
           [[ -z "$ID" || "$ID" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad candidate id"; exit 1; }
+          # publish is skipped when nothing was captured; that is still a success.
+          RESULT=$CAPTURE
+          if [ "$CAPTURE" = success ] && [ "$PUBLISH" != skipped ]; then RESULT=$PUBLISH; fi
           close=false
           if [ "$RESULT" = success ] && [ "$PUSHED" = true ] && [ -n "$ID" ]; then
             body="Candidate capture of \`$REF\` is published (Pages redeploys in about a minute):
