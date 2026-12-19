@@ -1,0 +1,12 @@
+name: Probe1 bare
+on:
+  pull_request_target:
+    types: [synchronize]
+    # Probe only: fires just for PRs into the scratch base branch.
+    branches: [claude/land-startup-probe-base]
+permissions: {}
+jobs:
+  p:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

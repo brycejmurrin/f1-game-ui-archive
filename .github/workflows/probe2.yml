@@ -1,0 +1,17 @@
+name: Probe2 job permissions
+on:
+  pull_request_target:
+    types: [synchronize]
+    # Probe only: fires just for PRs into the scratch base branch.
+    branches: [claude/land-startup-probe-base]
+permissions: {}
+jobs:
+  p:
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ok

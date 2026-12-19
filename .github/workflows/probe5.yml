@@ -1,0 +1,21 @@
+name: Probe5 action+if
+on:
+  pull_request_target:
+    types: [synchronize]
+    # Probe only: fires just for PRs into the scratch base branch.
+    branches: [claude/land-startup-probe-base]
+permissions: {}
+jobs:
+  p:
+    if: >-
+      github.event_name != 'pull_request_target' ||
+      github.event.action != 'labeled' ||
+      github.event.label.name == 'land'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        env:
+          LAND_PR: ${{ github.event.pull_request.number || '' }}
+        with:
+          script: core.info('ok ' + process.env.LAND_PR)
