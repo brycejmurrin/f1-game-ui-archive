@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Apex UI Archive — f1-game live UI snapshots</title>
+<meta name="description" content="Snapshots of the live f1-game UI: Default vs Bryce&#x27;s settings, compared screen by screen.">
+<meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Apex UI">
+<link rel="apple-touch-icon" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAABWUlEQVR42u3cMREAQAgEMSr8W3wlYIBvacjNKmBSEy9DGnMCwSE4BIfgEByCQ3AIDsEhOCQ4BIfgEByCQ3AIDsEhOASHBIfgEByCQ3AIDsEhOASH4JDgEByCQ3AIDsEhOASH4BAcgkOCQ3AIDsEhOASH4BAcgkNwSHAIDsEhOASH4BAcgkNwCA4JDsEhOASH4BAcgkNwCA5dwFFmn8FhcBgcBofBYXAYHAaHwWFwGBxmcBgcBofBYXAYHAaHwWFwGBxmcBgcBofBYXAYHAaHwWFwGBxmcBgcBofBYTs4vEWTb4KCQ3AIDsEhOASH4BAcgkOCQ3AIDsEhOASH4BAcgkNwSHAIDsEhOASH4BAcgkNwCA7JCQSH4BAcgkNwCA7BITgEh+CQ4BAcgkNwCA7BITgEh+AQHBIcgkNwCA7BITgEh+AQHIJDgkNwCA7BITgEh+AQHIJDcOhwDZTsCpo6eC/iAAAAAElFTkSuQmCC">
 <script>(function(){try{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t);}}catch(e){}})();</script>
 <style>
 :root{color-scheme:dark light;
@@ -34,6 +39,7 @@ ul.stats li{background:var(--panel2);border-radius:10px;padding:6px 10px;font-si
 .btns{display:flex;flex-direction:column;gap:10px}
 a.btn{display:flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:12px;
  background:var(--accent);color:var(--accentText);text-decoration:none;font-weight:600;text-align:center}
+a.btn.review{min-height:60px;font-size:1.15rem;flex-basis:100%}
 a.btn.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}
 ol.history{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:10px}
 ol.history li{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
@@ -67,7 +73,8 @@ footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
 <li><b>0 portrait / 63 landscape / 63 desktop</b> by viewport</li>
 </ul>
 <div class="btns">
-<a class="btn" href="./snapshots/2026-12-18-b6020dde34/compare/">Open Interactive Compare Site</a>
+<a class="btn review" href="./snapshots/2026-12-18-b6020dde34/review/">Review latest</a>
+<a class="btn secondary" href="./snapshots/2026-12-18-b6020dde34/compare/">Open Interactive Compare Site</a>
 <a class="btn secondary" href="./snapshots/2026-12-18-b6020dde34/changes/">What Changed Since Last Snapshot (16 changed cells)</a>
 
 
@@ -81,6 +88,7 @@ footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
 <div class="row"><span class="id">2026-12-18-b6020dde34 <span class="kicker">latest</span></span><span class="meta">Fri Dec 18, 2026, 3:46 PM PT</span></div>
 <p class="meta">three WebGL2 &middot; commit <a href="https://github.com/brycejmurrin/f1-game/commit/b6020dde341227e98f3c5794a8f34e957b273e7e"><code>b6020dde34</code></a> &middot; 126 pairs &middot; 252 shots &middot; 63 nodes &middot; 0 edges</p>
 <div class="links">
+<a href="./snapshots/2026-12-18-b6020dde34/review/">Review</a>
 <a href="./snapshots/2026-12-18-b6020dde34/compare/">Compare site</a>
 <a href="./snapshots/2026-12-18-b6020dde34/changes/">What changed (16 changed cells)</a>
 
@@ -92,6 +100,7 @@ footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
 <div class="row"><span class="id">2026-12-18-c8db873a26</span><span class="meta">Fri Dec 18, 2026, 12:48 PM PT</span></div>
 <p class="meta">three WebGL2 &middot; commit <a href="https://github.com/brycejmurrin/f1-game/commit/c8db873a26ac3ab46215a3fa38421d12fe08731c"><code>c8db873a26</code></a> &middot; 140 pairs &middot; 1015 shots &middot; 215 nodes &middot; 260 edges</p>
 <div class="links">
+<a href="./snapshots/2026-12-18-c8db873a26/review/">Review</a>
 <a href="./snapshots/2026-12-18-c8db873a26/compare/">Compare site</a>
 <a href="./snapshots/2026-12-18-c8db873a26/changes/">What changed (147 changed cells)</a>
 <a href="./snapshots/2026-12-18-c8db873a26/flow-map/ui-flow-map.html">Flow map</a>
@@ -103,6 +112,7 @@ footer{color:var(--muted);font-size:.85rem;margin:20px 0 8px;text-align:center}
 <div class="row"><span class="id">2026-12-18-03d0825dd1</span><span class="meta">Fri Dec 18, 2026, 3:28 AM PT</span></div>
 <p class="meta">three WebGL2 &middot; commit <a href="https://github.com/brycejmurrin/f1-game/commit/03d0825dd1a5991ad1fd68fdcbcf71356a69ed49"><code>03d0825dd1</code></a> &middot; 255 pairs &middot; 519 shots &middot; 94 nodes &middot; 141 edges</p>
 <div class="links">
+<a href="./snapshots/2026-12-18-03d0825dd1/review/">Review</a>
 <a href="./snapshots/2026-12-18-03d0825dd1/compare/">Compare site</a>
 
 <a href="./snapshots/2026-12-18-03d0825dd1/flow-map/ui-flow-map.html">Flow map</a>
