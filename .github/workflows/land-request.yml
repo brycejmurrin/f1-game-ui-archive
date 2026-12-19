@@ -1,0 +1,30 @@
+name: Land request
+
+# Nudge for land.yml. GitHub blocks pull_request_target in public repositories
+# by default (since 2026-12-02), so Land cannot listen to labels directly.
+# This runs on pull_request — the PR's own copy of this file, with a read-only
+# token and no secrets — checks nothing out and does nothing; its completion
+# fires Land (workflow_run on "Land request"), which runs from the default
+# branch and judges the PR through the REST API alone.
+# Pushes need no nudge: Check's completion already fires Land.
+
+on:
+  pull_request:
+    types: [labeled, unlabeled, ready_for_review]
+
+permissions: {}
+
+jobs:
+  request:
+    name: land-request
+    # `land` added, `hold` removed, or ready for review.
+    if: >-
+      github.event.action == 'ready_for_review' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'land') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'hold')
+    runs-on: ubuntu-latest
+    timeout-minutes: 1
+    steps:
+      - run: echo "Land will consider PR ${PR} when this run completes."
+        env:
+          PR: ${{ github.event.pull_request.number }}

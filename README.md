@@ -14,7 +14,8 @@ This repository only **reads** f1-game (public API + live Pages). It never pushe
 config/ui-paths.json          UI-affecting path rules for f1-game (include minus exclude globs)
 state/last-capture.json       SHA + stats of the most recent archived snapshot
 scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it against last-capture
-scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/
+scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/, site/screens/
+scripts/screen_history.py     Per-screen history pages (called by build-archive-index.py)
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
 scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
@@ -23,6 +24,8 @@ site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the newest snapshot's compare site
+  screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
+                              screens.json
   assets/                     Content-addressed images (<sha256>.webp), shared across snapshots.
                               Automated snapshots (publish.py) write their images here and the
                               capture job commits them; deploy-pages.yml also packs manual
@@ -75,6 +78,29 @@ First end-to-end automated run: [run 50411148951](https://github.com/brycejmurri
 
 Capture is the slow part (about 1.5x the estimate per shot). That run had 4 cells in one job. With 6 cells and the HUD the single job was projected at ~21 of its 25 min (#40), so capture now runs one job per form: 2 cells each, about one third of the gallery time per job, in parallel. `capture.json` records `parts.<form>.seconds` and `hud_seconds` so a creeping budget shows up in the publish warning before a job times out.
 
+## For agents
+
+Entry points an agent can run from a checkout or fetch from Pages. Each review tool adds its rows here. Image paths in the JSON are relative to the site root: `site/<path>` in a checkout, `https://brycejmurrin.github.io/f1-game-ui-archive/<path>` live.
+
+| Job | Run / fetch | Output |
+|---|---|---|
+| When did screen X last change, and what did it look like before? | `python3 scripts/screen_history.py <screen> [--cell default/landscape] [--json]` | Per cell: versions oldest first and `last_change` = `good` (last snapshot + f1-game SHA with the old image), `bad` (first with the new one), `before`/`after` image paths, `commits_url` (f1-game compare good...bad). Schema `apex-screen-history/1`. Unknown id exits 2 and suggests similar ids |
+| Which screens changed most recently? | `python3 scripts/screen_history.py --list [--json]` or `screens/index.json` | Screens newest change first, with version/change counts |
+| Place a candidate design against a screen's history | `python3 scripts/screen_history.py <screen> --candidate candidates/<id>/ --json` | `candidate.cells[cell]`: `matches_v` (archived version it equals, or null = new image), `same_as_latest`, `latest` image path |
+| Cheap visual read | add `--sheet out.png` (needs Pillow) | Contact sheet: one row per cell, every version's thumbnail labelled with version, f1-game SHA and capture time (PT); the candidate last, in blue |
+| Same data without a checkout | `screens/<screen>/history.json`, `screens/index.json` on Pages | Built by `build-archive-index.py` on every publish and deploy |
+
+## Screen history (find when a screen changed)
+
+[`site/screens/`](https://brycejmurrin.github.io/f1-game-ui-archive/screens/) follows ONE screen through every retained snapshot. The landing page links it ("Screen history").
+
+- **Index** (`screens/`): search box (name, id, area), a thumbnail of each screen's latest image (default/landscape first), and its version count; sort A–Z, by most recently changed, or by most versions.
+- **Screen page** (`screens/<screen-id>/`): one tab per cell (profile/viewport, e.g. `default/portrait`) and a filmstrip, oldest first, of each *distinct* image of that cell. Consecutive snapshots with the same image content hash fold into one entry with a date range (Pacific). Each entry shows the f1-game commit link and a link to that snapshot's compare site (deep-linked to the pair). A snapshot that lacks the screen does not start a new entry; an image that returns after a change is tagged `revert`.
+- **Compare**: tap a thumbnail (or its A / B buttons) to pick two entries, then view them side by side (stacked on a portrait phone for landscape shots) or as a wipe (drag on the image or use the slider; touch works). For each selected entry the page says which snapshot it **first appeared in** (capture and commit time, commit), how long it lasted, and where the previous image was last seen. State is in the URL hash (`#cell=default/landscape&a=1&b=2&mode=wipe`), so a link reopens the same comparison.
+- **Machine-readable** (see [For agents](#for-agents)): `screens/<screen>/history.json` (schema `apex-screen-history/1`), `screens/index.json`, and the CLI `python3 scripts/screen_history.py`, which reads `site/` in a checkout directly (no build needed).
+
+How it is built: `scripts/build-archive-index.py` calls `screen_history.build()`, so it runs wherever the index is rebuilt: in `publish.py` (automated snapshots) and in `deploy-pages.yml` after `--pack-site` (manual and automated snapshots alike). It reads each snapshot's `meta.json` and the manifest embedded in `compare/index.html` (`<script id="apex-data">`). An image's identity is its sha256: the file name of a content-addressed `site/assets/<sha256>.webp`, else the hash of the `compare/web/` file, which is the name `--pack-site` gives it, so the history is the same before and after packing. Single-profile screens that only have a thumbnail compare by thumbnail hash. Pages are regenerated from scratch each build (screens dropped by retention disappear) and are not committed (`.gitignore`). Tests: `tests/screen-history.test.mjs`.
+
 ## Adding a snapshot by hand
 
 The capture job above is the normal path. By hand (for example with screenshots taken elsewhere):
@@ -83,7 +109,7 @@ The capture job above is the normal path. By hand (for example with screenshots 
 2. Build the compare site with `scripts/build-compare-site.py --mode linked` and copy `linked/index.html` + `linked/web/` to `site/snapshots/<YYYY-MM-DD>-<shortsha>/compare/`, and the flow map files to `.../flow-map/`. Commit the snapshot with its `web/` images as-is; do not pack them by hand (see step 5).
 3. Write `site/snapshots/<YYYY-MM-DD>-<shortsha>/meta.json` (same shape as the seed snapshot).
 4. Update `state/last-capture.json` to the new SHA, snapshot id, capture time and stats.
-5. Run `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB), rebuilds the index and publishes `site/`. Git keeps every snapshot in full.
+5. Run `python3 scripts/build-archive-index.py`, commit and push to `main`. `deploy-pages.yml` then runs `python3 scripts/build-compare-site.py --pack-site site --keep 40 --budget-mb 900` on the runner's checkout only: it moves each snapshot's `compare/web/**` into `site/assets/<sha256>.webp` (identical images stored once), repoints `compare/index.html`, keeps the newest 40 snapshots (fewer if needed to fit 900 MiB), re-renders each kept snapshot's compare and flow-map pages with the current templates (their data and images unchanged, so page fixes reach old snapshots), rebuilds the index and publishes `site/`. Full compare frames are stored at native capture resolution (`--max-dim 2560`; the @3x phone shots are 2556 px), thumbnails at 360 px. Git keeps every snapshot in full.
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the open `ui-change-detected` issue.
 
@@ -98,11 +124,11 @@ node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ [--screens 
 python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: pixel noise report
 ```
 
-Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
+Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Flow-map edges come from f1-game's own `SCREENS` catalog at that SHA: `scripts/capture/flow-edges.mjs` reads each screen's `open()` route as steps and links a screen to the one whose route is its longest prefix (one route per screen, so a spanning tree of nodes - 1 edges; the hand-made seed also drew back edges); the capture exits 3 when the catalog is missing or too few routes read (`tool_contract.flow_edges`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
 
 ## Landing a PR
 
-No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks on new labels, pushes, each finished `Check` run, every 30 minutes, and on manual dispatch. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `check.yml` and `test.yml` on `main` when its tip has no Check run yet (so Land merges and snapshot commits are tested on `main` too), and `deploy-pages.yml` if `main` changed the Pages site since the last successful deploy. Land never checks out or runs PR code.
+No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks when each `Check` or `Test capture scripts` run finishes (so after every push), when `land-request.yml` finishes (it runs on a `land` label, removal of `hold`, or ready-for-review), every 30 minutes, and on manual dispatch. Land does not use `pull_request_target`: GitHub blocks that event in public repositories by default since 2026-12-02, so `land-request.yml` runs instead, on `pull_request` with a read-only token, and does nothing; Land follows it on `workflow_run`, which reads `land.yml` from `main`. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `check.yml` and `test.yml` on `main` when its tip has no Check run yet (so Land merges and snapshot commits are tested on `main` too), and `deploy-pages.yml` if `main` changed the Pages site since the last successful deploy. Land never checks out or runs PR code.
 
 ## Local check
 
