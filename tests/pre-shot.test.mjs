@@ -196,7 +196,10 @@ test("archive config: the #117 pre_shot steps are valid, and the armed doors onl
   }
   assert.equal(readinessFor(CONFIG.readiness, "trackdesigner").hold_clock, true);
   assert.ok(readinessFor(CONFIG.readiness, "hudmanual").motion_sensor);
-  assert.match(readinessFor(CONFIG.readiness, "careergarage").ready, /firstFrame\.from === 'career'/);
+  const cg = readinessFor(CONFIG.readiness, "careergarage").ready;
+  assert.match(cg, /firstFrame\.from === 'career'/, "this visit's first frame, not the page's last garage visit");
+  assert.match(cg, /GarageScene\.debug\(\)\.key/);
+  assert.match(cg, /room\.startsWith\(cs\.team \+ '\|'\)/, "the bay built for the career team");
   assert.equal(preShotSteps(readinessFor(CONFIG.readiness, "garage")).length, 0, "garage* untouched");
 });
 
