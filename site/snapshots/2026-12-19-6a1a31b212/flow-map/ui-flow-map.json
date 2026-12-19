@@ -1,0 +1,1254 @@
+{
+ "build": 1695,
+ "sha": "6a1a31b21220077fa44089d530f498eda5886ba9",
+ "backend": "three WebGL2 (headless Chromium, software GL)",
+ "settingsSource": "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
+ "stats": {
+  "nodes": 73,
+  "edges": 62,
+  "nodesByCategory": {
+   "Garage & Studio": 11,
+   "Main Menus": 4,
+   "Career": 5,
+   "Data, Learn & Extras": 10,
+   "Settings": 18,
+   "Mode Flows": 4,
+   "In-Race / Post-Race": 21
+  },
+  "verifiedLiveNodes": 73,
+  "verifiedAllThreeViewports": 63,
+  "notVerifiedLive": 0,
+  "totalVariantStates": 0
+ },
+ "nodes": [
+  {
+   "id": "photostudio",
+   "label": "Photo Studio",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "photostudiocircuit",
+   "label": "Photo Studio \u2014 circuit",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "title",
+   "label": "Title / main menu",
+   "category": "Main Menus",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "select",
+   "label": "Circuit select",
+   "category": "Main Menus",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "garage",
+   "label": "Garage",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "season-setup",
+   "label": "Season setup",
+   "category": "Main Menus",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "career",
+   "label": "Career hub",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "datahub",
+   "label": "F1 data hub",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "trackdesigner",
+   "label": "Track designer",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "howtoplay",
+   "label": "How to play",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settings",
+   "label": "Settings",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingscontrols",
+   "label": "Settings \u2014 controls",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsdriving",
+   "label": "Settings \u2014 driving aids",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsdisplay",
+   "label": "Settings \u2014 HUD & camera",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsgraphics",
+   "label": "Graphics",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsvisual",
+   "label": "Visual Studio",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsprogress",
+   "label": "Progress",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingscredits",
+   "label": "About & credits",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsfiles",
+   "label": "Saves & Data",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingspractice",
+   "label": "Practice",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsstrategy",
+   "label": "Pit strategy",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsreview",
+   "label": "Session review",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsappearance",
+   "label": "Settings \u2014 appearance",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "settingsa11y",
+   "label": "Settings \u2014 accessibility",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "vsfriend",
+   "label": "VS friend lobby",
+   "category": "Mode Flows",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "teampicker",
+   "label": "Team picker",
+   "category": "Mode Flows",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "racesettings",
+   "label": "Race settings",
+   "category": "Mode Flows",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "duelpicker",
+   "label": "Duel rival picker",
+   "category": "Mode Flows",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "results",
+   "label": "Results",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "pause",
+   "label": "Pause menu",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hud",
+   "label": "Survey HUD (no race)",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudpause",
+   "label": "Survey pause (no race)",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "trackdetail",
+   "label": "Circuit detail",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "quali",
+   "label": "Qualifying",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "standings",
+   "label": "Championship standings",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "customize",
+   "label": "Livery editor",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "advanced",
+   "label": "Advanced input & handling",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "audioset",
+   "label": "Music & sound",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "spotify",
+   "label": "Spotify player",
+   "category": "Settings",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "loading",
+   "label": "Pre-race loading",
+   "category": "Main Menus",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "careerguide",
+   "label": "Career guide",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "bench",
+   "label": "Benchmark",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "careerhub",
+   "label": "Career hub (season)",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "careerhistory",
+   "label": "Career history",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "careeroffers",
+   "label": "Career contract offers",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "garagelivery",
+   "label": "Garage \u2014 livery tab",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "garageteam",
+   "label": "Garage \u2014 team tab",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "datatelemetry",
+   "label": "Data hub \u2014 telemetry",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "dataschedule",
+   "label": "Data hub \u2014 schedule",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "lightingtuner",
+   "label": "Lighting tuner",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "cameratuner",
+   "label": "Camera tuner",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "flybyeditor",
+   "label": "Flyby shot editor",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "lightingtunerfly",
+   "label": "Lighting tuner \u2014 free camera",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "photocontrols",
+   "label": "Free camera \u2014 photo controls",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "datastandings",
+   "label": "Data hub \u2014 standings",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "dataresults",
+   "label": "Data hub \u2014 results",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "datalive",
+   "label": "Data hub \u2014 live",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "dataexport",
+   "label": "Data hub \u2014 export",
+   "category": "Data, Learn & Extras",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "resultsseason",
+   "label": "Results \u2014 season round",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudtouch",
+   "label": "In-race HUD \u2014 touch steering",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudbuttons",
+   "label": "In-race HUD \u2014 button steering",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "garagewheels",
+   "label": "Garage \u2014 wheels tab (last)",
+   "category": "Garage & Studio",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmanual",
+   "label": "In-race HUD \u2014 manual gears",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-shipped-cockpit",
+   "label": "Race HUD (mock) \u2014 shipped, cockpit camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-shipped-chase",
+   "label": "Race HUD (mock) \u2014 shipped, chase camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-shipped-hood",
+   "label": "Race HUD (mock) \u2014 shipped, hood camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-shipped-helmet",
+   "label": "Race HUD (mock) \u2014 shipped, helmet camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-shipped-tv",
+   "label": "Race HUD (mock) \u2014 shipped, tv camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-all-on-cockpit",
+   "label": "Race HUD (mock) \u2014 all-on, cockpit camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-all-on-chase",
+   "label": "Race HUD (mock) \u2014 all-on, chase camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-all-on-hood",
+   "label": "Race HUD (mock) \u2014 all-on, hood camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-all-on-helmet",
+   "label": "Race HUD (mock) \u2014 all-on, helmet camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  },
+  {
+   "id": "hudmock-all-on-tv",
+   "label": "Race HUD (mock) \u2014 all-on, tv camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ]
+  }
+ ],
+ "edges": [
+  {
+   "from": "title",
+   "to": "photostudio",
+   "kind": "nav",
+   "trigger": "openPhotoStudio(home)",
+   "derived": "prefix"
+  },
+  {
+   "from": "photostudio",
+   "to": "photostudiocircuit",
+   "kind": "tab",
+   "trigger": "openPhotoStudio(home-track)",
+   "derived": "sibling"
+  },
+  {
+   "from": "title",
+   "to": "select",
+   "kind": "nav",
+   "trigger": "#mb-race",
+   "derived": "root"
+  },
+  {
+   "from": "title",
+   "to": "garage",
+   "kind": "nav",
+   "trigger": "openGarageTab(engine)",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "season-setup",
+   "kind": "nav",
+   "trigger": "#mb-season",
+   "derived": "root"
+  },
+  {
+   "from": "title",
+   "to": "career",
+   "kind": "nav",
+   "trigger": "#mb-career",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "datahub",
+   "kind": "nav",
+   "trigger": "#mb-data",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "trackdesigner",
+   "kind": "nav",
+   "trigger": "#mb-designer",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "howtoplay",
+   "kind": "nav",
+   "trigger": "#mb-help",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "settings",
+   "kind": "nav",
+   "trigger": "#mb-settings",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingscontrols",
+   "kind": "nav",
+   "trigger": "#pm-open-controls",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsdriving",
+   "kind": "nav",
+   "trigger": "#pm-open-driving",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsdisplay",
+   "kind": "nav",
+   "trigger": "#pm-open-display",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsgraphics",
+   "kind": "nav",
+   "trigger": "#pm-open-graphics",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsvisual",
+   "kind": "nav",
+   "trigger": "#pm-open-visual",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsprogress",
+   "kind": "nav",
+   "trigger": "#pm-open-progress",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingscredits",
+   "kind": "nav",
+   "trigger": "#pm-open-credits",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsfiles",
+   "kind": "nav",
+   "trigger": "#pm-open-files",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingspractice",
+   "kind": "nav",
+   "trigger": "SettingsNav.showDirect(practice)",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsstrategy",
+   "kind": "nav",
+   "trigger": "SettingsNav.showDirect(strategy)",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsreview",
+   "kind": "nav",
+   "trigger": "SettingsNav.showDirect(review)",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsappearance",
+   "kind": "nav",
+   "trigger": "#pm-open-appearance",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "settingsa11y",
+   "kind": "nav",
+   "trigger": "#pm-open-a11y",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "vsfriend",
+   "kind": "nav",
+   "trigger": "#mb-vs",
+   "derived": "prefix"
+  },
+  {
+   "from": "garageteam",
+   "to": "teampicker",
+   "kind": "nav",
+   "trigger": "#cs-team-card",
+   "derived": "prefix"
+  },
+  {
+   "from": "select",
+   "to": "racesettings",
+   "kind": "nav",
+   "trigger": "#sel-go",
+   "derived": "branch"
+  },
+  {
+   "from": "racesettings",
+   "to": "duelpicker",
+   "kind": "nav",
+   "trigger": "openFieldFold",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "results",
+   "kind": "nav",
+   "trigger": "apex.race",
+   "derived": "root"
+  },
+  {
+   "from": "title",
+   "to": "pause",
+   "kind": "nav",
+   "trigger": "apex.race",
+   "derived": "root"
+  },
+  {
+   "from": "title",
+   "to": "hud",
+   "kind": "nav",
+   "trigger": "SurveyHud.apply",
+   "derived": "prefix"
+  },
+  {
+   "from": "hud",
+   "to": "hudpause",
+   "kind": "nav",
+   "trigger": "SurveyHud.openPause",
+   "derived": "prefix"
+  },
+  {
+   "from": "select",
+   "to": "trackdetail",
+   "kind": "nav",
+   "trigger": "#sel-preview-map",
+   "derived": "prefix"
+  },
+  {
+   "from": "racesettings",
+   "to": "quali",
+   "kind": "nav",
+   "trigger": "openFieldFold",
+   "derived": "prefix"
+  },
+  {
+   "from": "pause",
+   "to": "standings",
+   "kind": "nav",
+   "trigger": "#pm-standings",
+   "derived": "prefix"
+  },
+  {
+   "from": "garageteam",
+   "to": "customize",
+   "kind": "nav",
+   "trigger": "#cs-customize",
+   "derived": "prefix"
+  },
+  {
+   "from": "settingscontrols",
+   "to": "advanced",
+   "kind": "nav",
+   "trigger": "#pm-advanced",
+   "derived": "prefix"
+  },
+  {
+   "from": "settings",
+   "to": "audioset",
+   "kind": "nav",
+   "trigger": "#pm-audio",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "spotify",
+   "kind": "nav",
+   "trigger": "#spotifypanel",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "loading",
+   "kind": "nav",
+   "trigger": "LoadingScreen.create",
+   "derived": "prefix"
+  },
+  {
+   "from": "career",
+   "to": "careerguide",
+   "kind": "nav",
+   "trigger": "text:HOW (CAREER|MY TEAM) WORKS",
+   "derived": "prefix"
+  },
+  {
+   "from": "settingsgraphics",
+   "to": "bench",
+   "kind": "nav",
+   "trigger": "#pm-bench-open",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "careerhub",
+   "kind": "nav",
+   "trigger": "apex.career",
+   "derived": "prefix"
+  },
+  {
+   "from": "careerhub",
+   "to": "careerhistory",
+   "kind": "nav",
+   "trigger": "text:SEASON BY SEASON",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "careeroffers",
+   "kind": "nav",
+   "trigger": "prepareCareerOffers",
+   "derived": "root"
+  },
+  {
+   "from": "garage",
+   "to": "garagelivery",
+   "kind": "tab",
+   "trigger": "openGarageTab(livery)",
+   "derived": "sibling"
+  },
+  {
+   "from": "garage",
+   "to": "garageteam",
+   "kind": "tab",
+   "trigger": "openGarageTab(team)",
+   "derived": "sibling"
+  },
+  {
+   "from": "datahub",
+   "to": "datatelemetry",
+   "kind": "tab",
+   "trigger": "#dh-tab-telemetry",
+   "derived": "prefix"
+  },
+  {
+   "from": "datahub",
+   "to": "dataschedule",
+   "kind": "tab",
+   "trigger": "#dh-tab-schedule",
+   "derived": "prefix"
+  },
+  {
+   "from": "pause",
+   "to": "lightingtuner",
+   "kind": "nav",
+   "trigger": "#pm-settings",
+   "derived": "prefix"
+  },
+  {
+   "from": "lightingtuner",
+   "to": "cameratuner",
+   "kind": "tab",
+   "trigger": "openVisualTuner(pm-camtune)",
+   "derived": "sibling"
+  },
+  {
+   "from": "lightingtuner",
+   "to": "flybyeditor",
+   "kind": "tab",
+   "trigger": "openVisualTuner(pm-flyby)",
+   "derived": "sibling"
+  },
+  {
+   "from": "lightingtuner",
+   "to": "lightingtunerfly",
+   "kind": "nav",
+   "trigger": "#pc-toggle",
+   "derived": "prefix"
+  },
+  {
+   "from": "lightingtuner",
+   "to": "photocontrols",
+   "kind": "nav",
+   "trigger": "#pc-toggle",
+   "derived": "prefix"
+  },
+  {
+   "from": "datahub",
+   "to": "datastandings",
+   "kind": "tab",
+   "trigger": "#dh-tab-standings",
+   "derived": "prefix"
+  },
+  {
+   "from": "datahub",
+   "to": "dataresults",
+   "kind": "tab",
+   "trigger": "#dh-tab-results",
+   "derived": "prefix"
+  },
+  {
+   "from": "datahub",
+   "to": "datalive",
+   "kind": "tab",
+   "trigger": "#dh-tab-live",
+   "derived": "prefix"
+  },
+  {
+   "from": "datahub",
+   "to": "dataexport",
+   "kind": "tab",
+   "trigger": "#dh-tab-export",
+   "derived": "prefix"
+  },
+  {
+   "from": "title",
+   "to": "resultsseason",
+   "kind": "nav",
+   "trigger": "apex.race",
+   "derived": "root"
+  },
+  {
+   "from": "pause",
+   "to": "hudtouch",
+   "kind": "nav",
+   "trigger": "apex.snapCam",
+   "derived": "branch"
+  },
+  {
+   "from": "hudtouch",
+   "to": "hudbuttons",
+   "kind": "tab",
+   "trigger": "apex.snapCam",
+   "derived": "sibling"
+  },
+  {
+   "from": "garage",
+   "to": "garagewheels",
+   "kind": "tab",
+   "trigger": "openGarageTab(wheels)",
+   "derived": "sibling"
+  },
+  {
+   "from": "hudtouch",
+   "to": "hudmanual",
+   "kind": "tab",
+   "trigger": "apex.snapCam",
+   "derived": "sibling"
+  }
+ ]
+}
