@@ -248,6 +248,9 @@ def main():
     with open(args.state, "w") as f:
         json.dump(state, f, indent=2)
         f.write("\n")
+    # What changed since the previous snapshot: heatmaps into site/assets/, snapshots/<sid>/changes/.
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-snapshot-diff.py"), "--site", args.site,
+                    "--snapshot", sid], check=True, stdout=subprocess.DEVNULL)
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],
                    check=True, stdout=subprocess.DEVNULL)
     print(sid)
