@@ -26,15 +26,18 @@
 //   5. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
 //      archive checks in lint.mjs run in the page and land in <gallery>/lint/<cell>.json.
 //      Read-only and best effort: a lint failure is recorded, never fails the shot.
+//   6. DOM outline (cfg.dom) and hud-mock lint (cfg.hudLint, cfg.sideDir): dom.mjs patchPageForDom, one
+//      call per page at shot time, after 4's readiness gate (wirePageForDom below); see dom.mjs for the format.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
-//     extraViewports[], ownerWindow?, lint, shotState? }
+//     extraViewports[], ownerWindow?, lint, shotState?, dom?, hudLint?, sideDir? }
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { archiveProbe, extractProbe, probeDescs } from "./lint.mjs";
 import { prepareRaceHud, unposeRaceHud } from "./hud.mjs";
+import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
 
@@ -316,7 +319,17 @@ async function prepContext(c, ctx) {
     const newPage = ctx.newPage.bind(ctx);
     ctx.newPage = async (...a) => patchPageForLint(c, await newPage(...a));
   }
+  wirePageForDom(c, ctx);
   return ctx;
+}
+
+/** Shot-time DOM outline (+ hud-mock lint): kept apart from the patches above (dom.mjs). */
+function wirePageForDom(c, ctx) {
+  if (!(c.dom || c.hudLint) || ctx.__archiveDomWired) return;
+  ctx.__archiveDomWired = true;
+  for (const p of ctx.pages?.() || []) patchPageForDom(c, p, { lintPage });
+  const newPage = ctx.newPage.bind(ctx);
+  ctx.newPage = async (...a) => patchPageForDom(c, await newPage(...a), { lintPage });
 }
 
 /** { fn, entries } for the owner's localStorage seed, from the checkout's own bryce-phone.mjs. */

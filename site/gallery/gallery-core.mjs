@@ -74,3 +74,17 @@ export function swipeDir(dx, dy, ms, min = 40) {
   if (Math.abs(dx) < min || Math.abs(dx) < 1.5 * Math.abs(dy) || ms > 800) return 0;
   return dx < 0 ? 1 : -1;
 }
+
+/** Badge for a near-duplicate screen (config/screen-aliases.json): { text, title } or null. */
+export function aliasBadge(screen) {
+  const d = screen && screen.dup;
+  if (!d) return null;
+  return { text: `${d.kind === "variant" ? "variant" : "alias"} of ${d.of}`, title: d.why || "", kind: d.kind === "variant" ? "variant" : "alias" };
+}
+
+/** By-design n/a notes for one form: [{ reason, screens: [{id, label}] }] (screens not shot in that form on purpose). */
+export function naNotes(data, form) {
+  const byId = new Map((data.screens || []).map((s) => [s.id, s]));
+  return (data.na || []).filter((n) => n.form === form)
+    .map((n) => ({ reason: n.reason, screens: n.screens.map((id) => ({ id, label: (byId.get(id) || {}).label || id })) }));
+}

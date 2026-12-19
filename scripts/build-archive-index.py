@@ -243,6 +243,14 @@ def digest_link(m, tpl):
     return tpl.format(f"./snapshots/{e(m['_dir'])}/digest/")
 
 
+def all_screens_link(m, tpl):
+    """Link to the snapshot's all-screens contact sheets (review-digest.py digest/all.html, #74) when on disk."""
+    d = m.get("_path")
+    if d is None or not (Path(d) / "digest" / "all.html").is_file():
+        return ""
+    return tpl.format(f"./snapshots/{e(m['_dir'])}/digest/all.html")
+
+
 def snapshot_line(m):
     """sha · captured (PT) · pairs · screens changed, for the hero's one-line summary."""
     st = m.get("stats", {})
@@ -278,6 +286,7 @@ def hero(m):
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Flow map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">Flow map PNG</a>')}
 {digest_link(m, '<a class="btn secondary" href="{}">Digest</a>')}
+{all_screens_link(m, '<a class="btn secondary" href="{}">All screens (sheets)</a>')}
 {lint_badge(sid, lint_summary(m), hero=True)}
 <a class="btn secondary" href="./screens/">Screen history</a>
 </div>
@@ -307,6 +316,7 @@ def history_item(m, latest=False):
 {flow_link(sid, fm, "html", '<a href="{}">Flow map</a>')}
 {flow_link(sid, fm, "png", '<a href="{}">Flow PNG</a>')}
 {digest_link(m, '<a href="{}">Digest</a>')}
+{all_screens_link(m, '<a href="{}">All screens</a>')}
 {lint_badge(sid, lint_summary(m))}
 <a href="./snapshots/{e(sid)}/meta.json">JSON manifest</a>
 </div>
