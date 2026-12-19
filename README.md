@@ -26,7 +26,10 @@ scripts/review-compare.py     Change list + side-by-side sheets for any two snap
 scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
 scripts/build-snapshot-diff.py What changed since the previous snapshot: per screen x cell pixel diffs + changes/ pages
 config/snapshot-diff.json     Extra (snapshot, older base) diffs to build besides "vs previous"
-scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
+scripts/ui-lint.py            Agent CLI: UI lint pass/fail for one capture, or new/fixed vs a baseline
+scripts/build-lint-page.py    Builds a snapshot's UI lint page + summary (diff vs previous, thumbnails)
+scripts/capture/              capture.mjs (shoot), hook.mjs, lint.mjs (UI lint rules), plan.mjs,
+                              publish.py (build snapshot), stability.py
 config/capture.json           Capture cells (profile x form -> viewport) and determinism knobs
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
@@ -48,6 +51,8 @@ site/                         What GitHub Pages serves
     flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots get the same set
                               from scripts/build-flow-map.py (pure Python + Pillow, no browser); the
                               landing page shows each flow-map button when its file exists
+    lint/                     UI lint: index.html, lint.json (findings + new/still + gone),
+                              summary.json (counts; see "UI lint")
 .github/workflows/deploy-pages.yml      Publishes site/ to GitHub Pages on push to main
 .github/workflows/detect-ui-changes.yml Detects UI changes, keeps the rolling ui-change-detected issue,
                                         captures and commits a snapshot to main, dispatches Pages,
@@ -136,11 +141,15 @@ Entry points an agent can run from a checkout or fetch from Pages. Each review t
 | Place a candidate design against a screen's history | `python3 scripts/screen_history.py <screen> --candidate candidates/<id>/ --json` | `candidate.cells[cell]`: `matches_v` (archived version it equals, or null = new image), `same_as_latest`, `latest` image path |
 | Cheap visual read | add `--sheet out.png` (needs Pillow) | Contact sheet: one row per cell, every version's thumbnail labelled with version, f1-game SHA and capture time (PT); the candidate last, in blue |
 | Same data without a checkout | `screens/<screen>/history.json`, `screens/index.json` on Pages | Built by `build-archive-index.py` on every publish and deploy |
+| Is anything broken in this capture? (UI lint) | `python3 scripts/ui-lint.py <manifest> [--json] [--fail-on error\|warn\|info\|none] [-v]` | Findings by severity; exit 0 pass, 1 fail (any finding at or above `--fail-on`, default `error`), 2 no lint data |
+| Did my design idea add UI problems? (UI lint) | `python3 scripts/ui-lint.py --baseline <manifest> --candidate <manifest> [--json] [--fail-on ...]` | NEW / FIXED / UNCHANGED findings; exit 1 only on a **new** finding at or above `--fail-on` |
 | What changed in snapshot `<id>` vs the previous one | already built: `site/snapshots/<id>/changes/changes.json` (live: `https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/<id>/changes/changes.json`); rebuild with `python3 scripts/build-snapshot-diff.py --snapshot <id> --force` | `changes.json`, then `contact.webp` (one image: the 24 biggest changes as before / after / heatmap strips), then each row's `crops` |
 | Test a UI idea: candidate vs baseline | `python3 scripts/build-snapshot-diff.py --candidate candidates/<id> [--baseline latest\|<snapshot id>\|DIR] [--out DIR] [--fail-on-change]` | stdout brief (counts, top 20 changed cells with boxes and crop paths, added / removed keys), then `<out>/changes.json`, `<out>/contact.webp` |
 | Look for issues in snapshot `<id>` (Job 1) | `site/snapshots/<id>/digest/digest.md` (rebuild: `python3 scripts/review-digest.py <id>` or `--all`; publish.py runs it) | `digest/`: md summary, `digest.json`, contact sheets per cell, phone page (see *Reference: digest files*) |
 | Compare any two snapshots or candidates (Job 2) | `python3 scripts/review-compare.py A B [--digest] [--screen <id>] [--cell bryce/landscape]` | Every changed (screen, cell), A \| B side-by-side sheets in `review-compare/<a>..<b>/`; `--digest` also writes the candidate's `digest/` |
 | Close look at one screen | `python3 scripts/review-crop.py <id> <screen> <cell> --box x0,y0,x1,y1 [--scale 2] --out crop.png` | Full-resolution crop (`--box` takes a digest `bbox` as is) |
+
+UI lint: `<manifest>` is a `lint.json`, a `capture.json`, a capture `--out` dir, a snapshot or candidate dir (`<dir>/lint/lint.json`), or a snapshot id under `site/snapshots/`. Lint facts are recorded by `scripts/capture/capture.mjs` itself, so any capture (snapshot, candidate, local run) can be linted. No browser is needed, only the standard library. A finding is identified by screen, cell, rule, element and text, so it still matches if it only moved. `--json` gives `{mode, pass, failing, fail_on, cells, sha, counts}`. Single mode adds `findings`; diff mode adds `baseline_sha`, `new`, `fixed`, `unchanged` and `counts_new|fixed|unchanged`. Each finding is `{screen, profile, form, rule, sev, el, text, detail, box}`, with `box` in CSS px. Rules and severities are listed under "UI lint".
 
 `--candidate` / `--baseline` take any manifest: a dir with `compare/index.html` (`site/snapshots/<id>/`, `candidates/<id>/`), a compare `index.html`, or a `build-compare-site.py --manifest` JSON; a snapshot id also works. `--baseline` defaults to the latest snapshot. `--out` defaults to `<candidate>/changes/`, images go to `<out>/assets/` (`--store` to change). `--fail-on-change` exits 1 when any cell changed. Needs Pillow + numpy.
 
@@ -166,7 +175,7 @@ rows[]  one per cell, biggest pct first:
 Other inputs the digest uses or points at:
 
 - Deterministic race HUD (`scripts/capture/hud.mjs`): screens `hudmock-<set>-<cam>` (f1-game hud-mock, 5 cameras, default+bryce, landscape+desktop). Use these for HUD review; `hud`, `hudbuttons`, `hudtouch` are on the unstable list.
-- UI lint (`lint.json`): layout findings; the digest attaches them under `screens.<id>.lint` (ui-lint worker).
+- UI lint (`lint.json`): layout findings; the digest attaches them under `screens.<id>.lint`. Check a capture with `scripts/ui-lint.py` (rows above).
 - Candidate capture: `candidates/<id>/` from an f1-game branch, PR head or working tree (candidate-capture worker).
 
 ### Reference: digest files
@@ -241,6 +250,18 @@ python3 scripts/capture/stability.py capture-a/ capture-b/   # same SHA twice: p
 ```
 
 Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.png`, `capture/ui-flow-map.json` and `capture/capture.json`, which `scripts/build-compare-site.py --gallery capture/ --flowmap capture/ui-flow-map.json` reads. Cells (profile x form -> f1-game viewport), the tool contract and the determinism knobs live in `config/capture.json`. `capture.mjs` exits 6 on a partial gallery (after writing `capture.json`). Flow-map edges come from f1-game's own `SCREENS` catalog at that SHA: `scripts/capture/flow-edges.mjs` reads each screen's `open()` route as steps and links a screen to the one whose route is its longest prefix (one route per screen, so a spanning tree of nodes - 1 edges; the hand-made seed also drew back edges); the capture exits 3 when the catalog is missing or too few routes read (`tool_contract.flow_edges`). Unit tests: `node --test tests/*.test.mjs` (no browser; the site tests need `python3`, and one needs Pillow + numpy).
+
+## UI lint
+
+Every capture also records, per screen x cell, the layout facts that suggest a UI problem, so a reviewer can open the suspicious screens first.
+
+- **Source.** During the gallery, `hook.mjs` runs f1-game's own layout-audit geometry probe on each screen just before its screenshot. The probe is the `const PROBE = (rootSel) => {...}` in `tools/ui/layout-audit.mjs`, read from the checkout at that SHA and never vendored. It reports clipped/overflowing text, off-screen elements, elements under the notch or home indicator, starved scrollers, tap targets under the house floor and under 24 px, truncated text, deep scrolls, blank maps and page-wide horizontal overflow. The hook calls f1-game's `ensureTapFloor` first. Facts layout-audit does not have are computed by the archive in `scripts/capture/lint.mjs` `archiveProbe`: WCAG text contrast (gradient stops count as backgrounds; text over an image is skipped), overlapping controls, 44 px touch targets on coarse-pointer cells, and element boxes for the thumbnails.
+- **Contract.** `config/capture.json` `tool_contract.lint` lists what is needed. If f1-game renames any of it, lint turns off for that run (`capture.json` `lint.off` says why) and the capture still succeeds. Set `lint.enabled` to `false` to turn it off.
+- **Severities.** `error`: clipped text, page overflow, off-screen, under hardware, starved scroller, tap target under 24 px. `warn`: blank map, overlapping controls, under 44 px on touch, low contrast. `info`: under the house tap floor, truncated, deep scroll, probe errors, clipped decoration without text, low contrast softened by a text shadow (at least 3:1). Each rule keeps at most `lint.max_per_rule` findings per cell.
+- **Files.** `capture.mjs` writes `<out>/lint/<shot>.json` (raw) and `<out>/lint.json` (`{version, sha, rules, counts, cells: [{screen, profile, form, viewport, vw, vh, coarse, findings: [{rule, sev, el, text, detail, box}]}]}`; `box` is in CSS px). `publish.py` runs `scripts/build-lint-page.py`, which compares against the newest older snapshot that has `lint/lint.json`. A finding is the same if its screen, cell, rule, element and text match, wherever its box is. Each finding is marked `new` or `still`, and findings that disappeared from cells captured both times are listed as gone. The script writes `snapshots/<id>/lint/index.html`, `lint.json` and `summary.json`.
+- **Summary for automation.** `snapshots/<id>/lint/summary.json` holds `{snapshot_id, sha, baseline, previous, new, total, fixed, by_severity: {error|warn|info: {total, new}}, cells, page}`. `total` and `new` count errors and warnings only; `new` is `null` on the first linted snapshot. The same `lint_total`, `lint_new` and `lint_errors` go into `meta.json` `stats` and into `state/last-capture.json` `stats`.
+- **Pages.** The lint page groups findings by severity. Errors and warnings appear as cards with a crop of the screenshot showing the offending box (content-addressed in `site/assets/`); several elements with the same cause share a card. It has a "New only" toggle. The landing page shows a badge on each snapshot row (`N new / T lint`) linking to it.
+- **No backfill.** Snapshots captured before lint existed have no DOM facts stored, so they have no lint page and no badge. The first linted snapshot is the baseline.
 
 ## Landing a PR
 
