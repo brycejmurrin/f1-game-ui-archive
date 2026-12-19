@@ -11,7 +11,7 @@
       "id": "evening", "title": "Evening run — circuit select", "area": "Play", "from": "title",
       "steps": [{ "click": "#mb-evening" }],
       "ready": { "selector": "#select:not([hidden])" }, "root": "#select",
-      "note": "title-flow.js openTimeTrial(true, { variant: 'evening' })"
+      "note": "title-flow.js openTimeTrial(true, { variant: 'evening' }) NOT an alias of daily (#117): the recipe clicks the real #mb-evening door, and the identical picture (byte-identical to daily in portrait, locally also in landscape, f1-game 966c1a554b) is f1-game #117 finding 1, the Evening picker showing the Daily challenge."
     },
     {
       "id": "weekly", "title": "Weekly cup — circuit select", "area": "Play", "from": "title",
@@ -75,13 +75,13 @@
       "id": "pauserestart", "title": "Pause — Restart armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
       "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-restart" }], "door": "#pm-restart",
       "ready": { "selector": "#pm-restart.armed" }, "root": "#pausemenu",
-      "note": "RESTART is a two-tap door: the first tap arms it; the second would restart the race"
+      "note": "RESTART is a two-tap door: the first tap arms it; the second would restart the race KNOWN GAP (#74): pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (a real setTimeout, Dom.armSlot), and the gallery shoots ~50 s after open() returns (hook readiness + collectDomInfo), so the shot shows the disarmed sheet in every cell. The ready check proves the arm happened; showing it needs a re-arm just before the shot (hook.mjs, not a recipe step)."
     },
     {
       "id": "pausequit", "title": "Pause — Quit armed (tap again)", "area": "In-Race / Post-Race", "from": "pause",
       "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pm-quit" }], "door": "#pm-quit",
       "ready": { "selector": "#pm-quit.armed" }, "root": "#pausemenu",
-      "note": "QUIT TO MENU is a two-tap door: the first tap arms it"
+      "note": "QUIT TO MENU is a two-tap door: the first tap arms it KNOWN GAP (#74): pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (a real setTimeout, Dom.armSlot), and the gallery shoots ~50 s after open() returns (hook readiness + collectDomInfo), so the shot shows the disarmed sheet in every cell. The ready check proves the arm happened; showing it needs a re-arm just before the shot (hook.mjs, not a recipe step)."
     },
     {
       "id": "pausecheckpoints", "title": "Pause — Practice checkpoints", "area": "In-Race / Post-Race", "from": "pause",
@@ -98,7 +98,7 @@
       "id": "pauseinputs", "title": "Pause — Review inputs", "area": "In-Race / Post-Race", "from": "pause",
       "steps": [{ "click": "#pm-resume" }, { "click": "#pausebtn" }, { "wait": "#pausemenu:not([hidden])" }, { "click": "#pausemenu details.input-review > summary" }], "door": "#pausemenu details.input-review > summary",
       "ready": { "selector": "#pausemenu details.input-review[open]", "state": "attached" }, "root": "#pausemenu", 
-      "note": "hud-inputs.js builds details.input-review (REVIEW INPUTS) in the pause sheet at run time and closes it while the race runs, so it needs the real pause"
+      "note": "hud-inputs.js builds details.input-review (REVIEW INPUTS) in the pause sheet at run time and closes it while the race runs, so it needs the real pause. KNOWN GAP (#74, #117): the fold is open when ready passes, but closed at the shot ~50 s later with the pause sheet still up (local repro, f1-game 966c1a554b). Likely cause, not yet confirmed: hud-inputs.js frame() resets the fold (reset() -> review.open = false) on any frame with the INPUTS HUD off. Like the armed pause doors, it needs a re-open just before the shot (hook.mjs, not a recipe step)."
     },
     {
       "id": "selectseason", "title": "Circuit select — SEASON chip", "area": "Play", "from": "select",

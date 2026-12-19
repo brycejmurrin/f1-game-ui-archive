@@ -15,6 +15,11 @@
       "of": "results",
       "kind": "variant",
       "why": "Results after a season round: title ROUND 1 - MONZA, a 'Round objective missed' line and RETURN TO CAREER instead of RACE AGAIN. 0.6% of pixels differ on desktop, 3-11% on phones."
+    },
+    "datahub": {
+      "of": "dataschedule",
+      "kind": "alias",
+      "why": "The Data hub opens on its SCHEDULE tab (catalog view #dh-tab-schedule), and dataschedule opens the same hub and clicks that already-selected tab, so both show the same schedule panel: the images are byte-identical in all six cells on 2026-12-19-966c1a554b. datahub stays the flow-map parent of the other data* tabs."
     }
   }
 }
