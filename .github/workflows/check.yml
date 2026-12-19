@@ -12,20 +12,23 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR supersedes its running check. Runs on main (push or the
+# dispatch from land-deploy.yml) are never cancelled, so every main commit gets a result.
 concurrency:
   group: check-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
     name: check
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
           persist-credentials: false
       - name: actionlint
-        uses: docker://rhysd/actionlint:1.7.9
+        uses: docker://rhysd/actionlint@sha256:a0383f60d92601e2694e24b24d37df7b6a40bed7cedbc447611c50009bf02d94 # 1.7.9
         with:
           args: -color
       - name: Syntax-check scripts

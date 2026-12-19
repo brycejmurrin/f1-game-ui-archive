@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { parseArgs, checkContract, parseScreenList, normalise, areaFor } from "../scripts/capture/capture.mjs";
+import { parseArgs, checkContract, parseScreenList, normalise, areaFor, selectScreens, previousSnapshot, pairForms, readCompareData, selectHud, hudScreenIds } from "../scripts/capture/capture.mjs";
 import { pageDeterminism, patchPlaywright } from "../scripts/capture/hook.mjs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -180,4 +180,100 @@ test("capture fails loudly when the checkout has no screen catalog to derive edg
   const r = runCapture(dir, cfg, path.join(dir, "out"));
   assert.equal(r.status, 3);
   assert.match(r.stderr, /tool contract changed:[\s\S]*flow-map edges/);
+});
+
+// ---- selective re-capture (#5 §5) ----
+const H = (c) => c.repeat(64);
+const SRC = (c) => ({ default: `../../../assets/${H(c)}.webp`, bryce: `../../../assets/${H(c)}.webp`,
+  defaultThumb: `../../../assets/${H(c)}.webp`, bryceThumb: `../../../assets/${H(c)}.webp` });
+/** A site/ with one previous snapshot whose compare page holds pairs for `screens` x `forms`. */
+function fakeSite(screens, forms, { missing = [], src = SRC } = {}) {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "sel-site-"));
+  const sid = "2026-12-18-aaaaaaaaaa";
+  const comp = path.join(site, "snapshots", sid, "compare");
+  fs.mkdirSync(comp, { recursive: true });
+  fs.mkdirSync(path.join(site, "assets"));
+  const pairs = [];
+  screens.forEach((s, i) => {
+    const c = "0123456789abcdef"[i % 16];
+    if (!missing.includes(s)) fs.writeFileSync(path.join(site, "assets", `${H(c)}.webp`), "x");
+    for (const f of forms) pairs.push({ id: `${s}__${f}`, screen: s, viewport: f, src: src(c) });
+  });
+  fs.writeFileSync(path.join(comp, "index.html"), `<html><script id="apex-data" type="application/json">${JSON.stringify({ pairs, singles: [] })}</script></html>`);
+  const state = path.join(site, "last-capture.json");
+  fs.writeFileSync(state, JSON.stringify({ snapshot_id: sid }));
+  return { site, state, sid };
+}
+const CAT = ["title", "settings", "garage", "hud"];
+const FORMS = ["landscape", "desktop"];
+
+test("pairForms keeps forms with both profiles; readCompareData parses the page", () => {
+  assert.deepEqual(pairForms([{ profile: "default", form: "landscape" }, { profile: "bryce", form: "landscape" }, { profile: "default", form: "portrait" }]), ["landscape"]);
+  assert.equal(readCompareData("<html></html>"), null);
+});
+
+test("selective plan: shoots the plan's screens, reuses the rest from the previous snapshot's assets", () => {
+  const f = fakeSite(CAT, FORMS);
+  const prev = previousSnapshot(f.site, f.state);
+  assert.equal(prev.sid, f.sid);
+  const r = selectScreens({ catalog: CAT, plan: { mode: "some", screens: ["garage"] }, prev, forms: FORMS });
+  assert.equal(r.mode, "selective");
+  assert.deepEqual(r.shoot, ["garage"]);
+  assert.deepEqual(r.reuse, ["title", "settings", "hud"]);
+  assert.deepEqual(r.fallback, {});
+  // mode none (no screen owns the change): nothing to shoot, everything reused
+  const n = selectScreens({ catalog: CAT, plan: { mode: "none", screens: [] }, prev, forms: FORMS });
+  assert.deepEqual([n.mode, n.shoot, n.reuse.length], ["selective", [], 4]);
+});
+
+test("full plan (shared file / daily safety net), no plan or no previous snapshot shoots everything", () => {
+  const f = fakeSite(CAT, FORMS);
+  const prev = previousSnapshot(f.site, f.state);
+  for (const plan of [{ mode: "all", screens: CAT, full: true }, { mode: "all", screens: CAT }, null]) {
+    const r = selectScreens({ catalog: CAT, plan, prev, forms: FORMS });
+    assert.deepEqual([r.mode, r.shoot, r.reuse], ["full", CAT, []], JSON.stringify(plan));
+  }
+  const r = selectScreens({ catalog: CAT, plan: { mode: "some", screens: ["hud"] }, prev: null, forms: FORMS });
+  assert.equal(r.mode, "full");
+  assert.match(r.fallback.title, /no previous snapshot/);
+  assert.equal(previousSnapshot(f.site, path.join(f.site, "nope.json")), null);
+});
+
+test("a missing previous asset, form or non-store image falls back to a re-shoot", () => {
+  const f = fakeSite(CAT, FORMS, { missing: ["settings"] });
+  const prev = previousSnapshot(f.site, f.state);
+  const r = selectScreens({ catalog: [...CAT, "newscreen"], plan: { mode: "some", screens: ["garage"] }, prev, forms: FORMS });
+  assert.deepEqual(r.shoot, ["settings", "garage", "newscreen"]);
+  assert.deepEqual(r.reuse, ["title", "hud"]);
+  assert.match(r.fallback.settings, /asset .* missing/);
+  assert.match(r.fallback.newscreen, /no landscape pair/);
+  // portrait added to the cells since the previous snapshot: no portrait pair to reuse
+  const p = selectScreens({ catalog: CAT, plan: { mode: "some", screens: [] }, prev, forms: [...FORMS, "portrait"] });
+  assert.equal(p.mode, "full");
+  assert.match(p.fallback.title, /no portrait pair/);
+  // a manual snapshot's compare/web/ image cannot be carried into a new snapshot dir
+  const w = fakeSite(CAT, FORMS, { src: () => ({ default: "web/default/landscape/x.webp" }) });
+  const rw = selectScreens({ catalog: CAT, plan: { mode: "some", screens: [] }, prev: previousSnapshot(w.site, w.state), forms: FORMS });
+  assert.match(rw.fallback.title, /not in the asset store/);
+});
+
+test("parseArgs takes --plan/--site/--state", () => {
+  const o = parseArgs(["--f1-game", "/x", "--plan", "/p.json", "--site=/s", "--state", "/st.json"]);
+  assert.deepEqual([o.plan, o.site, o.state], ["/p.json", "/s", "/st.json"]);
+});
+
+test("race HUD under a plan: reused as a whole, re-shot as a whole", () => {
+  const hud = { sets: ["shipped"], cams: ["cockpit", "tv"] };
+  const ids = hudScreenIds(hud);
+  assert.deepEqual(ids, ["hudmock-shipped-cockpit", "hudmock-shipped-tv"]);
+  const f = fakeSite(ids, FORMS);
+  const prev = previousSnapshot(f.site, f.state);
+  assert.deepEqual(selectHud({ hud, plan: { mode: "some", screens: ["garage"] }, prev, forms: FORMS }), { shoot: [], reuse: ids, fallback: {} });
+  for (const plan of [{ mode: "some", screens: ["hudtouch"] }, { mode: "all", full: true, screens: [] }, null]) {
+    assert.deepEqual(selectHud({ hud, plan, prev, forms: FORMS }).shoot, ids, JSON.stringify(plan));
+  }
+  const g = fakeSite(ids, FORMS, { missing: ["hudmock-shipped-tv"] });
+  const r = selectHud({ hud, plan: { mode: "some", screens: [] }, prev: previousSnapshot(g.site, g.state), forms: FORMS });
+  assert.deepEqual([r.shoot, r.reuse], [ids, []]);
+  assert.match(r.fallback["hudmock-shipped-tv"], /missing/);
 });
