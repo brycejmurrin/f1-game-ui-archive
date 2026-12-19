@@ -192,6 +192,759 @@
   "images": []
  },
  "cells_not_captured": [],
+ "all_sheets": {
+  "default/portrait": {
+   "images": 63,
+   "sheets": [
+    {
+     "file": "sheets/all-default-portrait-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-portrait-1.webp",
+     "screens": [
+      "photostudio",
+      "photostudiocircuit",
+      "title",
+      "select",
+      "garage",
+      "season-setup",
+      "career",
+      "datahub",
+      "trackdesigner",
+      "howtoplay",
+      "settings",
+      "settingscontrols",
+      "settingsdriving",
+      "settingsdisplay",
+      "settingsgraphics",
+      "settingsvisual",
+      "settingsprogress",
+      "settingscredits",
+      "settingsfiles",
+      "settingspractice",
+      "settingsstrategy",
+      "settingsreview",
+      "settingsappearance",
+      "settingsa11y",
+      "vsfriend"
+     ]
+    },
+    {
+     "file": "sheets/all-default-portrait-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-portrait-2.webp",
+     "screens": [
+      "teampicker",
+      "racesettings",
+      "duelpicker",
+      "results",
+      "pause",
+      "hud",
+      "hudpause",
+      "trackdetail",
+      "quali",
+      "standings",
+      "customize",
+      "advanced",
+      "audioset",
+      "spotify",
+      "loading",
+      "careerguide",
+      "bench",
+      "careerhub",
+      "careerhistory",
+      "careeroffers",
+      "garagelivery",
+      "garageteam",
+      "datatelemetry",
+      "dataschedule",
+      "lightingtuner"
+     ]
+    },
+    {
+     "file": "sheets/all-default-portrait-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-portrait-3.webp",
+     "screens": [
+      "cameratuner",
+      "flybyeditor",
+      "lightingtunerfly",
+      "photocontrols",
+      "datastandings",
+      "dataresults",
+      "datalive",
+      "dataexport",
+      "resultsseason",
+      "hudtouch",
+      "hudbuttons",
+      "garagewheels",
+      "hudmanual"
+     ]
+    }
+   ]
+  },
+  "bryce/portrait": {
+   "images": 63,
+   "sheets": [
+    {
+     "file": "sheets/all-bryce-portrait-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-portrait-1.webp",
+     "screens": [
+      "photostudio",
+      "photostudiocircuit",
+      "title",
+      "select",
+      "garage",
+      "season-setup",
+      "career",
+      "datahub",
+      "trackdesigner",
+      "howtoplay",
+      "settings",
+      "settingscontrols",
+      "settingsdriving",
+      "settingsdisplay",
+      "settingsgraphics",
+      "settingsvisual",
+      "settingsprogress",
+      "settingscredits",
+      "settingsfiles",
+      "settingspractice",
+      "settingsstrategy",
+      "settingsreview",
+      "settingsappearance",
+      "settingsa11y",
+      "vsfriend"
+     ]
+    },
+    {
+     "file": "sheets/all-bryce-portrait-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-portrait-2.webp",
+     "screens": [
+      "teampicker",
+      "racesettings",
+      "duelpicker",
+      "results",
+      "pause",
+      "hud",
+      "hudpause",
+      "trackdetail",
+      "quali",
+      "standings",
+      "customize",
+      "advanced",
+      "audioset",
+      "spotify",
+      "loading",
+      "careerguide",
+      "bench",
+      "careerhub",
+      "careerhistory",
+      "careeroffers",
+      "garagelivery",
+      "garageteam",
+      "datatelemetry",
+      "dataschedule",
+      "lightingtuner"
+     ]
+    },
+    {
+     "file": "sheets/all-bryce-portrait-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-portrait-3.webp",
+     "screens": [
+      "cameratuner",
+      "flybyeditor",
+      "lightingtunerfly",
+      "photocontrols",
+      "datastandings",
+      "dataresults",
+      "datalive",
+      "dataexport",
+      "resultsseason",
+      "hudtouch",
+      "hudbuttons",
+      "garagewheels",
+      "hudmanual"
+     ]
+    }
+   ]
+  },
+  "default/landscape": {
+   "images": 73,
+   "sheets": [
+    {
+     "file": "sheets/all-default-landscape-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-landscape-1.webp",
+     "screens": [
+      "photostudio",
+      "photostudiocircuit",
+      "title",
+      "select",
+      "garage",
+      "season-setup",
+      "career",
+      "datahub",
+      "trackdesigner",
+      "howtoplay",
+      "settings",
+      "settingscontrols",
+      "settingsdriving",
+      "settingsdisplay",
+      "settingsgraphics",
+      "settingsvisual",
+      "settingsprogress",
+      "settingscredits",
+      "settingsfiles",
+      "settingspractice",
+      "settingsstrategy",
+      "settingsreview",
+      "settingsappearance",
+      "settingsa11y",
+      "vsfriend",
+      "teampicker",
+      "racesettings",
+      "duelpicker",
+      "results",
+      "pause"
+     ]
+    },
+    {
+     "file": "sheets/all-default-landscape-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-landscape-2.webp",
+     "screens": [
+      "hud",
+      "hudpause",
+      "trackdetail",
+      "quali",
+      "standings",
+      "customize",
+      "advanced",
+      "audioset",
+      "spotify",
+      "loading",
+      "careerguide",
+      "bench",
+      "careerhub",
+      "careerhistory",
+      "careeroffers",
+      "garagelivery",
+      "garageteam",
+      "datatelemetry",
+      "dataschedule",
+      "lightingtuner",
+      "cameratuner",
+      "flybyeditor",
+      "lightingtunerfly",
+      "photocontrols",
+      "datastandings",
+      "dataresults",
+      "datalive",
+      "dataexport",
+      "resultsseason",
+      "hudtouch"
+     ]
+    },
+    {
+     "file": "sheets/all-default-landscape-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-landscape-3.webp",
+     "screens": [
+      "hudbuttons",
+      "garagewheels",
+      "hudmanual",
+      "hudmock-shipped-cockpit",
+      "hudmock-shipped-chase",
+      "hudmock-shipped-hood",
+      "hudmock-shipped-helmet",
+      "hudmock-shipped-tv",
+      "hudmock-all-on-cockpit",
+      "hudmock-all-on-chase",
+      "hudmock-all-on-hood",
+      "hudmock-all-on-helmet",
+      "hudmock-all-on-tv"
+     ]
+    }
+   ]
+  },
+  "bryce/landscape": {
+   "images": 73,
+   "sheets": [
+    {
+     "file": "sheets/all-bryce-landscape-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-landscape-1.webp",
+     "screens": [
+      "photostudio",
+      "photostudiocircuit",
+      "title",
+      "select",
+      "garage",
+      "season-setup",
+      "career",
+      "datahub",
+      "trackdesigner",
+      "howtoplay",
+      "settings",
+      "settingscontrols",
+      "settingsdriving",
+      "settingsdisplay",
+      "settingsgraphics",
+      "settingsvisual",
+      "settingsprogress",
+      "settingscredits",
+      "settingsfiles",
+      "settingspractice",
+      "settingsstrategy",
+      "settingsreview",
+      "settingsappearance",
+      "settingsa11y",
+      "vsfriend",
+      "teampicker",
+      "racesettings",
+      "duelpicker",
+      "results",
+      "pause"
+     ]
+    },
+    {
+     "file": "sheets/all-bryce-landscape-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-landscape-2.webp",
+     "screens": [
+      "hud",
+      "hudpause",
+      "trackdetail",
+      "quali",
+      "standings",
+      "customize",
+      "advanced",
+      "audioset",
+      "spotify",
+      "loading",
+      "careerguide",
+      "bench",
+      "careerhub",
+      "careerhistory",
+      "careeroffers",
+      "garagelivery",
+      "garageteam",
+      "datatelemetry",
+      "dataschedule",
+      "lightingtuner",
+      "cameratuner",
+      "flybyeditor",
+      "lightingtunerfly",
+      "photocontrols",
+      "datastandings",
+      "dataresults",
+      "datalive",
+      "dataexport",
+      "resultsseason",
+      "hudtouch"
+     ]
+    },
+    {
+     "file": "sheets/all-bryce-landscape-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-landscape-3.webp",
+     "screens": [
+      "hudbuttons",
+      "garagewheels",
+      "hudmanual",
+      "hudmock-shipped-cockpit",
+      "hudmock-shipped-chase",
+      "hudmock-shipped-hood",
+      "hudmock-shipped-helmet",
+      "hudmock-shipped-tv",
+      "hudmock-all-on-cockpit",
+      "hudmock-all-on-chase",
+      "hudmock-all-on-hood",
+      "hudmock-all-on-helmet",
+      "hudmock-all-on-tv"
+     ]
+    }
+   ]
+  },
+  "default/desktop": {
+   "images": 73,
+   "sheets": [
+    {
+     "file": "sheets/all-default-desktop-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-desktop-1.webp",
+     "screens": [
+      "photostudio",
+      "photostudiocircuit",
+      "title",
+      "select",
+      "garage",
+      "season-setup",
+      "career",
+      "datahub",
+      "trackdesigner",
+      "howtoplay",
+      "settings",
+      "settingscontrols",
+      "settingsdriving",
+      "settingsdisplay",
+      "settingsgraphics",
+      "settingsvisual",
+      "settingsprogress",
+      "settingscredits",
+      "settingsfiles",
+      "settingspractice",
+      "settingsstrategy",
+      "settingsreview",
+      "settingsappearance",
+      "settingsa11y",
+      "vsfriend",
+      "teampicker",
+      "racesettings",
+      "duelpicker",
+      "results",
+      "pause"
+     ]
+    },
+    {
+     "file": "sheets/all-default-desktop-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-desktop-2.webp",
+     "screens": [
+      "hud",
+      "hudpause",
+      "trackdetail",
+      "quali",
+      "standings",
+      "customize",
+      "advanced",
+      "audioset",
+      "spotify",
+      "loading",
+      "careerguide",
+      "bench",
+      "careerhub",
+      "careerhistory",
+      "careeroffers",
+      "garagelivery",
+      "garageteam",
+      "datatelemetry",
+      "dataschedule",
+      "lightingtuner",
+      "cameratuner",
+      "flybyeditor",
+      "lightingtunerfly",
+      "photocontrols",
+      "datastandings",
+      "dataresults",
+      "datalive",
+      "dataexport",
+      "resultsseason",
+      "hudtouch"
+     ]
+    },
+    {
+     "file": "sheets/all-default-desktop-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-default-desktop-3.webp",
+     "screens": [
+      "hudbuttons",
+      "garagewheels",
+      "hudmanual",
+      "hudmock-shipped-cockpit",
+      "hudmock-shipped-chase",
+      "hudmock-shipped-hood",
+      "hudmock-shipped-helmet",
+      "hudmock-shipped-tv",
+      "hudmock-all-on-cockpit",
+      "hudmock-all-on-chase",
+      "hudmock-all-on-hood",
+      "hudmock-all-on-helmet",
+      "hudmock-all-on-tv"
+     ]
+    }
+   ]
+  },
+  "bryce/desktop": {
+   "images": 73,
+   "sheets": [
+    {
+     "file": "sheets/all-bryce-desktop-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-desktop-1.webp",
+     "screens": [
+      "photostudio",
+      "photostudiocircuit",
+      "title",
+      "select",
+      "garage",
+      "season-setup",
+      "career",
+      "datahub",
+      "trackdesigner",
+      "howtoplay",
+      "settings",
+      "settingscontrols",
+      "settingsdriving",
+      "settingsdisplay",
+      "settingsgraphics",
+      "settingsvisual",
+      "settingsprogress",
+      "settingscredits",
+      "settingsfiles",
+      "settingspractice",
+      "settingsstrategy",
+      "settingsreview",
+      "settingsappearance",
+      "settingsa11y",
+      "vsfriend",
+      "teampicker",
+      "racesettings",
+      "duelpicker",
+      "results",
+      "pause"
+     ]
+    },
+    {
+     "file": "sheets/all-bryce-desktop-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-desktop-2.webp",
+     "screens": [
+      "hud",
+      "hudpause",
+      "trackdetail",
+      "quali",
+      "standings",
+      "customize",
+      "advanced",
+      "audioset",
+      "spotify",
+      "loading",
+      "careerguide",
+      "bench",
+      "careerhub",
+      "careerhistory",
+      "careeroffers",
+      "garagelivery",
+      "garageteam",
+      "datatelemetry",
+      "dataschedule",
+      "lightingtuner",
+      "cameratuner",
+      "flybyeditor",
+      "lightingtunerfly",
+      "photocontrols",
+      "datastandings",
+      "dataresults",
+      "datalive",
+      "dataexport",
+      "resultsseason",
+      "hudtouch"
+     ]
+    },
+    {
+     "file": "sheets/all-bryce-desktop-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-78ae42e329/digest/sheets/all-bryce-desktop-3.webp",
+     "screens": [
+      "hudbuttons",
+      "garagewheels",
+      "hudmanual",
+      "hudmock-shipped-cockpit",
+      "hudmock-shipped-chase",
+      "hudmock-shipped-hood",
+      "hudmock-shipped-helmet",
+      "hudmock-shipped-tv",
+      "hudmock-all-on-cockpit",
+      "hudmock-all-on-chase",
+      "hudmock-all-on-hood",
+      "hudmock-all-on-helmet",
+      "hudmock-all-on-tv"
+     ]
+    }
+   ]
+  }
+ },
+ "aliases": {
+  "hudpause": {
+   "of": "pause",
+   "kind": "variant",
+   "why": "The same pause sheet over the survey HUD with no race: only the session card differs (NO RACE / 'Your session is held here' instead of MONZA RACE . LAP 1/3). 0.3% of pixels differ in landscape, 5-15% in portrait and desktop where the card is taller.",
+   "cells": {
+    "default/portrait": {
+     "pct": 9.32,
+     "same": false
+    },
+    "bryce/portrait": {
+     "pct": 15.21,
+     "same": false
+    },
+    "default/landscape": {
+     "pct": 0.28,
+     "same": false
+    },
+    "bryce/landscape": {
+     "pct": 0.28,
+     "same": false
+    },
+    "default/desktop": {
+     "pct": 4.61,
+     "same": false
+    },
+    "bryce/desktop": {
+     "pct": 5.26,
+     "same": false
+    }
+   },
+   "min_pct": 0.28,
+   "max_pct": 15.21
+  },
+  "photocontrols": {
+   "of": "lightingtunerfly",
+   "kind": "alias",
+   "why": "Same catalog route as lightingtunerfly (#pc-toggle on the Lighting tuner), so it shows the same Lighting panel in free camera: 0.03-0.05% of pixels differ on phones. On desktop only the 3D backdrop differs (garage vs black). The real Pause > PHOTO door is the archive recipe pausephoto (#95).",
+   "cells": {
+    "default/portrait": {
+     "pct": 0.03,
+     "same": false
+    },
+    "bryce/portrait": {
+     "pct": 0.03,
+     "same": false
+    },
+    "default/landscape": {
+     "pct": 0.05,
+     "same": false
+    },
+    "bryce/landscape": {
+     "pct": 0.05,
+     "same": false
+    },
+    "default/desktop": {
+     "pct": 59.76,
+     "same": false
+    },
+    "bryce/desktop": {
+     "pct": 46.75,
+     "same": false
+    }
+   },
+   "min_pct": 0.03,
+   "max_pct": 59.76
+  },
+  "resultsseason": {
+   "of": "results",
+   "kind": "variant",
+   "why": "Results after a season round: title ROUND 1 - MONZA, a 'Round objective missed' line and RETURN TO CAREER instead of RACE AGAIN. 0.6% of pixels differ on desktop, 3-11% on phones.",
+   "cells": {
+    "default/portrait": {
+     "pct": 8.83,
+     "same": false
+    },
+    "bryce/portrait": {
+     "pct": 10.79,
+     "same": false
+    },
+    "default/landscape": {
+     "pct": 2.73,
+     "same": false
+    },
+    "bryce/landscape": {
+     "pct": 4.93,
+     "same": false
+    },
+    "default/desktop": {
+     "pct": 0.63,
+     "same": false
+    },
+    "bryce/desktop": {
+     "pct": 0.62,
+     "same": false
+    }
+   },
+   "min_pct": 0.62,
+   "max_pct": 10.79
+  }
+ },
+ "suspected_duplicates": [
+  {
+   "screens": [
+    "hudmock-all-on-chase",
+    "hudmock-all-on-tv"
+   ],
+   "cells": [
+    "default/landscape",
+    "bryce/landscape",
+    "default/desktop",
+    "bryce/desktop"
+   ],
+   "shared_cells": 4,
+   "identical": false,
+   "declared": false
+  },
+  {
+   "screens": [
+    "hudmock-shipped-chase",
+    "hudmock-shipped-tv"
+   ],
+   "cells": [
+    "default/landscape",
+    "bryce/landscape",
+    "default/desktop",
+    "bryce/desktop"
+   ],
+   "shared_cells": 4,
+   "identical": false,
+   "declared": false
+  },
+  {
+   "screens": [
+    "lightingtunerfly",
+    "photocontrols"
+   ],
+   "cells": [
+    "default/portrait",
+    "bryce/portrait",
+    "default/landscape",
+    "bryce/landscape"
+   ],
+   "shared_cells": 6,
+   "identical": false,
+   "declared": true
+  }
+ ],
+ "not_applicable": [
+  {
+   "reason": "f1-game's HUD mock (tools/shot/hud-mock.mjs) has no portrait layout: the race HUD is landscape-only on phones, so hudmock-* is shot in landscape and desktop only",
+   "screens": {
+    "hudmock-all-on-chase": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-all-on-cockpit": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-all-on-helmet": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-all-on-hood": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-all-on-tv": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-shipped-chase": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-shipped-cockpit": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-shipped-helmet": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-shipped-hood": [
+     "default/portrait",
+     "bryce/portrait"
+    ],
+    "hudmock-shipped-tv": [
+     "default/portrait",
+     "bryce/portrait"
+    ]
+   }
+  }
+ ],
  "screens": {
   "photostudio": {
    "label": "Photo Studio",
@@ -2951,7 +3704,9 @@
     }
    },
    "new_cells": [],
-   "changed": false
+   "changed": false,
+   "duplicate_of": "pause",
+   "alias_kind": "variant"
   },
   "trackdetail": {
    "label": "Circuit detail",
@@ -4847,7 +5602,9 @@
    "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "max_cell": "bryce/portrait",
    "new_cells": [],
-   "changed": true
+   "changed": true,
+   "duplicate_of": "lightingtunerfly",
+   "alias_kind": "alias"
   },
   "datastandings": {
    "label": "Data hub — standings",
@@ -5326,7 +6083,9 @@
    "unstable": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
    "max_cell": "default/desktop",
    "new_cells": [],
-   "changed": false
+   "changed": false,
+   "duplicate_of": "results",
+   "alias_kind": "variant"
   },
   "hudtouch": {
    "label": "In-race HUD — touch steering",

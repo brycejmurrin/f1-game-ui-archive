@@ -38,6 +38,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { catalogDiff } from "./capture/catalog-diff.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/ui-paths.json"), "utf8"));
@@ -254,6 +255,28 @@ function setOutputs(obj) {
   fs.appendFileSync(process.env.GITHUB_OUTPUT, out);
 }
 
+// A file's text at a commit (contents API; base64). Throws on any API error or a non-file.
+async function fileAt(file, sha) {
+  const j = await gh("/repos/" + REPO + "/contents/" + file.split("/").map(encodeURIComponent).join("/") + "?ref=" + sha);
+  if (!j || j.type !== "file" || j.encoding !== "base64" || typeof j.content !== "string") throw new Error(file + "@" + String(sha).slice(0, 10) + ": not a base64 file");
+  return Buffer.from(j.content, "base64").toString("utf8");
+}
+
+// Catalog-aware capture inputs (#77): when the only capture input that changed is the screen
+// catalog (cfg.catalog.file, modified), diff its recipes at the two SHAs (catalog-diff.mjs).
+// Returns null when the rule does not apply, else { full: reason } or the diff
+// ({ screens, added, removed, edited, helpers }). Never throws: a fetch error means full.
+export async function catalogInputDiff(inputs, last, deployed, c = cfg.catalog) {
+  if (!c || !c.file || !inputs.length || !inputs.every((f) => f.filename === c.file && f.status === "modified")) return null;
+  try {
+    const [oldSrc, newSrc, ...shooters] = await Promise.all([fileAt(c.file, last), fileAt(c.file, deployed),
+      ...(c.shooters || []).map((f) => fileAt(f, deployed))]);
+    return catalogDiff(oldSrc, newSrc, { shooters: c.shooters ? shooters : null });
+  } catch (e) {
+    return { full: "could not read " + c.file + " at both SHAs (" + errMsg(e) + "); full capture" };
+  }
+}
+
 // The detector's decision (no printing). Exported for tests (stub the network with setIo).
 export async function detect(st = state) {
   const last = st.last_captured_sha;
@@ -288,14 +311,22 @@ export async function detect(st = state) {
   const all = [...d.files.entries()].map(([filename, status]) => ({ filename, status })).sort((a, b) => a.filename.localeCompare(b.filename));
   const matched = all.filter((f) => classifyPath(f.filename) === "ui");
   const inputs = all.filter((f) => classifyPath(f.filename) === "capture_input");
-  const uiChanged = matched.length > 0 || inputs.length > 0;
+  // Only the screen catalog changed: re-shoot the recipes that changed, not everything (#77).
+  const cat = await catalogInputDiff(inputs, last, deployed);
+  const catSel = cat && !cat.full ? cat : null;
+  const fullInputs = inputs.length > 0 && !catSel;
+  const catNeeds = !!catSel && (catSel.screens.length > 0 || catSel.removed.length > 0);
+  const uiChanged = matched.length > 0 || fullInputs || catNeeds;
   const why = [];
   if (matched.length) why.push(matched.length + " UI-affecting file(s) changed");
-  if (inputs.length) why.push(inputs.length + " capture input(s) changed (capture_inputs_changed; full capture)");
+  if (fullInputs) why.push(inputs.length + " capture input(s) changed (capture_inputs_changed; " + (cat && cat.full ? cat.full : "full capture") + ")");
+  if (catSel) why.push("screen catalog changed: " + (catSel.screens.length ? "re-shoot " + catSel.screens.join(", ") : "no recipe changed") +
+    (catSel.removed.length ? "; removed " + catSel.removed.join(", ") : "") + " (catalog_diff)");
   return {
     uiChanged,
     ui_changed: uiChanged,
-    ...(inputs.length ? { full_capture: true } : {}),
+    ...(fullInputs ? { full_capture: true } : {}),
+    ...(catSel ? { catalog_diff: { file: cfg.catalog.file, ...catSel } } : {}),
     reason: why.length ? why.join("; ") : "deployed SHA moved but no UI-affecting files changed",
     ...base,
     ...cmp,

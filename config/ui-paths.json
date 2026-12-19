@@ -98,5 +98,10 @@
     "tools/ui/{menu-screens,layout-audit,ui-reset,theme-axis}.mjs",
     "tools/lib/{bryce-phone,harness}.mjs",
     "tools/shot/hud-mock.mjs"
-  ]
+  ],
+  "catalog": {
+    "_doc": "Catalog-aware capture inputs (#77): when the only capture input that changed is this screen catalog, scripts/capture/catalog-diff.mjs diffs it at the two SHAs and only the added or edited screen recipes (and the screens whose recipes use an edited private helper) are re-shot. Shared catalog code (an export one of the shooters names, an unnamed statement, a generated entry) or anything it cannot parse still means a full capture. shooters: the f1-game files that drive the shoot, read at the deployed SHA to tell shared exports from recipe helpers.",
+    "file": "tools/ui/menu-screens.mjs",
+    "shooters": ["tools/ui/layout-audit.mjs", "tools/ui/menu-capture.mjs", "tools/ui/ui-reset.mjs"]
+  }
 }
