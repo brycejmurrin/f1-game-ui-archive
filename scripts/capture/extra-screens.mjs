@@ -271,11 +271,11 @@ export function planScreens(recipes, screens) {
 }
 
 /** capture.json `extra_screens` from the static check and the shot/skip split. */
-export function summarise({ config, attempted, staticBroken, split, shots }) {
+export function summarise({ config, recipes = null, attempted, staticBroken, split, shots }) {
   const shotCells = shots.filter((s) => attempted.includes(s.screen));
   return {
     config,
-    recipes: attempted.length + staticBroken.length,
+    recipes: recipes ?? attempted.length + staticBroken.length,
     attempted,
     shot: [...new Set(shotCells.map((s) => s.screen))],
     shot_cells: shotCells.length,

@@ -621,7 +621,7 @@ async function main() {
   const split = extras.splitSkips(skipped, [...extraIds]);
   split.extra.na.push(...na);
   skipped = split.skipped;
-  const extraSummary = ex.doc ? extras.summarise({ config: path.relative(ROOT, o.extra), attempted: extraRun.map((r) => r.id), staticBroken: ex.broken, split: split.extra, shots }) : null;
+  const extraSummary = ex.doc ? extras.summarise({ config: path.relative(ROOT, o.extra), recipes: ex.doc.screens.length, attempted: extraRun.map((r) => r.id), staticBroken: ex.broken, split: split.extra, shots }) : null;
   if (extraSummary) {
     console.error(`extra screens: ${extraSummary.shot.length}/${extraSummary.recipes} shot (${extraSummary.shot_cells} cells); `
       + `${extraSummary.broken.length} broken, ${extraSummary.not_applicable.length} n/a, ${extraSummary.errors.length} error cell(s)`);
