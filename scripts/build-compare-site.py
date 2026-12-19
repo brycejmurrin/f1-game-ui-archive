@@ -463,9 +463,15 @@ def retemplate_snapshot(site, sid, flow_mod=None):
     idx = os.path.join(snap_dir, "compare", "index.html")
     if os.path.isfile(idx):
         with open(idx, encoding="utf-8") as f:
-            m = DATA_RE.search(f.read())
+            old = f.read()
+        m = DATA_RE.search(old)
         if m:
             html = render_data(json.loads(m.group(2)), snapshot_info(meta))
+            # keep build-snapshot-diff.py's "What changed" link (injected after the #sub line)
+            link = re.search(r"<!--snapshot-diff-->.*?<!--/snapshot-diff-->", old, re.S)
+            sub = '<div class="sub" id="sub"></div>'
+            if link and sub in html:
+                html = html.replace(sub, sub + "\n  " + link.group(0), 1)
             with open(idx + ".tmp", "w", encoding="utf-8") as f:
                 f.write(html)
             os.replace(idx + ".tmp", idx)
@@ -490,10 +496,13 @@ def gc_assets(site, kept):
         return 0
     live = set()
     for sid in kept:
-        idx = os.path.join(site, "snapshots", sid, "compare", "index.html")
-        if os.path.isfile(idx):
-            with open(idx, encoding="utf-8") as f:
-                live.update(CAS_REF_RE.findall(f.read()))
+        # compare/index.html plus build-snapshot-diff.py's changes/**/index.html (heatmaps, before/after)
+        pages = [os.path.join(site, "snapshots", sid, "compare", "index.html")]
+        pages += glob.glob(os.path.join(site, "snapshots", sid, "changes", "**", "index.html"), recursive=True)
+        for idx in pages:
+            if os.path.isfile(idx):
+                with open(idx, encoding="utf-8") as f:
+                    live.update(CAS_REF_RE.findall(f.read()))
     dropped = 0
     for name in os.listdir(store):
         if name not in live:
