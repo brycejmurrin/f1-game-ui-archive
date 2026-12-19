@@ -29,6 +29,7 @@ Read-only on images/, logs/ and capture.lock. Re-runnable.
 """
 import argparse, base64, datetime, glob, hashlib, io, json, os, re, shutil, sys, time
 from concurrent.futures import ThreadPoolExecutor
+from zoneinfo import ZoneInfo
 try:  # only the screenshot build needs these; --pack-site runs without them
     from PIL import Image
     import numpy as np
@@ -40,6 +41,13 @@ from snapshot_order import snapshot_sort_key  # noqa: E402
 GALLERY = "/workspace/apex-ui-shots/2026-12-18-full-ui-gallery"
 FLOWMAP = "/workspace/apex-ui-shots/2026-12-18-ui-flow-map/ui-flow-map.json"
 PROFILES = ["default", "bryce"]
+def format_pacific(dt):
+    """Real Pacific time (America/Los_Angeles, DST-correct) with the zone abbreviation (PST/PDT)."""
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=datetime.timezone.utc)
+    return dt.astimezone(ZoneInfo("America/Los_Angeles")).strftime("%a %b %d %Y, %-I:%M %p %Z")
+
+
 VPS = ["portrait", "landscape", "desktop"]
 VP_LABEL = {"portrait": "Portrait", "landscape": "Landscape", "desktop": "Desktop"}
 VP_DESC = {"portrait": "Portrait 393x852 @3x", "landscape": "Landscape 852x393 @3x", "desktop": "Desktop 1280x800 @1x"}
@@ -262,11 +270,11 @@ def build(args):
         "unreadable": unreadable,
         "sourceOnlyScreens": SOURCE_ONLY,
     }
-    now = datetime.datetime.now().astimezone()
+    now = datetime.datetime.now(datetime.timezone.utc)
     meta_doc = {
         "title": "Apex UI — Default vs Bryce's Settings",
         "generatedAt": now.isoformat(timespec="seconds"),
-        "generatedAtPT": now.strftime("%a %b %d %Y, %-I:%M %p PT"),
+        "generatedAtPT": format_pacific(now),
         "build": fmap.get("build"), "backend": fmap.get("backend"),
         "bryceSettings": fmap.get("bryceSettings", {}),
         "draft": bool(args.draft),
