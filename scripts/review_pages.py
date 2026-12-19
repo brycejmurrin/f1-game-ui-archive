@@ -3,7 +3,8 @@
 Each page is a small static shell; the app itself is shared in site/review/ (review.mjs, review-core.mjs,
 review.css), so a fix there reaches every snapshot without a rebuild. build-archive-index.py calls
 write_review_pages() for every snapshot on each run (publish.py and deploy-pages.yml both run it), which
-also backfills snapshots made before this existed. Standard library only.
+also backfills snapshots made before this existed. Candidates (site/candidates/<id>/, same layout) get the
+same page; ?base=<snapshot id> on any review URL picks the baseline. Standard library only.
 """
 import html
 from pathlib import Path
@@ -66,12 +67,15 @@ def review_shell(sid):
 """
 
 
-def write_review_pages(site, sids):
-    """Write (or refresh) review/index.html for each snapshot id that has a compare site. Returns ids written."""
+def write_review_pages(site, sids, kind="snapshots"):
+    """Write (or refresh) review/index.html for each id under site/<kind>/ that has a compare site.
+
+    kind is "snapshots" or "candidates" (agent design-idea captures, same layout). Returns ids written.
+    """
     site = Path(site)
     done = []
     for sid in sids:
-        d = site / "snapshots" / sid
+        d = site / kind / sid
         if not (d / "compare" / "index.html").is_file():
             continue
         out = d / "review" / "index.html"

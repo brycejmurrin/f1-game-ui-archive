@@ -170,6 +170,30 @@ export function previousSnapshot(history, sid) {
   return i >= 0 && i + 1 < ids.length ? list[i + 1] : null;
 }
 
+/**
+ * Which archive entry is "before" for this page. kind: "snapshots" | "candidates" (the page's parent dir).
+ * Order: ?base= (a snapshot id, or "candidates/<id>"), then the entry's meta (baseline | baseline_snapshot |
+ * base, string or {snapshot_id}), then for a snapshot the previous one in history.json, for a candidate the
+ * latest snapshot. Returns {id, dir} or null.
+ */
+export function resolveBaseline({ kind = "snapshots", sid, param = null, meta = {}, history = null }) {
+  const parse = (v) => {
+    if (!v) return null;
+    const id = typeof v === "object" ? v.snapshot_id || v.id : String(v);
+    if (!id) return null;
+    const m = /^(snapshots|candidates)\/(.+?)\/?$/.exec(id);
+    return m ? { id: m[2], dir: m[1] } : { id, dir: "snapshots" };
+  };
+  const explicit = parse(param) || parse(meta.baseline || meta.baseline_snapshot || meta.base);
+  if (explicit && !(explicit.id === sid && explicit.dir === kind)) return explicit;
+  if (kind === "candidates") {
+    const latest = history && (history.latest || (history.snapshots && history.snapshots[0] && history.snapshots[0].snapshot_id));
+    return latest ? { id: latest, dir: "snapshots" } : null;
+  }
+  const prev = previousSnapshot(history, sid);
+  return prev ? { id: prev.snapshot_id, dir: "snapshots" } : null;
+}
+
 /** Profile + which image (after = this snapshot, before = previous) to show. Falls back when missing. */
 export function pickImage(item, profile, when = "after") {
   const set = when === "before" ? item.before || {} : item.imgs;
@@ -181,26 +205,29 @@ export function pickImage(item, profile, when = "after") {
 }
 
 /**
- * Prefilled GitHub new-issue URL for flagging a screen. No token: GitHub asks the viewer to sign in.
- * ctx: {snapshotId, sha, sourceRepo, item, cell, reviewUrl, prevId}
+ * The review-flag issue ({title, body, labels}). ONE template, mirrored line for line by
+ * scripts/flag-screen.py (agents, no browser); tests/review.test.mjs checks both give identical output.
+ * ctx: {snapshotId, kind ("snapshot"|"candidate"), sha, sourceRepo, item, cell, reviewUrl, prevId, note, crop}
+ * crop: {x, y, w, h} in px on the full image, or null.
  */
+export function flagIssue(ctx) {
+  const { snapshotId, kind = "snapshot", sha = "", sourceRepo = "brycejmurrin/f1-game", item, cell, reviewUrl = "", prevId = null, note = "", crop = null } = ctx;
+  const who = (p) => (p === "bryce" ? "Bryce" : "Default");
+  const lines = [`**Screen:** ${item.label} (\`${item.screen}\`) · **Cell:** \`${cell}\` · **${kind === "candidate" ? "Candidate" : "Snapshot"}:** \`${snapshotId}\``];
+  if (reviewUrl) lines.push(`**Review link:** ${reviewUrl}`);
+  if (sha) lines.push(`**f1-game commit:** https://github.com/${sourceRepo}/commit/${sha} (\`${sha}\`)`);
+  if (crop) lines.push(`**Crop:** x=${crop.x} y=${crop.y} w=${crop.w} h=${crop.h} (px on the full image)`);
+  lines.push("", "**Images**");
+  for (const p of PROFILES) if (item.imgs[p]) lines.push(`- ${who(p)}: ${item.imgs[p]}`);
+  for (const p of PROFILES) if (item.before && item.before[p]) lines.push(`- Before${prevId ? ` (${prevId})` : ""}, ${who(p)}: ${item.before[p]}`);
+  lines.push("", "**What looks wrong?**", note ? String(note) : "<!-- Describe the problem here: what you expected vs what the screenshot shows. -->", "");
+  return { title: `review: ${item.screen} ${cell} @ ${snapshotId}`, body: lines.join("\n"), labels: [FLAG_LABEL] };
+}
+
+/** Prefilled GitHub new-issue URL for the page's Flag button. No token: GitHub asks the viewer to sign in. */
 export function flagIssueUrl(ctx, repo = ARCHIVE_REPO) {
-  const { snapshotId, sha = "", sourceRepo = "brycejmurrin/f1-game", item, cell, reviewUrl = "", prevId = null } = ctx;
-  const title = `review: ${item.screen} ${cell} @ ${snapshotId}`;
-  const lines = [
-    `**Screen:** ${item.label} (\`${item.screen}\`) · **Cell:** \`${cell}\` · **Snapshot:** \`${snapshotId}\``,
-    reviewUrl ? `**Review link:** ${reviewUrl}` : "",
-    sha ? `**f1-game commit:** https://github.com/${sourceRepo}/commit/${sha} (\`${sha}\`)` : "",
-    "",
-    "**Images**",
-    ...PROFILES.filter((p) => item.imgs[p]).map((p) => `- ${p === "bryce" ? "Bryce" : "Default"}: ${item.imgs[p]}`),
-    ...PROFILES.filter((p) => item.before && item.before[p]).map((p) => `- Before${prevId ? ` (${prevId})` : ""}, ${p === "bryce" ? "Bryce" : "Default"}: ${item.before[p]}`),
-    "",
-    "**What looks wrong?**",
-    "<!-- Describe the problem here: what you expected vs what the screenshot shows. -->",
-    "",
-  ].filter((l, i, a) => l !== "" || (a[i - 1] ?? "") !== "");
-  const q = new URLSearchParams({ title, labels: FLAG_LABEL, body: lines.join("\n") });
+  const f = flagIssue(ctx);
+  const q = new URLSearchParams({ title: f.title, labels: f.labels.join(","), body: f.body });
   return `https://github.com/${repo}/issues/new?${q.toString()}`;
 }
 

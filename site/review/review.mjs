@@ -4,10 +4,14 @@
 import * as C from "./review-core.mjs";
 
 const $ = (id) => document.getElementById(id);
-const page = new URL(location.href); page.hash = ""; page.search = "";
-const snapDir = new URL("../", page);
-const siteRoot = new URL("../../../", page);
-const sid = decodeURIComponent(snapDir.pathname.split("/").filter(Boolean).pop() || "");
+// Page: site/<snapshots|candidates>/<id>/review/ ; ?base=<snapshot id | candidates/id> picks the "before".
+const page = new URL(location.href); page.hash = "";
+const snapDir = new URL("../", page); snapDir.search = "";
+const siteRoot = new URL("../../../", snapDir);
+const segs = snapDir.pathname.split("/").filter(Boolean);
+const sid = decodeURIComponent(segs[segs.length - 1] || "");
+const kind = segs[segs.length - 2] === "candidates" ? "candidates" : "snapshots";
+const baseParam = page.searchParams.get("base");
 
 let store = null;
 try { store = window.localStorage; } catch { store = null; }
@@ -39,10 +43,10 @@ async function load() {
     if (changes) break;
   }
   let prevItems = null;
-  const prev = C.previousSnapshot(await tryJSON(new URL("history.json", siteRoot)), sid);
+  const prev = C.resolveBaseline({ kind, sid, param: baseParam, meta: S.meta, history: await tryJSON(new URL("history.json", siteRoot)) });
   if (prev) {
-    S.prevId = prev.snapshot_id;
-    try { prevItems = await loadItems(new URL(`snapshots/${prev.snapshot_id}/`, siteRoot), (prev.compare && prev.compare.path) || "compare/"); }
+    S.prevId = prev.dir === "candidates" ? `candidates/${prev.id}` : prev.id;
+    try { prevItems = await loadItems(new URL(`${prev.dir}/${encodeURIComponent(prev.id)}/`, siteRoot)); }
     catch { prevItems = null; }
   }
   S.source = C.annotate(S.all, { changes, prevItems, prevId: S.prevId });
@@ -78,7 +82,7 @@ const curCell = () => { const it = cur(); return it ? C.cellOf(C.pickImage(it, S
 function setHash() {
   const it = cur(); if (!it) return;
   const h = C.buildHash(it.screen, curCell());
-  if (location.hash !== h) history.replaceState(null, "", h);
+  if (location.hash !== h) history.replaceState(null, "", page.search + h);
 }
 
 function resetZoom() { S.scale = 1; S.tx = 0; S.ty = 0; applyZoom(); }
@@ -113,7 +117,7 @@ function render() {
   const who = pic.profile === "bryce" ? "Bryce" : "Default";
   const tag = $("tag"); tag.hidden = false;
   const noBefore = S.mode === "time" && S.when === "before" && pic.when === "after";
-  tag.textContent = pic.when === "before" ? `${who} · BEFORE (${S.prevId || "previous"})`
+  tag.textContent = pic.when === "before" ? `${who} · ${kind === "candidates" || baseParam ? "BASELINE" : "BEFORE"} (${S.prevId || "previous"})`
     : `${who}${S.mode === "time" ? (noBefore ? " · AFTER (no before: new screen)" : " · AFTER") : ""}`;
   tag.className = "tag" + (pic.when === "before" ? " before" : "");
   const ttl = $("ttl"); ttl.textContent = "";
@@ -128,7 +132,7 @@ function render() {
   $("badge").textContent = st === "flagged" ? "⚑ flagged" : "✓ seen";
   const reviewUrl = new URL(C.buildHash(it.screen, curCell()), page).href;
   $("flag").href = C.flagIssueUrl({
-    snapshotId: sid, sha: S.meta.sha, sourceRepo: S.meta.source_repo, item: it, cell: curCell(), reviewUrl, prevId: S.prevId,
+    snapshotId: sid, kind: kind === "candidates" ? "candidate" : "snapshot", sha: S.meta.sha, sourceRepo: S.meta.source_repo, item: it, cell: curCell(), reviewUrl, prevId: S.prevId,
   });
   setHash();
   preload(S.items[S.i + 1]); preload(S.items[S.i - 1]);

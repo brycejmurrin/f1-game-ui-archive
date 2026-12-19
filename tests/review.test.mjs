@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -174,6 +175,8 @@ test("build-archive-index writes a review page per snapshot with a compare site,
   mk("2026-12-19-aaaaaaaaaa", true, "2026-12-19T01:00:00Z");
   mk("2026-12-18-bbbbbbbbbb", true, "2026-12-18T01:00:00Z");
   mk("2026-12-17-cccccccccc", false, "2026-12-17T01:00:00Z");
+  fs.mkdirSync(path.join(site, "candidates", "pr-9-abc", "compare"), { recursive: true });
+  fs.writeFileSync(path.join(site, "candidates", "pr-9-abc", "compare", "index.html"), "<html></html>");
   const r = spawnSync("python3", [path.join(ROOT, "scripts", "build-archive-index.py"), "--site", site], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r.status, 0, r.stderr);
   const page = path.join(site, "snapshots", "2026-12-19-aaaaaaaaaa", "review", "index.html");
@@ -182,10 +185,95 @@ test("build-archive-index writes a review page per snapshot with a compare site,
   assert.match(shell, /id="stage"/);
   assert.ok(fs.existsSync(path.join(site, "snapshots", "2026-12-18-bbbbbbbbbb", "review", "index.html")), "older snapshots are backfilled");
   assert.ok(!fs.existsSync(path.join(site, "snapshots", "2026-12-17-cccccccccc", "review")), "no compare site, no review page");
+  assert.match(fs.readFileSync(path.join(site, "candidates", "pr-9-abc", "review", "index.html"), "utf8"), /review\/review\.mjs/, "candidates get a review page");
   const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
   assert.match(index, /<a class="btn review" href="\.\/snapshots\/2026-12-19-aaaaaaaaaa\/review\/">Review latest<\/a>/);
   const hist = JSON.parse(fs.readFileSync(path.join(site, "history.json"), "utf8"));
   assert.equal(hist.snapshots[0].paths.review, "snapshots/2026-12-19-aaaaaaaaaa/review/");
   // The shared app files the shells point at exist in this repo's site/.
   for (const f of ["review.mjs", "review-core.mjs", "review.css"]) assert.ok(fs.existsSync(path.join(ROOT, "site", "review", f)), f);
+});
+
+// ---- agent flag path (scripts/flag-screen.py) and baselines / candidates -----------------------------
+
+const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
+const FLAG = path.join(ROOT, "scripts", "flag-screen.py");
+
+test("flag template: review page (JS) and flag-screen.py (Python) give identical issues", () => {
+  const item = { screen: "settings", label: "Settings · Display", imgs: { default: "https://p/a.webp", bryce: "https://p/b.webp" }, before: { bryce: "https://p/c.webp" } };
+  const ctxs = [
+    { snapshotId: "2026-12-18-b6020dde34", sha: "ab".repeat(20), item, cell: "bryce/landscape", reviewUrl: "https://p/r/#screen=settings", prevId: "P" },
+    { snapshotId: "cand-1", kind: "candidate", item: { ...item, before: {} }, cell: "default/portrait", note: "Toggle text clipped\nsecond line", crop: { x: 1, y: 2, w: 30, h: 40 } },
+    { snapshotId: "S", item: { screen: "t", label: "T", imgs: { bryce: "u" } }, cell: "bryce/desktop", sourceRepo: "o/r", sha: "f".repeat(40), prevId: null },
+  ];
+  const code = `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("flag_screen", ${JSON.stringify(FLAG)})
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(json.dumps([m.flag_issue(c) for c in json.load(sys.stdin)]))`;
+  const r = spawnSync("python3", ["-c", code], { input: JSON.stringify(ctxs), encoding: "utf8", env: PYENV });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), ctxs.map((c) => C.flagIssue(c)));
+  assert.match(C.flagIssue(ctxs[1]).body, /\*\*Candidate:\*\* `cand-1`/);
+  assert.match(C.flagIssue(ctxs[1]).body, /\*\*Crop:\*\* x=1 y=2 w=30 h=40/);
+});
+
+test("resolveBaseline: ?base, then meta, then previous snapshot / latest for a candidate", () => {
+  const history = { latest: "C", snapshots: [{ snapshot_id: "C" }, { snapshot_id: "B" }, { snapshot_id: "A" }] };
+  assert.deepEqual(C.resolveBaseline({ sid: "B", history }), { id: "A", dir: "snapshots" });
+  assert.equal(C.resolveBaseline({ sid: "A", history }), null);
+  assert.deepEqual(C.resolveBaseline({ sid: "C", param: "A", history }), { id: "A", dir: "snapshots" });
+  assert.deepEqual(C.resolveBaseline({ sid: "C", param: "candidates/x1", history }), { id: "x1", dir: "candidates" });
+  assert.deepEqual(C.resolveBaseline({ kind: "candidates", sid: "x1", history }), { id: "C", dir: "snapshots" });
+  assert.deepEqual(C.resolveBaseline({ kind: "candidates", sid: "x1", meta: { baseline: { snapshot_id: "B" } }, history }), { id: "B", dir: "snapshots" });
+  assert.deepEqual(C.resolveBaseline({ kind: "candidates", sid: "x1", meta: { baseline_snapshot: "A" }, param: "B", history }), { id: "B", dir: "snapshots" }, "?base beats meta");
+  assert.deepEqual(C.resolveBaseline({ sid: "B", param: "B", history }), { id: "A", dir: "snapshots" }, "self as base is ignored");
+});
+
+test("flag-screen.py: candidate vs its baseline, crop + note, json/url/title formats, exit 2 on unknowns", () => {
+  const site = fs.mkdtempSync(path.join(os.tmpdir(), "site-flag-"));
+  const entry = (kind, sid, meta, data) => {
+    const d = path.join(site, kind, sid);
+    fs.mkdirSync(path.join(d, "compare", "web", "default", "landscape"), { recursive: true });
+    fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify({ snapshot_id: sid, ...meta }));
+    fs.writeFileSync(path.join(d, "compare", "index.html"), `<script id="apex-data" type="application/json">${JSON.stringify(data)}</script>`);
+    return d;
+  };
+  entry("snapshots", "2026-12-18-aaaaaaaaaa", { commit_date_utc: "2026-12-18T01:00:00Z" }, { pairs: [{ screen: "settings", viewport: "landscape", label: "Settings", img: { default: A("1"), bryce: A("2") } }] });
+  const seed = entry("snapshots", "2026-12-17-bbbbbbbbbb", { commit_date_utc: "2026-12-17T01:00:00Z" }, { singles: [{ screen: "settings", viewport: "landscape", img: { default: "web/default/landscape/settings.webp" } }] });
+  fs.writeFileSync(path.join(seed, "compare", "web", "default", "landscape", "settings.webp"), "img-bytes");
+  entry("candidates", "pr-123-abc", { sha: "cd".repeat(20), baseline: "2026-12-17-bbbbbbbbbb" }, { pairs: [{ screen: "settings", viewport: "landscape", label: "Settings", img: { default: "../../../assets/x.webp", bryce: "../../../assets/y.webp" } }] });
+  const run = (...args) => spawnSync("python3", [FLAG, "--site", site, ...args], { encoding: "utf8", env: PYENV });
+
+  let r = run("pr-123-abc", "settings", "bryce/landscape", "--note", "Labels overlap", "--crop", "10,20,300,40", "--format", "json");
+  assert.equal(r.status, 0, r.stderr);
+  const f = JSON.parse(r.stdout);
+  assert.equal(f.title, "review: settings bryce/landscape @ pr-123-abc");
+  assert.deepEqual(f.labels, ["review-flag"]);
+  assert.match(f.body, /\*\*Candidate:\*\* `pr-123-abc`/);
+  assert.match(f.body, /review\/#screen=settings&cell=bryce\/landscape/);
+  assert.match(f.body, /\*\*Crop:\*\* x=10 y=20 w=300 h=40/);
+  assert.match(f.body, /- Bryce: https:\/\/brycejmurrin\.github\.io\/f1-game-ui-archive\/assets\/y\.webp/);
+  // Baseline's unpacked web/ image is linked by the content hash the Pages pack step stores it under.
+  const sha = crypto.createHash("sha256").update("img-bytes").digest("hex");
+  assert.ok(f.body.includes(`- Before (2026-12-17-bbbbbbbbbb), Default: https://brycejmurrin.github.io/f1-game-ui-archive/assets/${sha}.webp`), f.body);
+  assert.match(f.body, /Labels overlap\n$/);
+
+  r = run("snapshots/2026-12-18-aaaaaaaaaa", "settings", "--format", "title");
+  assert.equal(r.stdout, "review: settings default/landscape @ 2026-12-18-aaaaaaaaaa\n");
+  r = run("2026-12-18-aaaaaaaaaa", "settings", "landscape", "--base", "candidates/pr-123-abc");
+  assert.match(r.stdout, /review\/\?base=candidates\/pr-123-abc#screen=settings/);
+  assert.match(r.stdout, /- Before \(candidates\/pr-123-abc\), Default: .*assets\/x\.webp/);
+  r = run("2026-12-18-aaaaaaaaaa", "settings", "bryce/landscape", "--format", "url");
+  const u = new URL(r.stdout.trim());
+  assert.equal(u.searchParams.get("labels"), "review-flag");
+  assert.equal(u.searchParams.get("title"), "review: settings bryce/landscape @ 2026-12-18-aaaaaaaaaa");
+  const out = path.join(site, "issue.md");
+  assert.equal(run("2026-12-18-aaaaaaaaaa", "settings", "--out", out).status, 0);
+  assert.match(fs.readFileSync(out, "utf8"), /\*\*What looks wrong\?\*\*/);
+
+  assert.equal(run("nope", "settings").status, 2);
+  assert.equal(run("2026-12-18-aaaaaaaaaa", "zzz").status, 2);
+  assert.equal(run("2026-12-18-aaaaaaaaaa", "settings", "portrait").status, 2);
+  assert.notEqual(run("2026-12-18-aaaaaaaaaa", "settings", "--crop", "1,2").status, 0);
 });

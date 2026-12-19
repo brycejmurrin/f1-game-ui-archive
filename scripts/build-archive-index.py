@@ -265,6 +265,8 @@ def main():
         history.append(d)
     site.mkdir(parents=True, exist_ok=True)
     write_review_pages(site, [m["_dir"] for m in snaps])
+    cands = site / "candidates"
+    write_review_pages(site, sorted(p.name for p in cands.iterdir()) if cands.is_dir() else [], "candidates")
     (site / "history.json").write_text(json.dumps({"count": len(history), "latest": snaps[0]["_dir"] if snaps else None, "snapshots": history}, indent=2) + "\n")
     (site / "index.html").write_text(build_index(snaps))
     (site / "latest").mkdir(exist_ok=True)
