@@ -32,11 +32,12 @@ name: Land
 # starts deploy-pages.yml when merged changes touch the site.
 
 on:
-  # Check finished (a push, or a label applied before CI finished), or
-  # land-request.yml saw a `land` label / ready-for-review: sweep labeled PRs.
+  # CI finished (a push, or a label applied before CI finished: Check, and the
+  # slower capture self-test), or land-request.yml saw a `land` label,
+  # `hold` removed, or ready-for-review: sweep labeled PRs.
   # (`check_suite` is not used: GitHub does not fire it for suites created by Actions.)
   workflow_run:
-    workflows: [Check, Land request]
+    workflows: [Check, Test capture scripts, Land request]
     types: [completed]
   schedule:
     - cron: "17,47 * * * *"

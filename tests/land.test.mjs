@@ -22,12 +22,13 @@ test("no workflow listens on pull_request_target (blocked by default on public r
   }
 });
 
-test("Land follows Check and Land request on workflow_run", () => {
+test("Land follows Check, Test capture scripts and Land request on workflow_run", () => {
   const land = code(read("land.yml"));
   const m = land.match(/workflow_run:\s*\n\s*workflows:\s*\[([^\]]*)\]/);
   assert.ok(m, "land.yml has no workflow_run.workflows list");
   const names = m[1].split(",").map((s) => s.trim().replace(/^["']|["']$/g, ""));
   assert.ok(names.includes(nameOf(read("check.yml"))), "Land must follow Check");
+  assert.ok(names.includes(nameOf(read("test.yml"))), "Land must follow the capture self-test, the slowest check");
   assert.ok(names.includes(nameOf(read("land-request.yml"))), "Land must follow Land request by its exact name");
 });
 
@@ -40,7 +41,7 @@ test("Land never checks out or runs PR code", () => {
 
 test("Land request is a read-only nudge on pull_request", () => {
   const req = code(read("land-request.yml"));
-  assert.match(req, /^on:\s*\n\s*pull_request:\s*\n\s*types:\s*\[labeled, ready_for_review\]/m);
+  assert.match(req, /^on:\s*\n\s*pull_request:\s*\n\s*types:\s*\[labeled, unlabeled, ready_for_review\]/m);
   assert.match(req, /^permissions:\s*\{\}\s*$/m);
   assert.doesNotMatch(req, /actions\/checkout|secrets\./);
   assert.doesNotMatch(req, /^ +permissions:/m, "no job-level permissions");

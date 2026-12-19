@@ -10,14 +10,18 @@ name: Land request
 
 on:
   pull_request:
-    types: [labeled, ready_for_review]
+    types: [labeled, unlabeled, ready_for_review]
 
 permissions: {}
 
 jobs:
   request:
     name: land-request
-    if: github.event.action != 'labeled' || github.event.label.name == 'land'
+    # `land` added, `hold` removed, or ready for review.
+    if: >-
+      github.event.action == 'ready_for_review' ||
+      (github.event.action == 'labeled' && github.event.label.name == 'land') ||
+      (github.event.action == 'unlabeled' && github.event.label.name == 'hold')
     runs-on: ubuntu-latest
     timeout-minutes: 1
     steps:
