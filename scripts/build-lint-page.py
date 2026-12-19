@@ -323,11 +323,20 @@ FIX = {
     "mapBlank": "Draw the map as soon as the track is known, or hide the frame until the first draw (data-drawn).",
     "minimapBlank": "Draw #minimap as soon as the track is known, or hide its frame until the first draw (as #sel-preview-map does with data-drawn).",
     "overlap": "Separate the two controls, or make the covered one inert while it is covered.",
+    "behindModal": "Make everything outside the open [aria-modal] dialog inert (the inert attribute, or showModal()), or close the dialog first.",
     "contrast": "Raise text/background contrast to 4.5:1 (3:1 for large text): change the text colour per fill or darken the fill.",
     "truncated": "Let the text wrap to two lines, or use a shorter string.",
     "deepScroll": "Split the list into sections or add a filter.",
     "capturedLoading": "Capture quality (archive): the shot was taken while the screen was loading; not an f1-game defect.",
     "rotateGate": "Capture quality (archive): the shot shows the rotate gate; not an f1-game defect.",
+}
+
+# lint.mjs lintCell's suppressed reasons (#76): intended layers, counted rather than listed.
+SUPPRESSED_LABELS = {
+    "overlap_under_fixed_layer": "overlaps under a fixed/sticky layer the control scrolls out of",
+    "overlap_tabindex_twin": "overlaps of a tabindex=-1 backdrop under its focusable twin",
+    "overlap_inert_behind_modal": "inert controls behind an open modal",
+    "contrast_large_text": "contrast results that pass the 3:1 large-text minimum at their rendered size",
 }
 
 CSS = """
@@ -604,6 +613,10 @@ def render(doc, summ, fixed, sid, asset_url, prev_id, full=None, gallery_url="..
     if doc.get("below_house_floor"):
         note += (f' {doc["below_house_floor"]} tap targets are under the house floor but at least 44 px on touch'
                  f' (24 px with a mouse): counted, not listed.')
+    sup = doc.get("suppressed") or {}
+    if sum(sup.values()):
+        note += " Not listed by design (counted in lint.json suppressed): " + ", ".join(
+            f"{v} {SUPPRESSED_LABELS.get(k, k)}" for k, v in sorted(sup.items()) if v) + "."
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
