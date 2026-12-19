@@ -87,7 +87,7 @@ jobs:
           skip=false already=false
           if [ "$QUEUE_SKIP" = true ]; then
             skip=true reason="$QUEUE_REASON"
-          elif [ "$last" = "$SHA" ]; then
+          elif [ "$last" = "$SHA" ] && [ "$FORCE" != true ]; then
             already=true reason="main already archived ${SHA:0:10} as $sid"
           elif [ "$UI_CHANGED" != true ] && [ "$FORCE" != true ]; then
             skip=true reason="no UI change since main's last capture ${last:0:10}"
@@ -181,7 +181,7 @@ jobs:
           [ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund
           npx playwright install --with-deps chromium
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: gate-detect-result
 
@@ -232,13 +232,13 @@ jobs:
         with:
           node-version: 22
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.gate.outputs.already != 'true'
         with:
           pattern: capture-part-*
           path: parts
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: needs.gate.outputs.already != 'true'
         with:
           name: gate-detect-result
@@ -271,18 +271,22 @@ jobs:
         if: needs.gate.outputs.already != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
           auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           echo "prev_snapshot_id=$(jq -r '.snapshot_id // ""' state/last-capture.json)" >> "$GITHUB_OUTPUT"
+          # force_capture re-archives an already-captured SHA as <id>-rN (#49).
+          extra=()
+          if [ "$FORCE" = true ]; then extra=(--recapture); fi
           for i in 1 2 3 4; do
             if [ "$i" -gt 1 ]; then
               sleep $((i * 5))
               git fetch -q origin main && git reset -q --hard origin/main && git clean -fdq site state
             fi
-            sid=$(python3 scripts/capture/publish.py capture --f1-game f1-game --plan plan.json)
+            sid=$(python3 scripts/capture/publish.py capture --f1-game f1-game --plan plan.json "${extra[@]}")
             echo "snapshot_id=$sid" >> "$GITHUB_OUTPUT"
             git add site state
             if git diff --cached --quiet; then
@@ -381,7 +385,7 @@ jobs:
         with:
           node-version: 22
 
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: capture-part-*
           path: parts

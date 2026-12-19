@@ -4,7 +4,7 @@
   "liveUrl": "https://brycejmurrin.github.io/f1-game/",
   "pagesWorkflow": "pages.yml",
   "liveShaMeta": "apex-sha",
-  "notes": "Patterns are gitignore-style globs matched against repo-root-relative paths (see scripts/detect-ui-changes.mjs). A path counts as UI-affecting when it matches any include pattern and no exclude pattern. Derived from the f1-game tree at deploy tip e6255e53 (Dec 18, 2026). Name rules match whole hyphen-separated words of a js/ file name (hud-layout.js, career-ui.js), never substrings (build.js, circuit-kit.js); tests/detect.test.mjs pins real paths both ways.",
+  "notes": "Patterns are gitignore-style globs matched against repo-root-relative paths (see scripts/detect-ui-changes.mjs). A path counts as UI-affecting when it matches any include pattern and no exclude pattern. Derived from the f1-game tree at deploy tip e6255e53 (Dec 18, 2026). Name rules match whole hyphen-separated words of a js/ file name (hud-layout.js, career-ui.js), never substrings (build.js, circuit-kit.js); tests/detect.test.mjs pins real paths both ways. A path also counts when config/dom-owners.json lists it (generated from f1-game's tests/data/dom-ownership-baseline.json by scripts/sync-dom-owners.mjs; domOwners below says which owners are left out). assets/atlases is not shipped (f1-game STAGE_EXCLUDE) and stays out. captureInputs are f1-game files the capture itself reads (Bryce's settings export, the screen catalog, the shooter): they ship nothing to the live site, but a change to one changes what the archive shoots, so it triggers a full capture with its own reason.",
   "include": [
     "index.html",
     "overlay.html",
@@ -33,11 +33,11 @@
     "js/race/{parc-ferme,tv-graphics}.js",
     "js/career/{custom-team,badges}.js",
     "js/input/touch-button-actions.js",
+    "js/input/phone-pad-page.js",
     "js/camera/photo-*.js",
     "locales/**",
     "assets/fonts/**",
-    "assets/icons/**",
-    "assets/atlases/**",
+    "assets/stills/**",
     "icons/**",
     "learn/**",
     "**/*.css",
@@ -79,5 +79,24 @@
     "playwright*.js",
     "**/AGENTS.md",
     "**/CLAUDE.md"
+  ],
+  "domOwners": {
+    "file": "config/dom-owners.json",
+    "baseline": "tests/data/dom-ownership-baseline.json",
+    "skipContainers": [
+      "game",
+      "bench"
+    ],
+    "exclude": [
+      "js/perf/{bench,soak}-run.js",
+      "js/track/build-client.js"
+    ],
+    "why": "game is the WebGL canvas host (renderer files name it) and bench is the benchmark harness; bench-run/soak-run only toggle #game for harnesses; build-client.js reads a setting from #pmsettings. Global exclude patterns (js/agent/**, js/perf/{menu,title}-*.js) apply too."
+  },
+  "captureInputs": [
+    "tests/data/settings-live-export-*.json",
+    "tools/ui/{menu-screens,layout-audit,ui-reset,theme-axis}.mjs",
+    "tools/lib/{bryce-phone,harness}.mjs",
+    "tools/shot/hud-mock.mjs"
   ]
 }

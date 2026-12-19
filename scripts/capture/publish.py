@@ -17,6 +17,8 @@ full run moves last_full_pt_day, which plan.mjs's daily safety net reads.
 Idempotent per SHA (#33): when state/last-capture.json already names this SHA, or a
 site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothing and
 exits 0, so a re-run or a queued duplicate never mints a second snapshot for one SHA.
+--recapture (force_capture) skips that check: a deliberate re-capture of an archived SHA
+gets <id>-r2, -r3, ... (#49) instead of being dropped.
 """
 import argparse, datetime, glob, importlib.util, json, os, re, subprocess, sys
 from zoneinfo import ZoneInfo
@@ -86,6 +88,16 @@ def git(d, *a):
     return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True).stdout.strip()
 
 
+def snapshot_id(site, day, short):
+    """<PT day>-<short sha>; a re-capture of the same SHA on the same PT day (force_capture) gets
+    -r2, -r3, ... instead of failing after the whole capture. Never overwrites a snapshot."""
+    base = f"{day}-{short}"
+    sid, n = base, 2
+    while os.path.exists(os.path.join(site, "snapshots", sid)):
+        sid, n = f"{base}-r{n}", n + 1
+    return sid
+
+
 def pt_label(dt):
     return dt.astimezone(PT).strftime("%a %b %-d, %Y, %-I:%M %p PT")
 
@@ -111,6 +123,8 @@ def main():
     ap.add_argument("--site", default=os.path.join(ROOT, "site"))
     ap.add_argument("--state", default=os.path.join(ROOT, "state", "last-capture.json"))
     ap.add_argument("--deploy-branch", default="claude/f1-game-project-26h3ng")
+    ap.add_argument("--recapture", action="store_true",
+                    help="force_capture: publish even if the SHA is already archived (as <id>-rN)")
     args = ap.parse_args()
 
     cap = json.load(open(os.path.join(args.capture, "capture.json")))
@@ -120,7 +134,7 @@ def main():
                  f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
     sha = cap["sha"]
     short = sha[:10]
-    done = existing_snapshot(args.site, args.state, sha)
+    done = None if args.recapture else existing_snapshot(args.site, args.state, sha)
     if done:
         print(f"publish: {short} is already published as {done}; nothing to do", file=sys.stderr)
         print(done)
@@ -128,10 +142,8 @@ def main():
     subject = git(args.f1_game, "log", "-1", "--format=%s")
     commit_utc = datetime.datetime.fromtimestamp(int(git(args.f1_game, "log", "-1", "--format=%ct")), datetime.timezone.utc)
     now = datetime.datetime.now(datetime.timezone.utc)
-    sid = f"{now.astimezone(PT):%Y-%m-%d}-{short}"
+    sid = snapshot_id(args.site, f"{now.astimezone(PT):%Y-%m-%d}", short)
     snap = os.path.join(args.site, "snapshots", sid)
-    if os.path.exists(snap):
-        sys.exit(f"snapshot {sid} already exists; not overwriting")
     sel = cap.get("selection") or {}
     reused = list(sel.get("reused") or [])
     prev_data, carried = carried_entries(args.site, sel.get("reuse_from") or "", reused) if reused else (None, [])
