@@ -5,6 +5,9 @@
 // Usage: node scripts/detect-ui-changes.mjs [--json-only]
 //        node scripts/detect-ui-changes.mjs --issue <result.json> [--dry-run [--issues-json <file>]]
 //        node scripts/detect-ui-changes.mjs --self-test
+//        node scripts/detect-ui-changes.mjs --should-capture          (capture job: skip if a newer run is queued)
+//        node scripts/detect-ui-changes.mjs --capture-comment <sid> [--prev <sid>]   (markdown, stdout)
+//        node scripts/detect-ui-changes.mjs --capture-failed [--capture-json <file>] (markdown, stdout; env STEPS_JSON)
 // Env:   GITHUB_TOKEN or GH_TOKEN (optional, raises API rate limits; required
 //        for --issue without --dry-run)
 //        GITHUB_OUTPUT (optional, GitHub Actions step outputs)
@@ -386,11 +389,160 @@ function selfTest() {
   console.log("detect-ui-changes self-test: " + n + " checks passed");
 }
 
+// ---- Capture follow-up (#5 §7): burst collapse, snapshot comment, failure comment ----
+
+const ACTIVE_RUN = new Set(["queued", "pending", "waiting", "requested", "in_progress"]);
+
+// Pure: should this run's capture be skipped because a newer run of the same
+// workflow is already queued or running? That newer run re-resolves the live SHA
+// and diffs it against last_captured_sha, so it captures everything this run
+// would have, at a newer SHA. `runs` is the workflow-runs API list; `self` is
+// { id, run_number } of the current run.
+export function decideCaptureSkip(runs, self) {
+  const me = Number(self && self.run_number);
+  const newer = (runs || [])
+    .filter((r) => r && Number(r.id) !== Number(self && self.id) && ACTIVE_RUN.has(r.status))
+    .filter((r) => r.event === "repository_dispatch" || r.event === "workflow_dispatch")
+    .filter((r) => Number(r.run_number) > me)
+    .sort((a, b) => b.run_number - a.run_number);
+  if (!newer.length) return { skip: false, reason: "no newer run queued", newer: [] };
+  return {
+    skip: true,
+    reason: "newer run #" + newer[0].run_number + " (" + newer[0].status + ") will capture the newest deployed SHA",
+    newer: newer.map((r) => ({ id: r.id, run_number: r.run_number, status: r.status, html_url: r.html_url })),
+  };
+}
+
+// The `"pairs":[...]` array embedded in a linked compare index.html.
+export function extractPairs(html) {
+  const i = (html || "").indexOf('"pairs":[');
+  if (i < 0) return null;
+  const start = i + '"pairs":'.length;
+  let depth = 0, inStr = false;
+  for (let k = start; k < html.length; k++) {
+    const c = html[k];
+    if (inStr) { if (c === "\\") k++; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === "[" || c === "{") depth++;
+    else if (c === "]" || c === "}") { if (--depth === 0) { try { return JSON.parse(html.slice(start, k + 1)); } catch { return null; } } }
+  }
+  return null;
+}
+
+const assetName = (u) => { const m = /([0-9a-f]{64}\.[A-Za-z0-9]+)$/.exec(u || ""); return m ? m[1] : null; };
+const VP_PREF = ["landscape", "desktop", "portrait"];
+
+// Pure: screens whose Default or Bryce image changed since the previous snapshot
+// (content-addressed assets, so equal hash == identical pixels). One cell per
+// screen, landscape preferred. prevPairs null -> no baseline, every screen counts.
+export function changedScreens(prevPairs, newPairs) {
+  const prev = new Map((prevPairs || []).map((p) => [p.id, p]));
+  const key = (p) => ["default", "bryce"].map((k) => assetName(p.src && p.src[k])).join("|");
+  const cells = (newPairs || []).filter((p) => !prevPairs || !prev.has(p.id) || key(prev.get(p.id)) !== key(p));
+  const byScreen = new Map();
+  for (const p of cells) {
+    const cur = byScreen.get(p.screen);
+    if (!cur || VP_PREF.indexOf(p.viewport) < VP_PREF.indexOf(cur.viewport)) byScreen.set(p.screen, p);
+  }
+  const screens = [...byScreen.values()].sort((a, b) => (a.playIndex ?? a.order ?? 0) - (b.playIndex ?? b.order ?? 0));
+  return { cells: cells.length, screens };
+}
+
+export function pagesBaseFor(repo) {
+  const [owner, name] = String(repo || "brycejmurrin/f1-game-ui-archive").split("/");
+  return "https://" + owner.toLowerCase() + ".github.io/" + name + "/";
+}
+
+// Pure: markdown for the rolling issue when a capture publishes.
+export function captureDoneComment({ sid, prevSid, pagesBase, runUrl, prevPairs, newPairs, max = 4 }) {
+  const compare = pagesBase + "snapshots/" + sid + "/compare/";
+  const flow = pagesBase + "snapshots/" + sid + "/flow-map/ui-flow-map.html";
+  const { cells, screens } = changedScreens(prevPairs, newPairs);
+  const lines = [
+    "Captured automatically as snapshot `" + sid + "`: [compare site](" + compare + ") · [UI flow map](" + flow + ")" + (runUrl ? " · [run](" + runUrl + ")" : "") + ".",
+    "",
+  ];
+  if (!prevPairs) lines.push("No previous snapshot to diff against" + (prevSid ? " (`" + prevSid + "` not found)" : "") + "; a few screens:");
+  else lines.push(screens.length
+    ? screens.length + " screen(s) changed since `" + prevSid + "` (" + cells + " cell(s) across viewports)" + (screens.length > max ? "; the first " + max + ":" : ":")
+    : "No screenshot changed since `" + prevSid + "` (pixel-identical).");
+  const shown = (screens.length || prevPairs ? screens : (newPairs || [])).slice(0, max);
+  if (shown.length) {
+    lines.push("", "| Screen | Default | Bryce |", "|---|---|---|");
+    for (const p of shown) {
+      const img = (k) => { const a = assetName(p.src && (p.src[k + "Thumb"] || p.src[k])); return a ? '<img src="' + pagesBase + "assets/" + a + '" width="220" alt="' + (p.label || p.screen) + " " + k + '">' : "—"; };
+      lines.push("| " + (p.label || p.screen) + " (" + p.viewport + ") | " + img("default") + " | " + img("bryce") + " |");
+    }
+    lines.push("", "_Thumbnails load from GitHub Pages, which redeploys a minute or two after this comment._");
+  }
+  lines.push("", "Closing; the next UI change opens a new issue.");
+  return lines.join("\n");
+}
+
+// Pure: markdown for the rolling issue when the capture job fails or is partial.
+// `steps` is toJSON(steps) from the workflow; `capture` is capture/capture.json or null.
+export function captureFailureComment({ steps, capture, runUrl, sha }) {
+  const order = ["f1game", "deps", "plan", "capture", "publish", "redeploy", "close"];
+  const failed = order.find((id) => steps && steps[id] && steps[id].outcome === "failure");
+  const skipped = (capture && capture.skipped) || [];
+  const partial = capture && ((capture.layout_audit_exit ?? 0) !== 0 || skipped.length);
+  let reason;
+  if (partial) {
+    reason = "partial capture: layout-audit exit " + (capture.layout_audit_exit ?? 0) + ", " + skipped.length + " cell(s) skipped";
+    const list = skipped.slice(0, 20).map((c) => "- `" + (typeof c === "string" ? c : JSON.stringify(c)).slice(0, 200) + "`");
+    if (skipped.length > 20) list.push("- ... and " + (skipped.length - 20) + " more");
+    if (list.length) reason += "\n\n" + list.join("\n");
+  } else if (failed) reason = "step `" + failed + "` failed";
+  else reason = "the job failed or was cancelled outside a tracked step (timeout?)";
+  const published = steps && steps.publish && steps.publish.outcome === "success";
+  return [
+    "Automatic capture of `" + String(sha || "").slice(0, 10) + "` did **not** " + (published ? "finish" : "publish") + ": " + reason,
+    "",
+    published
+      ? "The snapshot was pushed to `main`; only a later step failed. See " + (runUrl || "the run") + "."
+      : "Nothing was published and `state/last-capture.json` did not move, so the next deploy (or a manual `workflow_dispatch`) retries. Details: " + (runUrl || "the run") + ".",
+  ].join("\n");
+}
+
+async function captureCli(argv) {
+  const repo = process.env.GITHUB_REPOSITORY || "brycejmurrin/f1-game-ui-archive";
+  const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : "");
+  if (argv.includes("--should-capture")) {
+    const self = { id: process.env.GITHUB_RUN_ID, run_number: process.env.GITHUB_RUN_NUMBER };
+    let d;
+    try {
+      const wf = (process.env.GITHUB_WORKFLOW_REF || "").replace(/^.*\/workflows\/|@.*$/g, "") || "detect-ui-changes.yml";
+      const runs = await gh("/repos/" + repo + "/actions/workflows/" + wf + "/runs?per_page=30");
+      d = decideCaptureSkip(runs.workflow_runs, self);
+    } catch (e) {
+      d = { skip: false, reason: "could not list runs (" + e.message + "); capturing", newer: [] };
+    }
+    console.log(JSON.stringify(d, null, 2));
+    setOutputs({ skip: String(d.skip), reason: d.reason });
+    return;
+  }
+  if (argv.includes("--capture-comment")) {
+    const sid = opt("--capture-comment");
+    const prevSid = opt("--prev");
+    const read = (id) => { try { return extractPairs(fs.readFileSync(path.join(ROOT, "site/snapshots", id, "compare/index.html"), "utf8")); } catch { return null; } };
+    const newPairs = read(sid) || [];
+    const prevPairs = prevSid && prevSid !== sid ? read(prevSid) : null;
+    process.stdout.write(captureDoneComment({ sid, prevSid, pagesBase: pagesBaseFor(repo), runUrl: process.env.CAPTURE_RUN_URL || "", prevPairs, newPairs }) + "\n");
+    return;
+  }
+  // --capture-failed [--capture-json capture/capture.json]
+  let steps = {}, capture = null;
+  try { steps = JSON.parse(process.env.STEPS_JSON || "{}"); } catch {}
+  try { capture = JSON.parse(fs.readFileSync(opt("--capture-json") || "capture/capture.json", "utf8")); } catch {}
+  process.stdout.write(captureFailureComment({ steps, capture, runUrl: process.env.CAPTURE_RUN_URL || "", sha: process.env.SHA || "" }) + "\n");
+}
+
 // Imported by tests/: run only as a script.
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 const argv = isMain ? process.argv.slice(2) : [];
 let run;
 if (argv.includes("--self-test")) run = async () => selfTest();
+else if (["--should-capture", "--capture-comment", "--capture-failed"].some((f) => argv.includes(f))) run = () => captureCli(argv);
 else if (argv.includes("--issue")) {
   const file = argv[argv.indexOf("--issue") + 1];
   if (!file || file.startsWith("--")) { console.error("usage: --issue <result.json> [--dry-run]"); process.exit(2); }
