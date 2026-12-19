@@ -114,10 +114,10 @@ def _changed(digest, changes):
 
 
 def _flow_urls(sdir, rel_snap, meta):
-    """{json, png, html, svg, mmd}: Pages URLs of the snapshot's flow-map files that exist (else null)."""
+    """{json, png, webp, html, svg, mmd}: Pages URLs of the snapshot's flow-map files that exist (else null)."""
     fm = meta.get("flow_map") or {}
     out = {}
-    for k in ("json", "png", "html", "svg", "mmd"):
+    for k in ("json", "png", "webp", "html", "svg", "mmd"):
         rel = fm.get(k) or f"flow-map/ui-flow-map.{k}"
         out[k] = _url(rel_snap + rel) if (sdir / rel).is_file() else None
     return out

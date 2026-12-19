@@ -49,10 +49,17 @@ jobs:
     steps:
       # main, not the event SHA: a queued run or a re-run would otherwise diff against the
       # state/last-capture.json of when the event was created, before newer captures (#33).
+      # Sparse + blobless (#90 G): the detector reads only scripts/, config/ and state/ (plus
+      # root files, which cone mode always includes), not the growing site/ snapshots.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
           ref: main
           persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            scripts
+            config
+            state
 
       - name: Run detector
         id: detect

@@ -123,7 +123,7 @@ test("publish tolerates an unreadable 'recorded only' plan and ships the full fl
   const sid = r.stdout.trim();
   const meta = JSON.parse(fs.readFileSync(path.join(c.site, "snapshots", sid, "meta.json"), "utf8"));
   assert.equal(meta.capture.plan, null);
-  for (const ext of ["html", "png", "svg", "json", "mmd"]) {
+  for (const ext of ["html", "png", "webp", "svg", "json", "mmd"]) {
     assert.equal(meta.flow_map[ext], `flow-map/ui-flow-map.${ext}`, `meta.flow_map.${ext}`);
     assert.ok(fs.statSync(path.join(c.site, "snapshots", sid, meta.flow_map[ext])).size > 0, `ui-flow-map.${ext} written`);
   }
@@ -134,7 +134,8 @@ test("publish tolerates an unreadable 'recorded only' plan and ships the full fl
   const index = fs.readFileSync(path.join(c.site, "index.html"), "utf8");
   assert.match(index, new RegExp(sid), "publish rebuilds the index of the --site it wrote to");
   assert.match(index, new RegExp(`snapshots/${sid}/flow-map/ui-flow-map\\.html`), "Flow Map button");
-  assert.match(index, new RegExp(`snapshots/${sid}/flow-map/ui-flow-map\\.png`), "Flow Map PNG button");
+  assert.match(index, new RegExp(`snapshots/${sid}/flow-map/ui-flow-map\\.webp`), "Flow Map image button links the lossless WebP (#90 F)");
+  assert.doesNotMatch(index, /ui-flow-map\.png/, "the page links the WebP, not the PNG");
 });
 
 test("publish refuses a partial capture: no snapshot, state not advanced", () => {
@@ -203,7 +204,40 @@ test("build-flow-map renders a capture.mjs flow map: every category gets a colum
   assert.match(js, /"<div class=\\"card"/);
   assert.match(html, /@media \(max-height:500px\)/, "phone-landscape layout (852x393) un-sticks the header");
   assert.match(fs.readFileSync(path.join(out, "ui-flow-map.mmd"), "utf8"), /^flowchart LR\n {2}title\["Title <b>"\]/);
-  if (HAS_PIL) assert.equal(fs.readFileSync(path.join(out, "ui-flow-map.png")).subarray(1, 4).toString(), "PNG");
+  if (HAS_PIL) {
+    assert.equal(fs.readFileSync(path.join(out, "ui-flow-map.png")).subarray(1, 4).toString(), "PNG");
+    const webp = fs.readFileSync(path.join(out, "ui-flow-map.webp"));
+    assert.equal(webp.subarray(8, 16).toString(), "WEBPVP8L", "lossless WebP beside the PNG (#90 F)");
+    assert.match(r.stdout, /\(json,mmd,svg,html,reach\.md,png,webp\)/);
+    const px = py(`
+from PIL import Image, ImageChops
+a = Image.open(${JSON.stringify(path.join(out, "ui-flow-map.png"))}).convert("RGB")
+b = Image.open(${JSON.stringify(path.join(out, "ui-flow-map.webp"))}).convert("RGB")
+print(json.dumps([a.size == b.size, ImageChops.difference(a, b).getbbox() is None]))`);
+    assert.deepEqual(px, [true, true], "the WebP has the PNG's exact pixels");
+  }
+});
+
+test("landing page links the flow-map WebP when a snapshot has one, else the PNG (#90 F)", () => {
+  const site = tmp("site-webp-");
+  for (const [sid, sha, d, files] of [["2026-12-19-cccccccccc", "cc", "2026-12-19T02:00:00Z", ["png", "webp"]],
+                                      ["2026-12-18-dddddddddd", "dd", "2026-12-18T02:00:00Z", ["png"]]]) {
+    writeMeta(site, sid, { sha: sha.repeat(20), commit_date_utc: d, flow_map: { path: "flow-map/" } });
+    const fmDir = path.join(site, "snapshots", sid, "flow-map");
+    fs.mkdirSync(fmDir);
+    for (const ext of files) fs.writeFileSync(path.join(fmDir, "ui-flow-map." + ext), "x");
+  }
+  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
+  assert.equal(r.status, 0, r.stderr);
+  const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
+  assert.match(index, /2026-12-19-cccccccccc\/flow-map\/ui-flow-map\.webp">View Flow Map Image/);
+  assert.doesNotMatch(index, /2026-12-19-cccccccccc\/flow-map\/ui-flow-map\.png/);
+  assert.match(index, /2026-12-18-dddddddddd\/flow-map\/ui-flow-map\.png">Flow image/, "older snapshot without a WebP keeps its PNG link");
+  const hist = JSON.parse(fs.readFileSync(path.join(site, "history.json"), "utf8"));
+  const byId = Object.fromEntries(hist.snapshots.map((s) => [s.snapshot_id, s]));
+  assert.equal(byId["2026-12-19-cccccccccc"].paths.flow_map_webp, "snapshots/2026-12-19-cccccccccc/flow-map/ui-flow-map.webp");
+  assert.equal(byId["2026-12-19-cccccccccc"].paths.flow_map_png, "snapshots/2026-12-19-cccccccccc/flow-map/ui-flow-map.png");
+  assert.equal(byId["2026-12-18-dddddddddd"].paths.flow_map_webp, null);
 });
 
 test("compare header shows real Pacific time with the DST-correct zone abbreviation", () => {

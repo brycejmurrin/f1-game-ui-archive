@@ -172,8 +172,8 @@ export function classifyPath(p) {
   return isUiPath(p) ? "ui" : null;
 }
 
-// Net file changes between base and head, via recursive git trees (blob SHA
-// comparison). This is exact even when hundreds of commits separate the two,
+// Net file changes between base and head: the compare file list when it is complete (see
+// compareFileList), else recursive git trees (blob SHA comparison). The tree diff is exact even when hundreds of commits separate the two,
 // unlike the compare endpoint (file list capped at 300) or a commit walk
 // (counts files later reverted).
 async function treeBlobs(sha) {
@@ -184,18 +184,41 @@ async function treeBlobs(sha) {
   return m;
 }
 
+// #90 E: the compare response already lists the changed files. When head is strictly ahead of
+// base (base is the merge base, so the three-dot list is the net diff) and the list is under the
+// 300-file cap, use it and skip both recursive trees (about 1.2 s and 3.6 MB a run). Statuses match
+// the tree diff's: a rename is its old path removed plus its new path added. Else null.
+export const COMPARE_FILE_CAP = 300;
+export function compareFileList(cmp) {
+  if (!cmp || cmp.status !== "ahead" || !Array.isArray(cmp.files) || cmp.files.length >= COMPARE_FILE_CAP) return null;
+  const files = new Map();
+  for (const f of cmp.files) {
+    if (!f || typeof f.filename !== "string") return null;
+    if (f.status === "unchanged") continue;
+    if (f.status === "renamed" || f.status === "copied") {
+      if (f.status === "renamed" && f.previous_filename) files.set(f.previous_filename, "removed");
+      files.set(f.filename, "added");
+    } else files.set(f.filename, f.status === "added" || f.status === "removed" ? f.status : "modified");
+  }
+  return files;
+}
+
 // Never throws: { info, files, method } on success, else { info, unreachable | failed, error }.
 // The compare call only adds status/ahead_by (its failure is recorded, not fatal); a 404/422
 // on the BASE tree means last_captured_sha is gone (force-push, deleted branch, GC).
 export async function changedFiles(base, head) {
   const compare_url = "https://github.com/" + REPO + "/compare/" + base + "..." + head;
   let info = { status: "unknown", compare_url };
+  let cmp = null;
   try {
-    const cmp = await gh("/repos/" + REPO + "/compare/" + base + "..." + head + "?per_page=1");
+    // per_page=1 pages the commits only: page 1 still lists the changed files (up to 300).
+    cmp = await gh("/repos/" + REPO + "/compare/" + base + "..." + head + "?per_page=1");
     info = { status: cmp.status, ahead_by: cmp.ahead_by, behind_by: cmp.behind_by, compare_url };
   } catch (e) {
     info.compare_error = errMsg(e);
   }
+  const listed = compareFileList(cmp);
+  if (listed) return { info, files: listed, method: "compare file list" };
   const files = new Map();
   const [a, b] = await Promise.allSettled([treeBlobs(base), treeBlobs(head)]);
   if (a.status === "rejected" && (a.reason.status === 404 || a.reason.status === 422)) {
