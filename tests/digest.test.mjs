@@ -188,3 +188,35 @@ test("review-compare --digest: a candidate vs the newest snapshot gets the same 
   assert.ok(fs.existsSync(path.join(site, "candidates", "idea-1", "digest", d.cells["default/landscape"].sheets[0].file)));
   assert.equal(d.screens.settings.cells["bryce/landscape"].status, "same");
 });
+
+test("review-digest: one diff pass — takes build-snapshot-diff's changes.json verdicts for the same baseline (#77)", () => {
+  const site = fixture();
+  const B = path.join(site, "snapshots", "2026-12-18-bbbbbbbbbb");
+  const changes = (base) => ({ schema: "apex-ui-diff/1", snapshot: "2026-12-18-bbbbbbbbbb", base, max_pct: 0.1, rows: [
+    { key: "settings|landscape|default", screen: "settings", form: "landscape", profile: "default", status: "changed",
+      pct: 12.345, size: [852, 393], boxes: [[600, 200, 201, 181], [610, 210, 10, 10]] },
+    // the diff's fringe filter calls hud noise "unstable": the digest still counts it, sorted apart
+    { key: "hud|landscape|default", screen: "hud", form: "landscape", profile: "default", status: "unstable", pct: 40, size: [852, 393], boxes: [[0, 0, 852, 393]] },
+    // a re-encode the diff measured as below its bound
+    { key: "title|landscape|default", screen: "title", form: "landscape", profile: "default", status: "unchanged", pct: 0.01, size: [852, 393] },
+  ] });
+  fs.mkdirSync(path.join(B, "changes"));
+  fs.writeFileSync(path.join(B, "changes", "changes.json"), JSON.stringify(changes("2026-12-18-aaaaaaaaaa")));
+  run([path.join(SCRIPTS, "review-digest.py"), B]);
+  const d = JSON.parse(fs.readFileSync(path.join(B, "digest", "digest.json"), "utf8"));
+  const c = d.screens.settings.cells["default/landscape"];
+  assert.equal(c.status, "changed");
+  assert.equal(c.pct, 12.35, "pct from changes.json, not measured again");
+  assert.deepEqual(c.bbox, [0.7042, 0.5089, 0.9401, 0.9695]);
+  assert.equal(d.screens.hud.status, "changed");
+  assert.ok(d.screens.hud.unstable);
+  assert.equal(d.screens.title.cells["default/landscape"].status, "same");
+  assert.equal(d.screens.title.cells["default/landscape"].pct, 0.01);
+  assert.match(d.method.source, /changes\.json/);
+  // changes.json against another baseline: ignored, the digest measures itself
+  fs.writeFileSync(path.join(B, "changes", "changes.json"), JSON.stringify(changes("2026-12-17-cccccccccc")));
+  run([path.join(SCRIPTS, "review-digest.py"), B]);
+  const m = JSON.parse(fs.readFileSync(path.join(B, "digest", "digest.json"), "utf8"));
+  assert.match(m.method.source, /measured here/);
+  assert.notEqual(m.screens.settings.cells["default/landscape"].pct, 12.35);
+});
