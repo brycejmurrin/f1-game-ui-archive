@@ -131,8 +131,8 @@ jobs:
         run: '[ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund'
 
       # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json; the
-      # batches step below then fails the gate (it needs the plan's catalog), and the report
-      # job comments that on the issue.
+      # batches step below then warns and falls back to a full plan over the previous
+      # snapshot's screens, so a plan failure never blocks a capture.
       - name: Plan (selective re-capture)
         id: plan
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
@@ -151,6 +151,8 @@ jobs:
         shell: bash
         run: |
           node scripts/capture/batches.mjs --plan plan.json > batches.json
+          fb=$(jq -r '.fallback // empty' batches.json)
+          if [ -n "$fb" ]; then echo "::warning title=Plan unusable, capturing everything::$fb; batches.mjs rewrote plan.json as a full plan over the previous snapshot's screens"; fi
           echo "matrix=$(jq -c .matrix batches.json)" >> "$GITHUB_OUTPUT"
           echo "parts=$(jq -r '.parts | join(",")' batches.json)" >> "$GITHUB_OUTPUT"
           jq -r '.matrix.include[] | "\(.form)-\(.batch): \(.screens)"' batches.json
