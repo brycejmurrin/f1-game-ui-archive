@@ -169,3 +169,51 @@ print(json.dumps({
   assert.equal(r.esc, null);
   assert.equal(r.data_url, null);
 });
+
+test("agent API: per-screen history.json bisects the last change; index.json lists screens", () => {
+  const site = fixtureSite(SNAPS);
+  buildIndex(site);
+  const h = JSON.parse(fs.readFileSync(path.join(site, "screens", "title", "history.json"), "utf8"));
+  assert.equal(h.schema, "apex-screen-history/1");
+  const lc = h.cells["default/landscape"].last_change;
+  assert.equal(lc.good.snapshot, "2026-12-18-cccccccccc");
+  assert.equal(lc.bad.snapshot, "2026-12-19-dddddddddd");
+  assert.equal(lc.before, `assets/${sha(C)}.webp`);
+  assert.equal(lc.after, `assets/${sha(A)}.webp`);
+  assert.match(lc.commits_url, /\/compare\/cccccccccc0+\.\.\.dddddddddd0+$/);
+  assert.equal(h.cells["default/landscape"].versions[2].revert, true);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(site, "screens", "settings", "history.json"), "utf8")).cells["default/landscape"].last_change, null);
+  const idx = JSON.parse(fs.readFileSync(path.join(site, "screens", "index.json"), "utf8"));
+  assert.equal(idx.schema, "apex-screen-history/1");
+  assert.deepEqual(idx.screens.map((s) => s.id).sort(), ["settings", "title"]);
+});
+
+test("agent CLI: screen report, --candidate placement (outside site/), unknown screen exits 2", () => {
+  const site = fixtureSite(SNAPS);
+  // a candidate capture outside site/, same manifest shape, content-addressed refs into site/assets
+  const cand = fs.mkdtempSync(path.join(os.tmpdir(), "cand-"));
+  fs.mkdirSync(path.join(cand, "compare"));
+  fs.writeFileSync(path.join(cand, "meta.json"), JSON.stringify({ candidate_id: "cand-1" }));
+  const ref = (b) => "../../../assets/" + sha(b) + ".webp";
+  const pairs = [{ screen: "title", viewport: "landscape", img: { default: ref(C), bryce: ref(Buffer.from("new")) } }];
+  fs.writeFileSync(path.join(cand, "compare", "index.html"), `<script id="apex-data" type="application/json">${JSON.stringify({ pairs, singles: [] })}</script>`);
+  const run = (...a) => spawnSync("python3", [path.join(SCRIPTS, "screen_history.py"), "--site", site, ...a], { encoding: "utf8", env: PYENV });
+  const r = run("title", "--json", "--candidate", cand);
+  assert.equal(r.status, 0, r.stderr);
+  const rep = JSON.parse(r.stdout);
+  assert.equal(rep.cells["default/landscape"].last_change.bad.snapshot, "2026-12-19-dddddddddd");
+  const cc = rep.candidate.cells;
+  assert.equal(rep.candidate.id, "cand-1");
+  assert.equal(cc["default/landscape"].matches_v, 2, "candidate equals the older v2 image");
+  assert.equal(cc["default/landscape"].same_as_latest, false);
+  assert.equal(cc["default/landscape"].image, `assets/${sha(C)}.webp`, "content-addressed ref resolved into site/assets");
+  assert.equal(cc["bryce/landscape"].matches_v, null, "a new image matches no version");
+  const txt = run("title");
+  assert.equal(txt.status, 0, txt.stderr);
+  assert.match(txt.stdout, /default\/landscape: 3 versions; last change v2->v3 between 2026-12-18-cccccccccc/);
+  const bad = run("titl");
+  assert.equal(bad.status, 2);
+  assert.match(bad.stderr, /similar: title/);
+  const list = run("--list", "--json");
+  assert.equal(JSON.parse(list.stdout).screens[0].id, "title", "most recently changed first");
+});

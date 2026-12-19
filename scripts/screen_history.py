@@ -5,7 +5,12 @@ Called by build-archive-index.py (so publish.py and deploy-pages.yml get it for 
   site/screens/<screen>/index.html filmstrip per cell (profile/viewport) of each distinct image,
                                     identical images in consecutive snapshots folded into one entry
                                     with a date range; pick two to compare side by side or as a wipe
-  site/screens/screens.json        the same data, machine readable
+  site/screens/<screen>/history.json  agent API (schema apex-screen-history/1, see screen_report)
+  site/screens/index.json          agent API: every screen's summary
+  site/screens/screens.json        the raw fold of all screens (used by tests)
+
+CLI (agents): python3 scripts/screen_history.py <screen> [--cell C] [--candidate DIR] [--sheet PNG] [--json]
+              python3 scripts/screen_history.py --list [--json]
 
 Source of truth per snapshot: its meta.json (from load_snapshots) plus the JSON manifest embedded in
 compare/index.html (<script id="apex-data">). Image identity is the content hash: the asset file name
@@ -42,11 +47,13 @@ def compare_data(html_text):
         return None
 
 
-def site_path(sid, compare_rel, src):
-    """An image reference in snapshots/<sid>/<compare_rel>index.html as a site-root-relative path."""
+def site_path(sid, compare_rel, src, base=None):
+    """An image reference in snapshots/<sid>/<compare_rel>index.html as a site-root-relative path.
+
+    base overrides "snapshots/<sid>" (a candidate dir, relative to the site root or absolute)."""
     if not src or src.startswith(("data:", "http:", "https:", "/")):
         return None
-    p = posixpath.normpath(posixpath.join("snapshots", sid, compare_rel or "compare/", src))
+    p = posixpath.normpath(posixpath.join(base or posixpath.join("snapshots", sid), compare_rel or "compare/", src))
     return None if p.startswith("..") else p
 
 
@@ -62,7 +69,7 @@ def content_hash(site, rel, cache):
     return cache[rel]
 
 
-def snapshot_images(site, meta, data, cache=None):
+def snapshot_images(site, meta, data, cache=None, base=None):
     """[{screen, label, area, cell, full, thumb, hash}] for one snapshot (paths relative to the site root)."""
     cache = {} if cache is None else cache
     sid = meta["_dir"]
@@ -77,8 +84,8 @@ def snapshot_images(site, meta, data, cache=None):
         for prof in profs:
             if prof not in PROFILES:
                 continue
-            full = site_path(sid, comp, img.get(prof))
-            thumb = site_path(sid, comp, img.get(prof + "Thumb"))
+            full = site_path(sid, comp, img.get(prof), base)
+            thumb = site_path(sid, comp, img.get(prof + "Thumb"), base)
             if not (full or thumb):
                 continue
             # Hash the full image when there is one; a thumb-only entry (single-profile screens) hashes its thumb.
@@ -454,8 +461,184 @@ def build(site, snaps_newest_first):
         d = out / s["id"]
         d.mkdir()
         (d / "index.html").write_text(render_screen_page(s, snapshots), encoding="utf-8")
+        (d / "history.json").write_text(json.dumps(screen_report(s, snapshots), indent=1) + "\n", encoding="utf-8")
     for name, text in (("screens.css", CSS), ("screen.js", SCREEN_JS), ("index.js", INDEX_JS), ("theme.js", THEME_JS)):
         (out / name).write_text(text, encoding="utf-8")
     (out / "index.html").write_text(render_index_page(summaries, snapshots), encoding="utf-8")
     (out / "screens.json").write_text(json.dumps({"snapshots": snapshots, "screens": screens}, separators=(",", ":")) + "\n", encoding="utf-8")
+    (out / "index.json").write_text(json.dumps({"schema": SCHEMA, "snapshots": list(snapshots), "screens": summaries}, indent=1) + "\n", encoding="utf-8")
     return {"screens": len(screens), "versions": sum(x["versions"] for x in summaries)}
+
+
+# ---- agent API: per-screen JSON report + CLI ----------------------------------------------------
+
+SCHEMA = "apex-screen-history/1"
+PAGES_URL = "https://brycejmurrin.github.io/f1-game-ui-archive/"
+
+
+def _snap_ref(snapshots, sid):
+    s = snapshots[sid]
+    return {"snapshot": sid, "sha": s["sha"], "short": s["short"], "captured_pt": s["captured"],
+            "commit_url": f"https://github.com/{s['repo']}/commit/{s['sha']}", "compare_site": s["compare"]}
+
+
+def screen_report(s, snapshots):
+    """The stable machine-readable history of one screen (schema apex-screen-history/1).
+
+    Image paths are relative to the site root: site/<path> in a checkout, PAGES_URL + <path> live.
+    Per cell: versions oldest first, and last_change = the newest image change bisected to the last
+    snapshot with the previous image ("good") and the first with the new one ("bad")."""
+    cells = {}
+    for cell, vs in s["cells"].items():
+        versions = []
+        for i, v in enumerate(vs):
+            versions.append({"v": i + 1, "hash": v["hash"], "thumb_hash": v.get("thumbHash"), "image": v["full"] or v["thumb"], "thumb": v["thumb"],
+                             "thumb_only": not v["full"], "snapshots": list(v["snaps"]),
+                             "first": _snap_ref(snapshots, v["first"]), "last": _snap_ref(snapshots, v["snaps"][-1]),
+                             "first_seen": v["firstSeen"], "revert": v["firstSeen"] != v["first"]})
+        last_change = None
+        if len(vs) > 1:
+            prev, cur = vs[-2], vs[-1]
+            good, bad = _snap_ref(snapshots, prev["snaps"][-1]), _snap_ref(snapshots, cur["first"])
+            repo = snapshots[cur["first"]]["repo"]
+            last_change = {"good": good, "bad": bad, "before": prev["full"] or prev["thumb"], "after": cur["full"] or cur["thumb"],
+                           "before_v": len(vs) - 1, "after_v": len(vs),
+                           "commits_url": f"https://github.com/{repo}/compare/{good['sha']}...{bad['sha']}"}
+        cells[cell] = {"versions": versions, "last_change": last_change}
+    return {"schema": SCHEMA, "screen": s["id"], "label": s["label"], "area": s["area"],
+            "page": f"screens/{s['id']}/", "snapshots": list(snapshots), "cells": cells}
+
+
+def place_candidate(report, cand_images, cand_id):
+    """Put a candidate capture against a screen's history: per cell, which archived version (if any) it equals."""
+    out = {}
+    for im in cand_images:
+        if im["screen"] != report["screen"] or im["cell"] in out:
+            continue
+        vs = report["cells"].get(im["cell"], {}).get("versions", [])
+        match = next((v["v"] for v in reversed(vs) if same_image({"hash": v["hash"], "thumbHash": v["thumb_hash"]}, im)), None)
+        out[im["cell"]] = {"image": im["full"] or im["thumb"], "hash": im["hash"], "matches_v": match,
+                           "same_as_latest": bool(vs) and match == vs[-1]["v"],
+                           "latest": vs[-1]["image"] if vs else None, "latest_v": vs[-1]["v"] if vs else None}
+    return {"id": cand_id, "cells": out}
+
+
+def load_candidate(site, cand_dir, cache):
+    """Images of a candidate capture (candidates/<id>/: meta.json + compare/index.html, same shape as a snapshot)."""
+    cand_dir = Path(cand_dir).resolve()
+    meta = json.loads((cand_dir / "meta.json").read_text()) if (cand_dir / "meta.json").is_file() else {}
+    meta.update({"_dir": meta.get("candidate_id") or meta.get("snapshot_id") or cand_dir.name, "_path": cand_dir})
+    site = Path(site).resolve()
+    try:
+        base = cand_dir.relative_to(site).as_posix()
+    except ValueError:
+        base = cand_dir.as_posix()
+    images = snapshot_images(site, meta, load_compare(meta), cache, base=base)
+    for im in images:  # content-addressed refs that do not resolve from outside site/: use site/assets/<hash>
+        for k in ("full", "thumb"):
+            p = im[k]
+            if p and not (site / p).is_file() and HEX64_RE.match(posixpath.basename(p)) and (site / "assets" / posixpath.basename(p)).is_file():
+                im[k] = "assets/" + posixpath.basename(p)
+    return meta["_dir"], images
+
+
+def contact_sheet(site, report, out_png, cells=None, candidate=None, tile=240):
+    """One row per cell: every version's thumbnail (oldest first), labelled; the candidate last. Needs Pillow."""
+    from PIL import Image, ImageDraw
+    site = Path(site)
+    rows = [c for c in report["cells"] if not cells or c in cells]
+    cols = max([len(report["cells"][c]["versions"]) + (1 if candidate and c in candidate["cells"] else 0) for c in rows] or [1])
+    th, lab, pad = int(tile * 0.625), 30, 6
+    sheet = Image.new("RGB", (pad + cols * (tile + pad), max(1, len(rows)) * (th + lab + 18 + pad) + pad), (20, 20, 24))
+    d = ImageDraw.Draw(sheet)
+    for r, c in enumerate(rows):
+        y = pad + r * (th + lab + 18 + pad)
+        d.text((pad, y), f"{report['screen']}  {c}", fill=(255, 255, 255))
+        items = [(f"v{v['v']} {v['first']['short']}", v["first"]["captured_pt"], v["thumb"], (90, 90, 100)) for v in report["cells"][c]["versions"]]
+        if candidate and c in candidate["cells"]:
+            cc = candidate["cells"][c]
+            items.append((f"CANDIDATE {candidate['id']}", "= v%s" % cc["matches_v"] if cc["matches_v"] else "new image", cc["image"], (47, 125, 246)))
+        for i, (l1, l2, rel, col) in enumerate(items):
+            x = pad + i * (tile + pad)
+            box = (x, y + 18, x + tile, y + 18 + th)
+            d.rectangle(box, outline=col, width=2)
+            p = Path(rel) if Path(rel).is_absolute() else site / rel
+            if p.is_file():
+                im = Image.open(p).convert("RGB")
+                im.thumbnail((tile - 4, th - 4))
+                sheet.paste(im, (x + (tile - im.width) // 2, y + 18 + (th - im.height) // 2))
+            d.text((x + 2, y + 20 + th), l1[:40], fill=(255, 255, 255))
+            d.text((x + 2, y + 34 + th), l2[:40], fill=(170, 170, 180))
+    Path(out_png).parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(out_png)
+    return out_png
+
+
+def _text(report, candidate):
+    lines = [f"{report['screen']} ({report['label']}, {report['area']}) across {len(report['snapshots'])} snapshot(s)"]
+    for c, cell in report["cells"].items():
+        vs, lc = cell["versions"], cell["last_change"]
+        if lc:
+            lines.append(f"  {c}: {len(vs)} versions; last change v{lc['before_v']}->v{lc['after_v']} between "
+                         f"{lc['good']['snapshot']} (f1-game {lc['good']['short']}) and {lc['bad']['snapshot']} (f1-game {lc['bad']['short']}, captured {lc['bad']['captured_pt']})")
+            lines.append(f"    before: site/{lc['before']}\n    after:  site/{lc['after']}\n    commits: {lc['commits_url']}")
+        else:
+            lines.append(f"  {c}: 1 version, unchanged since {vs[0]['first']['snapshot']} (site/{vs[0]['image']})")
+        if candidate and c in candidate["cells"]:
+            cc = candidate["cells"][c]
+            lines.append(f"    candidate {candidate['id']}: " + (f"same as v{cc['matches_v']}" + (" (latest)" if cc["same_as_latest"] else " (an OLDER version)") if cc["matches_v"] else f"NEW image vs latest v{cc['latest_v']}") + f" ({cc['image']})")
+    return "\n".join(lines)
+
+
+def main(argv=None):
+    import argparse
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    ap = argparse.ArgumentParser(description="When did a screen last change, and what did it look like before? "
+                                 "Reads site/ in a checkout (no build needed). Image paths are relative to --site.")
+    ap.add_argument("screen", nargs="?", help="screen id (e.g. title, settings--bottom); omit with --list")
+    ap.add_argument("--site", default=str(Path(__file__).resolve().parent.parent / "site"))
+    ap.add_argument("--cell", action="append", help="limit to a cell like default/landscape (repeatable)")
+    ap.add_argument("--list", action="store_true", help="list screens, most recently changed first")
+    ap.add_argument("--candidate", help="candidate capture dir (meta.json + compare/index.html) to place against the history")
+    ap.add_argument("--sheet", help="also write a contact sheet PNG (needs Pillow)")
+    ap.add_argument("--json", action="store_true", help=f"print JSON ({SCHEMA})")
+    a = ap.parse_args(argv)
+    from importlib import util
+    spec = util.spec_from_file_location("build_archive_index", Path(__file__).resolve().parent / "build-archive-index.py")
+    idx = util.module_from_spec(spec)
+    spec.loader.exec_module(idx)
+    site = Path(a.site)
+    snaps = idx.load_snapshots(site / "snapshots")
+    cache = {}
+    screens, snapshots = build_history([(m, snapshot_images(site, m, load_compare(m), cache)) for m in reversed(snaps)])
+    if a.list or not a.screen:
+        rows = sorted((screen_summary(s, snapshots) for s in screens.values()), key=lambda x: (-x["lastChangeIdx"], x["id"]))
+        if a.json:
+            print(json.dumps({"schema": SCHEMA, "snapshots": list(snapshots), "screens": rows}, indent=1))
+        else:
+            for r in rows:
+                print(f"{r['id']:40} {r['versions']:3} versions {r['changes']:3} changes  last change: {r['lastChange'] or '-'}")
+        return 0
+    if a.screen not in screens:
+        near = [k for k in screens if a.screen.lower() in k.lower()][:10]
+        print(f"unknown screen {a.screen!r}; similar: {', '.join(near) or 'none'} (try --list)", file=sys.stderr)
+        return 2
+    s = screens[a.screen]
+    if a.cell:
+        s = dict(s, cells={c: v for c, v in s["cells"].items() if c in a.cell})
+    report = screen_report(s, snapshots)
+    if a.candidate:
+        cid, cims = load_candidate(site, a.candidate, cache)
+        report["candidate"] = place_candidate(report, cims, cid)
+    if a.sheet:
+        report["sheet"] = contact_sheet(site, report, a.sheet, candidate=report.get("candidate"))
+    print(json.dumps(report, indent=1) if a.json else _text(report, report.get("candidate")) + (f"\nsheet: {a.sheet}" if a.sheet else ""))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except BrokenPipeError:  # e.g. piped into head
+        raise SystemExit(0)
