@@ -38,10 +38,43 @@ jobs:
       - name: Config parses
         run: node -e "JSON.parse(require('fs').readFileSync('config/capture.json','utf8'))"
 
+  # The real-browser self-test is slow and flaky, so a PR runs it only when it changes
+  # capture code. Push to main and workflow_dispatch always run it. When it doesn't run, the
+  # job ends `skipped` (a check run that Land's gate accepts), not missing.
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      pull-requests: read
+    outputs:
+      selftest: ${{ steps.files.outputs.selftest }}
+    steps:
+      - id: files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then echo "selftest=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[].filename' > files.txt
+          if grep -qE '^(scripts/capture/|config/capture\.json$|config/ui-paths\.json$|\.github/workflows/test\.yml$)' files.txt; then
+            echo "selftest=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "selftest=false" >> "$GITHUB_OUTPUT"
+            echo "no capture code changed: the capture self-test is skipped"
+          fi
+
   capture-selftest:
     name: Capture self-test (real browser, same SHA twice)
+    needs: changes
+    if: needs.changes.outputs.selftest == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    # Measured 2026-12-19: each capture run is 241s on a fast runner and up to 624s on a busy
+    # one (gallery incl. lint probe 58-112s; HUD mock 180-508s, mostly its desktop boot;
+    # building lint.json <1s). Two runs + setup reach ~22 min when slow: 30 leaves headroom.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:

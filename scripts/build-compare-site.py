@@ -53,7 +53,9 @@ def format_pacific(dt):
 VPS = ["portrait", "landscape", "desktop"]
 VP_LABEL = {"portrait": "Portrait", "landscape": "Landscape", "desktop": "Desktop"}
 VP_DESC = {"portrait": "Portrait 393x852 @3x", "landscape": "Landscape 852x393 @3x", "desktop": "Desktop 1280x800 @1x"}
-AREAS = ["Main Menus", "Career", "Mode Flows", "Settings", "Garage & Studio", "Data, Learn & Extras", "In-Race / Post-Race"]
+# area chip order: config/flow-areas.json (the flow map's columns), then the names older snapshots used
+_AREAS_CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config", "flow-areas.json")))
+AREAS = _AREAS_CFG["order"] + _AREAS_CFG.get("legacy_order", [])
 SOURCE_ONLY = ["career-history", "career-offers", "spotify", "claude-link"]
 IMG_EXT = (".webp", ".png", ".jpg", ".jpeg")
 

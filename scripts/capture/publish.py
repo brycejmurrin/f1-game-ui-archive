@@ -248,6 +248,9 @@ def main():
     sel = {} if cand else (cap.get("selection") or {})
     reused = list(sel.get("reused") or [])
     prev_data, carried = carried_entries(args.site, sel.get("reuse_from") or "", reused) if reused else (None, [])
+    bfm = load_script("build-flow-map")
+    for e in carried:  # areas follow config/flow-areas.json now, not the previous snapshot's names
+        e["area"] = bfm.area_for(e["screen"])
     order = cap.get("catalog") or cap.get("screens") or []
     base_flow = json.load(open(os.path.join(args.capture, "ui-flow-map.json")))
     if carried:  # reused screens join the flow map with the previous snapshot's label and area
@@ -255,7 +258,7 @@ def main():
         for e in carried:
             if e["screen"] not in have:
                 base_flow["nodes"].append({"id": e["screen"], "label": e.get("label") or e["screen"],
-                                           "category": e.get("area") or "Mode Flows", "bryceShaped": bool(e.get("bryceShaped"))})
+                                           "category": e.get("area") or bfm.area_for(e["screen"]), "bryceShaped": bool(e.get("bryceShaped"))})
                 have.add(e["screen"])
         rank = {sid_: i for i, sid_ in enumerate(order)}
         base_flow["nodes"].sort(key=lambda n: rank.get(n["id"], len(order)))
@@ -286,8 +289,8 @@ def main():
         with open(os.path.join(comp, "index.html"), "w", encoding="utf-8") as f:
             f.write(bcs.render(meta_doc, data["pairs"], data.get("singles", []), True))
     # Same flow-map set as the seed snapshot: ui-flow-map.{json,mmd,svg,html,png} (pure Python, no browser).
-    bfm = load_script("build-flow-map")
-    flow = bfm.build(base_flow, args.capture)
+    # node thumbnails + compare links from this snapshot's compare page (the 360px compare thumbs)
+    flow = bfm.build(base_flow, args.capture, thumbs=bfm.compare_thumbs(os.path.join(comp, "index.html")))
     for n in flow["nodes"]:  # verifiedLive of a reused screen: the forms its reused pairs cover
         vps = {e["viewport"] for e in carried if e["screen"] == n["id"]}
         if vps:

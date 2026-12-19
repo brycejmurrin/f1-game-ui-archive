@@ -172,7 +172,11 @@
     },
     "flow_edges": {
       "_doc": "scripts/capture/flow-edges.mjs reads each SCREENS open() route as steps and links screens by shared route prefixes. The capture fails when fewer than this share of the n-1 edges come from those routes (the rest fall back to the root screen): the recipes changed shape.",
-      "min_prefix_ratio": 0.6
+      "min_prefix_ratio": 0.6,
+      "overrides": "config/flow-overrides.json",
+      "_overrides_doc": "Real parents for hook-reached screens, shortcut/back edges, variants (issue #75). An override naming a screen id this SHA's catalog does not have fails the contract check.",
+      "max_hook_only": 0,
+      "_max_hook_only_doc": "Warn (not fail) when more screens than this are reachable from title only through test hooks after the overrides: add a parent override for them."
     },
     "manifest_keys": [
       "cells",

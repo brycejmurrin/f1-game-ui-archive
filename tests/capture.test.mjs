@@ -60,12 +60,16 @@ test("normalise maps viewports to archive slots and keeps skips", () => {
   assert.deepEqual(skipped, [{ screen: "garage", profile: "bryce", form: "desktop", reason: "Timeout" }]);
 });
 
-test("areaFor buckets screen ids", () => {
-  assert.equal(areaFor("title"), "Main Menus");
-  assert.equal(areaFor("settingsdisplay"), "Settings");
-  assert.equal(areaFor("garagelivery"), "Garage & Studio");
-  assert.equal(areaFor("hudtouch"), "In-Race / Post-Race");
-  assert.equal(areaFor("vsfriend"), "Mode Flows");
+test("areaFor buckets screen ids along the title's destination groups (issue #75 section 3)", () => {
+  const cases = {
+    title: "Main Menus", settingsdisplay: "Settings & Utilities", garagelivery: "Garage", hudtouch: "In-Race / Post-Race",
+    vsfriend: "Play", select: "Play", "season-setup": "Play", trackdetail: "Play", quali: "Play", racesettings: "Play", duelpicker: "Play",
+    loading: "In-Race / Post-Race", customize: "Garage", teampicker: "Garage", lightingtuner: "Create", cameratuner: "Create",
+    flybyeditor: "Create", lightingtunerfly: "Create", photocontrols: "Create", photostudio: "Create", trackdesigner: "Create",
+    datalive: "Watch & Explore", careerhub: "Career", spotify: "Settings & Utilities", bench: "Settings & Utilities",
+    howtoplay: "Settings & Utilities", standings: "In-Race / Post-Race", "hudmock-shipped-tv": "In-Race / Post-Race",
+  };
+  for (const [id, area] of Object.entries(cases)) assert.equal(areaFor(id), area, id);
 });
 
 test("pageDeterminism fixes the clock and seeds Math.random", () => {

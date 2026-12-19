@@ -374,3 +374,28 @@ print(json.dumps({"status": [f["status"] for c in doc["cells"] for f in c["findi
   const js = cur.cells.flatMap((c) => c.findings.map((f) => `${c.screen}|${c.profile}|${c.form}|${findingKey(f)}`));
   assert.deepEqual(r.keys, js, "build-lint-page.py finding_key == lint.mjs findingKey");
 });
+
+test("lint coverage across the pipeline: lintSidecar finds first-pass and retry facts; merge counts unlinted parts (#76)", async () => {
+  const { lintSidecar } = await import("../scripts/capture/capture.mjs");
+  const { mergeLint } = await import("../scripts/capture/merge.mjs");
+  assert.equal(lintSidecar("/o/raw/shots/settings__ios.png"), "/o/raw/lint/settings__ios.json");
+  assert.equal(lintSidecar("/o/raw-retry1-0/shots/customize__x.png"), "/o/raw-retry1-0/lint/customize__x.json", "a retried shot's lint sits in its own raw dir");
+  const doc = (n, missing) => ({ version: 2, counts: { error: n, warn: 0, info: 0 }, shots: 3, cells_without_lint: missing, not_linted: [], below_house_floor: 4, cells: [{ screen: "s", findings: [] }] });
+  const m = mergeLint([doc(1, 0), null, doc(2, 1)], [{ part: "desktop-b2", shots: 7, reason: "lint off: x" }, { part: "landscape-b9", shots: 0, reason: "no lint.json" }]);
+  assert.deepEqual([m.shots, m.cells_without_lint, m.below_house_floor, m.counts.error], [13, 8, 8, 3]);
+  assert.deepEqual(m.not_linted, [{ part: "desktop-b2", cells: 7, reason: "lint off: x" }]);
+});
+
+test("--pack-site's GC keeps assets any page of a kept snapshot references (lint thumbnails), collects the rest", () => {
+  const site = tmp("lint-pack-");
+  const thumb = "a".repeat(64) + ".webp", stray = "b".repeat(64) + ".webp";
+  fs.mkdirSync(path.join(site, "assets"), { recursive: true });
+  for (const n of [thumb, stray]) fs.writeFileSync(path.join(site, "assets", n), "x");
+  const d = path.join(site, "snapshots", "2026-12-19-cccccccccc");
+  fs.mkdirSync(path.join(d, "lint"), { recursive: true });
+  fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify({ snapshot_id: "2026-12-19-cccccccccc", captured_at_utc: "2026-12-19T12:00:00.000000Z" }));
+  fs.writeFileSync(path.join(d, "lint", "index.html"), `<img src="../../../assets/${thumb}">`);
+  const r = spawnSync("python3", [path.join(SCRIPTS, "build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(fs.readdirSync(path.join(site, "assets")), [thumb]);
+});

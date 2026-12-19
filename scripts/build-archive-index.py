@@ -5,6 +5,7 @@ Writes:
   site/history.json        newest-first list of snapshots
   site/index.html          landing page (latest snapshot hero + history)
   site/latest/index.html   redirects to the newest snapshot's compare site
+  site/latest/index.json   agent manifest of the newest snapshot (scripts/agent_manifest.py)
   site/screens/            per-screen history pages (scripts/screen_history.py)
 
 No external dependencies (Python 3 standard library only).
@@ -23,6 +24,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
 from review_pages import REVIEW_DIR, write_review_pages  # noqa: E402
 import screen_history  # noqa: E402
+import agent_manifest  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
@@ -362,6 +364,7 @@ def main():
     (site / "index.html").write_text(build_index(snaps))
     (site / "latest").mkdir(exist_ok=True)
     (site / "latest" / "index.html").write_text(build_latest(snaps))
+    agent_manifest.write(site, snaps)  # site/latest/index.json + screens/<id>.json (agent API)
     sh = screen_history.build(site, snaps)
     print(f"built screen history: {sh['screens']} screen(s), {sh['versions']} version(s)")
     print(f"built index for {len(snaps)} snapshot(s); latest={snaps[0]['_dir'] if snaps else None}")
