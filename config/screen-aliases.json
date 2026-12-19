@@ -1,0 +1,20 @@
+{
+  "_doc": "Near-duplicate screens of f1-game's catalog (#74 archive row 5). Every capture is kept; this only marks one screen as the canonical one. kind 'alias': same route and same UI, so look at 'of' instead. kind 'variant': same component in another game state, worth keeping, compare it with 'of'. review-digest.py measures each pair per cell on every snapshot (digest.json 'aliases'); agent_manifest.py writes duplicate_of / alias_kind / alias_note into latest/index.json; gallery.py shows an 'alias of X' / 'variant of X' badge. Measured on 2026-12-19-78ae42e329 (pixels differing by more than 30 per channel at 640 px).",
+  "aliases": {
+    "photocontrols": {
+      "of": "lightingtunerfly",
+      "kind": "alias",
+      "why": "Same catalog route as lightingtunerfly (#pc-toggle on the Lighting tuner), so it shows the same Lighting panel in free camera: 0.03-0.05% of pixels differ on phones. On desktop only the 3D backdrop differs (garage vs black). The real Pause > PHOTO door is the archive recipe pausephoto (#95)."
+    },
+    "hudpause": {
+      "of": "pause",
+      "kind": "variant",
+      "why": "The same pause sheet over the survey HUD with no race: only the session card differs (NO RACE / 'Your session is held here' instead of MONZA RACE . LAP 1/3). 0.3% of pixels differ in landscape, 5-15% in portrait and desktop where the card is taller."
+    },
+    "resultsseason": {
+      "of": "results",
+      "kind": "variant",
+      "why": "Results after a season round: title ROUND 1 - MONZA, a 'Round objective missed' line and RETURN TO CAREER instead of RACE AGAIN. 0.6% of pixels differ on desktop, 3-11% on phones."
+    }
+  }
+}

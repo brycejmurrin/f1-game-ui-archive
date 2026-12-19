@@ -275,12 +275,13 @@ def grid_columns(viewport):
     return 4 if viewport == "portrait" else 2
 
 
-def contact_sheets(items, title, per_sheet=12, max_sheets=None):
-    """Render items [(rec, caption, bbox)] into SHEET_W-wide grid images; returns [(PIL.Image, n_items)]."""
+def contact_sheets(items, title, per_sheet=12, max_sheets=None, cols=None):
+    """Render items [(rec, caption, bbox)] into SHEET_W-wide grid images; returns [(PIL.Image, n_items)].
+    cols: tiles per row (default grid_columns() of the viewport)."""
     from PIL import Image, ImageDraw
     if not items:
         return []
-    cols = grid_columns(items[0][0]["viewport"])
+    cols = cols or grid_columns(items[0][0]["viewport"])
     gap, label_h, head_h = 8, 58, 64
     tw = (SHEET_W - gap * (cols + 1)) // cols
     aspect = {"portrait": 852 / 393, "landscape": 393 / 852, "desktop": 800 / 1280}[items[0][0]["viewport"]]
@@ -305,7 +306,7 @@ def contact_sheets(items, title, per_sheet=12, max_sheets=None):
             sheet.paste(im, (x + (tw - im.size[0]) // 2, y + (th - im.size[1]) // 2))
             n = pi * per_sheet + i + 1
             dr.text((x + 4, y + th + 4), _clip(f"{n}. {rec['screen']}", f_lab, tw - 8), fill=(240, 240, 244), font=f_lab)
-            dr.text((x + 4, y + th + 32), _clip(caption, f_sub, tw - 8), fill=(255, 120, 100) if "%" in caption or "new" in caption else (170, 170, 180), font=f_sub)
+            dr.text((x + 4, y + th + 32), _clip(caption, f_sub, tw - 8), fill=(255, 120, 100) if any(w in caption for w in ("%", "new", "changed", "alias of", "variant of")) else (170, 170, 180), font=f_sub)
         out.append((sheet, len(page)))
     return out
 
@@ -316,6 +317,11 @@ def _clip(text, fnt, w):
     while text and fnt.getlength(text + "…") > w:
         text = text[:-1]
     return text + "…"
+
+
+def save_webp(im, path, quality=45):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    im.save(path, "WEBP", quality=quality, method=6)
 
 
 def save_jpeg(im, path, quality=72):

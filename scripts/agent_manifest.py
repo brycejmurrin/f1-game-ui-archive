@@ -14,6 +14,8 @@ Built only from data the snapshot already has (no images are copied):
   changes/changes.json  fallback for changed_since_previous when there is no digest
   flow-map/ui-flow-map.json  flow-map parent of each screen
   dom/index.json      per-cell DOM/a11y outline (#81): dom_url, dom_sha256, dom_nodes (null when absent)
+  config/screen-aliases.json  near-duplicate screens (#74): duplicate_of, alias_kind, alias_note, aliases
+  scripts/screen_meta.py      cells a screen is not shot in by design (#74): not_applicable
 Image identity and size are read from the stored webp (sha256 = content-addressed file name).
 
 Writes ONLY under <site>/latest/: index.json, screens/ and ui-rules.json (all regenerated, gitignored).
@@ -34,6 +36,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import screen_history  # noqa: E402
+import screen_meta  # noqa: E402
 
 SCHEMA = "apex-ui-latest/1"
 PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/"
@@ -168,6 +171,10 @@ def build_manifest(site, meta, prev_id=None):
     cfg = _cfg()
     unstable = cfg.get("unstable") or {}
     has_prev = bool(digest and digest.get("previous")) or bool(changes and changes.get("base"))
+    al = screen_meta.aliases()
+    kids = screen_meta.alias_children(al)
+    measured = (digest or {}).get("aliases") or {}
+    recipes = screen_meta.recipes()
 
     screens = {}
     order = []
@@ -177,7 +184,12 @@ def build_manifest(site, meta, prev_id=None):
             order.append(s)
             screens[s] = {"id": s, "title": im["label"], "area": im["area"], "parent": parents.get(s),
                           "from": came_from.get(s, []), "to": goes_to.get(s, []),
-                          "unstable": s in unstable, "cells": {}}
+                          "unstable": s in unstable,
+                          "duplicate_of": (al.get(s) or {}).get("of"), "alias_kind": (al.get(s) or {}).get("kind"),
+                          "alias_note": (al.get(s) or {}).get("why"),
+                          "alias_pct": {c: v.get("pct") for c, v in ((measured.get(s) or {}).get("cells") or {}).items()} or None,
+                          "aliases": kids.get(s, []),
+                          "not_applicable": screen_meta.na_cells(s, recipes), "cells": {}}
         full = im["full"]
         if not full:
             continue  # thumbnail-only (single-profile manual screens): not a usable screenshot
@@ -210,7 +222,7 @@ def build_manifest(site, meta, prev_id=None):
         hud = s.startswith(HUD_PREFIX)
         exp = expected_cells(cfg, hud)
         e["cells"] = {k: e["cells"][k] for k in sorted(e["cells"], key=lambda k: (CELL_KEYS.index(k) if k in CELL_KEYS else 99, k))}
-        missing = [c for c in exp if c not in e["cells"]]
+        missing = [c for c in exp if c not in e["cells"] and c not in e["not_applicable"]]
         if missing:
             not_captured.append({"id": s, "cells": missing})
         if hud:
@@ -259,6 +271,9 @@ def build_manifest(site, meta, prev_id=None):
         "hud": out_hud,
         "skipped": skipped,
         "not_captured": not_captured,
+        "aliases": {k: {**v, "pct": {c: x.get("pct") for c, x in ((measured.get(k) or {}).get("cells") or {}).items()} or None}
+                    for k, v in sorted(al.items())},
+        "all_screens_url": _url(rel_snap + "digest/all.html") if (sdir / "digest" / "all.html").is_file() else None,
     }
 
 
