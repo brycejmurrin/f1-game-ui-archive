@@ -145,12 +145,15 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   fs.mkdirSync(baseLint, { recursive: true });
   fs.writeFileSync(path.join(baseLint, "lint.json"), JSON.stringify({ cells: [{ screen: "title", profile: "default", form: "landscape", findings: [finding("#old")] }] }));
   fs.writeFileSync(path.join(site, "assets", "0".repeat(64) + ".webp"), "orphan");
+  // The baseline already archives this SHA (a dirty working tree on it): the candidate still publishes.
+  fs.writeFileSync(state, JSON.stringify({ last_captured_sha: sha, snapshot_id: "2026-12-18-b6020dde34" }));
   const pubOut = path.join(site, "candidates", "t2");
   const cand2 = path.join(dir, "cand/candidate2.json");
   fs.writeFileSync(cand2, JSON.stringify({ ...JSON.parse(fs.readFileSync(cand, "utf8")), id: "t2" }));
   const p2 = spawnSync("python3", [path.join(ROOT, "scripts/capture/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state,
     "--candidate", cand2, "--out", pubOut, "--asset-store", path.join(pubOut, "assets"), "--asset-url", "../assets/"], { encoding: "utf8" });
   assert.equal(p2.status, 0, p2.stderr);
+  assert.equal(p2.stdout.trim(), "t2");
   const before = fs.readdirSync(path.join(pubOut, "assets")).sort();
   const lintSum = JSON.parse(fs.readFileSync(path.join(pubOut, "lint", "summary.json"), "utf8"));
   assert.deepEqual([lintSum.previous, lintSum.total, lintSum.new], ["2026-12-18-b6020dde34", 2, 1], "lint 'new' is measured against the baseline snapshot");
