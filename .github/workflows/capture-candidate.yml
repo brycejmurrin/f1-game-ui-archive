@@ -1,7 +1,8 @@
 name: Capture a candidate (unshipped f1-game UI)
 
 # An agent without a browser asks a session that may dispatch runs to start this with an f1-game
-# branch, PR number or SHA. Same capture path as the scheduled snapshots (scripts/capture-candidate.mjs
+# branch, PR number or SHA, or opens a `capture-request` issue (capture-request.yml validates it
+# and dispatches this with `request`; the report job then comments the result and closes it). Same capture path as the scheduled snapshots (scripts/capture-candidate.mjs
 # -> capture.mjs -> publish.py --candidate); the result lands in site/candidates/<id>/, outside
 # site/snapshots, the landing pages and state/last-capture.json.
 on:
@@ -19,10 +20,14 @@ on:
       base:
         description: "baseline snapshot id (default: state/last-capture.json)"
         default: ""
+      request:
+        description: "capture-request issue number to report back to (set by capture-request.yml)"
+        default: ""
 
-permissions:
-  contents: write
-  actions: write
+# pipeline_status.mjs (latest/status.json) and capture-request.mjs read the ref and request from this title.
+run-name: Capture candidate ${{ inputs.ref }}${{ inputs.request != '' && format(' (request #{0})', inputs.request) || '' }}
+
+permissions: {}
 
 concurrency:
   group: capture-candidate
@@ -33,6 +38,12 @@ jobs:
     name: Capture candidate ${{ inputs.ref }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: write
+    outputs:
+      id: ${{ steps.cap.outputs.id }}
+      pushed: ${{ steps.cap.outputs.pushed }}
     env:
       REF: ${{ inputs.ref }}
       SCREENS: ${{ inputs.screens }}
@@ -66,6 +77,8 @@ jobs:
           args=(--ref "$REF" --src f1-game --screens "$SCREENS" --cells "$CELLS" --publish)
           [ -n "$BASE" ] && args+=(--base "$BASE")
           node scripts/capture-candidate.mjs "${args[@]}" 2>&1 | tee candidate.log
+          id=$(sed -n 's/^\[candidate\] candidate \([A-Za-z0-9._-]*\) -> site\/candidates\/.*/\1/p' candidate.log | tail -1)
+          echo "id=$id" >> "$GITHUB_OUTPUT"
           test -n "$(git status --porcelain site/candidates)" || { echo "nothing captured (no UI change vs the baseline?)"; exit 0; }
           git config user.name "github-actions[bot]"
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
@@ -97,3 +110,46 @@ jobs:
             cat candidate.log 2>/dev/null || true
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
+
+  # capture-request.yml asked for this run: comment the result on its issue and close it on
+  # success. Archive data only (no checkout, no f1-game code); issues: write only.
+  report:
+    name: Report to the capture-request issue
+    needs: candidate
+    if: always() && inputs.request != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          REQUEST: ${{ inputs.request }}
+          REF: ${{ inputs.ref }}
+          RESULT: ${{ needs.candidate.result }}
+          ID: ${{ needs.candidate.outputs.id }}
+          PUSHED: ${{ needs.candidate.outputs.pushed }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PAGES: https://brycejmurrin.github.io/f1-game-ui-archive/
+        run: |
+          set -euo pipefail
+          [[ "$REQUEST" =~ ^[0-9]{1,7}$ ]] || { echo "request is not an issue number"; exit 1; }
+          [[ -z "$ID" || "$ID" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "bad candidate id"; exit 1; }
+          close=false
+          if [ "$RESULT" = success ] && [ "$PUSHED" = true ] && [ -n "$ID" ]; then
+            body="Candidate capture of \`$REF\` is published (Pages redeploys in about a minute):
+          - Compare with the live baseline: ${PAGES}candidates/$ID/compare/
+          - Manifest: ${PAGES}candidates/$ID/meta.json
+          - Run: $RUN_URL"
+            close=true
+          elif [ "$RESULT" = success ]; then
+            body="Candidate capture of \`$REF\` finished with nothing to publish: no UI-affecting change vs the baseline snapshot (pass \`screens: all\` or a screen list in the issue body to shoot anyway). Run: $RUN_URL"
+            close=true
+          else
+            body="Candidate capture of \`$REF\` **failed** ($RESULT). Details: $RUN_URL
+          Remove and re-add the \`capture-request\` label to retry."
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/issues/$REQUEST/comments" -f body="$body" > /dev/null
+          if [ "$close" = true ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/$REQUEST" -f state=closed -f state_reason=completed > /dev/null
+          fi

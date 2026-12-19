@@ -3,6 +3,32 @@
 Every screen of the live f1-game (https://brycejmurrin.github.io/f1-game/) is already shot after each
 UI-changing deploy. Fetch the image instead of booting the game and taking a screenshot yourself.
 
+## 0. Quickest: apex-shot.mjs (one command, no dependencies, Node 18+)
+
+  curl -sO https://brycejmurrin.github.io/f1-game-ui-archive/latest/apex-shot.mjs
+  node apex-shot.mjs <screen> [profile/form] [--sha <f1-game sha>] [--out dir] [--dom]
+  # or without saving the helper:
+  curl -s https://brycejmurrin.github.io/f1-game-ui-archive/latest/apex-shot.mjs | node --input-type=module - settings bryce/landscape --dom
+
+It saves the screenshot (and with --dom the DOM/a11y outline) under --out (default artifacts/apex-shot),
+checks each file's sha256, and prints one JSON object:
+  state         fresh | stale | pending | missing      (exit code 0 | 3 | 4 | 5; 1 = error)
+  reason        why, in one line (e.g. which UI-affecting files changed since the archived commit)
+  image         {url, path, sha256, width, height, changed_since_previous}
+  dom           {url, path, sha256, nodes} or {url: null} when this cell has no outline (--dom only)
+  review_url    the human compare page: send Bryce this link, not a local path
+  target_sha    the commit it checked against: --sha, else what is live now (the apex-sha meta)
+  capture       {state, pending, last_failure} from status.json
+  request_capture  (stale or missing) a ready gh command / issue link that asks for a capture
+States:
+  fresh    the image shows that commit, or no UI-affecting file changed between it and the archived
+           commit (the archive's own detector rules, latest/ui-rules.json)
+  stale    UI-affecting files changed, or it could not verify (no network to the GitHub API: set
+           GITHUB_TOKEN or GH_TOKEN to lift the anonymous 60/hour limit). The older image is still saved.
+  pending  a capture of that commit is running or queued; retry in a few minutes. The older image is saved.
+  missing  no such screen or cell in the archive (the reason lists similar ids / the cells it has)
+Default cell bryce/landscape; "portrait" means bryce/portrait, "default" means default/landscape.
+
 Manifest (always the newest snapshot):
   https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json
 One screen only (small):
@@ -27,10 +53,16 @@ index.json (schema "apex-ui-latest/1"):
     parent  flow-map parent screen id (first incoming edge) or null
     from[]  screen ids with a flow-map edge INTO this screen (where you navigate from)
     to[]    screen ids this screen navigates TO (flow-map edges out)
-    cells["default/landscape"] = { url, thumb_url, width, height, sha256, changed_since_previous }
+    cells["default/landscape"] = { url, thumb_url, width, height, sha256, changed_since_previous,
+                                   dom_url, dom_sha256, dom_nodes }
       url       full-resolution WebP (content-addressed: the file name is its sha256, never changes)
       thumb_url 360 px thumbnail (cheap preview)
       changed_since_previous  true/false vs previous_snapshot (null when unknown)
+      dom_url    the cell's DOM/a11y outline (JSON: nodes with role, name, text, id, box, visibility,
+                 state), content-addressed like the image; null when the snapshot has none
+      dom_sha256, dom_nodes   its sha256 and node count (null with dom_url)
+  dom_index_url   the snapshot's dom/index.json (null when the capture kept no outlines)
+  status_url, helper_url, ui_rules_url   latest/status.json, latest/apex-shot.mjs, latest/ui-rules.json
   skipped[]       cells the capture tried and failed
   not_captured[]  {id, cells[]}: cells a screen should have but this snapshot lacks
 A screen or cell missing from the manifest is NOT in the archive: shoot it yourself.
@@ -40,13 +72,43 @@ garage, career, select, results.
 
 ## 2. Check freshness before you trust it
 
+apex-shot.mjs does all of this for you (section 0). By hand:
+
 The images show f1-game at sha.full. Compare it with the commit you care about:
   - same commit, or your change does not touch UI: use the images.
   - your commit is newer and changes UI (not deployed yet, or deployed but not captured yet): the
-    archive does not have it. Shoot it yourself in f1-game, or ask for a candidate capture
-    (f1-game-ui-archive scripts/capture-candidate.mjs, #54) of your branch or PR.
+    archive does not have it. Ask for a capture (below), or shoot it yourself in f1-game.
   - check what is live: the f1-game Pages shell's <meta name="apex-sha"> at live_url.
 Newer snapshots appear a few minutes after a UI-changing deploy; only the newest is kept here.
+
+Pipeline status: https://brycejmurrin.github.io/f1-game-ui-archive/latest/status.json (schema apex-ui-status/1)
+  archived      {sha, short, snapshot, captured_at_utc, captured_at_pt}   what index.json shows
+  live          {sha, checked_at, ui_changed, reason, matched_count}       what is live, and whether
+                it changed UI since the archived sha (the capture detector's own verdict)
+  capture       {state: idle|queued|running, runs[]}: active snapshot captures and candidate captures
+                (runs[]: kind snapshot|candidate, state, phase, url, sha or ref, request issue)
+  pending       {sha, issue, issue_url, since}: a live UI change not archived yet (null when none)
+  last_failure  {kind, url, at, reason, after_last_capture}: newest failed capture (null when none)
+  generated_at  when it was computed: on every Pages deploy, and redeployed within ~15 min of a change.
+                Pages caches for up to 10 min, so treat it as "as of a few minutes ago".
+
+## 2a. Ask for a capture of an unshipped commit (capture-request)
+
+Open an issue in brycejmurrin/f1-game-ui-archive labelled capture-request (owner or collaborators
+only; others are ignored). The body names the f1-game commit:
+
+  ref: <40-hex f1-game sha, or a branch of brycejmurrin/f1-game>
+  screens: changed            (optional: all, or settings,garage)
+  cells: all                  (optional: bryce/landscape,desktop)
+
+  gh api repos/brycejmurrin/f1-game-ui-archive/issues -f title='Capture <short sha>' \
+    -f body='ref: <sha>' -f 'labels[]=capture-request'
+
+A workflow checks the ref (a branch is resolved to its tip sha at that moment), starts the candidate
+capture (capture-candidate.yml) and comments the run link. When it finishes (about 5-15 min) it
+comments the result link (https://brycejmurrin.github.io/f1-game-ui-archive/candidates/<id>/compare/)
+and closes the issue. A bad request gets a comment saying why and loses the label: fix the body and
+re-add the label. While it runs, apex-shot.mjs --sha <that sha> reports "pending".
 
 ## 3. Examples
 
@@ -82,6 +144,8 @@ Images are WebP. Convert if your tool needs PNG: `dwebp in.webp -o out.png`, or 
 `Image.open(path).save("out.png")`, or playwright/sharp.
 
 ## 4. More
+
+DOM outline of one cell (curl):          jq -r '.screens[] | select(.id=="settings") | .cells["bryce/landscape"].dom_url'
 
 History of one screen across snapshots:  .../screens/<id>/history.json
 What changed vs the previous snapshot:   changes_url (pixel diff, boxes) and digest_url
