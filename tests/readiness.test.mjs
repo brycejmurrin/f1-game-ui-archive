@@ -478,7 +478,8 @@ test("config: the race-view tuners freeze their scene; datalive has a done selec
   for (const s of ["garage", "garagewheels", "photostudio", "settings"]) assert.equal(readinessFor(cfg, s).freeze_scene, false, `${s}: not a live race view`);
   const dl = readinessFor(cfg, "datalive");
   assert.match(dl.ready_selector, /dh-tabbody\[data-state\]/); assert.match(dl.ready_selector, /^#dh-panel:not\(\[aria-busy="true"\]\) /, "f1-game #13936 panel flag, absent on older deploys"); assert.ok(dl.max_ms >= 60000, String(dl.max_ms));
-  assert.equal(readinessFor(cfg, "dataresults").ready_selector, null, "other Data Hub tabs keep data*");
+  assert.equal(readinessFor(cfg, "datastandings").ready_selector, null, "other Data Hub tabs keep data*");
+  assert.equal(readinessFor(cfg, "dataresults").ready_selector, '#dh-panel:not([aria-busy="true"])', "RESULTS waits on OpenF1 like LIVE (run 50526332090)");
   assert.equal(readinessFor(cfg, "photostudiocircuit").open_timeout_ms, 180000);
   assert.equal(readinessFor(cfg, "photostudiocircuit", 2).open_timeout_ms, 360000, "the retry pass scales it like every budget");
   assert.equal(readinessFor(cfg, "title").open_timeout_ms, 0);
