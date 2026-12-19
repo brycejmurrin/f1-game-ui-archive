@@ -22,6 +22,9 @@
 // Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
 //   --retry-skipped N (default 1): re-shoot skipped cells (and failed HUD runs) up to N passes, each cell alone
+//   --heavy a@bryce,b (the planner's heavy cells; heavy.mjs): shot one viewport at a time (--jobs=1) after the
+//     parallel gallery; a screen it names is shot only in the cells it names. Screens it does not name are heavy
+//     by config `heavy` (all their cells in the lane) or light.  --no-heavy-lane: everything in the parallel gallery.
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
 //   --no-retry (= --retry-skipped 0; a cell still skipped after the retries fails the capture as partial)
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
@@ -44,6 +47,7 @@ import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edg
 import { buildLint, checkLintContract } from "./lint.mjs";
 import * as extras from "./extra-screens.mjs";
 import { shotClock } from "./shot-times.mjs";
+import { heavyRule, parseHeavy, splitLane } from "./heavy.mjs";
 import readline from "node:readline";
 import { GALLERY_DOM_DIR, gallerySidecar } from "./dom.mjs";
 
@@ -68,6 +72,8 @@ export function parseArgs(argv) {
       case "jobs": o.jobs = Number(val()); break;
       case "retry-skipped": o.retrySkipped = Number(val()); break;
       case "no-retry": o.retrySkipped = 0; break;
+      case "heavy": o.heavy = val(); break;
+      case "no-heavy-lane": o.heavyLane = false; break;
       case "forms": o.forms = val().split(","); break;
       case "profiles": o.profiles = val().split(","); break;
       case "contract-only": o.contractOnly = true; break;
@@ -534,16 +540,45 @@ async function main() {
   const t0 = Date.now();
   // Per-screen seconds from the gallery's per-cell lines (shot-times.mjs), for time-balanced batches.
   const clock = shotClock();
-  const gallery = (list, vps, dir) => runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${list.join(",")}`,
-    `--viewports=${vps.join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${dir}`], env, clock.run());
-  let code = !screens.length ? 0 : await gallery(screens, cells.map((c) => c.viewport), raw);
+  const gallery = (list, vps, dir, { jobs = o.jobs || cfg.jobs || 2, iso = false, runEnv = env } = {}) => runNode(o.f1Game, [audit, "--gallery", "--force",
+    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, clock.run(Date.now(), { iso }));
+  // Heavy lane (heavy.mjs): the job's heavy cells never share the runner with another page. The light
+  // screens go through the parallel gallery (one worker per viewport); then each viewport's heavy
+  // screens run alone (--jobs=1), one viewport after the other, with the normal readiness budgets.
+  const lane = o.heavyLane === false ? { light: screens, lane: [], covered: Object.fromEntries(screens.map((s) => [s, cells.map((c) => c.profile)])) }
+    : splitLane(screens, cells, parseHeavy(o.heavy), heavyRule(cfg));
+  if (lane.lane.length) console.error(`heavy lane: ${lane.lane.map((l) => `${l.viewport} [${l.screens.join(",")}]`).join("; ")} alone, after ${lane.light.length} light screen(s)`);
+  let code = !lane.light.length ? 0 : await gallery(lane.light, cells.map((c) => c.viewport), raw);
   const mpath = path.join(raw, "manifest.json");
-  if (!screens.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
+  if (!lane.light.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
   if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
-  const manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
-  const badManifest = screens.length ? checkManifest(manifest, cfg.tool_contract) : [];
+  let manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
+  const badManifest = lane.light.length ? checkManifest(manifest, cfg.tool_contract) : [];
   if (badManifest.length) { console.error(`f1-game tool contract changed:\n  - ${badManifest.join("\n  - ")}`); process.exit(3); }
-  let { shots, skipped } = normalise(manifest, cells, screens);
+  let { shots, skipped } = normalise(manifest, cells, lane.light);
+  let heavySeconds = 0;
+  const tl = Date.now();
+  for (const [i, l] of lane.lane.entries()) {
+    const hdir = path.join(o.out, `raw-heavy-${i}`);
+    fs.mkdirSync(hdir, { recursive: true });
+    const hcode = await gallery(l.screens, [l.viewport], hdir, { jobs: 1, iso: true });
+    const hpath = path.join(hdir, "manifest.json");
+    if (!fs.existsSync(hpath)) { console.error(`heavy lane: layout-audit exited ${hcode} without a manifest (${l.viewport})`); code ||= hcode || 4; }
+    const hman = fs.existsSync(hpath) ? JSON.parse(fs.readFileSync(hpath, "utf8")) : { cells: [] };
+    const hbad = hman.cells?.length ? checkManifest(hman, cfg.tool_contract) : [];
+    if (hbad.length) { console.error(`f1-game tool contract changed:\n  - ${hbad.join("\n  - ")}`); process.exit(3); }
+    // the build and screen names come from whichever run had them (a heavy-only job has no light manifest)
+    if (!lane.light.length && hman.cells?.length) manifest = { ...hman, screens: [...(manifest.screens || []), ...(hman.screens || [])] };
+    else manifest = { ...manifest, screens: [...(manifest.screens || []), ...(hman.screens || [])] };
+    const r = normalise(hman, cells.filter((c) => c.viewport === l.viewport), l.screens);
+    shots.push(...r.shots.map((x) => ({ ...x, src: path.join(hdir, x.src) })));
+    skipped.push(...r.skipped);
+    if (hcode !== 0) code ||= hcode;
+  }
+  if (lane.lane.length) {
+    heavySeconds = Math.round((Date.now() - tl) / 1000);
+    console.error(`heavy lane: ${lane.lane.reduce((n, l) => n + l.screens.length, 0)} cell(s) in ${heavySeconds}s`);
+  }
   const firstSkips = skipped.length;
   // A recipe screen's "n/a" cells (door not shown on that pointer type) are final: no re-shoot.
   const na = extras.splitSkips(skipped.filter((s) => extras.skipKind(s.reason) === "na"), [...extraIds]).extra.na;
@@ -656,6 +691,9 @@ async function main() {
     shots: shots.length, skipped, retried, shot_state: shotState, ready: readyTimes, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
     // publish.py refuses a non-zero layout_audit_exit: a first pass whose every skip the retry shot counts as 0.
     layout_audit_exit: auditFailed ? code : 0, layout_audit_first_exit: code, seconds, screen_seconds: clock.screens(),
+    // the heavy lane (heavy.mjs) and which profiles this part shot each screen in (merge.mjs: per-cell completeness)
+    heavy_lane: { cells: lane.lane.flatMap((l) => l.screens.map((id) => ({ screen: id, viewport: l.viewport }))), seconds: heavySeconds },
+    covered: lane.covered,
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
     determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
   };

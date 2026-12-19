@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs, checkContract, parseScreenList, normalise, areaFor, checkManifest, selectCells, hookConfig, runFailure, runnerImage, selectScreens, previousSnapshot, pairForms, readCompareData, selectHud, hudScreenIds, retryPlan, mergeRetry } from "../scripts/capture/capture.mjs";
-import { pageDeterminism, patchPlaywright, patchPage, wrapContextOptions, callLogNote, settleAfterReset } from "../scripts/capture/hook.mjs";
+import { pageDeterminism, patchPlaywright, patchPage, wrapContextOptions, callLogNote, settleAfterReset, fontsSettled } from "../scripts/capture/hook.mjs";
 import vm from "node:vm";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -382,8 +382,9 @@ test("patchPage: resetOverlays (screen start) reseeds first; screenshots settle 
   assert.equal(seen.calls[1], "resetOverlays");
   assert.notEqual(seen.calls[0], "resetOverlays", "a reseed evaluate runs before resetOverlays");
   assert.equal(seen.calls[2], "other", "other evaluates are not reseeded");
-  assert.equal(seen.calls[3], "settleForShot");
-  assert.deepEqual(seen.calls[4], ["screenshot", { animations: "disabled", caret: "hide", path: "x.png", timeout: 5 }]);
+  assert.equal(seen.calls[3], "fontsSettled");
+  assert.equal(seen.calls[4], "settleForShot");
+  assert.deepEqual(seen.calls[5], ["screenshot", { animations: "disabled", caret: "hide", path: "x.png", timeout: 5 }]);
   assert.equal(patchPage({}, page), page, "idempotent");
 });
 
@@ -595,4 +596,27 @@ test("patchPage: a screen start that closed something waits for deferred writes;
   };
   assert.deepEqual(await run({ closed: [{ id: "pausemenu" }], fallbackIds: [] }), ["anon", "resetOverlays", "settleAfterReset"]);
   assert.deepEqual(await run({ closed: [], fallbackIds: [] }), ["anon", "resetOverlays"]);
+});
+
+test("fontsSettled: waits for the loading faces, not document.fonts.ready, and never past its cap", async () => {
+  const saved = globalThis.document;
+  let resolve;
+  const loading = { status: "loading", loaded: new Promise((r) => { resolve = r; }) };
+  const never = new Promise(() => {});
+  try {
+    globalThis.document = { fonts: Object.assign([{ status: "loaded", loaded: Promise.resolve() }, loading], { status: "loading", ready: never }) };
+    let done = false;
+    const p = fontsSettled(5000).then(() => { done = true; });
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(done, false, "a face still loading is waited for");
+    resolve();
+    await p;
+    assert.equal(done, true, "resolved by the face although document.fonts.ready never resolves");
+    loading.loaded = never;
+    const t0 = Date.now();
+    await fontsSettled(50);
+    assert.ok(Date.now() - t0 < 1000, "capped");
+    globalThis.document = {};
+    await fontsSettled(50);
+  } finally { globalThis.document = saved; }
 });

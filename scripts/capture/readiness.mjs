@@ -4,7 +4,13 @@
 // loading, within a per-screen time budget (config/capture.json `readiness`):
 //   - busy:    no loading indicator shows in the screen root (.dh-loading, aria-busy, a
 //              select reading "loading…");
-//   - fonts:   document.fonts is loaded;
+//   - fonts:   no web font face is still loading: each FontFace's own status, not the set's
+//              document.fonts.status, which Chromium flips to "loaded" only after a layout that
+//              follows the last load (FontFaceSetDocument waits for a clean layout). Behind long
+//              main-thread frames (a SwiftShader 3D reveal) the set trailed its faces by two frames
+//              in a local repro (3 s frames: face loaded at 12 s, set at 18 s) and held garage at
+//              "not ready after 87s (fonts)" on CI (run 50518424193 desktop b7) while the same cell
+//              alone saw fonts at 4.7 s. Same requirement, read where it cannot lag;
 //   - images:  every visible <img> in the root is decoded;
 //   - network: no fetch/XHR in flight for `network_idle_ms` (networkTracker, an init script);
 //   - ready:   the screen's own f1-game signal, a JS expression (e.g. the garage's first frame,
@@ -141,9 +147,15 @@ export function readyFacts({ root: rootSel, ready = null, scene = 0, why = null,
       }
     }
   }
+  // fonts: the faces' own status (see header), the set's status only where faces cannot be listed
+  const fs = document.fonts;
+  let fontsLoading = [];
+  if (fs && typeof fs[Symbol.iterator] === "function") {
+    for (const f of fs) if (f.status === "loading") fontsLoading.push(`${f.family} ${f.weight}${f.style && f.style !== "normal" ? " " + f.style : ""}`);
+  } else if (fs && fs.status !== "loaded") fontsLoading = ["document.fonts " + fs.status];
   return {
     busy, images, scenePts,
-    fonts: !document.fonts || document.fonts.status === "loaded",
+    fonts: fontsLoading.length === 0, fontsLoading: fontsLoading.slice(0, 3),
     inflight: net ? net.inflight : 0,
     idleMs: net ? Math.round(performance.now() - net.last) : 1e9,
     custom, readyWhy, ...(sel ? { selected } : {}),
@@ -233,7 +245,7 @@ export function conditions(facts, spec, sinceOpenMs) {
 export function describeNotReady(conds, facts, stable) {
   const out = [];
   if (!conds.busy) out.push(`loading: ${facts.busy.slice(0, 3).join(", ")}`);
-  if (!conds.fonts) out.push("fonts");
+  if (!conds.fonts) out.push(facts.fontsLoading?.length ? `fonts: ${facts.fontsLoading.join(", ")} loading` : "fonts");
   if (!conds.images) out.push(`images: ${facts.images.slice(0, 2).join(", ")}`);
   if (!conds.network) out.push(`network: ${facts.inflight} in flight`);
   if (!conds.ready && facts.custom !== true && facts.custom != null) out.push(`ready signal${typeof facts.custom === "string" ? " " + facts.custom : ""}${facts.readyWhy ? ": " + facts.readyWhy : ""}`);

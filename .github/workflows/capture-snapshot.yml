@@ -188,6 +188,8 @@ jobs:
       SCREENS: ${{ matrix.screens }}
       # HUD jobs only (batches.mjs, #77): one hud-mock profile per job; empty = every profile.
       PROFILES: ${{ matrix.profiles || '' }}
+      # Heavy-lane cells (heavy.mjs, batches.mjs): "screen@profile,...", each shot alone after the parallel gallery.
+      HEAVY: ${{ matrix.heavy || '' }}
     strategy:
       # Let every batch finish: the failure comment lists all skipped cells, and
       # "Re-run failed jobs" re-shoots only the red ones.
@@ -242,7 +244,7 @@ jobs:
       # 1); still skipped fails the job, never a partial publish.
       - name: Capture
         id: capture
-        run: node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"}
+        run: node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"} ${HEAVY:+--heavy "$HEAVY"}
 
       - name: Record step outcomes for the failure comment
         if: always()

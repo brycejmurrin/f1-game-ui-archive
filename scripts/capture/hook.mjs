@@ -8,7 +8,8 @@
 //      so the seed and clock are reset at the start of EACH screen (when the tool runs
 //      ui-reset's resetOverlays), not only per page load: a screen then renders the same
 //      whether it is shot alone or after other screens (#38). Every page.screenshot waits
-//      for document.fonts.ready, finishes Web Animations and hides the caret. A click/wait that
+//      for the loading web font faces (fontsSettled, capped; not document.fonts.ready, which
+//      long SwiftShader frames hold back), finishes Web Animations and hides the caret. A click/wait that
 //      times out prints Playwright's call log (layout-audit keeps only its first line);
 //   2. extra viewports: cells the archive needs that f1-game's VIEWPORTS catalog
 //      lacks (Bryce's settings on desktop) are appended to that same array;
@@ -91,11 +92,22 @@ export function pageDeterminism({ t0, seed, freeze }) {
   }
 }
 
-/** In-page, right before a screenshot: web fonts loaded, finite Web Animations at their end state
+/** In-page: every web font face that is loading has loaded (or failed), at most `cap` ms. The faces'
+ *  own promises, not document.fonts.ready: the set resolves only after a layout following the last
+ *  load, which long SwiftShader frames hold back (readiness.mjs header, fonts). Self-contained. */
+export async function fontsSettled(cap = 10000) {
+  const fs = document.fonts;
+  if (!fs) return;
+  const faces = typeof fs[Symbol.iterator] === "function" ? [...fs].filter((f) => f.status === "loading") : null;
+  const wait = faces ? Promise.all(faces.map((f) => f.loaded.catch(() => {}))) : fs.ready;
+  if (!wait) return;
+  await Promise.race([wait, new Promise((r) => setTimeout(r, cap))]);
+}
+
+/** In-page, right before a screenshot (after fontsSettled): finite Web Animations at their end state
  *  (CSS !important does not reach element.animate(); infinite ones are left to Playwright's
  *  animations: "disabled"). */
 export async function settleForShot() {
-  if (document.fonts?.ready) await document.fonts.ready;
   for (const a of document.getAnimations?.() || []) {
     try { a.finish(); } catch { /* infinite: animations:"disabled" handles it */ }
   }
@@ -326,8 +338,8 @@ export function patchPage(c, page) {
       const dst = path.join(path.dirname(path.dirname(sp)), "state", path.basename(sp).replace(/\.png$/, ".json"));
       try { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, JSON.stringify(st)); } catch {}
     }
+    await evaluate(fontsSettled).catch(() => {});
     if (c.freezeAnimations) await evaluate(settleForShot).catch(() => {});
-    else await evaluate(() => document.fonts?.ready).catch(() => {});
     return screenshot(c.freezeAnimations ? { animations: "disabled", caret: "hide", ...o } : o);
   };
   return page;

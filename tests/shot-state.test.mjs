@@ -135,7 +135,7 @@ test("patchPage: without shotState nothing extra runs (hud-mock, --no-hook basel
   await page.evaluate(function startRace() {});
   await page.evaluate(function collectDomInfo() {}, { root: "#hud" });
   await page.screenshot({ path: path.join(os.tmpdir(), "shots", "x.png") });
-  assert.deepEqual(seen.filter((x) => typeof x === "string"), ["startRace", "collectDomInfo", "anon"]);
+  assert.deepEqual(seen.filter((x) => typeof x === "string"), ["startRace", "collectDomInfo", "fontsSettled"]);
 });
 
 // ---- capture.mjs / lint.mjs ------------------------------------------------------------
