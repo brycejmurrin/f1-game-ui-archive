@@ -15,12 +15,17 @@
 //   3. owner seed (hud.mjs only): tools/shot/hud-mock.mjs has no profile flag, so for the
 //      archive's `bryce` HUD run every context is seeded with his live settings export
 //      (f1-game tools/lib/bryce-phone.mjs, the same store layout-audit's bryce-* cells boot on).
+//   4. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
+//      archive checks in lint.mjs run in the page and land in <gallery>/lint/<cell>.json.
+//      Read-only and best effort: a lint failure is recorded, never fails the shot.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
-//     extraViewports[], ownerWindow? }
+//     extraViewports[], ownerWindow?, lint }
 import { createRequire } from "node:module";
+import fs from "node:fs";
 import path from "node:path";
+import { archiveProbe, extractProbe, probeDescs } from "./lint.mjs";
 import { pathToFileURL } from "node:url";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
@@ -182,6 +187,11 @@ async function prepContext(c, ctx) {
     const newPage = ctx.newPage.bind(ctx);
     ctx.newPage = async (...a) => patchPage(c, await newPage(...a));
   }
+  if (c.lint && !ctx.__archiveLint) {
+    ctx.__archiveLint = true;
+    const newPage = ctx.newPage.bind(ctx);
+    ctx.newPage = async (...a) => patchPageForLint(c, await newPage(...a));
+  }
   return ctx;
 }
 
@@ -191,6 +201,57 @@ export async function loadOwnerSeed(f1Game, window) {
   const preset = bp.brycePhone({ window });
   if (!preset.profile) throw new Error(`bryce-phone: window ${window} has no owner profile`);
   return { fn: bp.seedStoreInPage, entries: preset.localStorage, profile: preset.profile };
+}
+
+let lintTools = null;
+async function loadLintTools(c) {
+  if (lintTools) return lintTools;
+  const src = fs.readFileSync(path.join(c.f1Game, "tools/ui/layout-audit.mjs"), "utf8");
+  const tf = await import(pathToFileURL(path.join(c.f1Game, "tools/ui/tap-floor.mjs")).href);
+  lintTools = { probe: extractProbe(src), ensureTapFloor: tf.ensureTapFloor };
+  return lintTools;
+}
+
+/** Lint facts for the open screen; never throws. */
+export async function lintPage(c, page, root) {
+  const raw = { root, probe: null, archive: null };
+  const msg = (e) => String(e?.message || e).split("\n")[0].slice(0, 200);
+  try {
+    const t = await loadLintTools(c);
+    if (!t.probe) throw new Error("layout-audit PROBE not found (tool_contract.lint)");
+    await t.ensureTapFloor(page);
+    raw.probe = await page.evaluate(`(${t.probe})(${JSON.stringify(root)})`);
+  } catch (e) { raw.error = `probe: ${msg(e)}`; }
+  try {
+    raw.archive = await page.evaluate(archiveProbe, { root, descs: probeDescs(raw.probe) });
+  } catch (e) { raw.error = `${raw.error ? raw.error + "; " : ""}archive: ${msg(e)}`; }
+  return raw;
+}
+
+// menu-capture.mjs writeMenuCapture: page.evaluate(collectDomInfo, { root }) then
+// page.screenshot({ path: <out>/shots/<cell>.png }). The first names the screen root; the
+// second is where the cell's lint goes (<out>/lint/<cell>.json), measured before the shot.
+function patchPageForLint(c, page) {
+  if (page.__archiveLint) return page;
+  page.__archiveLint = true;
+  let root = null;
+  const evaluate = page.evaluate.bind(page);
+  page.evaluate = (fn, arg) => {
+    if (typeof fn === "function" && fn.name === "collectDomInfo" && arg && typeof arg.root === "string") root = arg.root;
+    return evaluate(fn, arg);
+  };
+  const screenshot = page.screenshot.bind(page);
+  page.screenshot = async (o = {}) => {
+    const p = o && o.path;
+    if (root && p && path.basename(path.dirname(p)) === "shots" && p.endsWith(".png")) {
+      const raw = await lintPage(c, page, root);
+      const dst = path.join(path.dirname(path.dirname(p)), "lint", path.basename(p).replace(/\.png$/, ".json"));
+      try { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, JSON.stringify(raw)); } catch {}
+      root = null;
+    }
+    return screenshot(o);
+  };
+  return page;
 }
 
 function patchBrowser(c, browser) {
