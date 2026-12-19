@@ -100,6 +100,25 @@ test("#30 --pack-site re-renders kept snapshots with the current template; data 
   assert.equal(fs.readFileSync(path.join(comp, "index.html"), "utf8"), html, "second pack changes nothing");
 });
 
+test("--pack-site keeps store files referenced by any kept page (lint crops), drops true orphans", () => {
+  const site = tmp("site-gc-");
+  const sid = META.snapshot_id;
+  const snap = path.join(site, "snapshots", sid);
+  fs.mkdirSync(path.join(snap, "compare"), { recursive: true });
+  fs.mkdirSync(path.join(snap, "lint"));
+  fs.writeFileSync(path.join(snap, "meta.json"), JSON.stringify(META));
+  fs.writeFileSync(path.join(snap, "compare", "index.html"), `<!doctype html><script id="apex-data" type="application/json">${JSON.stringify(DATA)}</script>`);
+  const crop = "c".repeat(64) + ".webp", orphan = "d".repeat(64) + ".webp";
+  fs.writeFileSync(path.join(snap, "lint", "index.html"), `<img loading="lazy" src="../../../assets/${crop}">`);
+  fs.mkdirSync(path.join(site, "assets"));
+  for (const n of ["a".repeat(64) + ".webp", "b".repeat(64) + ".webp", crop, orphan]) fs.writeFileSync(path.join(site, "assets", n), n);
+  const r = spawnSync("python3", [path.join(SCRIPTS, "build-compare-site.py"), "--pack-site", site], { encoding: "utf8", env: PYENV });
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(JSON.parse(r.stdout).assetsCollected, 1);
+  assert.ok(fs.existsSync(path.join(site, "assets", crop)), "lint crop survives the pack");
+  assert.ok(!fs.existsSync(path.join(site, "assets", orphan)), "unreferenced file is collected");
+});
+
 test("#27/#28/#29/#32 compare template: strip, touch, lens and hash fixes are in place", () => {
   const src = fs.readFileSync(path.join(SCRIPTS, "build-compare-site.py"), "utf8");
   const tpl = src.slice(src.indexOf('TEMPLATE = r"""'));

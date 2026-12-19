@@ -491,18 +491,14 @@ def retemplate_snapshot(site, sid, flow_mod=None):
 
 
 def gc_assets(site, kept):
+    """Delete store files no kept page references. Same rule as prune_snapshots.py: any text file
+    outside assets/ and the dropped snapshots counts (compare, changes, lint crops, review, digest,
+    gallery, ...), not only compare/ and changes/ (#66 QA: the lint page lost all its crops)."""
     store = os.path.join(site, "assets")
     if not os.path.isdir(store):
         return 0
-    live = set()
-    for sid in kept:
-        # compare/index.html plus build-snapshot-diff.py's changes/**/index.html (heatmaps, before/after)
-        pages = [os.path.join(site, "snapshots", sid, "compare", "index.html")]
-        pages += glob.glob(os.path.join(site, "snapshots", sid, "changes", "**", "index.html"), recursive=True)
-        for idx in pages:
-            if os.path.isfile(idx):
-                with open(idx, encoding="utf-8") as f:
-                    live.update(CAS_REF_RE.findall(f.read()))
+    from prune_snapshots import live_assets
+    live = live_assets(site, set(kept))
     dropped = 0
     for name in os.listdir(store):
         if name not in live:
