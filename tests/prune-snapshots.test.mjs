@@ -132,8 +132,11 @@ test("--protect keeps a just-published snapshot even when it is not the newest (
 test("capture-snapshot.yml prunes after publish.py, protecting the new snapshot, and reindexes before the commit", () => {
   const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/capture-snapshot.yml"), "utf8");
   const at = (s) => wf.indexOf(s);
-  const order = ["sid=$(python3 scripts/capture/publish.py", 'prune_snapshots.py --site site --protect "$sid" --apply',
+  // the closing comment diffs against the previous snapshot, so it is written before the prune removes it
+  const order = ["sid=$(python3 scripts/capture/publish.py", '--capture-comment "$sid" --prev "$prev" > comment.md',
+    'prune_snapshots.py --site site --protect "$sid" --apply',
     "build-archive-index.py --site site", "git add site state", "git commit -q"].map(at);
   assert.ok(order.every((i) => i > 0), String(order));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
+  assert.match(wf, /\[ -s comment\.md \] \|\| node scripts\/detect-ui-changes\.mjs --capture-comment "\$SID"/, "close step reuses it");
 });

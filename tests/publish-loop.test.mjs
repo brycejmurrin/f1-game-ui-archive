@@ -66,7 +66,7 @@ function setup(state = { last_captured_sha: "old", snapshot_id: "2026-12-18-old"
   fs.writeFileSync(path.join(seed, "state/last-capture.json"), JSON.stringify(state));
   fs.writeFileSync(path.join(seed, "scripts/capture/publish.py"), STUB);
   // Retention prune + reindex after publish (#21) are covered by tests/prune-snapshots.test.mjs.
-  for (const f of ["prune_snapshots.py", "build-archive-index.py"]) fs.writeFileSync(path.join(seed, "scripts", f), "");
+  for (const f of ["prune_snapshots.py", "build-archive-index.py", "detect-ui-changes.mjs"]) fs.writeFileSync(path.join(seed, "scripts", f), "");
   ok(seed, `git -c user.name=t -c user.email=t@t commit -q --allow-empty -m init && git add -A && git -c user.name=t -c user.email=t@t commit -q -m seed && git remote add origin ${remote} && git push -q origin main`);
   const runner = path.join(dir, "runner");
   ok(dir, `git clone -q ${remote} runner`);
