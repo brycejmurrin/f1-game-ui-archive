@@ -7,6 +7,8 @@ on:
       - "site/**"
       - "scripts/build-compare-site.py"
       - "scripts/build-archive-index.py"
+      - "scripts/screen_history.py"
+      - "scripts/snapshot_order.py"
       - ".github/workflows/deploy-pages.yml"
   workflow_dispatch:
 
