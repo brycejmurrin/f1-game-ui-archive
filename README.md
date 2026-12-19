@@ -19,6 +19,7 @@ state/last-capture.json       SHA + stats of the most recent archived snapshot, 
 scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it against last-capture
 scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/, site/screens/
 scripts/screen_history.py     Per-screen history pages (called by build-archive-index.py)
+scripts/agent_manifest.py     site/latest/index.json agent manifest (called by build-archive-index.py)
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
 scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs the previous snapshot; see below)
@@ -36,7 +37,8 @@ config/capture.json           Capture cells (profile x form -> viewport) and det
 site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
-  latest/                     Redirects to the newest snapshot's compare site
+  latest/                     Redirects to the newest snapshot's compare site; index.json + screens/<id>.json
+                              (agent manifest, generated) and AGENTS.md / agents.txt (agent usage)
   review/                     Shared phone review app (review.mjs, review-core.mjs, review.css)
   screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
                               screens.json
@@ -129,6 +131,17 @@ Byte-identical images (same content hash) short-circuit to 0 %. When one side on
 **Images.** Heatmaps (the after image greyed, counted changes red, filtered-out noise faint blue) are stored once in `site/assets/<sha256>.webp`; before/after point into the same store, and a manual snapshot's `compare/web/` image is copied there when a changed cell needs it. `--pack-site` keeps every asset a kept snapshot's `changes/**/index.html` references. Tests: `tests/snapshot-diff.test.mjs` (fixture images: identical, AA fringe, real change with exact box, region merging, size change, an end-to-end two-snapshot site through the landing page and the pack step, and agent mode on a candidate dir).
 
 ## For agents
+
+**Just need a screenshot of a live screen?** Don't boot the game. One GET:
+[`latest/index.json`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json) (schema `apex-ui-latest/1`)
+lists every screen (`screens[]`, race HUD in `hud[]`) of the newest snapshot with, per cell `<profile>/<form>`,
+the full image `url` (content-addressed `assets/<sha256>.webp`), `thumb_url`, `width`, `height`, `sha256` and
+`changed_since_previous`, plus the f1-game `sha` it shows and `skipped` / `not_captured` cells.
+`latest/screens/<id>.json` is the same for one screen. Compare `sha.full` with your f1-game commit: if your UI
+change is newer, shoot it yourself or run a candidate capture. Usage with curl and node:
+[`latest/AGENTS.md`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/AGENTS.md) (also `latest/agents.txt`).
+Built by `scripts/agent_manifest.py` from build-archive-index.py on every publish, prune and deploy; only
+`site/latest/` is written (generated JSON is gitignored). Tests: `tests/agent-manifest.test.mjs`.
 
 Start here. You need a checkout of this repo (`python3` + Pillow + numpy) or just the Pages URLs.
 The archive holds f1-game's live UI as **snapshots**: every screen, shot per **cell** = profile x form
