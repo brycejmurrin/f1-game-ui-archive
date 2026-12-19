@@ -1,0 +1,99 @@
+name: Capture a candidate (unshipped f1-game UI)
+
+# An agent without a browser asks a session that may dispatch runs to start this with an f1-game
+# branch, PR number or SHA. Same capture path as the scheduled snapshots (scripts/capture-candidate.mjs
+# -> capture.mjs -> publish.py --candidate); the result lands in site/candidates/<id>/, outside
+# site/snapshots, the landing pages and state/last-capture.json.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "f1-game branch, PR number or SHA to capture"
+        required: true
+      screens:
+        description: "screen ids (a,b), all, or changed (vs the baseline snapshot)"
+        default: changed
+      cells:
+        description: "cells: profile/form, form, profile or viewport names (comma separated), or all"
+        default: all
+      base:
+        description: "baseline snapshot id (default: state/last-capture.json)"
+        default: ""
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: capture-candidate
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    name: Capture candidate ${{ inputs.ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      REF: ${{ inputs.ref }}
+      SCREENS: ${{ inputs.screens }}
+      CELLS: ${{ inputs.cells }}
+      BASE: ${{ inputs.base }}
+      CAPTURE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+      - run: pip install --quiet pillow numpy
+      - name: Fetch the ref and plan screens (clones f1-game read-only, installs its dependencies)
+        run: |
+          args=(--ref "$REF" --src f1-game --screens "$SCREENS" --cells "$CELLS" --dry-run)
+          [ -n "$BASE" ] && args+=(--base "$BASE")
+          node scripts/capture-candidate.mjs "${args[@]}"
+      - name: Install Chromium
+        working-directory: f1-game
+        run: npx playwright install --with-deps chromium
+      # The write token is passed to git alone, never stored in .git/config (#37).
+      - name: Capture and publish under site/candidates/
+        id: cap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          args=(--ref "$REF" --src f1-game --screens "$SCREENS" --cells "$CELLS" --publish)
+          [ -n "$BASE" ] && args+=(--base "$BASE")
+          node scripts/capture-candidate.mjs "${args[@]}" 2>&1 | tee candidate.log
+          test -n "$(git status --porcelain site/candidates)" || { echo "nothing captured (no UI change vs the baseline?)"; exit 0; }
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          git add site/candidates
+          git commit -q -m "Candidate capture of f1-game $REF" -m "Run: $CAPTURE_RUN_URL"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          for i in 1 2 3 4; do
+            if git -c http.https://github.com/.extraheader="$auth" pull -q --rebase origin main; then
+              git -c http.https://github.com/.extraheader="$auth" push -q origin HEAD:main && { echo "pushed=true" >> "$GITHUB_OUTPUT"; exit 0; }
+            else
+              git rebase --abort 2>/dev/null || true
+            fi
+            sleep $((i * 5))
+          done
+          exit 1
+      # A push made with GITHUB_TOKEN does not start deploy-pages.yml's push trigger.
+      - name: Redeploy Pages
+        if: steps.cap.outputs.pushed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/deploy-pages.yml/dispatches" -f ref=main
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Candidate capture: \`$REF\`"
+            echo '~~~'
+            cat candidate.log 2>/dev/null || true
+            echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"

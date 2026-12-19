@@ -300,7 +300,7 @@ def render(doc, summ, fixed, sid, asset_url, prev_id):
 """
 
 
-def build(lint_path, images, snapshot, site, prev="auto", asset_url="../../../assets/"):
+def build(lint_path, images, snapshot, site, prev="auto", asset_url="../../../assets/", asset_store=None):
     doc = json.load(open(lint_path))
     sid = os.path.basename(os.path.normpath(snapshot))
     prev_id, prev_doc = None, None
@@ -314,7 +314,7 @@ def build(lint_path, images, snapshot, site, prev="auto", asset_url="../../../as
         prev_doc = json.load(open(prev))
     baseline = prev_doc is None
     doc, fixed = diff(doc, prev_doc)
-    add_thumbs(doc, images, os.path.join(site, "assets"))
+    add_thumbs(doc, images, asset_store or os.path.join(site, "assets"))
     summ = summarize(doc, fixed, baseline, sid, None if baseline else prev_id)
     out = os.path.join(snapshot, "lint")
     os.makedirs(out, exist_ok=True)
@@ -336,8 +336,9 @@ def main():
     ap.add_argument("--site", default=str(HERE.parent / "site"))
     ap.add_argument("--prev", default="auto")
     ap.add_argument("--asset-url", default="../../../assets/")
+    ap.add_argument("--asset-store", default=None, help="thumbnail dir (default <site>/assets; candidates keep their own)")
     a = ap.parse_args()
-    print(json.dumps(build(a.lint, a.images, a.snapshot, a.site, a.prev, a.asset_url)))
+    print(json.dumps(build(a.lint, a.images, a.snapshot, a.site, a.prev, a.asset_url, a.asset_store)))
 
 
 if __name__ == "__main__":

@@ -19,6 +19,12 @@ site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothi
 exits 0, so a re-run or a queued duplicate never mints a second snapshot for one SHA.
 --recapture (force_capture) skips that check: a deliberate re-capture of an archived SHA
 gets <id>-r2, -r3, ... (#49) instead of being dropped.
+
+Candidate mode (scripts/capture-candidate.mjs): --candidate FILE (JSON {id, ref, sha, dirty, base_snapshot, ...})
+writes the same meta.json shape plus a `candidate` block into --out (default <site>/candidates/<id>), with
+images in --asset-store/--asset-url; it never touches state/last-capture.json or the landing pages, never
+reuses screens from a snapshot, and records a partial capture instead of refusing it (an unshipped design
+idea is still worth looking at).
 """
 import argparse, datetime, glob, importlib.util, json, os, re, subprocess, sys
 from zoneinfo import ZoneInfo
@@ -145,16 +151,22 @@ def main():
     ap.add_argument("--deploy-branch", default="claude/f1-game-project-26h3ng")
     ap.add_argument("--recapture", action="store_true",
                     help="force_capture: publish even if the SHA is already archived (as <id>-rN)")
+    ap.add_argument("--candidate", default=None, help="candidate JSON (capture-candidate.mjs); see the docstring")
+    ap.add_argument("--out", default=None, help="candidate mode: output dir (default <site>/candidates/<id>)")
+    ap.add_argument("--asset-store", default=None, help="default <site>/assets")
+    ap.add_argument("--asset-url", default="../../../assets/", help="asset store URL as seen from <out>/compare/")
     args = ap.parse_args()
+    cand = json.load(open(args.candidate)) if args.candidate else None
 
     cap = json.load(open(os.path.join(args.capture, "capture.json")))
     # capture.mjs already exits non-zero on a partial gallery; never publish one as complete.
-    if cap.get("layout_audit_exit", 0) != 0 or cap.get("skipped"):
+    if not cand and (cap.get("layout_audit_exit", 0) != 0 or cap.get("skipped")):
         sys.exit(f"partial capture (layout-audit exit {cap.get('layout_audit_exit')}, "
                  f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
     sha = cap["sha"]
     short = sha[:10]
-    done = None if args.recapture else existing_snapshot(args.site, args.state, sha)
+    # A candidate is often the archived SHA plus uncommitted edits: never short-circuit it.
+    done = None if (cand or args.recapture) else existing_snapshot(args.site, args.state, sha)
     if done:
         print(f"publish: {short} is already published as {done}; nothing to do", file=sys.stderr)
         print(done)
@@ -162,9 +174,17 @@ def main():
     subject = git(args.f1_game, "log", "-1", "--format=%s")
     commit_utc = datetime.datetime.fromtimestamp(int(git(args.f1_game, "log", "-1", "--format=%ct")), datetime.timezone.utc)
     now = datetime.datetime.now(datetime.timezone.utc)
-    sid = snapshot_id(args.site, f"{now.astimezone(PT):%Y-%m-%d}", short)
-    snap = os.path.join(args.site, "snapshots", sid)
-    sel = cap.get("selection") or {}
+    if cand:
+        sid = cand["id"]
+        snap = args.out or os.path.join(args.site, "candidates", sid)
+        if os.path.exists(os.path.join(snap, "meta.json")) or os.path.exists(os.path.join(snap, "compare")):
+            sys.exit(f"candidate {sid} already exists; not overwriting")
+        if not cap["shots"]:
+            sys.exit(f"candidate {sid}: capture produced no shots; nothing to publish")
+    else:
+        sid = snapshot_id(args.site, f"{now.astimezone(PT):%Y-%m-%d}", short)
+        snap = os.path.join(args.site, "snapshots", sid)
+    sel = {} if cand else (cap.get("selection") or {})
     reused = list(sel.get("reused") or [])
     prev_data, carried = carried_entries(args.site, sel.get("reuse_from") or "", reused) if reused else (None, [])
     order = cap.get("catalog") or cap.get("screens") or []
@@ -189,7 +209,7 @@ def main():
         subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-compare-site.py"),
                         "--gallery", args.capture, "--flowmap", flow_in,
                         "--mode", "linked", "--linked-dir", comp, "--manifest", manifest,
-                        "--asset-store", os.path.join(args.site, "assets"), "--asset-url", "../../../assets/"],
+                        "--asset-store", args.asset_store or os.path.join(args.site, "assets"), "--asset-url", args.asset_url],
                        check=True, stdout=subprocess.DEVNULL)
         data = read_compare(os.path.join(comp, "index.html"))
     else:  # every screen reused: the previous page's settings, none of its entries
@@ -226,8 +246,14 @@ def main():
     # a lint failure never blocks publishing the screenshots.
     lint = None
     if os.path.isfile(os.path.join(args.capture, "lint.json")):
+        lint_args = []
+        if cand:  # thumbnails in the candidate's own store; "new" is measured against its baseline snapshot
+            store = args.asset_store or os.path.join(args.site, "assets")
+            base_lint = os.path.join(args.site, "snapshots", cand.get("base_snapshot") or "", "lint", "lint.json")
+            lint_args = ["--asset-store", store, "--asset-url", os.path.relpath(store, os.path.join(snap, "lint")) + "/",
+                         "--prev", base_lint if cand.get("base_snapshot") and os.path.isfile(base_lint) else ""]
         r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-lint-page.py"), "--lint", os.path.join(args.capture, "lint.json"),
-                            "--images", args.capture, "--snapshot", snap, "--site", args.site], capture_output=True, text=True)
+                            "--images", args.capture, "--snapshot", snap, "--site", args.site, *lint_args], capture_output=True, text=True)
         if r.returncode == 0:
             lint = json.loads(r.stdout.strip().splitlines()[-1])
         else:
@@ -293,9 +319,15 @@ def main():
             "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
         },
     }
+    if cand:
+        meta["candidate"] = {k: cand.get(k) for k in ("ref", "sha", "dirty", "base_snapshot", "base_sha", "changed_files", "screen_selection")}
+        meta["compare"]["asset_store"] = os.path.relpath(args.asset_store or os.path.join(args.site, "assets"), snap) + "/"
     with open(os.path.join(snap, "meta.json"), "w") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)
         f.write("\n")
+    if cand:
+        print(sid)
+        return
     state = {
         "last_captured_sha": sha, "short_sha": short, "snapshot_id": sid,
         "captured_at_pt": now.astimezone(PT).strftime("%Y-%m-%d %I:%M %p PT"),
