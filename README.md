@@ -14,7 +14,8 @@ This repository only **reads** f1-game (public API + live Pages). It never pushe
 config/ui-paths.json          UI-affecting path rules for f1-game (include minus exclude globs)
 state/last-capture.json       SHA + stats of the most recent archived snapshot
 scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it against last-capture
-scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/
+scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/, site/screens/
+scripts/screen_history.py     Per-screen history pages (called by build-archive-index.py)
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
 scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
 scripts/capture/              capture.mjs (shoot), hook.mjs, plan.mjs, publish.py (build snapshot), stability.py
@@ -23,6 +24,8 @@ site/                         What GitHub Pages serves
   index.html                  Landing page: latest snapshot + snapshot history
   history.json                Machine-readable snapshot list (newest first)
   latest/                     Redirects to the newest snapshot's compare site
+  screens/                    Screen history (generated at build time, not in git): index.html, <screen>/index.html,
+                              screens.json
   assets/                     Content-addressed images (<sha256>.webp), shared across snapshots.
                               Automated snapshots (publish.py) write their images here and the
                               capture job commits them; deploy-pages.yml also packs manual
@@ -69,6 +72,16 @@ First end-to-end automated run: [run 50411148951](https://github.com/brycejmurri
 | Pages deploy (separate run) | `deploy-pages.yml` | 23 s | |
 
 Capture is the slow part (about 1.5x the estimate per shot); the run still has ~11 min of headroom under the 25 min timeout. A larger catalog or more cells (the portrait form added since) scales the capture line roughly linearly.
+
+## Screen history (find when a screen changed)
+
+[`site/screens/`](https://brycejmurrin.github.io/f1-game-ui-archive/screens/) follows ONE screen through every retained snapshot. The landing page links it ("Screen history").
+
+- **Index** (`screens/`): search box (name, id, area), a thumbnail of each screen's latest image (default/landscape first), and its version count; sort A–Z, by most recently changed, or by most versions.
+- **Screen page** (`screens/<screen-id>/`): one tab per cell (profile/viewport, e.g. `default/portrait`) and a filmstrip, oldest first, of each *distinct* image of that cell. Consecutive snapshots with the same image content hash fold into one entry with a date range (Pacific). Each entry shows the f1-game commit link and a link to that snapshot's compare site (deep-linked to the pair). A snapshot that lacks the screen does not start a new entry; an image that returns after a change is tagged `revert`.
+- **Compare**: tap a thumbnail (or its A / B buttons) to pick two entries, then view them side by side (stacked on a portrait phone for landscape shots) or as a wipe (drag on the image or use the slider; touch works). For each selected entry the page says which snapshot it **first appeared in** (capture and commit time, commit), how long it lasted, and where the previous image was last seen. State is in the URL hash (`#cell=default/landscape&a=1&b=2&mode=wipe`), so a link reopens the same comparison.
+
+How it is built: `scripts/build-archive-index.py` calls `screen_history.build()`, so it runs wherever the index is rebuilt: in `publish.py` (automated snapshots) and in `deploy-pages.yml` after `--pack-site` (manual and automated snapshots alike). It reads each snapshot's `meta.json` and the manifest embedded in `compare/index.html` (`<script id="apex-data">`). An image's identity is its sha256: the file name of a content-addressed `site/assets/<sha256>.webp`, else the hash of the `compare/web/` file, which is the name `--pack-site` gives it, so the history is the same before and after packing. Single-profile screens that only have a thumbnail compare by thumbnail hash. Pages are regenerated from scratch each build (screens dropped by retention disappear) and are not committed (`.gitignore`). Tests: `tests/screen-history.test.mjs`.
 
 ## Adding a snapshot by hand
 

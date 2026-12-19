@@ -5,6 +5,7 @@ Writes:
   site/history.json        newest-first list of snapshots
   site/index.html          landing page (latest snapshot hero + history)
   site/latest/index.html   redirects to the newest snapshot's compare site
+  site/screens/            per-screen history pages (scripts/screen_history.py)
 
 No external dependencies (Python 3 standard library only).
 """
@@ -17,6 +18,7 @@ from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
+import screen_history  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
@@ -163,6 +165,7 @@ def hero(m):
 <a class="btn" href="./snapshots/{e(sid)}/{e(m.get("compare", {}).get("path", "compare/"))}">Open Interactive Compare Site</a>
 {flow_link(sid, fm, "html", '<a class="btn secondary" href="{}">Open Interactive UI Flow Map</a>')}
 {flow_link(sid, fm, "png", '<a class="btn secondary" href="{}">View Flow Map PNG</a>')}
+<a class="btn secondary" href="./screens/">Screen history (find when a screen changed)</a>
 </div>
 </section>"""
 
@@ -218,7 +221,7 @@ def build_index(snaps):
 {items}
 </ol>
 </section>
-<footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./history.json">history.json</a></footer>
+<footer><a href="{REPO_URL}">brycejmurrin/f1-game-ui-archive</a> &middot; <a href="./screens/">Screen history</a> &middot; <a href="./history.json">history.json</a></footer>
 </main>
 <script>{JS}</script>
 </body>
@@ -263,6 +266,8 @@ def main():
     (site / "index.html").write_text(build_index(snaps))
     (site / "latest").mkdir(exist_ok=True)
     (site / "latest" / "index.html").write_text(build_latest(snaps))
+    sh = screen_history.build(site, snaps)
+    print(f"built screen history: {sh['screens']} screen(s), {sh['versions']} version(s)")
     print(f"built index for {len(snaps)} snapshot(s); latest={snaps[0]['_dir'] if snaps else None}")
 
 
