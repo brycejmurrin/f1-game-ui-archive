@@ -147,9 +147,23 @@
     "trackdesigner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection"
   },
   "shot_state": {
-    "_doc": "Shoot the real screen, not a gate or a spinner (#74; scripts/capture/hook.mjs header 4). rotate_gate: an in-race screen on a held portrait phone shows f1-game's rotate-to-landscape gate; pass it through its own RACE IN PORTRAIT button (a real player setting, undone after the shot). busy_wait_ms: wait up to this long for loading indicators (.dh-loading, aria-busy, a 'loading…' select) to clear; a cell still loading is recorded (capture.json shot_state, lint capturedLoading), never passed off as ready. Recorded per cell in capture.json shot_state.",
-    "rotate_gate": true,
-    "busy_wait_ms": 20000
+    "_doc": "Shoot the real screen, not a gate or a spinner (#74; scripts/capture/hook.mjs header 4). rotate_gate: an in-race screen on a held portrait phone shows f1-game's rotate-to-landscape gate; pass it through its own RACE IN PORTRAIT button (a real player setting, undone after the shot). Readiness before the shot: see 'readiness'. Recorded per cell in capture.json shot_state.",
+    "rotate_gate": true
+  },
+  "readiness": {
+    "_doc": "Before each gallery shot the screen must be READY (scripts/capture/readiness.mjs): no loading indicator in its root, fonts loaded, visible images decoded, no fetch/XHR for network_idle_ms, the screen's own f1-game signal (ready: a JS expression), min_ms since its open() started, and for stable:true screens two CSS-scale frames stable_gap_ms apart that differ in <= stable_max_pct % of pixels with <= blank_max_pct % near-black. max_ms is the budget for the wait after the screen's open() returns (its own recipe waits come first); past it the cell is skipped as 'not ready after Ns (...)' and capture.mjs's retry pass runs it alone with every budget x retry_scale. enforce:false only records (measuring). screens: exact id or 'prefix*' (longest prefix wins). Ready times land in capture.json 'ready'.",
+    "enforce": true,
+    "retry_scale": 2,
+    "default": { "_measured": "local 2026-12-19, f1-game 821d4d3bd2, 120 cells of the screens below + title/settings: every cell ready; wait after open() up to 8.2 s (datalive), ready from open() up to 18.8 s (photostudiocircuit). Budgets are ~3x the local wait for slower CI runners; the retry pass doubles them.", "max_ms": 15000, "min_ms": 0, "network_idle_ms": 500 },
+    "screens": {
+      "garage*": { "_why": "3D car in the garage scene (SwiftShader); f1-game GaragePrebuild stamps firstFrame and drops its cover once the first garage frame is drawn", "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); return !!(g && g.firstFrame); })()", "stable": true, "max_ms": 30000, "_measured": "ready 1.5-6.6 s from open, wait <= 1.9 s, 8-23 % near-black" },
+      "photostudio*": { "_why": "Photo Studio renders the car/circuit in 3D; the recipe already waits for PhotoStudio.state().open and #overlay data-home-ready", "ready": "(() => { try { return PhotoStudio.state().open && document.getElementById('overlay').dataset.homeReady === '1'; } catch (e) { return false; } })()", "stable": true, "max_ms": 30000, "_measured": "ready 9.5-18.8 s from open (the recipe waits up to 90 s itself), wait <= 1.7 s" },
+      "photocontrols": { "stable": true, "max_ms": 30000 },
+      "lightingtuner*": { "stable": true, "max_ms": 30000, "_measured": "in-race studio panels: wait <= 4.7 s (desktop), 0 % frame change" },
+      "cameratuner": { "stable": true, "max_ms": 30000 },
+      "flybyeditor": { "stable": true, "max_ms": 30000 },
+      "data*": { "_why": "Data Hub tabs fetch OpenF1 after open; the recipes sleep 2.7 s with no done signal", "max_ms": 30000, "_measured": "spinner gone 4.6-5.4 s (dataresults), 8.5-11 s (datalive) after open" }
+    }
   },
   "jobs": 2,
   "determinism": {

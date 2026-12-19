@@ -126,7 +126,9 @@ jobs:
           # #74: in-race portrait cells are shot past the rotate gate, and nothing is shot
           # mid-load (config shot_state).
           jq -e '[.shot_state[] | select(.rotate_gate and (.rotate_gate.passed | not))] | length == 0' run-a/capture.json
-          jq -e '[.shot_state[] | select(.loading)] | length == 0' run-a/capture.json
+          jq -e '[.shot_state[] | select(.not_ready)] | length == 0' run-a/capture.json
+          # readiness: every gallery cell has a ready time (capture.json ready)
+          jq -e --argjson n "$((n * cells))" '[.ready[][] | select(.ms != null)] | length == $n' run-a/capture.json
           jq -e '[.shot_state[] | select(.screen == "standings" and .form == "portrait" and .rotate_gate.passed)] | length == 2' run-a/capture.json
           # #74: the live-race HUD (hudmanual) is posed (sim frozen) over a lit, rendered track frame in every cell.
           jq -e '(.cells | length) as $n | [.shot_state[] | select(.screen == "hudmanual" and .race_hud.pose.frozen and .race_hud.frame.lit)] | length == $n' run-a/capture.json
