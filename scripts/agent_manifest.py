@@ -79,12 +79,19 @@ def expected_cells(cfg, hud):
     return out or list(CELL_KEYS)
 
 
-def _parents(flow):
-    par = {}
+def _links(flow):
+    """(parent, from, to): first incoming edge's source, and every incoming / outgoing neighbour, per screen id."""
+    par, frm, to = {}, {}, {}
     for e in (flow or {}).get("edges") or []:
-        if e.get("to") and e.get("from") and e["to"] not in par:
-            par[e["to"]] = e["from"]
-    return par
+        a, b = e.get("from"), e.get("to")
+        if not (a and b):
+            continue
+        par.setdefault(b, a)
+        if a not in frm.setdefault(b, []):
+            frm[b].append(a)
+        if b not in to.setdefault(a, []):
+            to[a].append(b)
+    return par, frm, to
 
 
 def _changed(digest, changes):
@@ -104,6 +111,16 @@ def _changed(digest, changes):
     return out
 
 
+def _flow_urls(sdir, rel_snap, meta):
+    """{json, png, html, svg, mmd}: Pages URLs of the snapshot's flow-map files that exist (else null)."""
+    fm = meta.get("flow_map") or {}
+    out = {}
+    for k in ("json", "png", "html", "svg", "mmd"):
+        rel = fm.get(k) or f"flow-map/ui-flow-map.{k}"
+        out[k] = _url(rel_snap + rel) if (sdir / rel).is_file() else None
+    return out
+
+
 def _url(rel):
     return PAGES + rel if rel else None
 
@@ -118,7 +135,7 @@ def build_manifest(site, meta, prev_id=None):
     digest = _load_json(sdir / "digest" / "digest.json")
     changes = _load_json(sdir / "changes" / "changes.json")
     flow = _load_json(sdir / ((meta.get("flow_map") or {}).get("json") or "flow-map/ui-flow-map.json"))
-    parents = _parents(flow)
+    parents, came_from, goes_to = _links(flow)
     changed = _changed(digest, changes)
     cfg = _cfg()
     unstable = cfg.get("unstable") or {}
@@ -131,6 +148,7 @@ def build_manifest(site, meta, prev_id=None):
         if s not in screens:
             order.append(s)
             screens[s] = {"id": s, "title": im["label"], "area": im["area"], "parent": parents.get(s),
+                          "from": came_from.get(s, []), "to": goes_to.get(s, []),
                           "unstable": s in unstable, "cells": {}}
         full = im["full"]
         if not full:
@@ -195,6 +213,7 @@ def build_manifest(site, meta, prev_id=None):
         "changes_url": _url(rel_snap + "changes/changes.json") if changes else None,
         "lint_url": _url(rel_snap + "lint/lint.json") if (sdir / "lint" / "lint.json").is_file() else None,
         "flow_map_url": _url(rel_snap + "flow-map/ui-flow-map.json") if flow else None,
+        "flow_map": _flow_urls(sdir, rel_snap, meta),
         "profiles": {p: (meta.get("profiles") or {}).get(p, "") for p in PROFILES},
         "forms": {f: (data.get("viewportDesc") or {}).get(f, "") for f in FORMS},
         "cell_keys": CELL_KEYS,

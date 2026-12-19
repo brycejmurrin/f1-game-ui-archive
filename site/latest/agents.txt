@@ -20,9 +20,13 @@ index.json (schema "apex-ui-latest/1"):
   sha.full, sha.short              f1-game commit that was live when it was shot
   captured_at.utc, captured_at.pt  capture time (ISO UTC, Pacific)
   live_url, catalog_url            the live game; the human compare site for this snapshot
-  digest_url, changes_url, lint_url, flow_map_url   deeper data for this snapshot (may be null)
+  digest_url, changes_url, lint_url   deeper data for this snapshot (may be null)
+  flow_map {json, png, html, svg, mmd}  the UI flow map of this snapshot (null for a missing file)
   screens[]   menus and pages      hud[]   deterministic race HUD (hudmock-<set>-<cam>, landscape + desktop)
-    id, title, area, parent (flow-map parent screen id or null), unstable (3D canvas: noisy run to run)
+    id, title, area, unstable (3D canvas: noisy run to run)
+    parent  flow-map parent screen id (first incoming edge) or null
+    from[]  screen ids with a flow-map edge INTO this screen (where you navigate from)
+    to[]    screen ids this screen navigates TO (flow-map edges out)
     cells["default/landscape"] = { url, thumb_url, width, height, sha256, changed_since_previous }
       url       full-resolution WebP (content-addressed: the file name is its sha256, never changes)
       thumb_url 360 px thumbnail (cheap preview)
@@ -54,6 +58,8 @@ curl + jq:
     | xargs curl -s -o settings.webp
   curl -s $M | jq -r '.screens[].id'                       # every screen id
   curl -s $M | jq -r '.screens[] | select(any(.cells[]; .changed_since_previous)) | .id'
+  curl -s $M | jq -c '.screens[] | select(.id=="garage") | {from, to}'   # walk the navigation
+  curl -s $M | jq -r '.flow_map.png' | xargs curl -s -o flow-map.png      # the whole UI flow map
 
   # one screen without the whole manifest
   curl -s https://brycejmurrin.github.io/f1-game-ui-archive/latest/screens/settings.json \
@@ -79,4 +85,5 @@ Images are WebP. Convert if your tool needs PNG: `dwebp in.webp -o out.png`, or 
 
 History of one screen across snapshots:  .../screens/<id>/history.json
 What changed vs the previous snapshot:   changes_url (pixel diff, boxes) and digest_url
+Navigation edges with triggers:          flow_map.json (edges[]: from, to, kind, trigger)
 Archive README (all tools):              https://github.com/brycejmurrin/f1-game-ui-archive#for-agents

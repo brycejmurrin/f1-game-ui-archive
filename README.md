@@ -136,7 +136,7 @@ Byte-identical images (same content hash) short-circuit to 0 %. When one side on
 [`latest/index.json`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json) (schema `apex-ui-latest/1`)
 lists every screen (`screens[]`, race HUD in `hud[]`) of the newest snapshot with, per cell `<profile>/<form>`,
 the full image `url` (content-addressed `assets/<sha256>.webp`), `thumb_url`, `width`, `height`, `sha256` and
-`changed_since_previous`, plus the f1-game `sha` it shows and `skipped` / `not_captured` cells.
+`changed_since_previous`, flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
 `latest/screens/<id>.json` is the same for one screen. Compare `sha.full` with your f1-game commit: if your UI
 change is newer, shoot it yourself or run a candidate capture. Usage with curl and node:
 [`latest/AGENTS.md`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/AGENTS.md) (also `latest/agents.txt`).

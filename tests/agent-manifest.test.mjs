@@ -119,6 +119,9 @@ test("fixture: build-archive-index.py (the publish/prune/deploy path) writes lat
   assert.equal(title.area, "Main Menus");
   assert.equal(title.parent, null);
   assert.equal(garage.parent, "title");
+  assert.deepEqual([title.from, title.to, garage.from, garage.to], [[], ["garage"], ["title"], []]);
+  assert.equal(m.flow_map.json, PAGES + "snapshots/2026-12-19-bbbbbbbbbb/flow-map/ui-flow-map.json");
+  assert.equal(m.flow_map.png, null);
   assert.deepEqual(Object.keys(title.cells), CELLS);
 
   const c = title.cells["bryce/landscape"];
@@ -174,11 +177,17 @@ test("real site: every URL resolves to a file in site/, keys are profile/form, h
   for (const k of ["catalog_url", "digest_url", "changes_url", "lint_url", "flow_map_url", "manifest_url"]) {
     if (m[k]) assert.ok(fs.existsSync(toFile(m[k])), `${k} ${m[k]}`);
   }
+  for (const [k, u] of Object.entries(m.flow_map)) if (u) assert.ok(fs.existsSync(toFile(u)), `flow_map.${k} ${u}`);
+  assert.ok(m.flow_map.json && m.flow_map.png && m.flow_map.html, "flow map json/png/html");
+  const ids = new Set([...m.screens, ...m.hud].map((s) => s.id));
+  assert.ok(m.screens.some((s) => s.to.length), "some screen has flow-map edges");
   assert.ok(fs.existsSync(path.join(SITE, "latest", "AGENTS.md")));
   let n = 0;
   for (const s of [...m.screens, ...m.hud]) {
     assert.match(s.id, /^[A-Za-z0-9][A-Za-z0-9._-]*$/);
     assert.ok(fs.existsSync(toFile(s.json_url)), s.json_url);
+    assert.ok(Array.isArray(s.from) && Array.isArray(s.to), `${s.id} from/to`);
+    for (const x of [...s.from, ...s.to]) assert.ok(ids.has(x), `${s.id} edge to unknown screen ${x}`);
     for (const [key, c] of Object.entries(s.cells)) {
       assert.ok(CELLS.includes(key), `${s.id} cell key ${key}`);
       const f = toFile(c.url);
