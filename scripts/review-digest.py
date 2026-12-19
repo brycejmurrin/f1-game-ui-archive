@@ -110,7 +110,7 @@ def suspected_duplicates(cur, al, pct=DUP_PCT, dim=SCAN_DIM):
         if len(recs) < 2:
             continue
         w, h = rl.load_rgb(recs[0][1]["local"], dim).size
-        arr = np.stack([np.asarray(rl.load_rgb(r["local"], dim).resize((w, h), Image.BILINEAR), dtype=np.int16) for _, r in recs])
+        arr = np.stack(rl.pmap(lambda t: np.asarray(rl.load_rgb(t[1]["local"], dim).resize((w, h), Image.BILINEAR), dtype=np.int16), recs))
         for i in range(len(recs) - 1):
             d = (np.abs(arr[i + 1:] - arr[i]).max(axis=3) > rl.THRESHOLD).mean(axis=(1, 2)) * 100
             for j, v in enumerate(d):
@@ -193,9 +193,10 @@ def all_sheets(cur, changed, out_dir, sid, archived, al):
         items = [(r, all_caption(r, al, children, (r["screen"], cell) in changed), None) for r in recs]
         title = f"{short(sid)} · {cell} · all {len(recs)} screens"
         files, start = [], 0
-        for i, (im, n) in enumerate(rl.contact_sheets(items, title, ALL_PER_SHEET.get(vp, 30), None, ALL_COLS.get(vp))):
-            name = f"sheets/all-{cell.replace('/', '-')}-{i + 1}.webp"
-            rl.save_webp(im, os.path.join(out_dir, name))
+        sheets = rl.contact_sheets(items, title, ALL_PER_SHEET.get(vp, 30), None, ALL_COLS.get(vp))
+        names = [f"sheets/all-{cell.replace('/', '-')}-{i + 1}.webp" for i in range(len(sheets))]
+        rl.pmap(lambda t: rl.save_webp(t[0][0], os.path.join(out_dir, t[1])), zip(sheets, names))  # WebP method 6 is slow: encode in parallel
+        for (im, n), name in zip(sheets, names):
             files.append({"file": name, "url": f"{rl.PAGES_BASE}snapshots/{sid}/digest/{name}" if archived else None,
                           "screens": [r["screen"] for r in recs[start:start + n]]})
             start += n

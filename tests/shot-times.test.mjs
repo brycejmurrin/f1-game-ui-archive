@@ -1,7 +1,7 @@
 // scripts/capture/shot-times.mjs: per-screen shoot seconds for time-balanced batches (#77).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { shotClock, mergeParts, updateState, secondsOf } from "../scripts/capture/shot-times.mjs";
+import { shotClock, mergeParts, formParts, updateState, secondsOf, formSecondsOf, BOOT_S } from "../scripts/capture/shot-times.mjs";
 import { shotTimesDoc, mergeSummaries } from "../scripts/capture/merge.mjs";
 
 const at = (s) => 1_000_000 + s * 1000;
@@ -30,11 +30,29 @@ test("mergeParts: per screen the slowest form; a boot-free value beats a boot-in
     { a: { s: 12, boot: false }, b: { s: 15, boot: false } });
 });
 
-test("updateState: fresh values replace recorded ones, except a boot-inclusive one over a boot-free record", () => {
-  const prev = { a: { s: 10, boot: false }, b: { s: 5, boot: false }, z: { s: 1, boot: false } };
-  const next = updateState(prev, { a: { s: 50, boot: true }, b: { s: 7, boot: false }, c: { s: 30, boot: true } });
-  assert.deepEqual(next, { a: { s: 10, boot: false }, b: { s: 7, boot: false }, c: { s: 30, boot: true }, z: { s: 1, boot: false } });
-  assert.deepEqual(Object.keys(next), ["a", "b", "c", "z"], "sorted, so the committed file diffs cleanly");
+test("updateState: per form a history of boot-free seconds, its median the estimate, the screen's s the slowest form", () => {
+  const prev = { a: { s: 10, boot: false }, z: { s: 1, boot: false } }; // legacy records
+  const one = updateState(prev, { desktop: { a: { s: 50 + BOOT_S, boot: true }, c: { s: 30 } }, landscape: { a: { s: 20 } } });
+  assert.deepEqual(one.a, { s: 50, forms: { desktop: { s: 50, h: [50] }, landscape: { s: 20, h: [20] } } },
+    "a boot-inclusive measurement counts without its boot; it replaces the legacy record (#77: photostudiocircuit stayed 85 s)");
+  assert.deepEqual(one.z, { s: 1, boot: false }, "unmeasured screens keep their record");
+  assert.deepEqual(Object.keys(one), ["a", "c", "z"], "sorted, so the committed file diffs cleanly");
+  // an outlier (skip timeout + retry) moves the estimate halfway, then is outvoted
+  const two = updateState(one, { desktop: { a: { s: 250 } } });
+  assert.deepEqual(two.a.forms.desktop, { s: 150, h: [50, 250] });
+  const three = updateState(two, { desktop: { a: { s: 52 } } });
+  assert.deepEqual(three.a.forms.desktop, { s: 52, h: [50, 250, 52] });
+  const four = updateState(three, { desktop: { a: { s: 54 } } });
+  assert.deepEqual(four.a.forms.desktop.h, [250, 52, 54], "the last three are kept");
+  assert.equal(four.a.s, 54);
+  assert.deepEqual(formSecondsOf({ screens: four }), { desktop: { a: 54, c: 30 }, landscape: { a: 20 } });
+  assert.deepEqual(secondsOf({ screens: four }), { a: 54, c: 30, z: 1 });
+});
+
+test("formParts: per form, from the parts' screen_seconds", () => {
+  assert.deepEqual(formParts([{ _form: "desktop", screen_seconds: { a: { s: 3, boot: true } } }, { _form: "desktop", screen_seconds: { b: { s: 4 } } },
+    { _form: "portrait", screen_seconds: { a: { s: 9 } } }, { screen_seconds: { x: { s: 1 } } }, null]),
+  { desktop: { a: { s: 3, boot: true }, b: { s: 4, boot: false } }, portrait: { a: { s: 9, boot: false } } });
 });
 
 test("secondsOf reads state docs (objects or bare numbers) and ignores junk", () => {
@@ -42,11 +60,16 @@ test("secondsOf reads state docs (objects or bare numbers) and ignores junk", ()
   assert.deepEqual(secondsOf(null), {});
 });
 
-test("merge.mjs: capture.json gets screen_seconds over the parts; shotTimesDoc updates the recorded state", () => {
+test("merge.mjs: capture.json gets screen_seconds and form_seconds over the parts; shotTimesDoc updates the recorded state", () => {
   const part = (form, ss) => ({ sha: "abc", screens: Object.keys(ss), cells: [], shots: 1, skipped: [], screen_seconds: ss, _form: form, _part: `${form}-b1` });
-  const sum = mergeSummaries([part("landscape", { a: { s: 4, boot: true }, b: { s: 9, boot: false } }), part("desktop", { a: { s: 6, boot: true } })]);
-  assert.deepEqual(sum.screen_seconds, { a: { s: 6, boot: true }, b: { s: 9, boot: false } });
+  const sum = mergeSummaries([part("landscape", { a: { s: 4 + BOOT_S, boot: true }, b: { s: 9, boot: false } }), part("desktop", { a: { s: 6, boot: false } })]);
+  assert.deepEqual(sum.screen_seconds, { a: { s: 6, boot: false }, b: { s: 9, boot: false } });
+  assert.deepEqual(sum.form_seconds, { landscape: { a: { s: 4 + BOOT_S, boot: true }, b: { s: 9, boot: false } }, desktop: { a: { s: 6, boot: false } } });
   const doc = shotTimesDoc({ screens: { a: { s: 2, boot: false }, old: { s: 1, boot: false } } }, sum);
   assert.equal(doc.sha, "abc");
-  assert.deepEqual(doc.screens, { a: { s: 2, boot: false }, b: { s: 9, boot: false }, old: { s: 1, boot: false } });
+  assert.deepEqual(doc.screens, {
+    a: { s: 6, forms: { desktop: { s: 6, h: [6] }, landscape: { s: 4, h: [4] } } },
+    b: { s: 9, forms: { landscape: { s: 9, h: [9] } } },
+    old: { s: 1, boot: false },
+  });
 });

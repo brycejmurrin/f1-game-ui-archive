@@ -9,7 +9,8 @@ the public Pages URL site/assets/<hash>.webp) is the same either way.
 
 Pure Python + Pillow + numpy. No network: everything is read from a site/ checkout.
 """
-import hashlib, json, os, re, sys
+import hashlib, json, os, re, sys, threading
+from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
@@ -159,22 +160,43 @@ def images(site, snap):
 
 
 _cache = {}
+_cache_lock = threading.Lock()
+_pool = None
+
+
+def pmap(fn, items):
+    """list(map(fn, items)) on a shared thread pool (Pillow decodes, resizes and encodes outside the GIL),
+    so the digest's image work uses every core of the publish runner; order and results as map()."""
+    global _pool
+    items = list(items)
+    if len(items) < 2:
+        return [fn(x) for x in items]
+    if _pool is None:
+        _pool = ThreadPoolExecutor(max_workers=max(1, min(8, os.cpu_count() or 1)))
+    return list(_pool.map(fn, items))
+
+
+def _load_rgb(path, longest):
+    from PIL import Image
+    im = Image.open(path)
+    im.load()
+    im = im.convert("RGB")
+    if longest and max(im.size) > longest:
+        s = longest / max(im.size)
+        im = im.resize((max(1, round(im.size[0] * s)), max(1, round(im.size[1] * s))), Image.LANCZOS)
+    return im
 
 
 def load_rgb(path, longest=None):
-    from PIL import Image
     key = (path, longest)
-    if key not in _cache:
+    with _cache_lock:
+        if key in _cache:
+            return _cache[key]
+    im = _load_rgb(path, longest)  # outside the lock: threads decode in parallel
+    with _cache_lock:
         if len(_cache) > 64:
             _cache.clear()
-        im = Image.open(path)
-        im.load()
-        im = im.convert("RGB")
-        if longest and max(im.size) > longest:
-            s = longest / max(im.size)
-            im = im.resize((max(1, round(im.size[0] * s)), max(1, round(im.size[1] * s))), Image.LANCZOS)
-        _cache[key] = im
-    return _cache[key]
+        return _cache.setdefault(key, im)
 
 
 def measure(path_a, path_b, threshold=THRESHOLD, dim=MEASURE_DIM):
@@ -322,12 +344,13 @@ def contact_sheets(items, title, per_sheet=12, max_sheets=None, cols=None):
         sheet = Image.new("RGB", (SHEET_W, H), (16, 16, 20))
         dr = ImageDraw.Draw(sheet)
         dr.text((gap * 2, 14), f"{title} · {pi + 1}/{len(pages)}", fill=(240, 240, 244), font=f_head)
+        tiles = pmap(lambda it: tile_image(it[0], tw, th, it[2]), page)
         for i, (rec, caption, bbox) in enumerate(page):
             r, c = divmod(i, cols)
             x = gap + c * (tw + gap)
             y = head_h + r * (th + label_h + gap)
             dr.rectangle([x, y, x + tw - 1, y + th - 1], fill=(30, 30, 36))
-            im = tile_image(rec, tw, th, bbox)
+            im = tiles[i]
             sheet.paste(im, (x + (tw - im.size[0]) // 2, y + (th - im.size[1]) // 2))
             n = pi * per_sheet + i + 1
             dr.text((x + 4, y + th + 4), _clip(f"{n}. {rec['screen']}", f_lab, tw - 8), fill=(240, 240, 244), font=f_lab)

@@ -172,6 +172,13 @@
     }
   },
   "jobs": 2,
+  "batch": {
+    "_doc": "Shoot-job planning (scripts/capture/batches.mjs, #77). Each form's screens are LPT-balanced on that form's recorded seconds (state/shot-times.json). max_jobs: shoot jobs in all, the 4 race-HUD jobs included (run 50506895747 ran 28 at once). Batches go to the form with the slowest estimated job until it is at most target_seconds, or no form can get faster (its slowest screen fills a job), or max_jobs is spent. overhead_seconds: per job, outside the screens' own seconds (checkout, npm ci, browser, page boot, upload): median job time minus its screens' net seconds over run 50506895747's 24 gallery jobs. screens: batch size when nothing is recorded (equal-count chunks) and the default budget.",
+    "screens": 12,
+    "max_jobs": 28,
+    "target_seconds": 200,
+    "overhead_seconds": 46
+  },
   "determinism": {
     "_doc": "Pinned page environment (scripts/capture/hook.mjs). fixed_time is one constant instant (2026-01-01 12:00 America/Los_Angeles), not the commit time, so day-derived UI (title's Daily Time Trial track/weather, week keys) is the same in every snapshot and only real UI changes show (#36); \"commit\" is still accepted. timezone_id/locale pin the browser's zone and language whatever the host's. Seed and clock reset at the start of every screen, so a screen shot alone matches the same screen in a full run (#38).",
     "fixed_time": 1767297600000,
