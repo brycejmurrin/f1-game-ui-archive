@@ -117,6 +117,7 @@
     "garagewheels": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "hud": "3D canvas under the DOM renders differently run to run on software GL: 13.8% of pixels on bryce/landscape in the 2026-12-18 same-SHA double capture of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
     "hudbuttons": "3D canvas under the DOM renders differently run to run on software GL: 1.13% on default/desktop in the 2026-12-18 same-SHA double capture of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
+    "hudmanual": "a live race under the HUD: f1-game's recipe starts monza, calls __apex.go() and waits a wall-clock 600 ms, so how far the field drives depends on runner speed. Same-SHA double captures of b3bb255 on CI: 0.83% default/desktop (d8af424), 2.39% default/landscape (6380a70), 0.86% default/desktop (5ba533f); 0.03% locally. Kept in selftest.screens so a skipped race start still fails the run; the deterministic race-HUD record is hudmock-<set>-<cam>",
     "hudtouch": "3D canvas under the DOM renders differently run to run on software GL: 1.03% on default/desktop in one of two 2026-12-18 same-SHA double captures of b3bb255 (local); the deterministic race-HUD record is hudmock-<set>-<cam> (config hud, f1-game hud-mock.mjs), which is in change detection",
     "lightingtuner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "lightingtunerfly": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
@@ -185,7 +186,7 @@
     ]
   },
   "selftest": {
-    "_doc": "CI self-test (.github/workflows/test.yml capture-selftest): a fixed f1-game SHA, a few screens, shot twice. 'hudmock' adds every hud-mock HUD shot (config hud). hudmanual and hudpause are here because they left 'unstable' on this measurement.",
+    "_doc": "CI self-test (.github/workflows/test.yml capture-selftest): a fixed f1-game SHA, a few screens, shot twice. 'hudmock' adds every hud-mock HUD shot (config hud). hudpause is here because it left 'unstable' on this measurement; hudmanual is back in 'unstable' (live race, wall-clock dependent) but stays here because it is the screen that catches a cancelled race start after hudpause (a skip fails the run).",
     "f1_game_sha": "b3bb25537f5af7a052d23e608a78e43bb69da852",
     "screens": [
       "title",
