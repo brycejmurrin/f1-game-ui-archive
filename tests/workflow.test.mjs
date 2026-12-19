@@ -14,9 +14,7 @@ const read = (f) => fs.readFileSync(path.join(DIR, f), "utf8");
 
 // Temporary exemptions, each owned by an open PR that removes it:
 //  - probe*.yml: Land startup_failure probes, deleted by #44.
-//  - detect-ui-changes.yml: rewritten (matrix capture, unprivileged capture job, pins,
-//    timeouts) by the workflow-fixes capture PR, stacked on #23 to avoid a conflict.
-const EXEMPT = (f) => /^probe\d+\.yml$/.test(f) || f === "detect-ui-changes.yml";
+const EXEMPT = (f) => /^probe\d+\.yml$/.test(f);
 
 /** { name: blockText } for each job under the top-level `jobs:` key. */
 function jobs(text) {
@@ -53,6 +51,7 @@ test("every job sets timeout-minutes (#39.5)", () => {
   const bad = [];
   for (const f of FILES.filter((f) => !EXEMPT(f))) {
     for (const [name, body] of Object.entries(jobs(read(f)))) {
+      if (/^ {4}uses: /m.test(body)) continue; // calls a reusable workflow: its jobs carry the timeouts
       if (!/^ {4}timeout-minutes:\s*\d+/m.test(body)) bad.push(`${f}: ${name}`);
     }
   }
@@ -95,4 +94,69 @@ test("Check and Test can be dispatched, so land-deploy can test GITHUB_TOKEN pus
   for (const f of ["check.yml", "test.yml"]) assert.match(read(f), /^ {2}workflow_dispatch:/m, f);
   const ld = read("land-deploy.yml");
   for (const f of ["check.yml", "test.yml"]) assert.ok(ld.includes(`'${f}'`), `land-deploy.yml must dispatch ${f}`);
+});
+
+test("detect and the capture gate read state/last-capture.json from main, not the event SHA (#33)", () => {
+  const detect = jobs(read("detect-ui-changes.yml")).detect;
+  assert.match(detect, /uses: actions\/checkout@\S+.*\n\s+with:\n\s+ref: main\n/, "detect job checks out main");
+  const cap = read("capture-snapshot.yml");
+  const gate = jobs(cap).gate;
+  assert.match(gate, /ref: main/);
+  assert.match(gate, /DETECT_DEPLOYED_SHA: \$\{\{ inputs\.sha \}\}\n[\s\S]*?run: node scripts\/detect-ui-changes\.mjs \|/, "gate re-runs the detector");
+  assert.match(gate, /\[ "\$last" = "\$SHA" \]/, "gate recognises a SHA main already archived");
+});
+
+test("force_capture re-archives an already-captured SHA: gate does not short-circuit, publish passes --recapture (#49)", () => {
+  const cap = read("capture-snapshot.yml");
+  const { gate, publish } = jobs(cap);
+  assert.match(gate, /\[ "\$last" = "\$SHA" \] && \[ "\$FORCE" != true \]/, "already only without force_capture");
+  assert.match(publish, /FORCE: \$\{\{ inputs\.force_capture && 'true' \|\| 'false' \}\}/);
+  assert.match(publish, /extra=\(--recapture\)/);
+  assert.match(publish, /publish\.py capture [^\n]*"\$\{extra\[@\]\}"/);
+});
+
+test("f1-game code runs only in jobs without a write token (#37)", () => {
+  const j = jobs(read("capture-snapshot.yml"));
+  assert.match(j.shoot, /capture\/capture\.mjs/);
+  assert.match(j.shoot, /^ {4}permissions:\n {6}contents: read\n(?! {6})/m, "shoot is contents: read only");
+  for (const [name, body] of Object.entries(j)) {
+    if (/contents: write/.test(body)) {
+      assert.doesNotMatch(body, /capture\.mjs|npm ci|npx |layout-audit/, `${name} holds a write token and must not run f1-game code`);
+    }
+  }
+});
+
+test("selective re-capture (#25) x per-form jobs (#40): one plan from the gate, one reuse decision", () => {
+  const j = jobs(read("capture-snapshot.yml"));
+  assert.match(j.gate, /scripts\/capture\/plan\.mjs/, "the gate plans once");
+  assert.match(j.gate, /plan\.json/, "and uploads the plan with its artifact");
+  assert.match(j.shoot, /capture\.mjs [^\n]*--forms [^\n]*--plan plan\.json/, "every form shoots the gate's plan");
+  assert.doesNotMatch(j.shoot, /plan\.mjs/, "no per-form planning (a PT-midnight split would disagree)");
+  assert.doesNotMatch(j.publish, /plan\.mjs/, "publish records the gate's plan, not a new one");
+  // capture.mjs judges reuse over every configured form, not --forms, so the parts agree.
+  const cap = fs.readFileSync(path.join(ROOT, "scripts/capture/capture.mjs"), "utf8");
+  assert.match(cap, /selectScreens\(\{[^}]*forms: pairForms\(cfg\.cells\)/);
+  assert.match(cap, /selectHud\(\{[^}]*forms: pairForms\(planHud\(cfg\.hud, \{\}\)/);
+});
+
+test("form x batch shoot jobs (#57): gate matrix, 15-min read-only jobs, re-runnable publish", () => {
+  const j = jobs(read("capture-snapshot.yml"));
+  assert.match(j.gate, /batches\.mjs --plan plan\.json/);
+  assert.match(j.gate, /matrix: \$\{\{ steps\.batches\.outputs\.matrix \}\}/);
+  assert.match(j.shoot, /matrix: \$\{\{ fromJSON\(needs\.gate\.outputs\.matrix\) \}\}/);
+  assert.match(j.shoot, /fail-fast: false/);
+  assert.match(j.shoot, /timeout-minutes: 15\n/);
+  assert.match(j.shoot, /--forms "\$FORM" --screens "\$SCREENS" --plan plan\.json/, "each job shoots its batch of the gate's plan");
+  assert.match(j.shoot, /name: \$\{\{ env\.PART \}\}[\s\S]*overwrite: true/, "a re-run failed job replaces its part");
+  assert.match(j.publish, /pattern: capture-part-\*/);
+  assert.match(j.publish, /--expect "\$PARTS"/, "publish checks every planned part is present");
+  assert.match(read("capture-snapshot.yml"), /SHOOT_TIMEOUT: 15\n/);
+});
+
+test("a late re-run never rolls main's state back: publish no-ops when state moved since the gate (#57)", () => {
+  const j = jobs(read("capture-snapshot.yml"));
+  assert.match(j.gate, /last_sha: \$\{\{ steps\.decide\.outputs\.last_sha \}\}/);
+  assert.match(j.publish, /GATE_LAST: \$\{\{ needs\.gate\.outputs\.last_sha \}\}/);
+  assert.match(j.publish, /if \[ "\$cur" != "\$GATE_LAST" \] && \[ "\$cur" != "\$SHA" \]; then[\s\S]*?stale=true[\s\S]*?exit 0/);
+  assert.match(j.publish, /- name: Close the rolling issue[^\n]*\n\s+id: close\n\s+if: steps\.publish\.outputs\.stale != 'true'/);
 });

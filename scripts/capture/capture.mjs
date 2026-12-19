@@ -19,11 +19,12 @@
 //
 // Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
+//   --retry-skipped N (default 1): re-shoot skipped cells (and failed HUD runs) up to N passes, each cell alone
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
-//   --no-retry (do not re-shoot skipped cells; by default each is retried once, alone, and the
-//     capture still fails as partial when one stays skipped)
+//   --no-retry (= --retry-skipped 0; a cell still skipped after the retries fails the capture as partial)
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
 //     reused from the previous snapshot's site/assets/ images, or re-shot when they are missing)
+//     with --screens: shoot only those of the plan's shots (one batch; "hudmock" = the race HUD)
 //   --site DIR (default site/)  --state FILE (default state/last-capture.json): where the previous snapshot is
 //   The race HUD (config "hud", scripts/capture/hud.mjs) runs with screens=all or the pseudo-screen "hudmock".
 //   An empty --screens captures nothing (exit 0, no output); everything is --screens all.
@@ -42,7 +43,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
 
 export function parseArgs(argv) {
-  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true };
+  const o = { config: path.join(ROOT, "config/capture.json"), screens: null, hook: true, retrySkipped: 1 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const val = () => { const v = a.includes("=") ? a.slice(a.indexOf("=") + 1) : argv[++i]; if (v == null) throw new Error(`${a} needs a value`); return v; };
@@ -57,7 +58,8 @@ export function parseArgs(argv) {
       case "config": o.config = path.resolve(val()); break;
       case "sha": o.sha = val(); break;
       case "jobs": o.jobs = Number(val()); break;
-      case "no-retry": o.retry = false; break;
+      case "retry-skipped": o.retrySkipped = Number(val()); break;
+      case "no-retry": o.retrySkipped = 0; break;
       case "forms": o.forms = val().split(","); break;
       case "profiles": o.profiles = val().split(","); break;
       case "contract-only": o.contractOnly = true; break;
@@ -349,6 +351,10 @@ async function main() {
   if (listFail) cannotRun(listFail);
   const catalog = parseScreenList(list.stdout || "");
   if (!catalog.length) cannotRun(`--list printed no "screens:" line, so the catalog is unknown:\n  ${(list.stdout || "").trim().split("\n").slice(-20).join("\n  ")}`);
+  // --plan with --screens: one shoot batch of capture-snapshot.yml. The selection is judged over
+  // the whole catalog, as in every other batch, then only this batch's screens are shot.
+  const batch = o.plan && o.screens ? new Set(o.screens.split(",")) : null;
+  if (batch) o.screens = null;
   let want = !o.screens || o.screens === "all" ? (cfg.screens === "all" ? catalog : cfg.screens) : o.screens.split(",");
   let wantHud = !!cfg.hud && (!o.screens || o.screens === "all" ? cfg.screens === "all" : want.includes(HUD));
   want = want.filter((s) => s !== HUD);
@@ -360,13 +366,15 @@ async function main() {
   let selection = null, screens = universe;
   const hudIds = wantHud ? hudScreenIds(cfg.hud) : [];
   if (o.plan) {
-    if (o.screens) throw new Error("--plan and --screens are exclusive");
     let planDoc = null;
     try { planDoc = JSON.parse(fs.readFileSync(o.plan, "utf8")); } catch (e) { console.error(`unreadable plan ${o.plan} (${e.message}): full capture`); }
     const prev = previousSnapshot(o.site || path.join(ROOT, "site"), o.state || path.join(ROOT, "state/last-capture.json"));
-    const sel = selectScreens({ catalog: universe, plan: planDoc, prev, forms: pairForms(cells) });
+    // Reuse is judged over every configured form, not just --forms: publish.py carries a reused
+    // screen's pairs in all forms, and the per-form jobs of capture-snapshot.yml (#40) must all
+    // reach the same decision so their parts merge into one consistent selection.
+    const sel = selectScreens({ catalog: universe, plan: planDoc, prev, forms: pairForms(cfg.cells) });
     // The race HUD is one hud-mock run for every set x cam: reused as a whole, or shot as a whole.
-    const hudSel = wantHud ? selectHud({ hud: cfg.hud, plan: planDoc, prev, forms: pairForms(hudRuns.flatMap((r) => r.cells)) }) : null;
+    const hudSel = wantHud ? selectHud({ hud: cfg.hud, plan: planDoc, prev, forms: pairForms(planHud(cfg.hud, {}).flatMap((r) => r.cells)) }) : null;
     if (hudSel && hudSel.reuse.length) wantHud = false;
     const reuse = [...sel.reuse, ...(hudSel ? hudSel.reuse : [])];
     const fallback = { ...sel.fallback, ...(hudSel ? hudSel.fallback : {}) };
@@ -380,6 +388,7 @@ async function main() {
     console.error(`plan: ${mode} (${sel.why || "selective"}); shoot ${sel.shoot.length}${wantHud ? " + race HUD" : ""}, reuse ${reuse.length}` +
       (selection.reuse_from ? ` from ${selection.reuse_from}` : "") + (fb.length ? `; re-shoot for lack of previous images: ${fb.map(([k]) => k).join(", ")}` : ""));
     screens = sel.shoot;
+    if (batch) { screens = screens.filter((s) => batch.has(s)); if (!batch.has(HUD)) wantHud = false; }
   }
 
   const raw = path.join(o.out, "raw");
@@ -400,9 +409,9 @@ async function main() {
     if (!cells.length && screens.length) throw Object.assign(new Error("--no-hook leaves no cells (all selected cells are archive-only viewports)"), { exitCode: 2 });
   }
   const t0 = Date.now();
-  const code = !screens.length ? 0 : await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
-    `--viewports=${cells.map((c) => c.viewport).join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${raw}`], env);
-  const seconds = Math.round((Date.now() - t0) / 1000);
+  const gallery = (list, vps, dir) => runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${list.join(",")}`,
+    `--viewports=${vps.join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${dir}`], env);
+  let code = !screens.length ? 0 : await gallery(screens, cells.map((c) => c.viewport), raw);
   const mpath = path.join(raw, "manifest.json");
   if (!screens.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
   if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
@@ -410,19 +419,22 @@ async function main() {
   const badManifest = screens.length ? checkManifest(manifest, cfg.tool_contract) : [];
   if (badManifest.length) { console.error(`f1-game tool contract changed:\n  - ${badManifest.join("\n  - ")}`); process.exit(3); }
   let { shots, skipped } = normalise(manifest, cells, screens);
-  // Bounded retry (one pass): a cell skipped in the parallel sweep is shot again alone. On a
-  // loaded runner a click or a SwiftShader-heavy screen (photostudiocircuit) can outrun f1-game's
-  // timeouts while the other worker renders; the screen itself is fine. A cell still skipped
-  // after this pass fails the capture as partial, as before.
+  // Bounded retry: a cell skipped in the parallel sweep is shot again alone (one layout-audit per
+  // viewport, --jobs=1, fresh browser). On a loaded runner a click or a SwiftShader-heavy screen
+  // (photostudiocircuit) can outrun f1-game's timeouts while the other worker renders; the screen
+  // itself is fine. --retry-skipped N passes (default 1; --no-retry = 0), each over the cells still
+  // skipped; retried[] has one record per cell per pass. A cell still skipped fails the capture.
   let retried = [], retrySeconds = 0;
-  const plan = o.retry === false ? [] : retryPlan(skipped, cells);
-  if (plan.length) {
-    console.error(`retrying ${skipped.length} skipped cell(s) once, one viewport at a time: `
+  const firstSkips = skipped.length;
+  for (let pass = 1; pass <= o.retrySkipped && skipped.length; pass++) {
+    const plan = retryPlan(skipped, cells);
+    if (!plan.length) break;
+    console.error(`retry ${pass}: re-shooting ${skipped.length} skipped cell(s) alone, one viewport at a time: `
       + plan.map((p) => `${p.viewport} [${p.screens.join(",")}]`).join("; "));
     const t1 = Date.now();
     const rshots = [], rskipped = [];
     for (const [i, p] of plan.entries()) {
-      const rdir = path.join(o.out, `raw-retry-${i}`);
+      const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
       fs.mkdirSync(rdir, { recursive: true });
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
         `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], env);
@@ -436,9 +448,10 @@ async function main() {
     }
     // First-pass shots are relative to raw/; retry shots are absolute (path.resolve below takes both).
     const merged = mergeRetry({ shots, skipped }, { shots: rshots, skipped: rskipped });
-    ({ shots, skipped, retried } = merged);
-    retrySeconds = Math.round((Date.now() - t1) / 1000);
-    console.error(`retry: ${retried.filter((r) => r.outcome === "shot").length}/${retried.length} cell(s) shot on retry in ${retrySeconds}s`
+    ({ shots, skipped } = merged);
+    retried.push(...merged.retried.map((r) => ({ pass, ...r })));
+    retrySeconds += Math.round((Date.now() - t1) / 1000);
+    console.error(`retry ${pass}: ${merged.retried.filter((r) => r.outcome === "shot").length}/${merged.retried.length} cell(s) shot in ${retrySeconds}s`
       + (skipped.length ? `; still skipped: ${skipped.map((s) => `${s.screen} ${s.profile}/${s.form} (${s.reason})`).join(", ")}` : ""));
   }
   for (const s of shots) {
@@ -446,9 +459,22 @@ async function main() {
     fs.mkdirSync(path.dirname(dst), { recursive: true });
     fs.copyFileSync(path.resolve(raw, s.src), dst);
   }
-  // layout-audit exits non-zero when it skipped a cell; a cell the retry shot does not count against the run.
-  const auditFailed = code !== 0 && !(retried.length && retried.every((r) => r.outcome === "shot"));
-  const hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? { ...hookCfg, lint: false } : null }) : null;
+  // layout-audit exits non-zero when it skipped a cell. When the retries shot every first-pass skip,
+  // that exit does not count against the run (judged on the skip list, not on retried[]'s shape).
+  const auditFailed = code !== 0 && !(firstSkips > 0 && !skipped.length);
+  const seconds = Math.round((Date.now() - t0) / 1000) - retrySeconds;
+  const hudRetried = [];
+  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? { ...hookCfg, lint: false } : null }) : null;
+  for (let n = 1; hud && n <= o.retrySkipped; n++) {
+    const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
+    if (!bad.length) break;
+    console.error(`hud retry ${n}: re-running ${bad.map((r) => r.profile).join(", ")}`);
+    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? { ...hookCfg, lint: false } : null });
+    const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
+    hud = { ...hud, shots: [...hud.shots.filter(other), ...r.shots], skipped: [...hud.skipped.filter(other), ...r.skipped],
+      errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
+    hudRetried.push({ pass: n, profiles: [...redo], exits: r.exits });
+  }
   if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
@@ -463,7 +489,7 @@ async function main() {
   const summary = {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
     started_at: startedAt.toISOString(), selection,
-    shots: shots.length, skipped, retried, retry_seconds: retrySeconds, unstable: cfg.unstable || {},
+    shots: shots.length, skipped, retried, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
     // publish.py refuses a non-zero layout_audit_exit: a first pass whose every skip the retry shot counts as 0.
     layout_audit_exit: auditFailed ? code : 0, layout_audit_first_exit: code, seconds,
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },

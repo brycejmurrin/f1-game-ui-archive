@@ -473,7 +473,7 @@ export function decideCaptureSkip(runs, self) {
   const me = Number(self && self.run_number);
   const newer = (runs || [])
     .filter((r) => r && Number(r.id) !== Number(self && self.id) && ACTIVE_RUN.has(r.status))
-    .filter((r) => r.event === "repository_dispatch" || r.event === "workflow_dispatch")
+    .filter((r) => r.event === "repository_dispatch" || r.event === "workflow_dispatch" || r.event === "schedule")
     .filter((r) => Number(r.run_number) > me)
     .sort((a, b) => b.run_number - a.run_number);
   if (!newer.length) return { skip: false, reason: "no newer run queued", newer: [] };

@@ -475,7 +475,7 @@ test("capture: a manifest missing a cell fails as partial (exit 6)", () => {
   assert.equal(r.status, 6, r.stderr);
   const cap = JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8"));
   assert.deepEqual(cap.skipped, [{ screen: "garage", profile: "default", form: "landscape", reason: "not in manifest", first_reason: "not in manifest" }]);
-  assert.deepEqual(cap.retried, [{ screen: "garage", profile: "default", form: "landscape", first: "not in manifest", outcome: "skipped: not in manifest" }]);
+  assert.deepEqual(cap.retried, [{ pass: 1, screen: "garage", profile: "default", form: "landscape", first: "not in manifest", outcome: "skipped: not in manifest" }]);
 });
 
 // layout-audit that skips garage on its first gallery run only (a slow-runner timeout), exiting 1 as it does on a skip.
@@ -494,14 +494,14 @@ test("capture: a skipped cell is retried once, alone, and a shot on retry comple
   const out = path.join(dir, "out");
   const r = runCapture(dir, cfg, out);
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /retrying 1 skipped cell\(s\) once, one viewport at a time: vp \[garage\]/);
+  assert.match(r.stderr, /retry 1: re-shooting 1 skipped cell\(s\) alone, one viewport at a time: vp \[garage\]/);
   assert.match(fs.readFileSync(path.join(dir, "tools/ui/ran-gallery"), "utf8"), /--screens=garage --viewports=vp --jobs=1/, "retry shoots only the skipped cell, serially");
   const cap = JSON.parse(fs.readFileSync(path.join(out, "capture.json"), "utf8"));
   assert.equal(cap.shots, 2);
   assert.deepEqual(cap.skipped, []);
   assert.equal(cap.layout_audit_exit, 0, "publish.py gates on this: the retry recovered every skip");
   assert.equal(cap.layout_audit_first_exit, 1);
-  assert.deepEqual(cap.retried, [{ screen: "garage", profile: "default", form: "landscape", first: "page.click: Timeout 12000ms exceeded.", outcome: "shot" }]);
+  assert.deepEqual(cap.retried, [{ pass: 1, screen: "garage", profile: "default", form: "landscape", first: "page.click: Timeout 12000ms exceeded.", outcome: "shot" }]);
   assert.ok(fs.existsSync(path.join(out, "images/default/landscape/garage.png")));
 });
 
@@ -509,7 +509,7 @@ test("capture --no-retry leaves a skipped cell skipped (exit 6)", () => {
   const { dir, cfg } = fakeF1Game("globalThis.__code", { cells: FLAKY_ONCE });
   const r = runCapture(dir, cfg, path.join(dir, "out"), "--no-retry");
   assert.equal(r.status, 6, r.stderr);
-  assert.doesNotMatch(r.stderr, /retrying/);
+  assert.doesNotMatch(r.stderr, /retry 1/);
 });
 
 test("retryPlan groups skipped cells by viewport; mergeRetry swaps shots in and keeps both reasons", () => {
