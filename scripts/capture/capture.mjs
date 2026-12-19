@@ -135,8 +135,7 @@ export function hookConfig(det = {}, { f1Game, commitTime } = {}) {
 /** Shot-state options handed to hook.mjs (config "shot_state", #74); null when disabled. */
 export function shotStateConfig(ss) {
   if (!ss || ss.enabled === false) return null;
-  return { rotateGate: ss.rotate_gate !== false,
-    busyWaitMs: typeof ss.busy_wait_ms === "number" ? ss.busy_wait_ms : 20000 };
+  return { rotateGate: ss.rotate_gate !== false };
 }
 
 /** hook.mjs writes <gallery>/state/<cell>.json next to <gallery>/shots/<cell>.png: what it did to
@@ -145,14 +144,31 @@ export function shotStatePath(shotAbs) {
   return path.join(path.dirname(path.dirname(shotAbs)), "state", path.basename(shotAbs).replace(/\.png$/, ".json"));
 }
 
-/** Per-cell shot state for capture.json (only cells the hook changed or flagged). */
+/** Per-cell shot state for capture.json: `state` lists the cells the hook changed or flagged
+ *  (rotate gate, errors, a recorded not-ready); `ready` is every cell's ready time,
+ *  { <screen>: { "<profile>/<form>": { ms, wait_ms, first } } } (batch balancing, slow-down watch). */
 export function collectShotState(shots, resolve, read) {
-  const out = [];
+  const state = [], ready = {};
   for (const s of shots) {
     const st = read(shotStatePath(resolve(s.src)));
-    if (st && Object.keys(st).length) out.push({ screen: s.screen, profile: s.profile, form: s.form, ...st });
+    if (!st) continue;
+    const { ready: r, ...rest } = st;
+    if (r) (ready[s.screen] ||= {})[`${s.profile}/${s.form}`] = { ms: r.ready_ms, wait_ms: r.wait_ms, first: r.first, ...(r.stable ? { stable: r.stable } : {}), ...(r.ok ? {} : { not_ready: r.why }) };
+    if (Object.keys(rest).length || (r && !r.ok)) state.push({ screen: s.screen, profile: s.profile, form: s.form, ...rest, ...(r && !r.ok ? { not_ready: r.why } : {}) });
   }
-  return out;
+  return { state, ready };
+}
+
+/** Slowest ready time per screen (ms), slowest first: the capture log line and batch hints. */
+export function readySummary(ready) {
+  return Object.entries(ready).map(([screen, cells]) => [screen, Math.max(...Object.values(cells).map((c) => c.ms ?? 0))])
+    .sort((a, b) => b[1] - a[1]);
+}
+
+/** The retry pass's hook env: every readiness budget scaled by readiness.retry_scale (default 2). */
+export function retryEnv(env, hookCfg, readiness) {
+  if (!env.ARCHIVE_CAPTURE_HOOK || !hookCfg.readiness) return env;
+  return { ...env, ARCHIVE_CAPTURE_HOOK: JSON.stringify({ ...hookCfg, waitScale: readiness?.retry_scale ?? 2 }) };
 }
 
 /** "screens: a, b, c" line of `layout-audit --list`. */
@@ -439,6 +455,7 @@ async function main() {
   if (lintBad.length) console.error(`lint off: ${lintBad.join("; ")}`);
   hookCfg.lint = !lintBad.length;
   hookCfg.shotState = shotStateConfig(cfg.shot_state);
+  hookCfg.readiness = hookCfg.shotState ? cfg.readiness || null : null;
   const env = { ...process.env };
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
@@ -480,7 +497,7 @@ async function main() {
       const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
       fs.mkdirSync(rdir, { recursive: true });
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
-        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], env, clock.run());
+        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, hookCfg, cfg.readiness), clock.run());
       const rcells = cells.filter((c) => c.viewport === p.viewport);
       const rpath = path.join(rdir, "manifest.json");
       const rman = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] };
@@ -497,7 +514,7 @@ async function main() {
     console.error(`retry ${pass}: ${merged.retried.filter((r) => r.outcome === "shot").length}/${merged.retried.length} cell(s) shot in ${retrySeconds}s`
       + (skipped.length ? `; still skipped: ${skipped.map((s) => `${s.screen} ${s.profile}/${s.form} (${s.reason})`).join(", ")}` : ""));
   }
-  const shotState = collectShotState(shots, (src) => path.resolve(raw, src),
+  const { state: shotState, ready: readyTimes } = collectShotState(shots, (src) => path.resolve(raw, src),
     (p) => { try { return JSON.parse(fs.readFileSync(p, "utf8")); } catch { return null; } });
   for (const s of shots) {
     const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
@@ -546,7 +563,7 @@ async function main() {
   const summary = {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
     started_at: startedAt.toISOString(), selection,
-    shots: shots.length, skipped, retried, shot_state: shotState, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
+    shots: shots.length, skipped, retried, shot_state: shotState, ready: readyTimes, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
     // publish.py refuses a non-zero layout_audit_exit: a first pass whose every skip the retry shot counts as 0.
     layout_audit_exit: auditFailed ? code : 0, layout_audit_first_exit: code, seconds, screen_seconds: clock.screens(),
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
@@ -558,9 +575,10 @@ async function main() {
     fs.writeFileSync(path.join(o.out, "lint.json"), JSON.stringify(lint));
     summary.lint = { ...lint.counts, cells: lint.cells.length, cells_without_lint: lint.cells_without_lint };
     if (lint.cells_without_lint) console.error(`lint: ${lint.cells_without_lint} shot cell(s) without lint, e.g. ${lint.not_linted.slice(0, 4).map((x) => `${x.screen} ${x.profile}/${x.form} (${x.reason})`).join(", ")}`);
-    if (shotState.some((x) => x.loading?.length)) console.error(`captured while loading: ${shotState.filter((x) => x.loading?.length).map((x) => `${x.screen} ${x.profile}/${x.form}`).join(", ")}`);
     console.error(`lint: ${lint.counts.error} error, ${lint.counts.warn} warn, ${lint.counts.info} info over ${lint.cells.length} cells`);
   } else summary.lint = { off: lintBad };
+  const slow = readySummary(readyTimes).slice(0, 8);
+  if (slow.length) console.error(`ready times (slowest cell per screen): ${slow.map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join(", ")}`);
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
   if (!shots.length && screens.length) process.exit(5);
