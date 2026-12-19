@@ -131,4 +131,21 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   assert.ok(!fs.existsSync(path.join(site, "index.html")) && !fs.existsSync(path.join(site, "snapshots")), "no landing page / snapshot history writes");
   const again = spawnSync("python3", [path.join(ROOT, "scripts/capture/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state, "--candidate", cand, "--out", out], { encoding: "utf8" });
   assert.notEqual(again.status, 0, "never overwrites an existing candidate");
+
+  // --publish layout: site/candidates/<id>/assets survives deploy-pages' --pack-site, whose GC
+  // drops every site/assets file no kept snapshot references.
+  fs.mkdirSync(path.join(site, "snapshots"), { recursive: true });
+  fs.mkdirSync(path.join(site, "assets"), { recursive: true });
+  fs.writeFileSync(path.join(site, "assets", "0".repeat(64) + ".webp"), "orphan");
+  const pubOut = path.join(site, "candidates", "t2");
+  const cand2 = path.join(dir, "cand/candidate2.json");
+  fs.writeFileSync(cand2, JSON.stringify({ ...JSON.parse(fs.readFileSync(cand, "utf8")), id: "t2" }));
+  const p2 = spawnSync("python3", [path.join(ROOT, "scripts/capture/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state,
+    "--candidate", cand2, "--out", pubOut, "--asset-store", path.join(pubOut, "assets"), "--asset-url", "../assets/"], { encoding: "utf8" });
+  assert.equal(p2.status, 0, p2.stderr);
+  const before = fs.readdirSync(path.join(pubOut, "assets")).sort();
+  const pack = spawnSync("python3", [path.join(ROOT, "scripts/build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
+  assert.equal(pack.status, 0, pack.stderr);
+  assert.ok(!fs.existsSync(path.join(site, "assets", "0".repeat(64) + ".webp")), "pack-site did run its GC");
+  assert.deepEqual(fs.readdirSync(path.join(pubOut, "assets")).sort(), before, "candidate assets untouched by pack-site");
 });

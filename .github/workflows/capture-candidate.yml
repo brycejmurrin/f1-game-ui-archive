@@ -40,10 +40,11 @@ jobs:
       BASE: ${{ inputs.base }}
       CAPTURE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
           ref: main
-      - uses: actions/setup-node@v4
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: pip install --quiet pillow numpy
@@ -55,8 +56,11 @@ jobs:
       - name: Install Chromium
         working-directory: f1-game
         run: npx playwright install --with-deps chromium
+      # The write token is passed to git alone, never stored in .git/config (#37).
       - name: Capture and publish under site/candidates/
         id: cap
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
           args=(--ref "$REF" --src f1-game --screens "$SCREENS" --cells "$CELLS" --publish)
@@ -67,8 +71,14 @@ jobs:
           git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
           git add site/candidates
           git commit -q -m "Candidate capture of f1-game $REF" -m "Run: $CAPTURE_RUN_URL"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           for i in 1 2 3 4; do
-            git pull -q --rebase origin main && git push -q origin HEAD:main && { echo "pushed=true" >> "$GITHUB_OUTPUT"; exit 0; }
+            if git -c http.https://github.com/.extraheader="$auth" pull -q --rebase origin main; then
+              git -c http.https://github.com/.extraheader="$auth" push -q origin HEAD:main && { echo "pushed=true" >> "$GITHUB_OUTPUT"; exit 0; }
+            else
+              git rebase --abort 2>/dev/null || true
+            fi
             sleep $((i * 5))
           done
           exit 1

@@ -140,7 +140,8 @@
       "tools/ui/layout-audit.mjs",
       "tools/ui/menu-screens.mjs",
       "tools/ui/menu-capture.mjs",
-      "tests/data/dom-ownership-baseline.json"
+      "tests/data/dom-ownership-baseline.json",
+      "tools/ui/menu-readiness.mjs"
     ],
     "flags": [
       "--gallery",
@@ -155,7 +156,14 @@
         "SCREENS",
         "VIEWPORTS",
         "seedOwnerProfile"
+      ],
+      "tools/ui/menu-readiness.mjs": [
+        "menuDoor"
       ]
+    },
+    "flow_edges": {
+      "_doc": "scripts/capture/flow-edges.mjs reads each SCREENS open() route as steps and links screens by shared route prefixes. The capture fails when fewer than this share of the n-1 edges come from those routes (the rest fall back to the root screen): the recipes changed shape.",
+      "min_prefix_ratio": 0.6
     },
     "manifest_keys": [
       "cells"

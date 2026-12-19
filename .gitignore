@@ -4,5 +4,6 @@ issue-body.md
 /f1-game/
 /plan.json
 __pycache__/
+/site/screens/
 /candidates/
 /.candidate-src/

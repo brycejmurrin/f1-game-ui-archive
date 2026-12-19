@@ -273,14 +273,22 @@ def render_mmd(data):
         lines.append(f'  {a} -->|"{tr}"| {b}' if tr else f"  {a} --> {b}")
     return "\n".join(lines) + "\n"
 
-def render_html(data, svg_text):
+def render_html(data, svg_text, nav=True):
+    """nav: links back to the archive and this snapshot's compare page (the page lives at
+    site/snapshots/<id>/flow-map/ui-flow-map.html)."""
     j = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    links = ('<nav class="crumbs" aria-label="Archive"><a href="../../../">&larr; Archive</a>'
+             '<a href="../compare/">Compare</a><a href="../../../latest/">Latest</a></nav>') if nav else ""
     b = html.escape(str(data.get("build", "")))
     return """<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 <title>Apex 26 UI Flow Map — """ + b + """</title>
+<script>(function(){try{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
 <style>
 body{font-family:-apple-system,Segoe UI,Roboto,sans-serif;margin:0;background:#0f1116;color:#eee}
+.crumbs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}
+.crumbs a{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:10px;background:#222630;color:#eee;text-decoration:none;border:1px solid #3c4252;font-size:14px}
 header{padding:12px 16px;background:#171920;border-bottom:2px solid #e10600;position:sticky;top:0;z-index:2}
 h1{font-size:18px;margin:0 0 4px}.meta{font-size:12px;color:#aaa}
 .ctl{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;align-items:center}
@@ -297,7 +305,16 @@ main{padding:14px 16px}.grid{display:grid;grid-template-columns:repeat(auto-fill
 .edges{font-size:11.5px;color:#9ca3af;margin-top:6px;line-height:1.4}
 #svgWrap{overflow:auto;background:#0b0d12;border:1px solid #2b303d;border-radius:10px;padding:8px;-webkit-overflow-scrolling:touch}
 #svgWrap.fit svg{width:100%;height:auto}
-.tabs button,button.chip{min-height:32px}
+.tabs button,button.chip{min-height:44px}
+input#q{min-height:44px}
+/* Light theme: the archive-wide choice (apexArchiveTheme), shared with the landing and compare pages. */
+:root[data-theme="light"]{color-scheme:light}
+:root[data-theme="light"] body{background:#f4f4f6;color:#141417}
+:root[data-theme="light"] header{background:#fff}
+:root[data-theme="light"] .meta,:root[data-theme="light"] .cid,:root[data-theme="light"] .edges{color:#5b5b66}
+:root[data-theme="light"] input#q,:root[data-theme="light"] button.chip:not(.on),:root[data-theme="light"] .tabs button:not(.on),:root[data-theme="light"] .crumbs a{background:#ececf0;color:#141417;border-color:#d6d6dc}
+:root[data-theme="light"] .card{background:#fff;border-color:#d6d6dc}
+:root[data-theme="light"] .tag{background:#ececf0;color:#33333a}:root[data-theme="light"] .tag.ok{background:#d9f2e3;color:#14532d}
 html,body{max-width:100%;overflow-x:hidden}
 header,main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
 /* Phone landscape (e.g. 852x393): a sticky three-row header would cover most of the screen. */
@@ -311,10 +328,10 @@ h1{font-size:16px}
 }
 @media (max-width:600px){input#q{min-width:0;flex:1 1 100%}}
 </style></head><body>
-<header><h1>Apex 26 UI Flow Map &middot; <code>""" + b + """</code></h1>
+<header>""" + links + """<h1>Apex 26 UI Flow Map &middot; <code>""" + b + """</code></h1>
 <div class="meta" id="metaLine"></div>
-<div class="ctl"><input id="q" type="search" placeholder="Search screens, IDs, categories…"><div id="cats" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
-<div class="tabs"><button id="tCards" class="on" type="button">Screen Directory</button><button id="tSvg" type="button">Full Flow Diagram (SVG)</button><button id="tFit" type="button" hidden>Fit to width</button></div>
+<div class="ctl"><input id="q" type="search" placeholder="Search screens, IDs, categories…" aria-label="Search screens"><div id="cats" role="group" aria-label="Category" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
+<div class="tabs" role="group" aria-label="View"><button id="tCards" class="on" type="button" aria-pressed="true">Screen Directory</button><button id="tSvg" type="button" aria-pressed="false">Full Flow Diagram (SVG)</button><button id="tFit" type="button" aria-pressed="false" hidden>Fit to width</button></div>
 </header><main><div id="cardsView" class="grid"></div><div id="svgView" style="display:none"><div id="svgWrap">""" + svg_text + """</div></div></main>
 <script>
 const D = """ + j + r""";
@@ -324,7 +341,7 @@ for (const e of D.edges) { (outBy[e.from] = outBy[e.from] || []).push(e); (inBy[
 let activeCat = "All";
 const cats = ["All", ...new Set(D.nodes.map(n => n.category))];
 const catsEl = document.getElementById("cats");
-for (const c of cats) { const b = document.createElement("button"); b.className = "chip" + (c === "All" ? " on" : ""); b.textContent = c; b.onclick = () => { activeCat = c; for (const x of catsEl.children) x.classList.toggle("on", x.textContent === c); render(); }; catsEl.appendChild(b); }
+for (const c of cats) { const b = document.createElement("button"); b.type = "button"; b.className = "chip" + (c === "All" ? " on" : ""); b.setAttribute("aria-pressed", String(c === "All")); b.textContent = c; b.onclick = () => { activeCat = c; for (const x of catsEl.children) { const on = x.textContent === c; x.classList.toggle("on", on); x.setAttribute("aria-pressed", String(on)); } render(); }; catsEl.appendChild(b); }
 const qEl = document.getElementById("q"); qEl.oninput = render;
 function esc(s){return String(s).replace(/[&<>"]/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[m]));}
 function render() {
@@ -337,9 +354,10 @@ function render() {
     return "<div class=\"card" + (n.bryceShaped ? " bryce" : "") + "\"><h3>" + esc(n.label) + "</h3><div class=\"cid\">" + esc(n.id) + " &middot; " + esc(n.category) + "</div><div class=\"tags\"><span class=\"tag" + (vps ? " ok" : "") + "\">" + (vps ? vps + (vps === 1 ? " viewport" : " viewports") + " captured" : "source-only") + "</span>" + (vars ? "<span class=\"tag\">+" + vars + " expanded/scrolled</span>" : "") + (n.bryceShaped ? "<span class=\"tag\">Bryce-shaped</span>" : "") + "</div>" + ((ins || outs) ? "<div class=\"edges\">" + (ins ? esc(ins) + "<br>" : "") + esc(outs) + "</div>" : "") + "</div>";
   }).join("");
 }
-document.getElementById("tCards").onclick = () => { document.getElementById("tFit").hidden = true; document.getElementById("cardsView").style.display = "grid"; document.getElementById("svgView").style.display = "none"; document.getElementById("tCards").classList.add("on"); document.getElementById("tSvg").classList.remove("on"); };
-document.getElementById("tSvg").onclick = () => { document.getElementById("cardsView").style.display = "none"; document.getElementById("svgView").style.display = "block"; document.getElementById("tSvg").classList.add("on"); document.getElementById("tCards").classList.remove("on"); document.getElementById("tFit").hidden = false; };
-document.getElementById("tFit").onclick = () => { const w = document.getElementById("svgWrap"), on = w.classList.toggle("fit"); document.getElementById("tFit").classList.toggle("on", on); };
+const setOn = (id, on) => { const el = document.getElementById(id); el.classList.toggle("on", on); el.setAttribute("aria-pressed", String(on)); };
+document.getElementById("tCards").onclick = () => { document.getElementById("tFit").hidden = true; document.getElementById("cardsView").style.display = "grid"; document.getElementById("svgView").style.display = "none"; setOn("tCards", true); setOn("tSvg", false); };
+document.getElementById("tSvg").onclick = () => { document.getElementById("cardsView").style.display = "none"; document.getElementById("svgView").style.display = "block"; setOn("tSvg", true); setOn("tCards", false); document.getElementById("tFit").hidden = false; };
+document.getElementById("tFit").onclick = () => { const w = document.getElementById("svgWrap"), on = w.classList.toggle("fit"); setOn("tFit", on); };
 render();
 </script></body></html>"""
 

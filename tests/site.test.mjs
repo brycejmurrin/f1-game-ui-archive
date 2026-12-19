@@ -229,3 +229,125 @@ print(json.dumps({"vps": m.VPS, "desc": list(m.VP_DESC),
   assert.match(r.chips, /3 portrait \/ 3 landscape \/ 3 desktop<\/b> by viewport/);
   assert.doesNotMatch(r.none, /by viewport/);
 });
+
+test("a same-day re-capture of the same SHA (force_capture) publishes as -r2 instead of failing (#49)",
+  { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
+  const c = fakeCapture();
+  const first = publish(c);
+  assert.equal(first.status, 0, first.stderr);
+  const sid = first.stdout.trim();
+  const again = publish(c);
+  assert.equal(again.status, 0, `second publish of the same SHA must not fail:\n${again.stderr}`);
+  assert.equal(again.stdout.trim(), `${sid}-r2`);
+  assert.equal(JSON.parse(fs.readFileSync(c.state, "utf8")).snapshot_id, `${sid}-r2`);
+  assert.ok(fs.existsSync(path.join(c.site, "snapshots", sid, "meta.json")), "the first snapshot is kept");
+});
+
+test("no script imports from a machine-local path (#49: dead capture-live-ui.mjs imported /home/box)", () => {
+  const files = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(mjs|js|py)$/.test(e.name)) files.push(p); } };
+  walk(SCRIPTS);
+  const bad = files.filter((f) => /(\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|pathToFileURL\(\s*)["'`]\/(home|workspace|Users)\//.test(fs.readFileSync(f, "utf8")));
+  assert.deepEqual(bad, []);
+});
+
+// ---- selective re-capture (#5 §5): publish fills unchanged screens from the previous snapshot ----
+/** A capture dir for f1-game commit `msg` shooting `shoot` (landscape), with capture.mjs's selection. */
+function selCapture(c, msg, shoot, selection) {
+  const git = (...a) => spawnSync("git", ["-C", c.f1, ...a], { encoding: "utf8" });
+  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", msg);
+  const sha = git("rev-parse", "HEAD").stdout.trim();
+  fs.rmSync(c.cap, { recursive: true, force: true });
+  fs.mkdirSync(c.cap);
+  shoot.forEach((s, i) => {
+    for (const [prof, rgb] of [["default", [10 + i * 40, 10, 10]], ["bryce", [200, 10 + i * 40, msg.length]]]) {
+      const d = path.join(c.cap, "images", prof, "landscape");
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, `${s}.png`), png(64, 32, rgb));
+    }
+  });
+  const label = { title: "Title", garage: "Garage", hud: "HUD" };
+  fs.writeFileSync(path.join(c.cap, "ui-flow-map.json"), JSON.stringify({ nodes: shoot.map((id) => ({ id, label: label[id], category: "Main Menus" })), edges: [] }));
+  fs.writeFileSync(path.join(c.cap, "capture.json"), JSON.stringify({ sha, shots: shoot.length * 2, screens: shoot, catalog: ["title", "garage", "hud"],
+    cells: [], skipped: [], layout_audit_exit: 0, seconds: 1, determinism: null, started_at: "2026-12-18T20:00:00Z", selection }));
+}
+const pageData = (site, sid) => {
+  const h = fs.readFileSync(path.join(site, "snapshots", sid, "compare/index.html"), "utf8");
+  return JSON.parse(/<script id="apex-data" type="application\/json">([\s\S]*?)<\/script>/.exec(h)[1]);
+};
+const assetCount = (site) => fs.readdirSync(path.join(site, "assets")).length;
+
+test("selective publish reuses the previous snapshot's assets for unchanged screens; state records the plan",
+  { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
+  const c = fakeCapture();
+  fs.writeFileSync(c.state, JSON.stringify({ last_captured_sha: "old", captured_at_pt: "2026-12-17 09:00 AM PT" }));
+  // 1. full run: all three screens
+  selCapture(c, "full", ["title", "garage", "hud"], { mode: "full", pt_day: "2026-12-18", shot: ["title", "garage", "hud"], reused: [], fallback: {} });
+  let r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  const full = r.stdout.trim();
+  let st = JSON.parse(fs.readFileSync(c.state, "utf8"));
+  assert.deepEqual([st.plan, st.last_full_pt_day], [{ mode: "full", pt_day: "2026-12-18" }, "2026-12-18"]);
+  const before = pageData(c.site, full);
+  const assets = new Set(fs.readdirSync(path.join(c.site, "assets")));
+  // 2. selective run: only garage shot, title + hud reused
+  selCapture(c, "selective", ["garage"], { mode: "selective", pt_day: "2026-12-19", reuse_from: full, shot: ["garage"], reused: ["title", "hud"], fallback: {} });
+  r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  const sel = r.stdout.trim();
+  assert.notEqual(sel, full);
+  const after = pageData(c.site, sel);
+  assert.deepEqual(after.pairs.map((e) => e.screen), ["title", "garage", "hud"], "full set, catalog order");
+  assert.deepEqual(after.pairs.map((e) => e.playIndex), [0, 1, 2]);
+  for (const s of ["title", "hud"]) {
+    assert.deepEqual(after.pairs.find((e) => e.screen === s).src, before.pairs.find((e) => e.screen === s).src, `${s} points at the same assets`);
+  }
+  assert.notDeepEqual(after.pairs.find((e) => e.screen === "garage").src, before.pairs.find((e) => e.screen === "garage").src, "garage re-shot");
+  const garage = new Set(Object.values(after.pairs.find((e) => e.screen === "garage").src).map((u) => path.basename(u)));
+  const added = fs.readdirSync(path.join(c.site, "assets")).filter((a) => !assets.has(a));
+  assert.ok(added.length > 0 && added.every((a) => garage.has(a)), `only the re-shot screen added images: ${added}`);
+  const count = assetCount(c.site);
+  assert.equal(after.summary.pairs, 3);
+  assert.equal(after.summary.reusedPairs, 2);
+  const meta = JSON.parse(fs.readFileSync(path.join(c.site, "snapshots", sel, "meta.json"), "utf8"));
+  assert.deepEqual([meta.stats.pairs, meta.stats.total_screenshots, meta.stats.shot_screenshots, meta.stats.reused_pairs], [3, 6, 2, 2]);
+  assert.equal(meta.capture.selection.mode, "selective");
+  const flow = JSON.parse(fs.readFileSync(path.join(c.site, "snapshots", sel, "flow-map/ui-flow-map.json"), "utf8"));
+  assert.deepEqual(flow.nodes.map((n) => [n.id, n.verifiedLive]), [["title", ["landscape 852x393"]], ["garage", ["landscape 852x393"]], ["hud", ["landscape 852x393"]]]);
+  st = JSON.parse(fs.readFileSync(c.state, "utf8"));
+  assert.deepEqual([st.snapshot_id, st.plan, st.last_full_pt_day], [sel, { mode: "selective", pt_day: "2026-12-19" }, "2026-12-18"],
+    "a selective run keeps the previous full day");
+  // 3. nothing shot (no screen owns the change): every screen reused, still the full set
+  selCapture(c, "none", [], { mode: "selective", pt_day: "2026-12-19", reuse_from: sel, shot: [], reused: ["title", "garage", "hud"], fallback: {} });
+  r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  const none = pageData(c.site, r.stdout.trim());
+  assert.deepEqual(none.pairs.map((e) => e.src), after.pairs.map((e) => e.src));
+  assert.equal(assetCount(c.site), count, "an all-reused snapshot adds no images");
+});
+
+test("publish refuses a reuse whose previous asset vanished, and a legacy state's day carries over",
+  { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
+  const c = fakeCapture();
+  selCapture(c, "full", ["title", "garage"], undefined); // no selection: a full capture (no --plan)
+  let r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  const full = r.stdout.trim();
+  let st = JSON.parse(fs.readFileSync(c.state, "utf8"));
+  assert.deepEqual(st.plan, { mode: "full", pt_day: "2026-12-18" }, "no selection = full, day from started_at");
+  // legacy state (no plan field): its captured_at_pt day is the last full day
+  fs.writeFileSync(c.state, JSON.stringify({ ...st, plan: undefined, last_full_pt_day: undefined, captured_at_pt: "2026-12-17 11:00 PM PT" }));
+  const title = pageData(c.site, full).pairs.find((e) => e.screen === "title");
+  const gone = path.join(c.site, "snapshots", full, "compare", title.src.bryce);
+  fs.renameSync(gone, gone + ".bak");
+  selCapture(c, "sel", ["garage"], { mode: "selective", pt_day: "2026-12-18", reuse_from: full, shot: ["garage"], reused: ["title"], fallback: {} });
+  r = publish(c);
+  assert.notEqual(r.status, 0);
+  assert.match(r.stderr, /not in .*assets; not publishing/);
+  assert.equal(fs.readdirSync(path.join(c.site, "snapshots")).length, 1, "no snapshot written");
+  fs.renameSync(gone + ".bak", gone);
+  r = publish(c);
+  assert.equal(r.status, 0, r.stderr);
+  st = JSON.parse(fs.readFileSync(c.state, "utf8"));
+  assert.equal(st.last_full_pt_day, "2026-12-17");
+});
