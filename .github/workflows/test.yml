@@ -104,7 +104,7 @@ jobs:
           git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
           for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "${{ steps.cfg.outputs.sha }}" && break; sleep $((i * 10)); done
           git -C f1-game checkout -q FETCH_HEAD
-      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: f1-game/node_modules
           key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}

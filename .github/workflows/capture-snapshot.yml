@@ -126,7 +126,7 @@ jobs:
       # cache as the shoot jobs; no Chromium (nothing is launched here); scripts ignored.
       - name: Cache f1-game node_modules
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: f1-game/node_modules
           key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
@@ -212,13 +212,13 @@ jobs:
           echo "pw=$(jq -r '.packages["node_modules/playwright"].version // "none"' f1-game/package-lock.json)" >> "$GITHUB_OUTPUT"
 
       - name: Cache f1-game node_modules
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: f1-game/node_modules
           key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
 
       - name: Cache Playwright's Chromium
-        uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.cache/ms-playwright
           key: ms-playwright-${{ runner.os }}-${{ steps.f1game.outputs.pw }}
