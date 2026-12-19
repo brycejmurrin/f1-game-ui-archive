@@ -167,7 +167,27 @@
     },
     "manifest_keys": [
       "cells"
-    ]
+    ],
+    "lint": {
+      "_doc": "Soft contract: when the checkout stops offering these, capture.mjs turns lint off (logged in capture.json lint.off) and still captures.",
+      "sources": {
+        "tools/ui/layout-audit.mjs": ["const PROBE = (rootSel) => {"],
+        "tools/ui/css-play.mjs": ["export function collectDomInfo("]
+      },
+      "exports": { "tools/ui/tap-floor.mjs": ["ensureTapFloor"] },
+      "layout_audit_facts": ["clipped", "docOverflowX", "offscreen", "underHardware", "starved", "tinyTaps", "smallTaps", "truncated", "deepScroll", "maps"],
+      "archive_checks": {
+        "contrast": "WCAG text contrast: text colour over its opaque background stack (4.5:1, 3:1 for large text); skipped over images, gradients and the 3D canvas",
+        "overlap": "two visible, non-nested controls whose clipped boxes intersect by >= 20% of the smaller (a hit test says which is on top)",
+        "tap44": "layout-audit smallTaps under 44 px on a coarse-pointer (touch) cell",
+        "boxes": "bounding boxes for the probe's element descriptors (lint page thumbnails)"
+      }
+    }
+  },
+  "lint": {
+    "_doc": "UI lint per screen x cell (scripts/capture/lint.mjs, README 'UI lint'). max_per_rule caps findings per rule per cell (the overflow is counted in lint.json `capped`).",
+    "enabled": true,
+    "max_per_rule": 25
   },
   "selftest": {
     "_doc": "CI self-test (.github/workflows/test.yml capture-selftest): a fixed f1-game SHA, a few screens, shot twice. 'hudmock' adds every hud-mock HUD shot (config hud). hudmanual and hudpause are here because they left 'unstable' on this measurement.",
