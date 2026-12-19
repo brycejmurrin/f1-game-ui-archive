@@ -1,0 +1,46 @@
+name: Capture request
+
+# An agent or Bryce opens an issue labelled `capture-request` whose body names an f1-game sha or
+# branch (`ref: <sha|branch>`, optional `screens:` / `cells:`). scripts/capture-request.mjs
+# validates it and dispatches capture-candidate.yml for that commit; capture-candidate.yml's
+# report job comments the result link and closes the issue. See latest/AGENTS.md.
+#
+# Security:
+#   - label-triggered only (issues: labeled), and only for issues by the repo owner or a
+#     collaborator (author_association; adding a label already needs triage access);
+#   - the issue body reaches the script through the event file, never through ${{ }} in a
+#     shell line; the ref must be a 40-hex commit or an existing branch of brycejmurrin/f1-game;
+#   - archive code only, from main; f1-game code runs in capture-candidate.yml, as before;
+#   - no secrets: GITHUB_TOKEN with issues + actions write only.
+
+on:
+  issues:
+    types: [labeled]
+
+permissions: {}
+
+concurrency:
+  group: capture-request-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  request:
+    name: Start the candidate capture
+    if: >-
+      github.event.label.name == 'capture-request' &&
+      contains(fromJSON('["OWNER","COLLABORATOR","MEMBER"]'), github.event.issue.author_association)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write    # comment, remove the label on a bad request
+      actions: write   # dispatch capture-candidate.yml, find its run
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Validate and dispatch
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/capture-request.mjs

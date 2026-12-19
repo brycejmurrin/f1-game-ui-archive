@@ -88,6 +88,23 @@ test("--apply keeps the newest snapshot and its images, drops older snapshots an
   assert.deepEqual([again.dropped, again.orphanAssets, again.pagesRelinked], [[], 0, 0]);
 });
 
+test("--apply also relinks a sibling link without snapshots/ (the lint page's \"vs <previous>\")", () => {
+  const site = copy();
+  const lint = path.join(site, "snapshots", NEWEST, "lint");
+  fs.mkdirSync(lint, { recursive: true });
+  fs.writeFileSync(path.join(lint, "index.html"),
+    '<li>vs <a href="../../2026-12-02-bbbbbbbbbb/compare/">2026-12-02-bbbbbbbbbb</a></li><a href="../../' + NEWEST + '/compare/">self</a><a href="../">up</a>');
+  assert.deepEqual(danglingRefs(site), [], "fixture starts clean");
+  const { status, json, stderr } = prune(site, "--apply");
+  assert.equal(status, 0, stderr);
+  assert.equal(json.pagesRelinked, 2);
+  const page = fs.readFileSync(path.join(lint, "index.html"), "utf8");
+  assert.match(page, /href="https:\/\/github\.com\/brycejmurrin\/f1-game-ui-archive\/commits\/main\/site\/snapshots\/2026-12-02-bbbbbbbbbb"/);
+  assert.match(page, new RegExp(`href="\\.\\./\\.\\./${NEWEST}/compare/"`), "a link into the kept snapshot stays");
+  assert.match(page, /href="\.\.\/"/);
+  assert.deepEqual(danglingRefs(site), []);
+});
+
 test("--keep 2 keeps the two newest and the images either uses", () => {
   const site = copy();
   const { json } = prune(site, "--keep", "2", "--apply");

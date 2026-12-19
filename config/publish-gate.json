@@ -1,0 +1,28 @@
+{
+  "_doc": "Publish sanity gate (scripts/capture/publish_gate.py, #77 finding 1). capture-snapshot.yml runs it after publish.py and before the retention prune and the commit; a failure publishes and prunes nothing and comments on the rolling issue. Override: Detect UI changes with force_capture=true and accept_gate=true. Calibrated on 2026-12-19-821d4d3bd2 (418 cells): lowest legit luminance stddev 12.8, darkest legit cell 95.4% below black_level (desktop HUD mocks), nearest legit screen to the rotate gate 59 bits.",
+  "cell": {
+    "_doc": "Per-cell checks on each cell's thumbnail. uniform: luminance stddev < uniform_max_std. black: more than black_fraction of pixels below black_level (0-255). duplicate: one image for more than max_same_image distinct screens in a viewport x profile. gate: dHash (256 bits) within gate_max_distance of a gate_references entry.",
+    "uniform_max_std": 4,
+    "black_level": 16,
+    "black_fraction": 0.985,
+    "max_same_image": 2,
+    "gate_max_distance": 24
+  },
+  "limits": {
+    "_doc": "max_new_bad_cells counts only cells not flagged the same way in the previous snapshot (pre-existing frames Bryce already accepted pass). A new landscape-only screen legitimately shows the rotate gate in portrait (2 cells: default + bryce), hence the small allowance for gate/duplicate. max_changed_fraction: cells whose image sha differs from the previous snapshot's, by plan mode (a selective plan reuses most cells, so a mass change there means a wrong capture; two full runs differ in ~40%).",
+    "max_new_bad_cells": { "uniform": 0, "black": 0, "duplicate": 4, "gate": 4 },
+    "max_bad_fraction": 0.1,
+    "max_changed_fraction": { "selective": 0.8, "full": 0.97 },
+    "max_screen_drop": 7,
+    "max_screen_drop_fraction": 0.1
+  },
+  "allow_duplicate_groups": [],
+  "gate_references": [
+    {
+      "name": "rotate-to-landscape gate",
+      "note": "f1-game's 'Rotate to landscape to race' overlay; seen on race/tuner screens in portrait (asset 898419537c51... in 2026-12-19-821d4d3bd2).",
+      "viewports": ["portrait"],
+      "dhash": "000000000000000003000300331039407d807d003f007e803000000000000000"
+    }
+  ]
+}

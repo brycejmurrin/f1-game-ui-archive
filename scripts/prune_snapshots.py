@@ -6,7 +6,8 @@
 Dry run by default: prints the plan as JSON and changes nothing. With --apply it:
   1. removes site/snapshots/<id>/ for every snapshot but the newest N (snapshot_order.py's order);
   2. repoints links in the kept pages to a removed snapshot (the "Compare site (previous)" link on a
-     changes/ page) to that snapshot's history in git, so the site has no dangling links;
+     changes/ page, the lint page's "vs <previous>" link) to that snapshot's history in git, so the
+     site has no dangling links;
   3. deletes site/assets/<sha256>.<ext> files that no kept file references.
 N defaults to config/retention.json keep_snapshots. N < 1 is refused: the capture pipeline reuses the
 newest snapshot's images (publish.py selection.reuse_from) and diffs against it, so it must stay.
@@ -29,8 +30,9 @@ CONFIG = os.path.join(HERE, "..", "config", "retention.json")
 REPO_URL = "https://github.com/brycejmurrin/f1-game-ui-archive"
 ASSET_RE = re.compile(r"\b([0-9a-f]{64}\.[A-Za-z0-9]+)\b")
 TEXT_EXT = {".html", ".json", ".js", ".css", ".svg", ".mmd", ".txt"}
-# href into another snapshot's directory, from a page under snapshots/<sid>/
-SNAP_HREF_RE = re.compile(r'href="((?:\.\./)+snapshots/([^"/]+)/[^"]*)"')
+# relative hrefs; relink() resolves each against the page's own path to find the snapshot it lands in
+# (both "../../../snapshots/<id>/compare/" and a lint page's sibling "../../<id>/lint/")
+REL_HREF_RE = re.compile(r'href="((?:\.\./)+[^"#?:]*)([^"]*)"')
 
 
 def config_keep():
@@ -101,14 +103,22 @@ def _tree_bytes(d):
 def relink(site, kept, dropped):
     """Point hrefs at a dropped snapshot to its git history. Returns the number of files changed."""
     gone, changed = set(dropped), 0
+    snaps = os.path.abspath(os.path.join(site, "snapshots"))
     for sid in kept:
         for p in _text_files(os.path.join(site, "snapshots", sid)):
             if not p.endswith(".html"):
                 continue
+            here = os.path.dirname(os.path.abspath(p))
+
+            def sub(m):
+                target = os.path.relpath(os.path.normpath(os.path.join(here, m.group(1))), snaps).split(os.sep)[0]
+                if target not in gone:
+                    return m.group(0)
+                return (f'href="{REPO_URL}/commits/main/site/snapshots/{target}" '
+                        f'title="Pruned from the archive site (#21); kept in git history"')
+
             t = _read(p)
-            n = SNAP_HREF_RE.sub(lambda m: (f'href="{REPO_URL}/commits/main/site/snapshots/{m.group(2)}" '
-                                           f'title="Pruned from the archive site (#21); kept in git history"')
-                                 if m.group(2) in gone else m.group(0), t)
+            n = REL_HREF_RE.sub(sub, t)
             if n != t:
                 with open(p + ".tmp", "w", encoding="utf-8") as f:
                     f.write(n)
