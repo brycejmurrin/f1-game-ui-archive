@@ -93,5 +93,6 @@ test("deploy-pages.yml runs the guard on the packed site, before upload", () => 
   // the guard's exit status must fail the step (no `|| true`, no continue-on-error)
   const step = wf.slice(guard, upload);
   assert.doesNotMatch(step, /\|\|\s*true|continue-on-error/);
-  assert.match(wf.slice(0, wf.indexOf("workflow_dispatch")), /- "scripts\/storage_report\.py"/);
+  // Not a deploy push path: the guard only measures, so changing it needs no redeploy
+  // (and land-deploy.yml's DEPLOY_PATHS must mirror those paths exactly).
 });
