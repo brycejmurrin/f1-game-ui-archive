@@ -4,7 +4,8 @@
   python3 scripts/capture/publish.py CAPTURE_DIR --f1-game F1_GAME_DIR [--plan plan.json] [--site site]
 
 Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.{json,mmd,svg,html,png},
-meta.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store),
+meta.json, dom/index.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store)
+and DOM outlines once in site/assets/<sha256>.json (dom/index.json: screens.<id>.cells["<profile>/<form>"].path),
 updates state/last-capture.json and rebuilds the landing pages. Never deletes anything.
 Prints the snapshot id on stdout.
 
@@ -26,7 +27,7 @@ images in --asset-store/--asset-url; it never touches state/last-capture.json or
 reuses screens from a snapshot, and records a partial capture instead of refusing it (an unshipped design
 idea is still worth looking at).
 """
-import argparse, datetime, glob, importlib.util, json, os, re, subprocess, sys
+import argparse, datetime, glob, hashlib, importlib.util, json, os, re, subprocess, sys
 from zoneinfo import ZoneInfo
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -139,6 +140,66 @@ def existing_snapshot(site, state_path, sha):
         json.dump(state, f, indent=2)
         f.write("\n")
     return sid
+
+
+DOM_INDEX = os.path.join("dom", "index.json")
+
+
+def publish_dom(capture, snap, store, site, reused=(), reuse_from=None):
+    """DOM outlines (capture.mjs <capture>/dom/<profile>/<form>/<screen>.json, dom.mjs) -> <store>/<sha256>.json,
+    indexed in <snap>/dom/index.json. A reused screen keeps the previous snapshot's entries when their asset
+    is still in the store. Returns the index doc, or None when there is nothing to index."""
+    cells, root = {}, os.path.join(capture, "dom")
+    rel_store = os.path.relpath(store, site).replace(os.sep, "/")
+    for path in sorted(glob.glob(os.path.join(root, "*", "*", "*.json"))):
+        profile, form = os.path.relpath(path, root).split(os.sep)[:2]
+        screen = os.path.basename(path)[:-5]
+        with open(path, "rb") as f:
+            raw = f.read()
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            continue
+        name = cas_put(store, raw)
+        cells.setdefault(screen, {})[f"{profile}/{form}"] = {
+            "sha256": name[:64], "path": f"{rel_store}/{name}", "bytes": len(raw),
+            "nodes": len(doc.get("nodes") or []), **({"truncated": doc["truncated"]} if doc.get("truncated") else {})}
+    carried = 0
+    if reused and reuse_from:
+        try:
+            with open(os.path.join(site, "snapshots", reuse_from, DOM_INDEX)) as f:
+                prev = json.load(f).get("screens", {})
+        except (OSError, ValueError):
+            prev = {}
+        for screen in reused:
+            for cell, e in (prev.get(screen) or {}).get("cells", {}).items():
+                if screen not in cells or cell not in cells[screen]:
+                    if os.path.isfile(os.path.join(store, e["sha256"] + ".json")):
+                        cells.setdefault(screen, {})[cell] = e
+                        carried += 1
+    if not cells:
+        return None
+    idx = {"version": 1, "format": "scripts/capture/dom.mjs (v1 outline: nodes with box, vis, role, name, text, id, state)",
+           "url_base": "site root (https://brycejmurrin.github.io/f1-game-ui-archive/)",
+           "cells": sum(len(v) for v in cells.values()), "carried": carried,
+           "screens": {k: {"cells": dict(sorted(v.items()))} for k, v in sorted(cells.items())}}
+    os.makedirs(os.path.join(snap, "dom"), exist_ok=True)
+    with open(os.path.join(snap, DOM_INDEX), "w") as f:
+        json.dump(idx, f, indent=1)
+        f.write("\n")
+    return idx
+
+
+def cas_put(store, data, ext=".json"):
+    """build-compare-site.py cas_put: bytes stored once as <store>/<sha256><ext>."""
+    name = hashlib.sha256(data).hexdigest() + ext
+    path = os.path.join(store, name)
+    if not os.path.exists(path):
+        os.makedirs(store, exist_ok=True)
+        with open(path + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(path + ".tmp", path)
+    return name
 
 
 def main():
@@ -262,6 +323,14 @@ def main():
         else:
             print(f"publish: lint page failed, publishing without it:\n{r.stderr[-2000:]}", file=sys.stderr)
 
+    # DOM / a11y outlines (#76, #77): content-addressed like the images; never blocks publishing.
+    dom = None
+    try:
+        dom = publish_dom(args.capture, snap, args.asset_store or os.path.join(args.site, "assets"), args.site,
+                          reused, sel.get("reuse_from"))
+    except (OSError, ValueError, KeyError) as err:
+        print(f"publish: DOM outlines failed, publishing without them: {err}", file=sys.stderr)
+
     s = data.get("summary", {})
     byvp = s.get("pairsByViewport", {})
     plan = None  # recorded only: a missing or truncated plan.json never blocks publishing
@@ -284,6 +353,8 @@ def main():
     if xs:  # archive recipe screens (config/extra-screens.json): shot, and the ones whose recipe broke
         stats.update({"extra_screens": len(xs.get("shot") or []), "extra_screen_cells": xs.get("shot_cells", 0),
                       "extra_screens_broken": len({b["screen"] for b in xs.get("broken") or []})})
+    if dom:
+        stats["dom_cells"] = dom["cells"]
     if lint:
         stats.update({"lint_total": lint["total"], "lint_new": lint["new"], "lint_errors": lint["by_severity"]["error"]["total"]})
     # Plan mode + PT day for the daily safety net. No selection (no --plan) = everything shot = full.
@@ -316,6 +387,7 @@ def main():
                     "asset_store": "../../assets/"},
         "flow_map": {"path": "flow-map/", **flow_files},
         **({"lint": {"path": "lint/", "summary": "lint/summary.json"}} if lint else {}),
+        **({"dom": {"path": "dom/index.json", "cells": dom["cells"]}} if dom else {}),
         "stats": stats,
         "capture": {
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",

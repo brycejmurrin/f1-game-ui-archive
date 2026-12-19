@@ -26,16 +26,19 @@
 //   5. lint (cfg.lint): right before each gallery screenshot, layout-audit's own PROBE plus the
 //      archive checks in lint.mjs run in the page and land in <gallery>/lint/<cell>.json.
 //      Read-only and best effort: a lint failure is recorded, never fails the shot.
-//   5. extra screens (cfg.extraScreens): config/extra-screens.json recipes appended to SCREENS
+//   6. DOM outline (cfg.dom) and hud-mock lint (cfg.hudLint, cfg.sideDir): dom.mjs patchPageForDom, one
+//      call per page at shot time, after 4's readiness gate (wirePageForDom below); see dom.mjs for the format.
+//   7. extra screens (cfg.extraScreens): config/extra-screens.json recipes appended to SCREENS
 //      (extra-screens.mjs injectScreens), so the gallery shoots them like catalog screens.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
-//     extraViewports[], ownerWindow?, lint, shotState? }
+//     extraViewports[], ownerWindow?, lint, shotState?, dom?, hudLint?, sideDir? }
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { archiveProbe, extractProbe, probeDescs } from "./lint.mjs";
+import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
 
@@ -311,7 +314,17 @@ async function prepContext(c, ctx) {
     const newPage = ctx.newPage.bind(ctx);
     ctx.newPage = async (...a) => patchPageForLint(c, await newPage(...a));
   }
+  wirePageForDom(c, ctx);
   return ctx;
+}
+
+/** Shot-time DOM outline (+ hud-mock lint): kept apart from the patches above (dom.mjs). */
+function wirePageForDom(c, ctx) {
+  if (!(c.dom || c.hudLint) || ctx.__archiveDomWired) return;
+  ctx.__archiveDomWired = true;
+  for (const p of ctx.pages?.() || []) patchPageForDom(c, p, { lintPage });
+  const newPage = ctx.newPage.bind(ctx);
+  ctx.newPage = async (...a) => patchPageForDom(c, await newPage(...a), { lintPage });
 }
 
 /** { fn, entries } for the owner's localStorage seed, from the checkout's own bryce-phone.mjs. */
@@ -422,7 +435,7 @@ if (cfg) {
       ms.VIEWPORTS.push([v.name, v.context, v.why, v.insets, v.mark]);
     }
   }
-  // 5. archive recipe screens (config/extra-screens.json, extra-screens.mjs): appended to SCREENS
+  // 7. archive recipe screens (config/extra-screens.json, extra-screens.mjs): appended to SCREENS
   //    the same way, each on its catalog parent's open() route plus UI clicks.
   if (cfg.extraScreens?.length) {
     const ms = await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href);
