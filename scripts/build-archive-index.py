@@ -13,7 +13,10 @@ import argparse
 import html
 import json
 import os
+import base64
+import struct
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -24,6 +27,26 @@ ROOT = Path(__file__).resolve().parent.parent
 SITE = ROOT / "site"
 SNAP = SITE / "snapshots"
 REPO_URL = "https://github.com/brycejmurrin/f1-game-ui-archive"
+
+
+DESCRIPTION = "Snapshots of the live f1-game UI: Default vs Bryce's settings, compared screen by screen."
+
+
+def _touch_icon_png(n=180):
+    """A tiny apple-touch-icon (no image library): red square with a white racing stripe."""
+    def chunk(t, d):
+        return struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    red, white = b"\xe1\x06\x00", b"\xff\xff\xff"
+    rows = b"".join(b"\x00" + (white if 0.40 * n <= y < 0.60 * n else red) * n for y in range(n))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", n, n, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(rows, 9)) + chunk(b"IEND", b""))
+
+
+HEAD_META = (f'<meta name="description" content="{html.escape(DESCRIPTION)}">\n'
+             '<meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)">\n'
+             '<meta name="theme-color" content="#0b0b0d" media="(prefers-color-scheme: dark)">\n'
+             '<meta name="apple-mobile-web-app-title" content="Apex UI">\n'
+             '<link rel="apple-touch-icon" href="data:image/png;base64,' + base64.b64encode(_touch_icon_png()).decode() + '">\n')
 
 
 def load_snapshots(snap=None):
@@ -205,7 +228,7 @@ def build_index(snaps):
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
 <title>Apex UI Archive — f1-game live UI snapshots</title>
-<script>(function(){{try{{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark"){{document.documentElement.setAttribute("data-theme",t);}}}}catch(e){{}}}})();</script>
+{HEAD_META}<script>(function(){{try{{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark"){{document.documentElement.setAttribute("data-theme",t);}}}}catch(e){{}}}})();</script>
 <style>{CSS}</style>
 </head>
 <body>
@@ -239,7 +262,7 @@ def build_latest(snaps):
 <meta http-equiv="refresh" content="0; url={e(target)}">
 <link rel="canonical" href="{e(target)}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Latest Apex UI snapshot</title></head>
+{HEAD_META}<title>Latest Apex UI snapshot</title></head>
 <body><p>Latest snapshot: <a href="{e(target)}">{e(target)}</a></p></body></html>
 """
 
