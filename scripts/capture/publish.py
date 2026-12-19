@@ -301,7 +301,7 @@ def main():
         "snapshot_id": sid, "source_repo": "brycejmurrin/f1-game", "deploy_branch": args.deploy_branch,
         "sha": sha, "short_sha": short, "commit_subject": subject,
         "commit_date_utc": commit_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "commit_date_pt": pt_label(commit_utc),
-        "captured_at_pt": pt_label(now), "date_label": f"{now.astimezone(PT):%b %-d, %Y} PT",
+        "captured_at_pt": pt_label(now), "captured_at_utc": now.strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "date_label": f"{now.astimezone(PT):%b %-d, %Y} PT",
         "backend": "three WebGL2", "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
         "profiles": {"default": "Apex default settings", "bryce": "Bryce's live settings export (f1-game tests/data)"},
         "live_url": "https://brycejmurrin.github.io/f1-game/",
