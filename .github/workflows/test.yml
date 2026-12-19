@@ -94,6 +94,13 @@ jobs:
           if [ "$hud" -gt 0 ]; then
             python3 -c "from PIL import Image; im = Image.open('run-a/images/bryce/landscape/hudmock-shipped-chase.png'); assert im.size == (852, 393), im.size; im = Image.open('run-a/images/default/desktop/hudmock-all-on-cockpit.png'); assert im.size == (1280, 800), im.size"
           fi
+          # Every shot has its DOM outline (#76) and its lint, HUD and retried cells included.
+          doms=$(find run-a/dom -name '*.json' | wc -l)
+          echo "DOM outlines: $doms"
+          test "$doms" -eq "$want"
+          jq -e '.dom.missing | length == 0' run-a/capture.json
+          jq -e '.nodes | length > 5' run-a/dom/default/landscape/title.json
+          jq -e '.cells_without_lint == 0 and (.cells | length) == .shots' run-a/lint.json
       - name: Stability (same SHA twice)
         run: python3 scripts/capture/stability.py run-a run-b --max-pct "${{ steps.cfg.outputs.max_pct }}" --json stability.json
       - name: Publish into a scratch copy
@@ -101,6 +108,7 @@ jobs:
           cp -r . "$RUNNER_TEMP/archive" && cd "$RUNNER_TEMP/archive"
           python3 scripts/capture/publish.py run-a --f1-game f1-game
           test -f site/snapshots/*-b3bb25537f/compare/index.html
+          jq -e '.cells > 0' site/snapshots/*-b3bb25537f/dom/index.json
           git status --short | head
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

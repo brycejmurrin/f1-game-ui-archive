@@ -7,7 +7,7 @@
 // The capture workflow shoots form x screen batch (batches.mjs) in jobs of their own with
 // `capture.mjs --plan plan.json --forms <form> --screens <batch>`. Each part is a capture.mjs
 // --out dir named capture-part-<form>-<batch>: capture.json, ui-flow-map.json,
-// images/<profile>/<form>/*.png, and optionally steps.json (the job's toJSON(steps), for the
+// images/<profile>/<form>/*.png, dom/<profile>/<form>/*.json (dom.mjs outlines), lint.json, and optionally steps.json (the job's toJSON(steps), for the
 // failure comment). Writes <out>/capture.json, <out>/ui-flow-map.json, <out>/images/** and
 // <out>/steps.json. Exits 2 when a part is missing (or one of --expect is), the parts disagree
 // on the SHA or the selection, or a form's parts did not shoot the whole selection, unless
@@ -112,13 +112,29 @@ export function mergeFlows(flows) {
   return { ...(flows[0] || {}), nodes: [...nodes.values()], edges: [...edges.values()] };
 }
 
-/** One lint.json (capture.mjs, lint.mjs buildLint) from the parts' lint.json files: cells concatenated, counts summed. */
-export function mergeLint(docs) {
+/**
+ * One lint.json (capture.mjs, lint.mjs buildLint) from the parts' lint.json files: cells concatenated,
+ * counts summed. unlinted: parts that shot cells but wrote no lint.json ({ part, shots, reason }); their
+ * shots count as cells without lint, so the total is never silently short (#76).
+ */
+export function mergeLint(docs, unlinted = []) {
   const ds = docs.filter(Boolean);
   if (!ds.length) return null;
   const counts = { error: 0, warn: 0, info: 0 };
   for (const d of ds) for (const k of Object.keys(counts)) counts[k] += d.counts?.[k] || 0;
-  return { ...ds[0], counts, cells_without_lint: ds.reduce((n, d) => n + (d.cells_without_lint || 0), 0), cells: ds.flatMap((d) => d.cells || []) };
+  const sum = (k) => ds.reduce((n, d) => n + (d[k] || 0), 0);
+  const lost = unlinted.reduce((n, u) => n + (u.shots || 0), 0);
+  return { ...ds[0], counts, shots: sum("shots") + lost, cells_without_lint: sum("cells_without_lint") + lost,
+    not_linted: [...ds.flatMap((d) => d.not_linted || []), ...unlinted.filter((u) => u.shots).map((u) => ({ part: u.part, cells: u.shots, reason: u.reason }))],
+    below_house_floor: sum("below_house_floor"), cells: ds.flatMap((d) => d.cells || []) };
+}
+
+/** One capture.json `dom` block from the parts' (fileDom in capture.mjs). null when no part has one. */
+export function mergeDom(blocks) {
+  const bs = blocks.filter(Boolean);
+  if (!bs.length) return null;
+  return { version: bs[0].version, cells: bs.reduce((n, b) => n + (b.cells || 0), 0), bytes: bs.reduce((n, b) => n + (b.bytes || 0), 0),
+    missing: bs.flatMap((b) => b.missing || []) };
 }
 
 /** toJSON(steps) of several jobs -> one map: a step failed if it failed in any part. */
@@ -171,7 +187,7 @@ function main(argv) {
     else dirs.push(argv[i]);
   }
   if (!out || !dirs.length) { console.error("usage: merge.mjs --out DIR [--allow-partial] [--timeout-minutes N] PART..."); return 2; }
-  const parts = [], flows = [], steps = [], lints = [], missing = [];
+  const parts = [], flows = [], steps = [], lints = [], missing = [], unlinted = [];
   const have = new Set(dirs.map((d) => partName(d).part));
   for (const p of expect || []) if (!have.has(p)) missing.push(`capture-part-${p}`);
   for (const d of dirs) {
@@ -180,7 +196,9 @@ function main(argv) {
     const cap = readJson(path.join(d, "capture.json"));
     if (!cap) { missing.push(d); continue; }
     parts.push({ ...cap, _form: form, _part: part, hud: cap.hud && { ...cap.hud, _form: form } });
-    lints.push(readJson(path.join(d, "lint.json")));
+    const lint = readJson(path.join(d, "lint.json"));
+    lints.push(lint);
+    if (!lint && cap.shots) unlinted.push({ part, shots: cap.shots, reason: cap.lint?.off ? `lint off: ${[].concat(cap.lint.off).join("; ")}` : "no lint.json" });
     const flow = readJson(path.join(d, "ui-flow-map.json"));
     if (flow) flows.push(flow);
   }
@@ -197,9 +215,13 @@ function main(argv) {
   delete summary._part;
   let images = 0;
   for (const d of dirs) images += copyTree(path.join(d, "images"), path.join(out, "images"));
+  // DOM outlines (dom/<profile>/<form>/<screen>.json): same tree shape as images, one writer per file.
+  for (const d of dirs) copyTree(path.join(d, "dom"), path.join(out, "dom"));
+  const dom = mergeDom(parts.map((p) => p.dom));
+  if (dom) summary.dom = dom; else delete summary.dom;
   fs.writeFileSync(path.join(out, "capture.json"), JSON.stringify(summary, null, 1));
   fs.writeFileSync(path.join(out, "ui-flow-map.json"), JSON.stringify(mergeFlows(flows), null, 1));
-  const lint = mergeLint(lints);
+  const lint = mergeLint(lints, unlinted);
   if (lint) fs.writeFileSync(path.join(out, "lint.json"), JSON.stringify(lint));
   console.error(`merged ${parts.length} part(s): ${summary.shots} shots, ${images} images, ${summary.skipped.length} skipped, slowest part ${summary.seconds}s`);
   if (timeout) for (const w of overBudget(summary, timeout)) console.log(`::warning title=Capture near its timeout::${w} (over 70%; split further or raise the timeout)`);

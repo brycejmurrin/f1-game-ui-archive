@@ -15,7 +15,9 @@
 //   3. writes <out>/images/<profile>/<form>/<screen>.png, <out>/ui-flow-map.json (screen
 //      labels/areas for build-compare-site.py) and <out>/capture.json (what ran, what skipped);
 //   4. writes <out>/lint.json (per screen x cell UI lint, lint.mjs) unless config lint.enabled is false
-//      or the checkout no longer offers tool_contract.lint (then lint is skipped, the capture is not).
+//      or the checkout no longer offers tool_contract.lint (then lint is skipped, the capture is not);
+//   5. writes <out>/dom/<profile>/<form>/<screen>.json, the trimmed DOM / a11y outline of each shot
+//      (dom.mjs), unless config dom.enabled is false.
 //
 // Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
@@ -38,6 +40,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
 import { loadCatalog, deriveEdges, restrictEdges, checkEdges } from "./flow-edges.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
+import { GALLERY_DOM_DIR, gallerySidecar } from "./dom.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -202,6 +205,30 @@ export function mergeRetry(first, retry) {
     }
   }
   return { shots, skipped, retried: record };
+}
+
+/**
+ * Copy each shot's DOM outline (dom.mjs) to <out>/dom/<profile>/<form>/<screen>.json, stamped with its cell.
+ * Returns capture.json's `dom` block: { version, cells, bytes, missing: [{ screen, profile, form, reason }] }.
+ */
+export function fileDom(shots, out, read = (f) => fs.readFileSync(f, "utf8")) {
+  const res = { version: 1, cells: 0, bytes: 0, missing: [] };
+  for (const s of shots) {
+    const id = { screen: s.screen, profile: s.profile, form: s.form };
+    let doc = null, why = s.dom ? null : "shot without the DOM hook";
+    if (s.dom) {
+      try { doc = JSON.parse(read(s.dom)); } catch { why = "no outline written"; }
+      if (doc && doc.error) { why = `outline failed: ${doc.error}`; doc = null; }
+    }
+    if (!doc) { res.missing.push({ ...id, reason: why }); continue; }
+    const text = JSON.stringify({ ...doc, ...id, viewport: s.viewport ?? null });
+    const dst = path.join(out, "dom", s.profile, s.form, `${s.screen}.json`);
+    fs.mkdirSync(path.dirname(dst), { recursive: true });
+    fs.writeFileSync(dst, text);
+    res.cells++;
+    res.bytes += text.length;
+  }
+  return res;
 }
 
 /** GitHub runner image (ImageOS/ImageVersion), so a pixel diff across runs can be traced to it. */
@@ -398,6 +425,7 @@ async function main() {
   const lintBad = o.hook && lintCfg.enabled !== false ? checkLintContract(o.f1Game, cfg.tool_contract?.lint || {}) : ["lint disabled"];
   if (lintBad.length) console.error(`lint off: ${lintBad.join("; ")}`);
   hookCfg.lint = !lintBad.length;
+  hookCfg.dom = o.hook && cfg.dom?.enabled !== false;
   const env = { ...process.env };
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify(hookCfg);
@@ -464,18 +492,29 @@ async function main() {
   const auditFailed = code !== 0 && !(firstSkips > 0 && !skipped.length);
   const seconds = Math.round((Date.now() - t0) / 1000) - retrySeconds;
   const hudRetried = [];
-  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: o.hook ? { ...hookCfg, lint: false } : null }) : null;
+  // hud-mock never calls collectDomInfo (the gallery lint's cue): its lint runs at the CDP shot instead (hudLint).
+  const hudHook = o.hook ? { ...hookCfg, lint: false, hudLint: hookCfg.lint } : null;
+  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: hudHook }) : null;
   for (let n = 1; hud && n <= o.retrySkipped; n++) {
     const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
     if (!bad.length) break;
     console.error(`hud retry ${n}: re-running ${bad.map((r) => r.profile).join(", ")}`);
-    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: o.hook ? { ...hookCfg, lint: false } : null });
+    const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: hudHook });
     const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
     hud = { ...hud, shots: [...hud.shots.filter(other), ...r.shots], skipped: [...hud.skipped.filter(other), ...r.skipped],
       errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
     hudRetried.push({ pass: n, profiles: [...redo], exits: r.exits });
   }
+  // Gallery shots (first pass: src relative to raw/; retries: absolute) carry their sidecars next to shots/.
+  for (const s of shots) {
+    const png = path.resolve(raw, s.src);
+    s.lint = hookCfg.lint ? gallerySidecar(png, "lint") : null;
+    s.dom = hookCfg.dom ? gallerySidecar(png, GALLERY_DOM_DIR) : null;
+  }
   if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
+  const vpOf = new Map(cells.map((c) => [`${c.profile}\0${c.form}`, c.viewport]));
+  for (const s of shots) s.viewport ??= vpOf.get(`${s.profile}\0${s.form}`) ?? null;
+  const dom = hookCfg.dom ? fileDom(shots, o.out) : null;
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
     build: manifest.build ?? null,
@@ -495,11 +534,13 @@ async function main() {
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
     determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
   };
+  if (dom) summary.dom = dom;
   if (hookCfg.lint) {
-    const readRaw = (rel) => { try { return JSON.parse(fs.readFileSync(path.join(raw, rel), "utf8")); } catch { return null; } };
-    const lint = buildLint({ manifest, cells, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
+    const readRaw = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+    const lint = buildLint({ shots, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
     fs.writeFileSync(path.join(o.out, "lint.json"), JSON.stringify(lint));
     summary.lint = { ...lint.counts, cells: lint.cells.length, cells_without_lint: lint.cells_without_lint };
+    if (lint.cells_without_lint) console.error(`lint: ${lint.cells_without_lint} shot cell(s) without lint: ${lint.not_linted.slice(0, 8).map((x) => `${x.screen} ${x.profile}/${x.form} (${x.reason})`).join(", ")}`);
     console.error(`lint: ${lint.counts.error} error, ${lint.counts.warn} warn, ${lint.counts.info} info over ${lint.cells.length} cells`);
   } else summary.lint = { off: lintBad };
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));

@@ -490,19 +490,27 @@ def retemplate_snapshot(site, sid, flow_mod=None):
     return n
 
 
+GC_TEXT_EXT = (".html", ".json", ".js", ".css", ".svg", ".mmd", ".txt")  # prune_snapshots.py TEXT_EXT
+GC_REF_RE = re.compile(r"\b([0-9a-f]{64}\.[A-Za-z0-9]+)\b")              # prune_snapshots.py ASSET_RE
+
+
 def gc_assets(site, kept):
+    """Delete site/assets files no text file of the site references. Every page and JSON outside assets/
+    counts (compare, changes, lint thumbnails, digest sheets, dom/index.json, latest/), the same rule as
+    prune_snapshots.py; snapshots not in `kept` are already removed from disk by the caller."""
     store = os.path.join(site, "assets")
     if not os.path.isdir(store):
         return 0
+    snaps = os.path.join(site, "snapshots")
+    skip = {os.path.abspath(store)} | {os.path.abspath(os.path.join(snaps, d)) for d in
+                                        (os.listdir(snaps) if os.path.isdir(snaps) else []) if d not in set(kept)}
     live = set()
-    for sid in kept:
-        # compare/index.html plus build-snapshot-diff.py's changes/**/index.html (heatmaps, before/after)
-        pages = [os.path.join(site, "snapshots", sid, "compare", "index.html")]
-        pages += glob.glob(os.path.join(site, "snapshots", sid, "changes", "**", "index.html"), recursive=True)
-        for idx in pages:
-            if os.path.isfile(idx):
-                with open(idx, encoding="utf-8") as f:
-                    live.update(CAS_REF_RE.findall(f.read()))
+    for root, dirs, files in os.walk(site):
+        dirs[:] = [d for d in dirs if os.path.abspath(os.path.join(root, d)) not in skip]
+        for n in files:
+            if n.lower().endswith(GC_TEXT_EXT):
+                with open(os.path.join(root, n), encoding="utf-8", errors="replace") as f:
+                    live.update(GC_REF_RE.findall(f.read()))
     dropped = 0
     for name in os.listdir(store):
         if name not in live:
