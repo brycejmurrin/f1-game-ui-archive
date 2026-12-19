@@ -146,6 +146,7 @@
       "lightingtuner*": { "stable": true, "max_ms": 30000, "_measured": "in-race studio panels: wait <= 4.7 s (desktop), 0 % frame change" },
       "cameratuner": { "stable": true, "max_ms": 30000 },
       "flybyeditor": { "stable": true, "max_ms": 30000 },
+      "watch": { "_why": "archive recipe (config/extra-screens.json): the Data Hub's WATCH & DRIVE view, same feeds as data*", "max_ms": 30000 },
       "data*": { "_why": "Data Hub tabs fetch OpenF1 after open; the recipes sleep 2.7 s with no done signal", "max_ms": 30000, "_measured": "spinner gone 4.6-5.4 s (dataresults), 8.5-11 s (datalive) after open" }
     }
   },
