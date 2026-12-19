@@ -1,0 +1,305 @@
+// UI lint (scripts/capture/lint.mjs rules, scripts/build-lint-page.py diff/summary/page) on fixtures.
+// No browser. The page test spawns python3 with Pillow, as the capture job has.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import zlib from "node:zlib";
+import { fileURLToPath } from "node:url";
+import { extractProbe, checkLintContract, lintCell, buildLint, findingKey, pickBox, probeDescs, PROBE_MARKER } from "../scripts/capture/lint.mjs";
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const SCRIPTS = path.join(ROOT, "scripts");
+const HAS_PIL = spawnSync("python3", ["-c", "import PIL"]).status === 0;
+const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
+
+const AUDIT_SRC = `import x from "y";
+// ---- the probe
+${PROBE_MARKER}
+  const out = { clipped: [] };
+  if (!rootSel) { return out; }
+  return out;
+};
+export function later() {}
+`;
+
+test("extractProbe lifts layout-audit's in-page PROBE arrow and nothing after it", () => {
+  const src = extractProbe(AUDIT_SRC);
+  assert.ok(src.startsWith("(rootSel) => {"));
+  assert.ok(src.endsWith("return out;\n}"));
+  assert.ok(!src.includes("later"));
+  assert.deepEqual(new Function(`return (${src})`)()("#x"), { clipped: [] });
+  assert.equal(extractProbe("const PROBE = (root) => {};"), null, "renamed: no probe, lint turns off");
+});
+
+test("checkLintContract: problems disable lint, they are reported per file", () => {
+  const files = { "/g/tools/ui/layout-audit.mjs": AUDIT_SRC, "/g/tools/ui/tap-floor.mjs": "export async function ensureTapFloor(page) {}" };
+  const read = (p) => { if (!(p in files)) throw new Error("ENOENT"); return files[p]; };
+  const contract = { sources: { "tools/ui/layout-audit.mjs": [PROBE_MARKER] }, exports: { "tools/ui/tap-floor.mjs": ["ensureTapFloor"] } };
+  assert.deepEqual(checkLintContract("/g", contract, read), []);
+  files["/g/tools/ui/tap-floor.mjs"] = "export const nothing = 1;";
+  delete files["/g/tools/ui/layout-audit.mjs"];
+  assert.deepEqual(checkLintContract("/g", contract, read), ["missing file tools/ui/layout-audit.mjs", "tools/ui/tap-floor.mjs no longer exports ensureTapFloor"]);
+});
+
+const RAW = {
+  probe: {
+    clipped: [
+      { el: "#pm-open-driving", by: "#pm-settings-body", past: { top: 0, bottom: 0, left: 0, right: 9 }, text: "DRIVING AIDS" },
+      { el: "path", by: "#title-car", past: { top: 26, bottom: 8, left: 0, right: 0 }, text: "" },
+    ],
+    offscreen: [{ el: "#far", box: [900, 10, 40, 40], text: "Far" }],
+    underHardware: [{ el: "#back", into: { top: 0, bottom: 0, left: 12, right: 0 }, worst: 12, kind: "control", text: "BACK" }],
+    starved: [{ el: "#list", h: 9, hidden: 300, text: "" }],
+    smallTaps: [
+      { el: "#tiny", w: 20, h: 20, text: "x" },
+      { el: "#small", w: 40, h: 40, text: "Go" },
+      { el: "#ok44", w: 60, h: 48, text: "OK" },
+    ],
+    tinyTaps: [{ el: "#tiny", w: 20, h: 20, text: "x" }],
+    truncated: [{ el: "span.name", text: "SUSPENSI…" }],
+    deepScroll: [{ el: "#body", screens: 5.2, h: 300, content: 1560 }],
+    maps: [{ el: "#sel-preview-map", blank: true }, { el: "#track-detail-canvas", cropped: false }],
+    docOverflowX: true,
+    thresholds: { smallTaps: { floor: 52 } },
+  },
+  archive: {
+    vw: 852, vh: 393, coarse: true,
+    contrast: [
+      { el: "p.lo", text: "faint", ratio: 1.5, need: 4.5, fontPx: 12, shadow: false, box: [1, 2, 3, 4] },
+      { el: "p.sh", text: "shadowed", ratio: 3.4, need: 4.5, fontPx: 12, shadow: true, box: [1, 2, 3, 4] },
+    ],
+    overlaps: [{ el: "#a", text: "A", over: "#b", overText: "B", pct: 56, box: [30, 210, 60, 30] }],
+    boxes: {
+      "#pm-open-driving": [{ box: [5, 5, 10, 10], text: "OTHER", w: 10, h: 10 }, { box: [100, 50, 300, 44], text: "DRIVING AIDS…", w: 300, h: 44 }],
+      "#small": [{ box: [7, 8, 40, 40], text: "Go", w: 40, h: 40 }],
+    },
+  },
+};
+
+test("lintCell: each rule gets its severity; boxes come from the archive lookup", () => {
+  const { findings } = lintCell(RAW);
+  const by = Object.fromEntries(findings.map((f) => [`${f.rule}:${f.el}`, f]));
+  assert.equal(by["clipped:#pm-open-driving"].sev, "error");
+  assert.deepEqual(by["clipped:#pm-open-driving"].box, [100, 50, 300, 44], "box picked by matching text");
+  assert.match(by["clipped:#pm-open-driving"].detail, /right 9px/);
+  assert.equal(by["clipped:path"].sev, "info", "clipped artwork without text is decoration");
+  assert.equal(by["overflowX:html"].sev, "error");
+  assert.deepEqual(by["offscreen:#far"].box, [900, 10, 40, 40]);
+  assert.equal(by["underHardware:#back"].sev, "error");
+  assert.equal(by["starved:#list"].sev, "error");
+  assert.equal(by["tinyTap:#tiny"].sev, "error");
+  assert.equal(by["tap44:#small"].sev, "warn");
+  assert.deepEqual(by["tap44:#small"].box, [7, 8, 40, 40]);
+  assert.equal(by["smallTap:#ok44"].sev, "info", "over 44 but under the house floor");
+  assert.equal(by["mapBlank:#sel-preview-map"].sev, "warn");
+  assert.equal(by["mapBlank:#track-detail-canvas"], undefined);
+  assert.equal(by["contrast:p.lo"].sev, "warn");
+  assert.equal(by["contrast:p.sh"].sev, "info", "shadowed text over 3:1 is only info");
+  assert.equal(by["overlap:#a"].sev, "warn");
+  assert.match(by["overlap:#a"].detail, /56% under #b "B"/);
+  assert.equal(by["truncated:span.name"].sev, "info");
+  assert.equal(by["deepScroll:#body"].sev, "info");
+});
+
+test("lintCell: a fine-pointer (desktop) cell never gets the 44 px touch rule", () => {
+  const raw = structuredClone(RAW);
+  raw.archive.coarse = false;
+  const rules = lintCell(raw).findings.filter((f) => f.el === "#small").map((f) => f.rule);
+  assert.deepEqual(rules, ["smallTap"]);
+});
+
+test("lintCell: probe failure is a finding, duplicates collapse, each rule is capped and the cap counted", () => {
+  const raw = { error: "probe: boom", probe: { truncated: [] }, archive: { contrast: [] } };
+  for (let i = 0; i < 30; i++) raw.probe.truncated.push({ el: `span.n${i}`, text: "t" });
+  raw.probe.truncated.push({ el: "span.n0", text: "t" });
+  const { findings, capped } = lintCell(raw, { maxPerRule: 25 });
+  assert.equal(findings[0].rule, "probeError");
+  assert.equal(findings.filter((f) => f.rule === "truncated").length, 25);
+  assert.deepEqual(capped, { truncated: 5 });
+});
+
+test("findingKey ignores position; pickBox falls back to the first match; probeDescs lists named elements", () => {
+  assert.equal(findingKey({ rule: "clipped", el: "#a", text: "  Hello   world " }), "clipped|#a|Hello world");
+  assert.deepEqual(pickBox({ "#x": [{ box: [1, 1, 1, 1], text: "" }] }, { el: "#x", text: "zzz" }), [1, 1, 1, 1]);
+  assert.equal(pickBox({}, { el: "#x" }), null);
+  assert.deepEqual(probeDescs(RAW.probe).slice(0, 3), ["#pm-open-driving", "path", "#far"]);
+});
+
+test("buildLint maps gallery cells to archive slots and counts severities", () => {
+  const manifest = { cells: [
+    { screen: "settings", viewport: "ios-iphone-landscape", shot: "shots/settings__ios-iphone-landscape.png" },
+    { screen: "settings", viewport: "bryce-standalone", shot: "shots/settings__bryce-standalone.png" },
+    { screen: "title", viewport: "ios-iphone-landscape", shot: null, skipped: "boom" },
+    { screen: "title", viewport: "not-an-archive-cell", shot: "shots/title__x.png" },
+  ] };
+  const cells = [{ profile: "default", form: "landscape", viewport: "ios-iphone-landscape" }, { profile: "bryce", form: "landscape", viewport: "bryce-standalone" }];
+  const read = [];
+  const doc = buildLint({ manifest, cells, sha: "ab".repeat(20), readRaw: (rel) => { read.push(rel); return rel.includes("bryce") ? null : RAW; } });
+  assert.deepEqual(read, ["lint/settings__ios-iphone-landscape.json", "lint/settings__bryce-standalone.json"]);
+  assert.equal(doc.cells.length, 1);
+  assert.equal(doc.cells_without_lint, 1);
+  assert.deepEqual([doc.cells[0].profile, doc.cells[0].form, doc.cells[0].vw, doc.cells[0].coarse], ["default", "landscape", 852, true]);
+  const n = doc.cells[0].findings.length;
+  assert.equal(doc.counts.error + doc.counts.warn + doc.counts.info, n);
+  assert.ok(doc.rules.contrast.label);
+});
+
+// ---- build-lint-page.py ------------------------------------------------------------------------
+
+function py(code, args = []) {
+  const prelude = `
+import importlib.util, json, sys
+def load(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(SCRIPTS)} + "/" + name + ".py")
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
+`;
+  const r = spawnSync("python3", ["-c", prelude + code, ...args], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+const cell = (screen, findings, extra = {}) => ({ screen, profile: "default", form: "landscape", viewport: "ios-iphone-landscape", vw: 100, vh: 50, findings, ...extra });
+const F = (rule, el, sev = "error", text = "", box = [10, 10, 20, 10]) => ({ rule, sev, el, text, box, detail: `${rule} past the edge` });
+
+test("diff + summary: new vs still there, gone only for cells captured in both, info not counted", () => {
+  const prev = { cells: [
+    cell("settings", [F("clipped", "#a"), F("clipped", "#gone"), F("truncated", "span", "info")]),
+    cell("garage", [F("clipped", "#not-recaptured")]),
+  ] };
+  const cur = { sha: "s", cells: [cell("settings", [F("clipped", "#a", "error", "", [50, 5, 20, 10]), F("overlap", "#new", "warn"), F("truncated", "span", "info"), F("truncated", "span2", "info")])] };
+  const r = py(`
+m = load("build-lint-page")
+cur, prev = json.loads(sys.argv[1]), json.loads(sys.argv[2])
+doc, fixed = m.diff(cur, prev)
+print(json.dumps({"status": [f["status"] for c in doc["cells"] for f in c["findings"]], "fixed": fixed,
+  "summary": m.summarize(doc, fixed, False, "sid", "prev"), "base": m.summarize(m.diff(json.loads(sys.argv[1]), None)[0], [], True)}))
+`, [JSON.stringify(cur), JSON.stringify(prev)]);
+  assert.deepEqual(r.status, ["still", "new", "still", "new"], "a moved box is still the same finding");
+  assert.deepEqual(r.fixed.map((f) => f.el), ["#gone"], "garage was not captured this time: not 'gone'");
+  assert.equal(r.summary.total, 2);
+  assert.equal(r.summary.new, 1);
+  assert.equal(r.summary.fixed, 1);
+  assert.deepEqual(r.summary.by_severity.info, { total: 2, new: 1 });
+  assert.equal(r.base.baseline, true);
+  assert.equal(r.base.new, null, "first linted snapshot: no 'new' count");
+  assert.equal(r.base.total, 2);
+});
+
+test("crop_box scales CSS px to image px, pads, clamps; off-image boxes snap to the edge", () => {
+  const r = py(`
+m = load("build-lint-page")
+print(json.dumps([m.crop_box([10, 10, 20, 10], 100, 50, 300, 150), m.crop_box([90, 40, 50, 50], 100, 50, 300, 150), m.crop_box([500, 10, 40, 40], 100, 50, 300, 150)]))
+`);
+  assert.deepEqual(r[0], [[0, 0, 174, 144], [30, 30, 90, 60]]);
+  assert.deepEqual(r[1][1], [270, 120, 300, 150]);
+  assert.deepEqual(r[2][1].slice(0, 1), [298], "off to the right: the right edge");
+});
+
+/** Minimal solid RGB PNG (no Pillow needed to make fixtures). */
+function png(w, h) {
+  const crc = (b) => { let c, t = []; for (let n = 0; n < 256; n++) { c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } c = 0xffffffff; for (const x of b) c = t[(c ^ x) & 0xff] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; };
+  const chunk = (type, data) => { const len = Buffer.alloc(4); len.writeUInt32BE(data.length); const td = Buffer.concat([Buffer.from(type), data]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([len, td, c]); };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const raw = Buffer.alloc((w * 3 + 1) * h, 40);
+  for (let y = 0; y < h; y++) raw[y * (w * 3 + 1)] = 0;
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", zlib.deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+}
+
+test("build-lint-page.py: page, summary, thumbnails in the asset store, auto previous snapshot", () => {
+  const site = tmp("lint-site-"), cap = tmp("lint-cap-");
+  const old = path.join(site, "snapshots", "2026-12-17-aaaaaaaaaa");
+  fs.mkdirSync(path.join(old, "lint"), { recursive: true });
+  fs.writeFileSync(path.join(old, "meta.json"), JSON.stringify({ commit_date_utc: "2026-12-17T00:00:00Z" }));
+  fs.writeFileSync(path.join(old, "lint", "lint.json"), JSON.stringify({ cells: [cell("settings", [F("clipped", "#a"), F("clipped", "#gone")])] }));
+  const snap = path.join(site, "snapshots", "2026-12-18-bbbbbbbbbb");
+  fs.mkdirSync(snap, { recursive: true });
+  fs.mkdirSync(path.join(cap, "images", "default", "landscape"), { recursive: true });
+  fs.writeFileSync(path.join(cap, "images", "default", "landscape", "settings.png"), png(300, 150));
+  const lint = { sha: "c".repeat(40), rules: { clipped: { label: "Clipped / overflowing", src: "layout-audit" } },
+    cells: [cell("settings", [F("clipped", "#a", "error", "x"), F("clipped", "#a2", "error", "y"), F("overlap", "#n", "warn", "<b>"), F("truncated", "s", "info")])] };
+  lint.cells[0].findings[0].text = "";
+  fs.writeFileSync(path.join(cap, "lint.json"), JSON.stringify(lint));
+  const r = spawnSync("python3", [path.join(SCRIPTS, "build-lint-page.py"), "--lint", path.join(cap, "lint.json"), "--images", cap, "--snapshot", snap, "--site", site], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const summary = JSON.parse(r.stdout);
+  assert.equal(summary.previous, "2026-12-17-aaaaaaaaaa");
+  assert.deepEqual([summary.new, summary.total, summary.fixed], [2, 3, 1]);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(snap, "lint", "summary.json"), "utf8")), summary);
+  const out = JSON.parse(fs.readFileSync(path.join(snap, "lint", "lint.json"), "utf8"));
+  const thumbs = out.cells[0].findings.filter((f) => f.thumb).map((f) => f.thumb);
+  // Without Pillow (the no-browser unit job) the page is built without thumbnails.
+  assert.equal(thumbs.length, HAS_PIL ? 3 : 0, "error + warn with a box get a thumbnail, info does not");
+  for (const t of thumbs) assert.ok(fs.existsSync(path.join(site, "assets", t)) && /^[0-9a-f]{64}\.webp$/.test(t));
+  const page = fs.readFileSync(path.join(snap, "lint", "index.html"), "utf8");
+  assert.match(page, /Errors \(2\)/);
+  assert.match(page, /\+1 more, same cause/, "same cell + rule + detail is one card");
+  assert.match(page, /Gone since 2026-12-17-aaaaaaaaaa \(1\)/);
+  assert.match(page, /&lt;b&gt;/, "finding text is escaped");
+  assert.ok(!page.includes("<b>\u201d"));
+  if (HAS_PIL) assert.match(page, /src="\.\.\/\.\.\/\.\.\/assets\/[0-9a-f]{64}\.webp"/);
+});
+
+test("landing badge: new / total from lint/summary.json; none without one", () => {
+  const r = py(`
+from pathlib import Path
+idx = load("build-archive-index")
+d = Path(sys.argv[1]); (d / "lint").mkdir(parents=True)
+m = {"_dir": "2026-12-19-abcdefabcd", "_path": d, "sha": "ab" * 20, "stats": {"pairs": 1}}
+none = idx.history_item(dict(m, _path=Path(sys.argv[2])))
+(d / "lint" / "summary.json").write_text(json.dumps({"new": 2, "total": 9, "by_severity": {"error": {"total": 4}}}))
+item, hero = idx.history_item(m), idx.hero(m)
+(d / "lint" / "summary.json").write_text(json.dumps({"new": None, "total": 0, "baseline": True}))
+print(json.dumps({"none": none, "item": item, "hero": hero, "base": idx.history_item(m)}))
+`, [tmp("lint-badge-"), tmp("lint-nobadge-")]);
+  assert.ok(!r.none.includes("lint/"));
+  assert.match(r.item, /class="lint bad" href="\.\/snapshots\/2026-12-19-abcdefabcd\/lint\/"[^>]*>2 new \/ 9 lint</);
+  assert.match(r.hero, />UI lint: 2 new \/ 9 findings</);
+  assert.match(r.base, /class="lint ok"[^>]*>0 lint</);
+});
+
+// ---- ui-lint.py (agent CLI) --------------------------------------------------------------------
+
+function cli(args) {
+  const r = spawnSync("python3", [path.join(SCRIPTS, "ui-lint.py"), ...args], { encoding: "utf8" });
+  return { code: r.status, out: r.stdout, err: r.stderr };
+}
+
+test("ui-lint.py: single mode fails on errors, resolves capture dirs / capture.json / snapshot dirs", () => {
+  const d = tmp("lint-cli-");
+  const doc = { sha: "a", cells: [cell("settings", [F("clipped", "#a"), F("truncated", "s", "info")])] };
+  fs.writeFileSync(path.join(d, "lint.json"), JSON.stringify(doc));
+  fs.writeFileSync(path.join(d, "capture.json"), "{}");
+  for (const arg of [d, path.join(d, "capture.json"), path.join(d, "lint.json")]) {
+    const r = cli([arg, "--json"]);
+    assert.equal(r.code, 1, r.err);
+    const rep = JSON.parse(r.out);
+    assert.deepEqual([rep.mode, rep.pass, rep.failing, rep.counts.error, rep.counts.info], ["single", false, 1, 1, 1]);
+  }
+  const snap = tmp("lint-cli-snap-");
+  fs.mkdirSync(path.join(snap, "lint"));
+  fs.writeFileSync(path.join(snap, "lint", "lint.json"), JSON.stringify({ cells: [cell("t", [F("truncated", "s", "info")])] }));
+  assert.equal(cli([snap]).code, 0);
+  assert.match(cli([snap]).out, /PASS/);
+  assert.equal(cli([path.join(d, "missing")]).code, 2);
+  assert.equal(cli([d, "--fail-on", "none"]).code, 0);
+});
+
+test("ui-lint.py: baseline vs candidate passes on old problems, fails on a new one", () => {
+  const b = tmp("lint-cli-b-"), c = tmp("lint-cli-c-");
+  fs.writeFileSync(path.join(b, "lint.json"), JSON.stringify({ sha: "b", cells: [cell("settings", [F("clipped", "#a"), F("clipped", "#gone")])] }));
+  const write = (fs_) => fs.writeFileSync(path.join(c, "lint.json"), JSON.stringify({ sha: "c", cells: [cell("settings", fs_)] }));
+  write([F("clipped", "#a"), F("overlap", "#n", "warn")]);
+  let r = cli(["--baseline", b, "--candidate", c, "--json"]);
+  assert.equal(r.code, 0, "a new warn does not fail at the default --fail-on error");
+  let rep = JSON.parse(r.out);
+  assert.deepEqual([rep.new.map((x) => x.el), rep.fixed.map((x) => x.el), rep.unchanged.map((x) => x.el)], [["#n"], ["#gone"], ["#a"]]);
+  assert.equal(cli(["--baseline", b, "--candidate", c, "--fail-on", "warn"]).code, 1);
+  write([F("clipped", "#a"), F("offscreen", "#x")]);
+  r = cli(["--baseline", b, "--candidate", c]);
+  assert.equal(r.code, 1);
+  assert.match(r.out, /NEW: 1 error[\s\S]*offscreen #x[\s\S]*FAIL: 1 new finding/);
+  assert.equal(cli(["--baseline", b]).code, 2, "argparse error: needs both");
+});

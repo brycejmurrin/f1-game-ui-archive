@@ -195,6 +195,22 @@ def main():
             sys.stdout = out
     flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "svg", "json", "mmd")
                   if os.path.isfile(os.path.join(snap, "flow-map", f"ui-flow-map.{ext}"))}
+    # UI lint (capture.mjs lint.json -> lint/ page, thumbnails, new vs previous snapshot). Best effort:
+    # a lint failure never blocks publishing the screenshots.
+    lint = None
+    if os.path.isfile(os.path.join(args.capture, "lint.json")):
+        lint_args = []
+        if cand:  # thumbnails in the candidate's own store; "new" is measured against its baseline snapshot
+            store = args.asset_store or os.path.join(args.site, "assets")
+            base_lint = os.path.join(args.site, "snapshots", cand.get("base_snapshot") or "", "lint", "lint.json")
+            lint_args = ["--asset-store", store, "--asset-url", os.path.relpath(store, os.path.join(snap, "lint")) + "/",
+                         "--prev", base_lint if cand.get("base_snapshot") and os.path.isfile(base_lint) else ""]
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-lint-page.py"), "--lint", os.path.join(args.capture, "lint.json"),
+                            "--images", args.capture, "--snapshot", snap, "--site", args.site, *lint_args], capture_output=True, text=True)
+        if r.returncode == 0:
+            lint = json.loads(r.stdout.strip().splitlines()[-1])
+        else:
+            print(f"publish: lint page failed, publishing without it:\n{r.stderr[-2000:]}", file=sys.stderr)
 
     s = data.get("summary", {})
     byvp = s.get("pairsByViewport", {})
@@ -214,6 +230,8 @@ def main():
         "shot_screenshots": cap["shots"], "reused_pairs": len(carried), "skipped_cells": len(cap["skipped"]),
         "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
     }
+    if lint:
+        stats.update({"lint_total": lint["total"], "lint_new": lint["new"], "lint_errors": lint["by_severity"]["error"]["total"]})
     # Plan mode + PT day for the daily safety net. No selection (no --plan) = everything shot = full.
     run_mode = "selective" if sel.get("mode") == "selective" else "full"
     run_day = sel.get("pt_day") if DAY_RE.match(str(sel.get("pt_day") or "")) else None
@@ -243,6 +261,7 @@ def main():
         "compare": {"path": "compare/", "title": "Apex UI — Default vs Bryce's Settings", "image_format": "webp",
                     "asset_store": "../../assets/"},
         "flow_map": {"path": "flow-map/", **flow_files},
+        **({"lint": {"path": "lint/", "summary": "lint/summary.json"}} if lint else {}),
         "stats": stats,
         "capture": {
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
@@ -273,6 +292,9 @@ def main():
     with open(args.state, "w") as f:
         json.dump(state, f, indent=2)
         f.write("\n")
+    # What changed since the previous snapshot: heatmaps into site/assets/, snapshots/<sid>/changes/.
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-snapshot-diff.py"), "--site", args.site,
+                    "--snapshot", sid], check=True, stdout=subprocess.DEVNULL)
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],
                    check=True, stdout=subprocess.DEVNULL)
     print(sid)

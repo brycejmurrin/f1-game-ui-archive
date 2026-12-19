@@ -86,6 +86,8 @@ test("reviewCommands feature-detects tools by file", () => {
   assert.ok(rc.present);
   assert.deepEqual(rc.cmd.slice(-2), ["2026-12-18-b6020dde34", "candidates/x"]);
   assert.ok(t.filter((x) => x.file !== "scripts/review-compare.py").every((x) => !x.present));
+  const real = reviewCommands(ROOT, { baseSnapshot: "b", candidateDir: path.join(ROOT, "candidates/x") });
+  for (const f of ["scripts/ui-lint.py", "scripts/build-snapshot-diff.py"]) assert.ok(real.find((x) => x.file === f).present, `${f} on main`);
 });
 
 // publish.py --candidate on a tiny fake capture: snapshot meta.json shape + candidate block,
@@ -105,6 +107,9 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
     fs.mkdirSync(path.join(cap, "images", p, "landscape"), { recursive: true });
     spawnSync("python3", ["-c", `from PIL import Image; Image.new("RGB",(40,20),(${p === "bryce" ? 200 : 10},0,0)).save("${path.join(cap, "images", p, "landscape", "title.png")}")`]);
   }
+  const finding = (el) => ({ rule: "clipped", sev: "error", el, text: "Start", box: [4, 4, 10, 6], detail: "clipped past the edge" });
+  fs.writeFileSync(path.join(cap, "lint.json"), JSON.stringify({ sha, cells: [{ screen: "title", profile: "default", form: "landscape",
+    viewport: "ios-iphone-landscape", vw: 40, vh: 20, findings: [finding("#old"), finding("#new")] }] }));
   fs.writeFileSync(path.join(cap, "ui-flow-map.json"), JSON.stringify({ nodes: [{ id: "title", label: "Title", category: "Main Menus" }], edges: [] }));
   fs.writeFileSync(path.join(cap, "capture.json"), JSON.stringify({ sha, shots: 2, cells: CELLS.slice(0, 2), seconds: 1, layout_audit_exit: 1,
     skipped: [{ screen: "howtoplay", profile: "default", form: "landscape", reason: "timeout" }] }));
@@ -136,6 +141,9 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   // drops every site/assets file no kept snapshot references.
   fs.mkdirSync(path.join(site, "snapshots"), { recursive: true });
   fs.mkdirSync(path.join(site, "assets"), { recursive: true });
+  const baseLint = path.join(site, "snapshots", "2026-12-18-b6020dde34", "lint");
+  fs.mkdirSync(baseLint, { recursive: true });
+  fs.writeFileSync(path.join(baseLint, "lint.json"), JSON.stringify({ cells: [{ screen: "title", profile: "default", form: "landscape", findings: [finding("#old")] }] }));
   fs.writeFileSync(path.join(site, "assets", "0".repeat(64) + ".webp"), "orphan");
   const pubOut = path.join(site, "candidates", "t2");
   const cand2 = path.join(dir, "cand/candidate2.json");
@@ -144,6 +152,12 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
     "--candidate", cand2, "--out", pubOut, "--asset-store", path.join(pubOut, "assets"), "--asset-url", "../assets/"], { encoding: "utf8" });
   assert.equal(p2.status, 0, p2.stderr);
   const before = fs.readdirSync(path.join(pubOut, "assets")).sort();
+  const lintSum = JSON.parse(fs.readFileSync(path.join(pubOut, "lint", "summary.json"), "utf8"));
+  assert.deepEqual([lintSum.previous, lintSum.total, lintSum.new], ["2026-12-18-b6020dde34", 2, 1], "lint 'new' is measured against the baseline snapshot");
+  const thumbs = JSON.parse(fs.readFileSync(path.join(pubOut, "lint", "lint.json"), "utf8")).cells[0].findings.map((f) => f.thumb).filter(Boolean);
+  assert.ok(thumbs.length > 0 && thumbs.every((t) => before.includes(t)), "lint thumbnails in the candidate's own assets/");
+  assert.match(fs.readFileSync(path.join(pubOut, "lint", "index.html"), "utf8"), /"\.\.\/assets\/[0-9a-f]{64}\.webp"/);
+  assert.deepEqual(fs.readdirSync(path.join(site, "assets")), ["0".repeat(64) + ".webp"], "nothing written to the shared site/assets");
   const pack = spawnSync("python3", [path.join(ROOT, "scripts/build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
   assert.equal(pack.status, 0, pack.stderr);
   assert.ok(!fs.existsSync(path.join(site, "assets", "0".repeat(64) + ".webp")), "pack-site did run its GC");

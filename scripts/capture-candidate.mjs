@@ -106,16 +106,13 @@ export function candidateId({ sha, dirty, ref, now = new Date() }) {
   return `${t}-${sha.slice(0, 10)}${dirty ? "-dirty" : ""}${tag}`;
 }
 
-/** Review tools other archive workers build; run the ones present. */
+/** Review tools on main (ui-lint, snapshot diff) plus review-compare once it lands; run the ones present. */
 export function reviewCommands(root, { baseSnapshot, candidateDir }) {
   const rel = path.relative(root, candidateDir) || ".";
   const tools = [
-    { file: "scripts/review-compare.py", cmd: ["python3", "scripts/review-compare.py", baseSnapshot, rel] },
-    { file: "scripts/ui-lint.mjs", cmd: ["node", "scripts/ui-lint.mjs", "--baseline", baseSnapshot, "--candidate", rel] },
     { file: "scripts/ui-lint.py", cmd: ["python3", "scripts/ui-lint.py", "--baseline", baseSnapshot, "--candidate", rel] },
-    { file: "scripts/lint.mjs", cmd: ["node", "scripts/lint.mjs", "--baseline", baseSnapshot, "--candidate", rel] },
-    { file: "scripts/snapshot-diff.py", cmd: ["python3", "scripts/snapshot-diff.py", baseSnapshot, rel] },
-    { file: "scripts/snapshot-diff.mjs", cmd: ["node", "scripts/snapshot-diff.mjs", baseSnapshot, rel] },
+    { file: "scripts/build-snapshot-diff.py", cmd: ["python3", "scripts/build-snapshot-diff.py", "--candidate", rel, "--baseline", baseSnapshot] },
+    { file: "scripts/review-compare.py", cmd: ["python3", "scripts/review-compare.py", baseSnapshot, rel] },
   ];
   return tools.map((t) => ({ ...t, present: fs.existsSync(path.join(root, t.file)) }));
 }
