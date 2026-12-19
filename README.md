@@ -41,7 +41,7 @@ site/                         What GitHub Pages serves
 .github/workflows/check.yml             PR checks (actionlint, node --check, py_compile, JSON validation)
 .github/workflows/test.yml              Unit tests (node --test tests/*.test.mjs)
 .github/workflows/land.yml              Merges `land`-labelled PRs once green
-.github/workflows/land-deploy.yml       Dispatches deploy-pages.yml after a Land run when site/ changed
+.github/workflows/land-deploy.yml       After a Land run: dispatches Check + Test on main's tip if it has no Check run, and deploy-pages.yml when site/ changed
 ```
 
 ## How UI-change detection works
@@ -97,7 +97,7 @@ Output: `capture/images/<default|bryce>/<landscape|desktop|portrait>/<screen>.pn
 
 ## Landing a PR
 
-No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks on new labels, pushes, each finished `Check` run, every 30 minutes, and on manual dispatch. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `deploy-pages.yml` if `main` changed the Pages site since the last successful deploy. Land never checks out or runs PR code.
+No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land` label. `.github/workflows/land.yml` then merges it with a merge commit, using the workflow's own `GITHUB_TOKEN`, once all of these hold: not a draft, branch in this repo (no forks), no conflicts, and every check on the head commit (at least the `check` job from `check.yml`) passed. It merges exactly the commit it checked; a later push waits for its own checks. It re-checks on new labels, pushes, each finished `Check` run, every 30 minutes, and on manual dispatch. The `hold` label vetoes landing for as long as it is on the PR. A merge by `GITHUB_TOKEN` does not trigger push workflows, so after each Land run `land-deploy.yml` dispatches `check.yml` and `test.yml` on `main` when its tip has no Check run yet (so Land merges and snapshot commits are tested on `main` too), and `deploy-pages.yml` if `main` changed the Pages site since the last successful deploy. Land never checks out or runs PR code.
 
 ## Local check
 
@@ -106,4 +106,4 @@ node scripts/detect-ui-changes.mjs          # prints JSON; uses GITHUB_TOKEN/GH_
 python3 scripts/build-archive-index.py
 ```
 
-PRs also run `check.yml` (`actionlint`, `node --check scripts/*.mjs`, `py_compile scripts/*.py`, JSON validation of `config/` and `state/`); Land requires it to pass.
+PRs also run `check.yml` (`actionlint`, `node --check scripts/*.mjs`, `py_compile scripts/*.py`, JSON validation of `config/` and `state/`); Land requires it to pass. Every `uses:` in `.github/workflows/` is pinned to a full commit SHA (Dependabot keeps them current); `tests/workflow.test.mjs` enforces that, a `timeout-minutes` on every job, and no persisted token in any job that can write `contents`.

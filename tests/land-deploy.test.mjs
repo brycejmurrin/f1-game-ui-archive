@@ -27,8 +27,9 @@ function workflowScript(file) {
 
 const TIP = "t".repeat(40), GOOD = "g".repeat(40);
 
-/** runs: newest first, like the API. Returns what the script dispatched. */
-async function runLandDeploy(runs, changedSinceGood) {
+/** runs: deploy-pages runs, newest first, like the API. checkRunsAtTip: Check runs at main's tip.
+ *  Returns the deploy-pages dispatches; CI dispatches go to opts.ci. */
+async function runLandDeploy(runs, changedSinceGood, { checkRunsAtTip = 1, ci = [] } = {}) {
   const dispatched = [];
   const github = { rest: {
     repos: {
@@ -40,10 +41,18 @@ async function runLandDeploy(runs, changedSinceGood) {
     },
     actions: {
       listWorkflowRuns: async (q) => {
+        if (q.workflow_id === "check.yml") {
+          assert.equal(q.head_sha, TIP, "CI must be judged at main's tip");
+          return { data: { total_count: checkRunsAtTip, workflow_runs: [] } };
+        }
+        assert.equal(q.workflow_id, "deploy-pages.yml");
         const hit = runs.filter((r) => (!q.status || r.conclusion === q.status || r.status === q.status));
         return { data: { workflow_runs: hit.slice(0, q.per_page || 30) } };
       },
-      createWorkflowDispatch: async (q) => { dispatched.push(q); },
+      createWorkflowDispatch: async (q) => {
+        assert.equal(q.ref, "main");
+        (q.workflow_id === "deploy-pages.yml" ? dispatched : ci).push(q.workflow_id);
+      },
     },
   } };
   const core = { info() {}, notice() {} };
@@ -67,4 +76,38 @@ test("a cancelled run at an older SHA is not the diff base", async () => {
 
 test("a successful run at the tip means nothing to do", async () => {
   assert.deepEqual(await runLandDeploy([run(TIP, "success")], []), []);
+});
+
+test("a tip without a Check run (Land merge, snapshot commit) gets check.yml + test.yml dispatched (#35)", async () => {
+  const ci = [];
+  await runLandDeploy([run(TIP, "success")], [], { checkRunsAtTip: 0, ci });
+  assert.deepEqual(ci, ["check.yml", "test.yml"]);
+});
+
+test("a tip that already has a Check run (person's push, or an earlier sweep) is not re-dispatched", async () => {
+  const ci = [];
+  await runLandDeploy([run(TIP, "success")], [], { checkRunsAtTip: 1, ci });
+  assert.deepEqual(ci, []);
+});
+
+test("snapshot_order.py changes deploy (#39.1)", async () => {
+  assert.equal((await runLandDeploy([run(GOOD, "success")], ["scripts/snapshot_order.py"])).length, 1);
+});
+
+test("DEPLOY_PATHS covers exactly deploy-pages.yml's push paths, and every local module the site builders import", () => {
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy-pages.yml"), "utf8");
+  const block = wf.split("\n    paths:\n")[1].split(/\n  \w/)[0];
+  const globs = [...block.matchAll(/^\s+- "([^"]+)"$/gm)].map((m) => m[1]);
+  const src = workflowScript(".github/workflows/land-deploy.yml");
+  const res = eval(src.match(/const DEPLOY_PATHS = (\[[\s\S]*?\]);/)[1]);
+  const asRe = (g) => new RegExp("^" + g.replace(/[.]/g, "\\.").replace("/**", "/") + (g.endsWith("/**") ? "" : "$"));
+  assert.deepEqual(res.map(String).sort(), globs.map(asRe).map(String).sort());
+  for (const builder of ["scripts/build-compare-site.py", "scripts/build-archive-index.py"]) {
+    const py = fs.readFileSync(path.join(ROOT, builder), "utf8");
+    for (const [, mod] of py.matchAll(/^\s*(?:from|import) (\w+)/gm)) {
+      if (fs.existsSync(path.join(ROOT, "scripts", `${mod}.py`))) {
+        assert.ok(globs.includes(`scripts/${mod}.py`), `${builder} imports scripts/${mod}.py, which deploy-pages.yml paths miss`);
+      }
+    }
+  }
 });
