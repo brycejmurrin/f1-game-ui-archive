@@ -195,3 +195,9 @@ test("shoot jobs pass the matrix's HUD profile to capture.mjs (HUD split, #77)",
   assert.match(wf, /PROFILES: \$\{\{ matrix\.profiles \|\| '' \}\}/);
   assert.match(wf, /capture\.mjs [^\n]*--plan plan\.json \$\{PROFILES:\+--profiles "\$PROFILES"\}/);
 });
+
+test("shoot jobs pass the matrix's heavy-lane cells to capture.mjs (heavy.mjs)", () => {
+  const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/capture-snapshot.yml"), "utf8");
+  assert.match(wf, /HEAVY: \$\{\{ matrix\.heavy \|\| '' \}\}/);
+  assert.match(wf, /capture\.mjs [^\n]*--plan plan\.json [^\n]*\$\{HEAVY:\+--heavy "\$HEAVY"\}/);
+});

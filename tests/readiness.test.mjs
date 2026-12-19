@@ -496,3 +496,27 @@ test("freeze_scene screens: a visor outline over a black world (scene luma 15-20
   const w = readinessFor(cfg, "watch");
   assert.equal(w.ready_selector, '#dh-panel:not([aria-busy="true"])'); assert.ok(w.max_ms >= 60000);
 });
+
+test("readyFacts fonts: the faces' own status, not the set's (the set lags behind long frames)", () => {
+  const root = { querySelectorAll: () => [] };
+  const set = (status, faces) => Object.assign([...faces], { status });
+  const face = (family, status, weight = "400", style = "normal") => ({ family, status, weight, style });
+  const saved = globalThis.document;
+  try {
+    // run 50518424193 desktop b7: the face is in, the set still says "loading" (no layout since)
+    globalThis.document = { querySelector: () => root, body: root, fonts: set("loading", [face("Titillium Web", "loaded", "600")]) };
+    assert.equal(readyFacts({ root: "#garage" }).fonts, true);
+    globalThis.document.fonts = set("loading", [face("Titillium Web", "loaded", "600"), face("Titillium Web", "loading", "700", "italic"), face("Saira Wordmark", "unloaded")]);
+    const f = readyFacts({ root: "#garage" });
+    assert.equal(f.fonts, false);
+    assert.deepEqual(f.fontsLoading, ["Titillium Web 700 italic"]);
+    const c = conditions({ ...f, busy: [], images: [], inflight: 0, idleMs: 1e9 }, { network: false, min_ms: 0 }, 0);
+    assert.equal(describeNotReady(c, f, null), "fonts: Titillium Web 700 italic loading");
+    globalThis.document.fonts = set("loaded", [face("X", "error")]);
+    assert.equal(readyFacts({ root: "#garage" }).fonts, true, "a failed face is not loading (the set says loaded too)");
+    globalThis.document.fonts = { status: "loading" };   // no iterable FontFaceSet: the set's status
+    assert.deepEqual([readyFacts({ root: "#garage" }).fonts, readyFacts({ root: "#garage" }).fontsLoading], [false, ["document.fonts loading"]]);
+    globalThis.document.fonts = undefined;
+    assert.equal(readyFacts({ root: "#garage" }).fonts, true);
+  } finally { globalThis.document = saved; }
+});

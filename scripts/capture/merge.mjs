@@ -92,7 +92,9 @@ export function mergeSelection(sels) {
  * Screens of the selection that some form's parts did not shoot (batches.mjs must give every
  * planned screen a batch in every form). [] when complete or without a plan.
  */
-/** What the selection wanted but no part shot, as "<form>/<screen>" (HUD: "<form>/hudmock(<profile>)").
+/** What the selection wanted but no part shot, as "<form>/<screen>" (HUD: "<form>/hudmock(<profile>)"; a cell the
+ *  heavy lane left to another part that never shot it: "<form>/<screen>(<profile>)", judged when every part of
+ *  the form records `covered`, capture.mjs).
  *  hudProfiles ({ form: [profile] }, batches.mjs hudProfiles): the HUD is split per profile (#77), so each
  *  of a form's HUD profiles must have run in some part of that form; without it any HUD run in the form counts. */
 export function unshot(parts, hudProfiles = null) {
@@ -100,15 +102,23 @@ export function unshot(parts, hudProfiles = null) {
   if (!sel) return [];
   const byForm = new Map();
   for (const p of parts) {
-    const f = byForm.get(p._form) || { screens: new Set(), hud: false, hudRan: new Set() };
+    const f = byForm.get(p._form) || { screens: new Set(), hud: false, hudRan: new Set(), cells: new Set(), profiles: new Set(), percell: true };
     for (const s of p.screens || []) f.screens.add(s);
+    // heavy lane (heavy.mjs): a part may shoot a screen in only some of its cells; `covered` says which
+    for (const c of p.cells || []) f.profiles.add(c.profile);
+    if (p.covered) { for (const [s, profs] of Object.entries(p.covered)) for (const pr of profs) f.cells.add(`${s}\0${pr}`); }
+    else f.percell = false;
     if (p.hud) { f.hud = true; for (const k of Object.keys(p.hud.exits || {})) f.hudRan.add(k); }
     byForm.set(p._form, f);
   }
   const out = [];
   for (const [form, f] of byForm) {
     for (const s of sel.shot || []) {
-      if (!isHud(s)) { if (!f.screens.has(s)) out.push(`${form}/${s}`); continue; }
+      if (!isHud(s)) {
+        if (!f.screens.has(s)) out.push(`${form}/${s}`);
+        else if (f.percell) for (const pr of f.profiles) if (!f.cells.has(`${s}\0${pr}`)) out.push(`${form}/${s}(${pr})`);
+        continue;
+      }
       if (!hudProfiles) { if (!f.hud) out.push(`${form}/${s}`); continue; }
       for (const prof of hudProfiles[form] || []) if (!f.hudRan.has(prof)) out.push(`${form}/${s}(${prof})`);
     }

@@ -172,6 +172,15 @@
     }
   },
   "jobs": 2,
+  "heavy": {
+    "_doc": "Heavy lane (scripts/capture/heavy.mjs, #77). layout-audit --gallery runs one worker per viewport over the same screen list, so a form's two viewports shot every heavy screen against itself: run 50518424193 (#108) failed garage (fonts behind long SwiftShader frames), cameratuner (60 s stability shot), pauseinputs (15 s click) and photostudiocircuit (180 s studio open) on that pass and shot each alone on the retry, at the cost of a retry pass (desktop b7 +325 s). A heavy screen is planned per cell (batches.mjs: one item per profile, costed at its isolated seconds, state/shot-times.json forms.<form>.iso) and shot alone: after the job's parallel light screens, one layout-audit --jobs=1 run per viewport. Heavy: `screens` (exact id or 'prefix*'), or a readiness spec setting one of `readiness_flags` (the revealed / frozen 3D views). setup_seconds: one more page boot per heavy viewport run in a job (shot-times.mjs BOOT_S 12 s + browser launch).",
+    "enabled": true,
+    "screens": ["garage*", "photostudio*", "selectcar", "careergarage", "pauseinputs"],
+    "readiness_flags": ["reveal_scene", "freeze_scene"],
+    "setup_seconds": 15,
+    "unmeasured_scale": 0.6,
+    "_unmeasured_scale": "a heavy cell with no isolated record yet costs its concurrent seconds x this. Measured (local repro, f1-game 017167e695, desktop garage+cameratuner+photostudiocircuit, both cells): pinned to 1 core, isolated 6.9/11.0/32.1 s vs 15.9/17.2/61.5 s as a concurrent pair (0.43-0.64), same 97-98 s wall either way; 2 cores 0.54-0.86. CI run 50518424193: cameratuner bryce/desktop alone 142 s vs the pair's 176 s (0.8), photostudiocircuit bryce/portrait 79 s alone vs > 180 s. The first capture with the lane records the real values (forms.<form>.iso)."
+  },
   "batch": {
     "_doc": "Shoot-job planning (scripts/capture/batches.mjs, #77). Each form's screens are LPT-balanced on that form's recorded seconds (state/shot-times.json). max_jobs: shoot jobs in all, the 4 race-HUD jobs included (run 50506895747 ran 28 at once). Batches go to the form with the slowest estimated job until it is at most target_seconds, or no form can get faster (its slowest screen fills a job), or max_jobs is spent. overhead_seconds: per job, outside the screens' own seconds (checkout, npm ci, browser, page boot, upload): median job time minus its screens' net seconds over run 50506895747's 24 gallery jobs. screens: batch size when nothing is recorded (equal-count chunks) and the default budget.",
     "screens": 12,

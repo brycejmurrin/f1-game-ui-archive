@@ -16,6 +16,12 @@
 // top-level `s` is its slowest form. Forms are kept apart because they differ a lot: run 50506895747's
 // desktop shot hudlive in 142 s, landscape in 32 s.
 //
+// Heavy lane (heavy.mjs): a heavy cell is shot alone (one viewport, --jobs=1), so its seconds are ISOLATED
+// per-cell seconds, not the slower of two concurrent viewports. capture.mjs marks those runs (run(t0, { iso: true }));
+// they are recorded apart, as forms.<form>.iso { s, h }, which batches.mjs charges per heavy CELL. The
+// concurrent forms.<form>.s / h stay what light screens (and a heavy screen with no isolated record yet) cost:
+// the two are different quantities and never share a history.
+//
 // (Before #77's per-form costs: one value per screen, and a boot-inclusive measurement never replaced a
 // boot-free one, which froze photostudiocircuit at 85 s after its 180 s open floor made it 154-280 s.)
 const LINE_RE = /^(\S+)\s+(\S+)\s+(shot|SKIPPED|resumed)\b/;
@@ -24,7 +30,7 @@ const LINE_RE = /^(\S+)\s+(\S+)\s+(shot|SKIPPED|resumed)\b/;
 export function shotClock() {
   const cells = new Map(); // "screen\0viewport" -> { s, boot }
   return {
-    run(t0 = Date.now()) {
+    run(t0 = Date.now(), { iso = false } = {}) {
       const last = new Map();
       return (line, now = Date.now()) => {
         const m = LINE_RE.exec(String(line).trim());
@@ -35,17 +41,18 @@ export function shotClock() {
         last.set(vp, now);
         const k = `${screen}\0${vp}`;
         const prev = cells.get(k);
-        cells.set(k, prev ? { s: prev.s + s, boot: prev.boot || boot } : { s, boot });
-        return { screen, vp, s, boot };
+        // a retry adds to the cell; the cell stays isolated or not as its first measurement was
+        cells.set(k, prev ? { s: prev.s + s, boot: prev.boot || boot, iso: prev.iso } : { s, boot, iso });
+        return { screen, vp, s, boot, iso };
       };
     },
-    /** { screen: { s, boot } }: the slowest viewport per screen, seconds to 0.1. */
+    /** { screen: { s, boot, iso? } }: the slowest viewport per screen, seconds to 0.1; iso: measured alone (heavy lane). */
     screens() {
       const out = {};
       for (const [k, v] of cells) {
         const screen = k.split("\0")[0];
         const cur = out[screen];
-        if (!cur || v.s > cur.s) out[screen] = { s: Math.round(v.s * 10) / 10, boot: v.boot };
+        if (!cur || v.s > cur.s) out[screen] = { s: Math.round(v.s * 10) / 10, boot: v.boot, ...(v.iso ? { iso: true } : {}) };
       }
       return out;
     },
@@ -85,7 +92,10 @@ export function formParts(parts) {
   for (const p of parts) if (p && p._form && p.screen_seconds) {
     const f = (out[p._form] ||= {});
     for (const [id, v] of Object.entries(p.screen_seconds)) {
-      if (v && Number.isFinite(v.s)) f[id] = f[id] ? { s: Math.max(f[id].s, v.s), boot: f[id].boot && !!v.boot } : { s: v.s, boot: !!v.boot };
+      if (!v || !Number.isFinite(v.s)) continue;
+      // a heavy screen's cells can be split over parts (one profile each): its isolated cost is the slowest cell
+      const iso = v.iso ? { iso: true } : {};
+      f[id] = f[id] ? { s: Math.max(f[id].s, v.s), boot: f[id].boot && !!v.boot, ...(f[id].iso || v.iso ? { iso: true } : {}) } : { s: v.s, boot: !!v.boot, ...iso };
     }
   }
   return out;
@@ -102,8 +112,18 @@ export function updateState(prev, freshByForm) {
     for (const [id, v] of Object.entries(screens || {})) {
       if (!v || !Number.isFinite(v.s)) continue;
       const cur = out[id] && out[id].forms ? out[id] : { forms: {} };
-      const h = [...((cur.forms[form] && cur.forms[form].h) || []), net(v)].slice(-HISTORY);
-      const forms = { ...cur.forms, [form]: { s: Math.round(median(h) * 10) / 10, h } };
+      const was = cur.forms[form] || {};
+      let rec;
+      if (v.iso) {
+        // isolated (heavy lane): its own history; the concurrent s/h are kept as they were
+        const h = [...((was.iso && was.iso.h) || []), net(v)].slice(-HISTORY);
+        rec = { ...was, iso: { s: Math.round(median(h) * 10) / 10, h } };
+        if (!Number.isFinite(rec.s)) { rec.s = rec.iso.s; rec.h = []; }
+      } else {
+        const h = [...(was.h || []), net(v)].slice(-HISTORY);
+        rec = { ...was, s: Math.round(median(h) * 10) / 10, h };
+      }
+      const forms = { ...cur.forms, [form]: Object.fromEntries(Object.entries(rec).sort()) };
       out[id] = { s: Math.max(...Object.values(forms).map((f) => f.s)), forms: Object.fromEntries(Object.entries(forms).sort()) };
     }
   }
@@ -126,6 +146,18 @@ export function formSecondsOf(doc) {
   for (const [id, v] of Object.entries((doc && doc.screens) || {})) {
     for (const [form, f] of Object.entries((v && v.forms) || {})) {
       if (f && Number.isFinite(f.s) && f.s >= 0) (out[form] ||= {})[id] = f.s;
+    }
+  }
+  return out;
+}
+
+/** { form: { id: seconds } }: the isolated per-cell estimates (heavy lane, forms.<form>.iso.s). */
+export function isoFormSecondsOf(doc) {
+  const out = {};
+  for (const [id, v] of Object.entries((doc && doc.screens) || {})) {
+    for (const [form, f] of Object.entries((v && v.forms) || {})) {
+      const s = f && f.iso && f.iso.s;
+      if (Number.isFinite(s) && s >= 0) (out[form] ||= {})[id] = s;
     }
   }
   return out;
