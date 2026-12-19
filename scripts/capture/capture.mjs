@@ -3,6 +3,7 @@
 //
 //   node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/
 //   node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ --screens title,settings
+//   node scripts/capture/capture.mjs --f1-game ../f1-game --out capture/ --plan plan.json
 //   node scripts/capture/capture.mjs --f1-game ../f1-game --contract-only
 //
 // f1-game's own tools/ui/layout-audit.mjs --gallery does the shooting (its screen
@@ -16,6 +17,9 @@
 // Flags: --f1-game DIR (required)  --out DIR  --screens a,b|all  --config FILE
 //   --sha SHA (default: checkout HEAD)  --jobs N  --forms landscape,desktop  --profiles default,bryce
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
+//   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
+//     reused from the previous snapshot's site/assets/ images, or re-shot when they are missing)
+//   --site DIR (default site/)  --state FILE (default state/last-capture.json): where the previous snapshot is
 import { spawnSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -34,6 +38,9 @@ export function parseArgs(argv) {
       case "f1-game": o.f1Game = path.resolve(val()); break;
       case "out": o.out = path.resolve(val()); break;
       case "screens": o.screens = val(); break;
+      case "plan": o.plan = path.resolve(val()); break;
+      case "site": o.site = path.resolve(val()); break;
+      case "state": o.state = path.resolve(val()); break;
       case "config": o.config = path.resolve(val()); break;
       case "sha": o.sha = val(); break;
       case "jobs": o.jobs = Number(val()); break;
@@ -93,6 +100,72 @@ export function normalise(manifest, cells) {
   return { shots, skipped };
 }
 
+// ---- selective re-capture (#5 §5) -------------------------------------------------------
+
+const PT_DAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Los_Angeles", year: "numeric", month: "2-digit", day: "2-digit" });
+/** Only content-addressed images can be carried into a new snapshot (same depth, same store). */
+export const ASSET_SRC_RE = /^\.\.\/\.\.\/\.\.\/assets\/[0-9a-f]{64}\.webp$/;
+
+/** The apex-data JSON embedded in a compare/index.html, or null. */
+export function readCompareData(html) {
+  const m = /<script id="apex-data" type="application\/json">([\s\S]*?)<\/script>/.exec(html);
+  if (!m) return null;
+  try { return JSON.parse(m[1]); } catch { return null; }
+}
+
+/** The snapshot state/last-capture.json points at: { sid, compareDir, data } or null. */
+export function previousSnapshot(site, statePath) {
+  let state;
+  try { state = JSON.parse(fs.readFileSync(statePath, "utf8")); } catch { return null; }
+  const sid = state && state.snapshot_id;
+  if (!sid || !/^[\w.-]+$/.test(sid)) return null;
+  const compareDir = path.join(site, "snapshots", sid, "compare");
+  let html;
+  try { html = fs.readFileSync(path.join(compareDir, "index.html"), "utf8"); } catch { return null; }
+  const data = readCompareData(html);
+  return data ? { sid, compareDir, data } : null;
+}
+
+/** Forms with both a default and a bryce cell: each needs a pair per screen. */
+export function pairForms(cells) {
+  const by = new Map();
+  for (const c of cells) by.set(c.form, (by.get(c.form) || new Set()).add(c.profile));
+  return [...by].filter(([, p]) => p.has("default") && p.has("bryce")).map(([f]) => f);
+}
+
+/**
+ * Which screens to shoot. Full (shoot all of `catalog`) without a plan or when the plan is full.
+ * Otherwise shoot the plan's screens; every other catalog screen is reused when the previous
+ * snapshot has its pair in every form with all images in the asset store, else it is re-shot.
+ * @returns {{mode:"full"|"selective", shoot:string[], reuse:string[], fallback:Record<string,string>}}
+ */
+export function selectScreens({ catalog, plan, prev, forms, exists = fs.existsSync }) {
+  const full = (why) => ({ mode: "full", shoot: [...catalog], reuse: [], fallback: {}, why });
+  if (!plan) return full("no plan");
+  if (plan.full || plan.mode === "all") return full("plan is full");
+  const changed = new Set(plan.screens || []);
+  const entries = new Map();
+  for (const e of (prev && prev.data && prev.data.pairs) || []) entries.set(e.id, e);
+  const shoot = [], reuse = [], fallback = {};
+  for (const s of catalog) {
+    if (changed.has(s)) { shoot.push(s); continue; }
+    let why = prev ? null : "no previous snapshot";
+    for (const f of forms) {
+      if (why) break;
+      const e = entries.get(`${s}__${f}`);
+      if (!e) { why = `previous snapshot ${prev.sid} has no ${f} pair`; break; }
+      const src = e.src || e.img || {};
+      for (const k of ["default", "bryce", "defaultThumb", "bryceThumb"]) {
+        if (!ASSET_SRC_RE.test(String(src[k] ?? ""))) { why = `${f} ${k} image is not in the asset store`; break; }
+        if (!exists(path.resolve(prev.compareDir, src[k]))) { why = `${f} ${k} asset ${path.basename(src[k])} missing`; break; }
+      }
+    }
+    if (why) { shoot.push(s); fallback[s] = why; } else reuse.push(s);
+  }
+  if (!reuse.length) return { ...full("nothing reusable"), fallback };
+  return { mode: "selective", shoot, reuse, fallback };
+}
+
 function git(dir, ...args) {
   const r = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8" });
   return r.status === 0 ? r.stdout.trim() : null;
@@ -131,8 +204,26 @@ async function main() {
   const want = !o.screens || o.screens === "all" ? (cfg.screens === "all" ? catalog : cfg.screens) : o.screens.split(",");
   const unknown = want.filter((s) => !catalog.includes(s));
   if (unknown.length) console.error(`not in this SHA's catalog, skipped: ${unknown.join(", ")}`);
-  const screens = want.filter((s) => catalog.includes(s));
-  if (!screens.length) throw new Error("no screens to capture");
+  const universe = want.filter((s) => catalog.includes(s));
+  if (!universe.length) throw new Error("no screens to capture");
+  const startedAt = new Date();
+  let selection = null, screens = universe;
+  if (o.plan) {
+    if (o.screens) throw new Error("--plan and --screens are exclusive");
+    let planDoc = null;
+    try { planDoc = JSON.parse(fs.readFileSync(o.plan, "utf8")); } catch (e) { console.error(`unreadable plan ${o.plan} (${e.message}): full capture`); }
+    const prev = previousSnapshot(o.site || path.join(ROOT, "site"), o.state || path.join(ROOT, "state/last-capture.json"));
+    const sel = selectScreens({ catalog: universe, plan: planDoc, prev, forms: pairForms(cells) });
+    const fb = Object.entries(sel.fallback);
+    selection = {
+      mode: sel.mode, pt_day: (planDoc && /^\d{4}-\d{2}-\d{2}$/.test(planDoc.pt_day || "")) ? planDoc.pt_day : PT_DAY.format(startedAt),
+      plan_mode: planDoc ? planDoc.mode ?? null : null, reuse_from: sel.reuse.length ? prev.sid : null,
+      shot: sel.shoot, reused: sel.reuse, fallback: sel.fallback,
+    };
+    console.error(`plan: ${sel.mode} (${sel.why || "selective"}); shoot ${sel.shoot.length}, reuse ${sel.reuse.length}` +
+      (selection.reuse_from ? ` from ${selection.reuse_from}` : "") + (fb.length ? `; re-shoot for lack of previous images: ${fb.map(([k]) => k).join(", ")}` : ""));
+    screens = sel.shoot;
+  }
 
   const raw = path.join(o.out, "raw");
   fs.mkdirSync(raw, { recursive: true });
@@ -155,12 +246,13 @@ async function main() {
     cells.splice(0, cells.length, ...cells.filter((c) => !extra.has(c.viewport)));
   }
   const t0 = Date.now();
-  const code = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
-    `--viewports=${cells.map((c) => c.viewport).join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${raw}`], env);
+  // A selective plan can leave nothing to shoot (every screen reused): no gallery run then.
+  const code = screens.length ? await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${screens.join(",")}`,
+    `--viewports=${cells.map((c) => c.viewport).join(",")}`, `--jobs=${o.jobs || cfg.jobs || 2}`, `--out=${raw}`], env) : 0;
   const seconds = Math.round((Date.now() - t0) / 1000);
   const mpath = path.join(raw, "manifest.json");
-  if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
-  const manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
+  if (screens.length && !fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
+  const manifest = screens.length ? JSON.parse(fs.readFileSync(mpath, "utf8")) : { cells: [], screens: [] };
   const { shots, skipped } = normalise(manifest, cells);
   for (const s of shots) {
     const dst = path.join(o.out, "images", s.profile, s.form, `${s.screen}.png`);
@@ -177,13 +269,14 @@ async function main() {
   };
   fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flow, null, 1));
   const summary = {
-    sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, cells,
+    sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: universe, cells,
+    started_at: startedAt.toISOString(), selection,
     shots: shots.length, skipped, unstable: cfg.unstable || {}, layout_audit_exit: code, seconds,
     determinism: o.hook ? hookCfg && { ...hookCfg, f1Game: undefined } : null,
   };
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
-  if (!shots.length) process.exit(5);
+  if (!shots.length && screens.length) process.exit(5);
   // A partial gallery is not a snapshot: fail so the workflow neither publishes it, advances
   // state/last-capture.json nor closes the issue (the next run retries the whole SHA).
   if (code !== 0 || skipped.length) {
