@@ -21,7 +21,7 @@ scripts/detect-ui-changes.mjs Finds the live deployed f1-game SHA and diffs it a
 scripts/build-archive-index.py Rebuilds site/index.html, site/history.json, site/latest/, site/screens/
 scripts/screen_history.py     Per-screen history pages (called by build-archive-index.py)
 scripts/build-compare-site.py Builds a Default vs Bryce compare site from a capture manifest
-scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow)
+scripts/build-flow-map.py     Renders the UI flow map (pure Python + Pillow): outline, cards with thumbnails + tap paths, SVG/PNG, reach list
 scripts/review-digest.py      Writes each snapshot's digest/ (what changed vs the previous snapshot; see below)
 scripts/review-compare.py     Change list + side-by-side sheets for any two snapshots
 scripts/review-crop.py        Full-resolution crop of one screen (for a close look or an issue)
@@ -53,7 +53,7 @@ site/                         What GitHub Pages serves
                               manual snapshots (automated ones point at site/assets/ instead)
     changes/                  What changed vs the previous snapshot: index.html + changes.json
                               (changes/vs-<older-sid>/ for pairs listed in config/snapshot-diff.json)
-    flow-map/                 ui-flow-map.{html,png,svg,json,mmd}; automated snapshots get the same set
+    flow-map/                 ui-flow-map.{html,png,svg,json,mmd} (+ reach.md); automated snapshots get the same set
                               from scripts/build-flow-map.py (pure Python + Pillow, no browser); the
                               landing page shows each flow-map button when its file exists
     lint/                     UI lint: index.html, lint.json (findings + new/still + gone),
@@ -68,6 +68,18 @@ site/                         What GitHub Pages serves
 .github/workflows/land.yml              Merges `land`-labelled PRs once green
 .github/workflows/land-deploy.yml       After a Land run: dispatches Check + Test on main's tip if it has no Check run, and deploy-pages.yml when site/ changed
 ```
+
+## The UI flow map (how screens connect)
+
+`scripts/capture/flow-edges.mjs` derives the edges from f1-game's `tools/ui/menu-screens.mjs` `SCREENS` `open()` recipes at capture time (issue #75):
+
+- Each recipe is read as steps. **UI steps** are taps (`#id`, a selector, `#select=value`, `text:…`); **hook steps** are test entry points a player never takes (`enterMonza`, `apex.*`, `SurveyHud.*`, `LoadingScreen.*`, `SettingsNav.showDirect`, `prepareCareerOffers`/`clickCareerOffersGo`, `show:#id` for `hidden = false`). Route helpers declared in the catalog (`openVisualTuner`, `openGarageTab`, `openPhotoStudio`, `openFieldFold`) are expanded from their own bodies.
+- A screen's parent is the screen whose route is its longest prefix; a hook-only prefix never picks a parent unless a UI step follows. Every edge has `path` (the steps past the parent), `trigger` (the last UI step: what the player taps), `entry` (`ui`, `hook` or `synthetic`) and `triggerText`/`pathText` (button text from f1-game's `index.html`).
+- `config/flow-overrides.json` gives hook-reached screens their real parent (pause ← HUD `#pausebtn`, spotify ← Music & sound `#as-sp-open`, …), adds `shortcut` and `back` edges, folds the HUD steering modes and the `hudmock-*` set into `variant`s of `hud`, and fixes labels. It is checked against the SHA's catalog on every capture: a screen id the catalog no longer has fails the contract (exit 3). The capture warns when screens remain reachable only through hooks (`tool_contract.flow_edges.max_hook_only`) or share an identical route.
+- Title doors (`#mb-*`) that open no catalog screen are listed as `ghosts` ("not captured").
+- Areas come from `config/flow-areas.json` (aligned with f1-game's title `DESTINATION_GROUPS`).
+
+`ui-flow-map.json` keeps its `nodes`/`edges` shape and adds per-node `reach` (`depth`, `taps`, `hookOnly`, `breadcrumb`), `thumb` and `compare` (from the snapshot's compare thumbnails), and the top-level `ghosts`. `ui-flow-map.reach.md` lists how to reach every screen. Re-derive a published snapshot's map offline (f1-game checked out at that SHA): `node scripts/capture/rebuild-flow-map.mjs --f1-game ../f1-game --snapshot site/snapshots/<id> --out /tmp/fm`.
 
 ## How UI-change detection works
 
