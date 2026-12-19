@@ -15,10 +15,9 @@
 //   3. owner seed (hud.mjs only): tools/shot/hud-mock.mjs has no profile flag, so for the
 //      archive's `bryce` HUD run every context is seeded with his live settings export
 //      (f1-game tools/lib/bryce-phone.mjs, the same store layout-audit's bryce-* cells boot on).
-//   4. the shot shows the real screen (#74, cfg.shotState): right before layout-audit measures a
-//      screen (its collectDomInfo), the portrait race gate is passed through the player's own
-//      RACE IN PORTRAIT door, an in-race screen gets one real rendered frame of the track behind
-//      it (the gallery boots with #game hidden and render() off), and loading indicators
+//   4. the shot shows the real screen (#74, cfg.shotState): the portrait race gate is passed
+//      through the player's own RACE IN PORTRAIT door as soon as the race puts it up, and right
+//      before layout-audit measures a screen (its collectDomInfo) loading indicators
 //      (.dh-loading, aria-busy, a "loading…" select) are waited out. What was done, or a screen
 //      still loading at the deadline, is recorded per cell in <gallery>/state/<cell>.json; every
 //      change is undone at the next screen start, so a screen shot alone matches a full run;
@@ -134,28 +133,6 @@ export async function passRotateGate() {
   return { gate: true, passed: !up(), via: "#rotate-race" };
 }
 
-/** In-page: an in-race screen is shot over one real frame of the track. The gallery boots with
- *  #game hidden and render() off (layout-audit bootPage: __apex.headless(true)), which put the
- *  race HUD and the studio tuners over black, or over the title's garage scene on desktop. Same
- *  steps as f1-game's own HUD survey (tools/shot/hud-survey.mjs): render on, two frames, wait for
- *  the soft-GL present, render off again, so later waits do not keep painting. null off-race. */
-export async function renderRaceScene({ timeoutMs = 15000 } = {}) {
-  const a = globalThis.__apex;
-  let info = null;
-  try { info = a?.info?.(); } catch { /* old tree */ }
-  if (!a || !info?.track || !document.body.classList.contains("in-race")) return null;
-  const g = document.getElementById("game");
-  const undo = (globalThis.__archiveShotUndo ||= {});
-  if (!("scene" in undo)) undo.scene = { hidden: !!g && g.style.visibility === "hidden", headless: !!a.headless?.() };
-  if (g) g.style.visibility = "";
-  a.headless?.(false);
-  for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  let presented = null;
-  try { presented = await a.awaitPresent?.(timeoutMs); } catch (e) { presented = `error: ${String(e?.message || e).slice(0, 80)}`; }
-  if (undo.scene.headless) a.headless?.(true);
-  return { track: info.track, state: info.state ?? null, presented: presented ?? null };
-}
-
 /** In-page: loading indicators still showing in the screen root (Data Hub's .dh-loading spinner,
  *  aria-busy, a select whose chosen option reads "loading…"). Empty = data ready. */
 export function busyIndicators(rootSel) {
@@ -188,7 +165,7 @@ export async function waitNotBusy({ root, ms = 20000, poll = 200 }) {
   return { left, waitedMs: Math.round(performance.now() - t0) };
 }
 
-/** In-page, at the next screen start: put back what passRotateGate / renderRaceScene changed. */
+/** In-page, at the next screen start: put back what passRotateGate changed. */
 export function undoShotState() {
   const u = globalThis.__archiveShotUndo;
   if (!u) return false;
@@ -200,11 +177,6 @@ export function undoShotState() {
       else localStorage.setItem("apex26.portraitOk", u.portrait.ls);
     } catch { /* private */ }
   }
-  if (u.scene) {
-    const g = document.getElementById("game");
-    if (g && u.scene.hidden) g.style.visibility = "hidden";
-    if (u.scene.headless) globalThis.__apex?.headless?.(true);
-  }
   return true;
 }
 
@@ -214,9 +186,6 @@ export async function prepareShot(evaluate, root, o = {}) {
   const msg = (e) => String(e?.message || e).split("\n")[0].slice(0, 160);
   if (o.rotateGate !== false) {
     try { const g = await evaluate(passRotateGate); if (g) st.rotate_gate = g; } catch (e) { st.error = `rotate gate: ${msg(e)}`; }
-  }
-  if (o.raceScene !== false) {
-    try { const s = await evaluate(renderRaceScene, { timeoutMs: o.presentTimeoutMs ?? 15000 }); if (s) st.race_scene = s; } catch (e) { st.error = `${st.error ? st.error + "; " : ""}race scene: ${msg(e)}`; }
   }
   if (o.busyWaitMs !== 0) {
     try {
@@ -230,7 +199,7 @@ export async function prepareShot(evaluate, root, o = {}) {
 }
 
 /** The hook's own in-page functions (no gate check after them). */
-const OWN_FNS = new Set(["passRotateGate", "renderRaceScene", "waitNotBusy", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo"]);
+const OWN_FNS = new Set(["passRotateGate", "waitNotBusy", "undoShotState", "settleForShot", "settleAfterReset", "collectDomInfo"]);
 
 /** Functions after which the next screen starts (ui-reset, or menu-capture's live-race reuse). */
 export const SCREEN_RESET_FNS = new Set(["resetOverlays", "closeRaceLayers"]);

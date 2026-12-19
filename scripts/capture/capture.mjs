@@ -133,13 +133,12 @@ export function hookConfig(det = {}, { f1Game, commitTime } = {}) {
 /** Shot-state options handed to hook.mjs (config "shot_state", #74); null when disabled. */
 export function shotStateConfig(ss) {
   if (!ss || ss.enabled === false) return null;
-  return { rotateGate: ss.rotate_gate !== false, raceScene: ss.race_scene !== false,
-    busyWaitMs: typeof ss.busy_wait_ms === "number" ? ss.busy_wait_ms : 20000,
-    presentTimeoutMs: typeof ss.present_timeout_ms === "number" ? ss.present_timeout_ms : 15000 };
+  return { rotateGate: ss.rotate_gate !== false,
+    busyWaitMs: typeof ss.busy_wait_ms === "number" ? ss.busy_wait_ms : 20000 };
 }
 
 /** hook.mjs writes <gallery>/state/<cell>.json next to <gallery>/shots/<cell>.png: what it did to
- *  show the real screen (rotate gate passed, race scene rendered) or what was still loading. */
+ *  show the real screen (rotate gate passed) or what was still loading. */
 export function shotStatePath(shotAbs) {
   return path.join(path.dirname(path.dirname(shotAbs)), "state", path.basename(shotAbs).replace(/\.png$/, ".json"));
 }

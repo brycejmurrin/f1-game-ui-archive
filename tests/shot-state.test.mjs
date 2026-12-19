@@ -1,11 +1,11 @@
-// Shot state (#74): the archive shoots the real screen, not the portrait rotate gate, a hidden
-// race scene or a loading spinner (scripts/capture/hook.mjs header 4).
+// Shot state (#74): the archive shoots the real screen, not the portrait rotate gate or a
+// loading spinner (scripts/capture/hook.mjs header 4).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { passRotateGate, renderRaceScene, busyIndicators, waitNotBusy, undoShotState, prepareShot, patchPage } from "../scripts/capture/hook.mjs";
+import { passRotateGate, busyIndicators, waitNotBusy, undoShotState, prepareShot, patchPage } from "../scripts/capture/hook.mjs";
 import { shotStateConfig, shotStatePath, collectShotState } from "../scripts/capture/capture.mjs";
 import { lintCell, RULES } from "../scripts/capture/lint.mjs";
 
@@ -73,32 +73,6 @@ test("passRotateGate: a gate it cannot pass is reported, not hidden", () => with
   assert.match(r.why, /RACE IN PORTRAIT/);
 }));
 
-test("renderRaceScene: off-race screens are left alone", () => withDom({
-  document: { getElementById: () => el("game"), body: body() },
-  __apex: { info: () => ({ track: null, state: "menu" }), headless: () => true },
-}, async () => {
-  assert.equal(await renderRaceScene(), null);
-}));
-
-test("renderRaceScene: shows #game, renders and presents one frame, then render off again; undo re-hides", () => {
-  const calls = [];
-  let headless = true;
-  const game = el("game"); game.style.visibility = "hidden";
-  const apex = {
-    info: () => ({ track: "monza", state: "race" }),
-    headless: (on) => { if (on !== undefined) { calls.push(`headless(${on})`); headless = on; } return headless; },
-    awaitPresent: async (ms) => { calls.push(`awaitPresent(${ms})`); return 3; },
-  };
-  return withDom({ document: { getElementById: (id) => (id === "game" ? game : null), body: body(["in-race"]) }, __apex: apex }, async () => {
-    const r = await renderRaceScene({ timeoutMs: 1234 });
-    assert.deepEqual(r, { track: "monza", state: "race", presented: 3 });
-    assert.deepEqual(calls, ["headless(false)", "awaitPresent(1234)", "headless(true)"]);
-    assert.equal(game.style.visibility, "", "the race canvas is visible for the shot");
-    undoShotState();
-    assert.equal(game.style.visibility, "hidden", "and hidden again for the next screen");
-  });
-});
-
 test("busyIndicators / waitNotBusy: Data Hub spinner and a 'loading…' select hold the shot until they clear", () => {
   const spinner = el("", { cls: "dh-loading" });
   const sel = el("dh-gp"); sel.tagName = "SELECT"; sel.selectedOptions = [{ textContent: "loading…" }];
@@ -137,14 +111,14 @@ function fakePage(results = {}, seen = []) {
   };
 }
 
-test("prepareShot: records the gate, the scene and a slow load; disabled steps do not run", async () => {
+test("prepareShot: records the gate and a slow load; disabled steps do not run", async () => {
   const seen = [];
-  const ev = fakePage({ passRotateGate: { gate: true, passed: true, via: "#rotate-race" }, renderRaceScene: { track: "monza", presented: 2 },
+  const ev = fakePage({ passRotateGate: { gate: true, passed: true, via: "#rotate-race" },
     waitNotBusy: { left: ["div.dh-loading"], waitedMs: 20000 } }, seen).evaluate;
   const st = await prepareShot(ev, "#datahub", {});
-  assert.deepEqual(st, { rotate_gate: { gate: true, passed: true, via: "#rotate-race" }, race_scene: { track: "monza", presented: 2 }, busy_wait_ms: 20000, loading: ["div.dh-loading"] });
+  assert.deepEqual(st, { rotate_gate: { gate: true, passed: true, via: "#rotate-race" }, busy_wait_ms: 20000, loading: ["div.dh-loading"] });
   seen.length = 0;
-  assert.deepEqual(await prepareShot(ev, "#x", { rotateGate: false, raceScene: false, busyWaitMs: 0 }), {});
+  assert.deepEqual(await prepareShot(ev, "#x", { rotateGate: false, busyWaitMs: 0 }), {});
   assert.deepEqual(seen, []);
 });
 
@@ -152,10 +126,9 @@ test("patchPage: gate passed right after the race starts (inside open()), state 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shotstate-"));
   const seen = [];
   let gateUp = false;
-  const page = patchPage({ shotState: { rotateGate: true, raceScene: true, busyWaitMs: 1000 } }, fakePage({
+  const page = patchPage({ shotState: { rotateGate: true, busyWaitMs: 1000 } }, fakePage({
     startRace: () => { gateUp = true; },
     passRotateGate: () => (gateUp ? (gateUp = false, { gate: true, passed: true, via: "#rotate-race" }) : null),
-    renderRaceScene: { track: "monza", state: "race", presented: 1 },
     waitNotBusy: { left: [], waitedMs: 0 },
   }, seen));
   await page.evaluate(function resetOverlays() {});
@@ -166,9 +139,8 @@ test("patchPage: gate passed right after the race starts (inside open()), state 
   const shot = path.join(dir, "shots", "lightingtuner__ios-iphone-portrait.png");
   await page.screenshot({ path: shot });
   const st = JSON.parse(fs.readFileSync(shotStatePath(shot), "utf8"));
-  assert.deepEqual(st, { rotate_gate: { gate: true, passed: true, via: "#rotate-race" }, race_scene: { track: "monza", state: "race", presented: 1 } });
-  const i = seen.indexOf("collectDomInfo");
-  assert.ok(seen.indexOf("renderRaceScene") < i && seen.indexOf("waitNotBusy") < i, "scene and busy wait run before layout-audit measures");
+  assert.deepEqual(st, { rotate_gate: { gate: true, passed: true, via: "#rotate-race" } });
+  assert.ok(seen.indexOf("waitNotBusy") < seen.indexOf("collectDomInfo"), "the busy wait runs before layout-audit measures");
   seen.length = 0;
   await page.evaluate(function closeRaceLayers() {});
   assert.equal(seen[0], "undoShotState", "a reused live race is a new screen too");
@@ -188,8 +160,8 @@ test("patchPage: without shotState nothing extra runs (hud-mock, --no-hook basel
 
 // ---- capture.mjs / lint.mjs ------------------------------------------------------------
 test("shotStateConfig: defaults on, each step switchable, whole thing off", () => {
-  assert.deepEqual(shotStateConfig({}), { rotateGate: true, raceScene: true, busyWaitMs: 20000, presentTimeoutMs: 15000 });
-  assert.deepEqual(shotStateConfig({ rotate_gate: false, busy_wait_ms: 0 }), { rotateGate: false, raceScene: true, busyWaitMs: 0, presentTimeoutMs: 15000 });
+  assert.deepEqual(shotStateConfig({}), { rotateGate: true, busyWaitMs: 20000 });
+  assert.deepEqual(shotStateConfig({ rotate_gate: false, busy_wait_ms: 0 }), { rotateGate: false, busyWaitMs: 0 });
   assert.equal(shotStateConfig({ enabled: false }), null);
   assert.equal(shotStateConfig(undefined), null);
 });
@@ -219,5 +191,5 @@ test("lint: a cell shot while loading, or on the rotate gate, is flagged", () =>
     ["capturedLoading", "warn", "div.dh-loading"], ["capturedLoading", "warn", '#dh-gp "loading…"'], ["rotateGate", "warn", "#rotate-device"]]);
   assert.match(findings[0].detail, /20000 ms/);
   assert.ok(RULES.capturedLoading && RULES.rotateGate);
-  assert.deepEqual(lintCell({ state: { rotate_gate: { passed: true }, race_scene: {} } }).findings, [], "a passed gate is not a finding");
+  assert.deepEqual(lintCell({ state: { rotate_gate: { passed: true } } }).findings, [], "a passed gate is not a finding");
 });
