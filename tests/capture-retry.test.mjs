@@ -1,5 +1,5 @@
-// capture.mjs --retry-skipped (#57): a flaky cell is re-shot once in a fresh layout-audit
-// process instead of sinking the whole capture (and the Capture self-test).
+// capture.mjs --retry-skipped (#57; one retry path with #53's per-viewport retryPlan/mergeRetry):
+// a flaky cell is re-shot alone in a fresh layout-audit process instead of sinking the capture.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -7,11 +7,11 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { foldRetry, parseArgs } from "../scripts/capture/capture.mjs";
+import { mergeRetry, parseArgs } from "../scripts/capture/capture.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-test("foldRetry: skipped pairs shot on the re-shoot are recovered; others stay skipped with the new reason", () => {
+test("mergeRetry: skipped pairs shot on the re-shoot are recovered; a shot of a pair that was not skipped is ignored", () => {
   const skipped = [
     { screen: "garage", profile: "bryce", form: "landscape", reason: "page.click: Timeout" },
     { screen: "hudmanual", profile: "default", form: "landscape", reason: "Race start settings changed" },
@@ -23,14 +23,16 @@ test("foldRetry: skipped pairs shot on the re-shoot are recovered; others stay s
     ],
     skipped: [{ screen: "hudmanual", profile: "default", form: "landscape", reason: "again" }],
   };
-  const f = foldRetry(skipped, again);
-  assert.deepEqual(f.recovered, [again.shots[0]]);
-  assert.deepEqual(f.skipped, [again.skipped[0]]);
+  const f = mergeRetry({ shots: [], skipped }, again);
+  assert.deepEqual(f.shots, [again.shots[0]]);
+  assert.deepEqual(f.skipped, [{ ...skipped[1], reason: "again", first_reason: "Race start settings changed" }]);
 });
 
-test("--retry-skipped defaults to 1 and takes a number", () => {
+test("--retry-skipped defaults to 1 and takes a number; --no-retry is 0", () => {
   assert.equal(parseArgs([]).retrySkipped, 1);
   assert.equal(parseArgs(["--retry-skipped", "0"]).retrySkipped, 0);
+  assert.equal(parseArgs(["--retry-skipped", "2"]).retrySkipped, 2);
+  assert.equal(parseArgs(["--no-retry"]).retrySkipped, 0);
 });
 
 // layout-audit stand-in: the first run skips `garage` (exit 1), later runs shoot everything asked.
@@ -75,7 +77,7 @@ test("a cell skipped once is re-shot in a fresh layout-audit run and the capture
   assert.deepEqual(cap.skipped, []);
   assert.equal(cap.layout_audit_exit, 0);
   assert.equal(cap.shots, 2);
-  assert.deepEqual(cap.retried, [{ pass: 1, cells: 1, recovered: 1, exit: 0 }]);
+  assert.deepEqual(cap.retried, [{ pass: 1, screen: "garage", profile: "default", form: "landscape", first: "page.click: Timeout 12000ms exceeded.", outcome: "shot" }]);
   assert.equal(fs.readFileSync(path.join(dir, "runs"), "utf8"), "2", "one re-run only");
   assert.equal(fs.readFileSync(path.join(dir, "out/images/default/landscape/garage.png"), "utf8"), "garage2");
   assert.equal(fs.readFileSync(path.join(dir, "out/images/default/landscape/title.png"), "utf8"), "title1", "a good image is never replaced");
@@ -88,9 +90,9 @@ test("--retry-skipped 0 keeps the old fail-closed behaviour", () => {
   assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8")).skipped.length, 1);
 });
 
-// Two cells: the first pass skips garage@vp1 and title@vp2; the re-run (both screens x both
-// viewports) flakes on garage@vp2, which was fine on the first pass. The folded outcome is complete.
-test("a flake on a pair only the re-run's cross-product added does not fail a fully recovered capture", () => {
+// Two cells: the first pass skips garage@vp1 and title@vp2. The retry shoots each viewport alone with
+// only its own skipped screens, so garage@vp2 (fine on the first pass) is never re-shot.
+test("the retry re-shoots only the skipped pairs, per viewport, and never replaces a good image", () => {
   const { dir, cfg } = flakyF1Game();
   fs.writeFileSync(path.join(dir, "tools/ui/layout-audit.mjs"), `
 import fs from "node:fs"; import path from "node:path";
@@ -121,6 +123,21 @@ process.exit(cells.some((c) => c.skipped) ? 1 : 0);
   assert.deepEqual(cap.skipped, []);
   assert.equal(cap.layout_audit_exit, 0);
   assert.equal(cap.shots, 4);
-  assert.deepEqual(cap.retried, [{ pass: 1, cells: 2, recovered: 2, exit: 1 }]);
+  assert.deepEqual(cap.retried.map((r) => [r.screen, r.profile, r.outcome]).sort(), [["garage", "default", "shot"], ["title", "bryce", "shot"]]);
   assert.equal(fs.readFileSync(path.join(dir, "out/images/bryce/landscape/garage.png"), "utf8"), "garagevp21", "the first pass's good image stays");
+  assert.equal(fs.readFileSync(path.join(dir, "runs"), "utf8"), "3", "first pass + one run per viewport with skips");
+});
+
+test("--retry-skipped 2: a cell skipped twice is shot on the second pass; records carry the pass", () => {
+  const { dir, cfg } = flakyF1Game();
+  const src = fs.readFileSync(path.join(dir, "tools/ui/layout-audit.mjs"), "utf8").replace('s === "garage" && run === 1', 's === "garage" && run <= 2');
+  fs.writeFileSync(path.join(dir, "tools/ui/layout-audit.mjs"), src);
+  const r = capture(dir, cfg, "--retry-skipped", "2");
+  assert.equal(r.status, 0, r.stderr);
+  const cap = JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8"));
+  assert.deepEqual(cap.retried.map((x) => [x.pass, x.outcome]), [[1, "skipped: page.click: Timeout 12000ms exceeded."], [2, "shot"]]);
+  assert.equal(cap.layout_audit_exit, 0);
+  const once = flakyF1Game();
+  fs.writeFileSync(path.join(once.dir, "tools/ui/layout-audit.mjs"), fs.readFileSync(path.join(once.dir, "tools/ui/layout-audit.mjs"), "utf8").replace('s === "garage" && run === 1', 's === "garage" && run <= 2'));
+  assert.equal(capture(once.dir, once.cfg).status, 6, "default is one retry pass: still skipped fails as partial");
 });
