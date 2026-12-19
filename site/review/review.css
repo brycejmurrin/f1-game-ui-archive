@@ -1,0 +1,47 @@
+:root{color-scheme:dark;--bg:#000;--bar:rgba(16,16,20,.86);--text:#f2f2f4;--muted:#a0a0aa;--line:#2a2a31;--accent:#e10600;--ok:#2fbf71;--flag:#ffb020}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);overflow:hidden;overscroll-behavior:none;
+ font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;-webkit-text-size-adjust:100%}
+body{display:flex;flex-direction:column;height:100dvh}
+button,a.btn{font:inherit;color:var(--text);background:#24242b;border:1px solid var(--line);border-radius:10px;min-height:40px;min-width:40px;
+ padding:0 12px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:#fff}
+.top,.bottom{flex:none;background:var(--bar);z-index:2;padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+.top{padding-top:max(4px,env(safe-area-inset-top))}
+.bottom{padding-bottom:max(6px,env(safe-area-inset-bottom))}
+.prog{height:3px;background:#2a2a31;border-radius:2px;overflow:hidden;margin:2px 0 4px}
+.prog i{display:block;height:100%;width:0;background:var(--accent);transition:width .15s}
+.row{display:flex;align-items:center;gap:6px;min-height:40px}
+.title{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.title b{font-size:15px}
+.title small{color:var(--muted);margin-left:6px}
+.count{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.badge{font-size:12px;padding:2px 7px;border-radius:8px;border:1px solid var(--line);white-space:nowrap}
+.badge.seen{color:var(--ok);border-color:var(--ok)}
+.badge.flagged{color:var(--flag);border-color:var(--flag)}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px 0}
+.chips::-webkit-scrollbar{display:none}
+.chips button{min-height:34px;border-radius:17px;font-size:13px}
+.chips .sep{flex:none;width:1px;background:var(--line);margin:4px 2px}
+.stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;will-change:transform;pointer-events:none}
+.tag{position:absolute;left:8px;top:8px;z-index:1;background:rgba(0,0,0,.62);border-radius:8px;padding:4px 9px;font-weight:600;pointer-events:none;font-size:13px}
+.tag.before{background:rgba(70,40,0,.8);color:#ffd27a}
+.hint{position:absolute;right:8px;bottom:8px;z-index:1;color:var(--muted);background:rgba(0,0,0,.5);border-radius:8px;padding:3px 8px;font-size:12px;pointer-events:none}
+.msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--muted)}
+.msg a{color:var(--text)}
+.flagbtn{border-color:var(--flag);color:var(--flag)}
+.bottom{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px}
+.bottom .chips{flex:1 1 100%;min-width:0}
+.bottom .actions{display:flex;gap:6px;flex:1 1 100%;padding-bottom:2px}
+.bottom .actions .grow{flex:1}
+/* Landscape phone (iPhone 15: 852x393): slim bars, chips and actions share one bottom row. */
+@media (max-height:500px) and (orientation:landscape){
+ .row{min-height:32px}
+ button,a.btn{min-height:34px}
+ .top .prog{margin:2px 0 1px}
+ .chips{padding:3px 0}
+ .bottom .chips{flex:1 1 0}
+ .bottom .actions{flex:none;padding:0}
+ .bottom .actions .grow{display:none}
+}
