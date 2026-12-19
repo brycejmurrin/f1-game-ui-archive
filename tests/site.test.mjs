@@ -230,6 +230,27 @@ print(json.dumps({"vps": m.VPS, "desc": list(m.VP_DESC),
   assert.doesNotMatch(r.none, /by viewport/);
 });
 
+test("a same-day re-capture of the same SHA (force_capture) publishes as -r2 instead of failing (#49)",
+  { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
+  const c = fakeCapture();
+  const first = publish(c);
+  assert.equal(first.status, 0, first.stderr);
+  const sid = first.stdout.trim();
+  const again = publish(c);
+  assert.equal(again.status, 0, `second publish of the same SHA must not fail:\n${again.stderr}`);
+  assert.equal(again.stdout.trim(), `${sid}-r2`);
+  assert.equal(JSON.parse(fs.readFileSync(c.state, "utf8")).snapshot_id, `${sid}-r2`);
+  assert.ok(fs.existsSync(path.join(c.site, "snapshots", sid, "meta.json")), "the first snapshot is kept");
+});
+
+test("no script imports from a machine-local path (#49: dead capture-live-ui.mjs imported /home/box)", () => {
+  const files = [];
+  const walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(mjs|js|py)$/.test(e.name)) files.push(p); } };
+  walk(SCRIPTS);
+  const bad = files.filter((f) => /(\bfrom\s+|\bimport\s*\(\s*|\brequire\s*\(\s*|pathToFileURL\(\s*)["'`]\/(home|workspace|Users)\//.test(fs.readFileSync(f, "utf8")));
+  assert.deepEqual(bad, []);
+});
+
 // ---- selective re-capture (#5 §5): publish fills unchanged screens from the previous snapshot ----
 /** A capture dir for f1-game commit `msg` shooting `shoot` (landscape), with capture.mjs's selection. */
 function selCapture(c, msg, shoot, selection) {
