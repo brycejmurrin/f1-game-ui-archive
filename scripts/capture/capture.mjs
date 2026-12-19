@@ -36,7 +36,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId } from "./hud.mjs";
-import { loadCatalog, deriveEdges, restrictEdges, checkEdges } from "./flow-edges.mjs";
+import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edges.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -137,15 +137,12 @@ export function parseScreenList(listText) {
   return line.slice("screens:".length).split(",").map((s) => s.trim()).filter(Boolean);
 }
 
-/** Compare-site area for a screen id (labels come from f1-game's catalog; areas are archive-side). */
+/** Compare-site / flow-map area for a screen id: config/flow-areas.json rules, first match wins
+ *  (aligned with f1-game's title DESTINATION_GROUPS; build-flow-map.py reads the same file). */
+export const AREAS = JSON.parse(fs.readFileSync(path.join(ROOT, "config/flow-areas.json"), "utf8"));
 export function areaFor(id) {
-  if (/^(title|select|season-setup|loading)$/.test(id)) return "Main Menus";
-  if (/^career/.test(id)) return "Career";
-  if (/^(settings|advanced|audioset|customize|spotify)/.test(id)) return "Settings";
-  if (/^(garage|photo|livery|lightingtuner|cameratuner|flybyeditor)/.test(id)) return "Garage & Studio";
-  if (/^(data|howtoplay|learn|trackdesigner|bench)/.test(id)) return "Data, Learn & Extras";
-  if (/^(hud|pause|results|quali|standings|trackdetail)/.test(id)) return "In-Race / Post-Race";
-  return "Mode Flows";
+  for (const [re, area] of AREAS.rules) if (new RegExp(re).test(id)) return area;
+  return AREAS.default;
 }
 
 /** Map layout-audit gallery manifest cells to archive slots. With `screens`, every
@@ -202,6 +199,11 @@ export function mergeRetry(first, retry) {
     }
   }
   return { shots, skipped, retried: record };
+}
+
+/** The raw lint file hook.mjs writes for a gallery shot <dir>/shots/<cell>.png: <dir>/lint/<cell>.json. */
+export function lintSidecar(png) {
+  return path.join(path.dirname(path.dirname(png)), "lint", path.basename(png).replace(/\.png$/, ".json"));
 }
 
 /** GitHub runner image (ImageOS/ImageVersion), so a pixel diff across runs can be traced to it. */
@@ -330,17 +332,22 @@ async function main() {
   const hudRuns = cfg.hud ? planHud(cfg.hud, { profiles: o.profiles, forms: o.forms }) : [];
   if (cfg.hud) bad.push(...checkHudContract(o.f1Game, cfg.hud, hudRuns, checkContract));
   // Flow-map edges come from the catalog's own open() routes (scripts/capture/flow-edges.mjs).
-  let flowEdges;
+  // config/flow-overrides.json fixes hook-reached parents and adds shortcut/back/variant edges;
+  // it is checked against this SHA's catalog here, so a stale override fails the capture.
+  let graph;
   try {
     const catalog = await loadCatalog(o.f1Game, fs);
-    flowEdges = deriveEdges(catalog);
-    bad.push(...checkEdges(flowEdges, catalog.length, cfg.tool_contract?.flow_edges));
+    const rule = cfg.tool_contract?.flow_edges || {};
+    const overrides = rule.overrides ? loadOverrides(path.resolve(ROOT, rule.overrides), fs) : null;
+    graph = flowGraph({ catalog, f1Game: o.f1Game, fs, overrides, extraIds: cfg.hud ? hudScreenIds(cfg.hud) : [], rule });
+    bad.push(...graph.errors);
+    for (const w of graph.warnings) console.error(`warning: ${w}`);
   } catch (e) { bad.push(`flow-map edges: ${e.message}`); }
   if (bad.length) {
     console.error(`f1-game tool contract changed:\n  - ${bad.join("\n  - ")}`);
     process.exit(3);
   }
-  console.error(`tool contract ok (${flowEdges.length} flow-map edges)`);
+  console.error(`tool contract ok (${graph.edges.length} flow-map edges, ${graph.ghosts.length} uncaptured title doors)`);
   if (o.contractOnly) return;
   if (!o.out) throw new Error("--out is required");
 
@@ -475,15 +482,27 @@ async function main() {
       errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
     hudRetried.push({ pass: n, profiles: [...redo], exits: r.exits });
   }
-  if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
+  // Lint facts sit next to each gallery shot: <raw dir>/lint/<cell>.json (first pass: src relative to raw/;
+  // retries: absolute under raw-retry*/). hud-mock has no lint hook yet: its cells are listed as not linted.
+  for (const s of shots) s.lint = hookCfg.lint ? lintSidecar(path.resolve(raw, s.src)) : null;
+  if (hud) {
+    for (const s of hud.shots) Object.assign(s, { lint: null, lintOff: "hud-mock runs without the lint hook" });
+    shots.push(...hud.shots); skipped.push(...hud.skipped);
+  }
+  const vpOf = new Map(cells.map((c) => [`${c.profile}\0${c.form}`, c.viewport]));
+  for (const s of shots) s.viewport ??= vpOf.get(`${s.profile}\0${s.form}`) ?? null;
   const names = new Map((manifest.screens || []).map((s) => [s.id, s.name]));
   const flow = {
     build: manifest.build ?? null,
     backend: "three WebGL2 (headless Chromium, software GL)",
     settingsSource: "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
-    nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || []),
+    nodes: screens.map((id) => ({ id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || [])
+      .map((n) => ({ ...n, ...(graph.nodes[n.id] || {}) })),
     // Every catalog screen of this snapshot: publish.py adds the reused ones back as nodes.
-    edges: restrictEdges(flowEdges, universe),
+    edges: restrictEdges(graph.edges, [...universe, ...hudIds]),
+    // Title doors with no catalog screen (drawn as "not captured"; not nodes, so node counts keep meaning shots).
+    ghosts: graph.ghosts,
+    nodeMeta: graph.nodes,
   };
   fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flow, null, 1));
   const summary = {
@@ -496,10 +515,11 @@ async function main() {
     determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
   };
   if (hookCfg.lint) {
-    const readRaw = (rel) => { try { return JSON.parse(fs.readFileSync(path.join(raw, rel), "utf8")); } catch { return null; } };
-    const lint = buildLint({ manifest, cells, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
+    const readRaw = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+    const lint = buildLint({ shots, readRaw, sha, maxPerRule: lintCfg.max_per_rule });
     fs.writeFileSync(path.join(o.out, "lint.json"), JSON.stringify(lint));
     summary.lint = { ...lint.counts, cells: lint.cells.length, cells_without_lint: lint.cells_without_lint };
+    if (lint.cells_without_lint) console.error(`lint: ${lint.cells_without_lint} shot cell(s) without lint, e.g. ${lint.not_linted.slice(0, 4).map((x) => `${x.screen} ${x.profile}/${x.form} (${x.reason})`).join(", ")}`);
     console.error(`lint: ${lint.counts.error} error, ${lint.counts.warn} warn, ${lint.counts.info} info over ${lint.cells.length} cells`);
   } else summary.lint = { off: lintBad };
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));

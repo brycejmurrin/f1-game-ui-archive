@@ -1,0 +1,74 @@
+name: Archive health
+
+# Daily read-only health check (review #77 finding 8): live site, freshness vs f1-game's live
+# apex-sha, failed detect/capture runs, crashed Land runs and stuck `land` PRs, Pages size,
+# retention, capture self-test flakes. Writes the job summary and keeps ONE rolling issue
+# labelled `archive-health` (edited each run, a comment only when the failing set changes,
+# closed when every check passes). See scripts/health_check.mjs.
+#
+# It never pushes or deploys: retention and packing below run on the runner's copy only, to
+# measure the Pages artifact the way deploy-pages.yml builds it.
+
+on:
+  schedule:
+    - cron: "23 13 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+  checks: read
+  statuses: read
+  pull-requests: read
+  issues: write
+
+concurrency:
+  group: archive-health
+  cancel-in-progress: false
+
+jobs:
+  health:
+    name: health
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      # The detector's own logic: live apex-sha, and whether it changed UI files since the
+      # last capture. --json-only edits no issue; GITHUB_OUTPUT is unset so it sets no outputs.
+      - name: Detect (read only)
+        continue-on-error: true
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          env -u GITHUB_OUTPUT node scripts/detect-ui-changes.mjs --json-only > detect.json
+          cat detect.json
+      - name: Measure the Pages artifact (runner copy, as deploy-pages.yml packs it)
+        continue-on-error: true
+        run: |
+          set -euo pipefail
+          pages="$RUNNER_TEMP/pages-site"
+          cp -r site "$pages"
+          python3 scripts/prune_snapshots.py --site "$pages" --apply > /dev/null
+          python3 scripts/build-compare-site.py --pack-site "$pages" --keep 40 --budget-mb 900 > /dev/null
+          python3 scripts/storage_report.py "$pages" --json-out storage.json > /dev/null
+      - name: Health check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEALTH_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: node scripts/health_check.mjs --detect detect.json --storage storage.json --results-out results.json --issue
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: archive-health
+          path: |
+            detect.json
+            storage.json
+            results.json
+          if-no-files-found: ignore
