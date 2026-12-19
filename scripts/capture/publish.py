@@ -20,6 +20,16 @@ def git(d, *a):
     return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True).stdout.strip()
 
 
+def snapshot_id(site, day, short):
+    """<PT day>-<short sha>; a re-capture of the same SHA on the same PT day (force_capture) gets
+    -r2, -r3, ... instead of failing after the whole capture. Never overwrites a snapshot."""
+    base = f"{day}-{short}"
+    sid, n = base, 2
+    while os.path.exists(os.path.join(site, "snapshots", sid)):
+        sid, n = f"{base}-r{n}", n + 1
+    return sid
+
+
 def pt_label(dt):
     return dt.astimezone(PT).strftime("%a %b %-d, %Y, %-I:%M %p PT")
 
@@ -44,10 +54,8 @@ def main():
     subject = git(args.f1_game, "log", "-1", "--format=%s")
     commit_utc = datetime.datetime.fromtimestamp(int(git(args.f1_game, "log", "-1", "--format=%ct")), datetime.timezone.utc)
     now = datetime.datetime.now(datetime.timezone.utc)
-    sid = f"{now.astimezone(PT):%Y-%m-%d}-{short}"
+    sid = snapshot_id(args.site, f"{now.astimezone(PT):%Y-%m-%d}", short)
     snap = os.path.join(args.site, "snapshots", sid)
-    if os.path.exists(snap):
-        sys.exit(f"snapshot {sid} already exists; not overwriting")
     comp = os.path.join(snap, "compare")
     os.makedirs(comp)
     manifest = os.path.join(args.capture, "compare-manifest.json")

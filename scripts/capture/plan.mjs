@@ -65,15 +65,21 @@ export function readChanged(text) {
   throw new Error("--changed: expected a JSON array or the detector result (matched_files)");
 }
 
+/** The detector's full-capture request (capture inputs changed, last SHA unreachable, no diff), or null. */
+export function detectorFullReason(text) {
+  const j = JSON.parse(text);
+  return j && !Array.isArray(j) && j.full_capture === true ? "detector: " + (j.reason || "full capture") : null;
+}
+
 /**
  * @param {string[]} changed repo paths
  * @param {{id:string, root:string}[]} screens f1-game SCREENS (root as a CSS selector)
  * @param {{owners: Record<string,string[]>, hudSelectors?: Record<string,number>}} baseline
- * @param {{full?: boolean, daily?: string|null}} opts daily: dailyFullReason() (forces a full capture)
+ * @param {{full?: boolean|string, daily?: string|null}} opts full: true or a reason; daily: dailyFullReason() (forces a full capture)
  */
 export function plan(changed, screens, baseline, { full = false, daily = null } = {}) {
   const all = screens.map((s) => s.id);
-  if (full) return { mode: "all", screens: all, reasons: { "*": "full capture requested" } };
+  if (full) return { mode: "all", screens: all, reasons: { "*": typeof full === "string" ? full : "full capture requested" } };
   if (daily) return { mode: "all", screens: all, reasons: { "*": daily } };
   if (!changed.length) return { mode: "none", screens: [], reasons: {} };
   const owners = baseline.owners || {};
@@ -123,8 +129,10 @@ async function main() {
   try { state = JSON.parse(fs.readFileSync(get("--state") || path.join(ROOT, "state/last-capture.json"), "utf8")); } catch { /* -> full */ }
   const ms = await import(pathToFileURL(path.resolve(f1, "tools/ui/menu-screens.mjs")).href);
   const baseline = JSON.parse(fs.readFileSync(path.resolve(f1, "tests/data/dom-ownership-baseline.json"), "utf8"));
-  const changed = changedPath ? readChanged(fs.readFileSync(changedPath, "utf8")) : [];
-  const out = plan(changed, ms.SCREENS.map((s) => ({ id: s.id, root: s.root })), baseline, { full: argv.includes("--full") || !changedPath, daily: dailyFullReason(state, now) });
+  const changedText = changedPath ? fs.readFileSync(changedPath, "utf8") : null;
+  const changed = changedText ? readChanged(changedText) : [];
+  const fullReason = argv.includes("--full") || !changedPath || (changedText && detectorFullReason(changedText));
+  const out = plan(changed, ms.SCREENS.map((s) => ({ id: s.id, root: s.root })), baseline, { full: fullReason || false, daily: dailyFullReason(state, now) });
   process.stdout.write(JSON.stringify(out, null, 1) + "\n");
 }
 
