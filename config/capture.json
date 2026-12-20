@@ -1,5 +1,5 @@
 {
-  "_doc": "In-repo screenshot capture (issue #5). Cells map an archive slot (profile x form) to an f1-game layout-audit viewport. extra_viewports are added to f1-game's VIEWPORTS catalog at capture time by scripts/capture/hook.mjs (f1-game has no bryce desktop cell).",
+  "_doc": "In-repo screenshot capture (issue #5). Cells map an archive slot (profile x form) to an f1-game layout-audit viewport. extra_viewports are added to f1-game's VIEWPORTS catalog at capture time by scripts/capture/hook.mjs (f1-game has no bryce desktop or bryce iPad cell); `like` copies an f1-game viewport's context and insets (the bryce iPad cells are f1-game's ios-ipad-* on his settings). Forms: portrait / landscape (iPhone 15), desktop (1280x800), ipadportrait / ipadlandscape (f1-game's iPad Pro 11, 834x1194 at DPR 1, as layout-audit shoots it). A form name has no '-' (merge.mjs part names are <form>-<batch>).",
   "f1_game_repo": "brycejmurrin/f1-game",
   "cells": [
     {
@@ -23,7 +23,11 @@
       "viewport": "archive-bryce-desktop-1280x800"
     },
     { "profile": "default", "form": "portrait", "viewport": "ios-iphone-portrait" },
-    { "profile": "bryce", "form": "portrait", "viewport": "bryce-portrait" }
+    { "profile": "bryce", "form": "portrait", "viewport": "bryce-portrait" },
+    { "profile": "default", "form": "ipadportrait", "viewport": "ios-ipad-portrait" },
+    { "profile": "bryce", "form": "ipadportrait", "viewport": "archive-bryce-ipad-portrait" },
+    { "profile": "default", "form": "ipadlandscape", "viewport": "ios-ipad-landscape" },
+    { "profile": "bryce", "form": "ipadlandscape", "viewport": "archive-bryce-ipad-landscape" }
   ],
   "extra_viewports": [
     {
@@ -35,6 +39,22 @@
         }
       },
       "why": "desktop 1280x800 booted on Bryce's live settings export (archive cell)",
+      "mark": {
+        "bryce": "standalone"
+      }
+    },
+    {
+      "name": "archive-bryce-ipad-portrait",
+      "like": "ios-ipad-portrait",
+      "why": "f1-game's iPad Pro 11 portrait cell (834x1194, touch, iPadOS Safari UA) booted on Bryce's live settings export (archive cell): full-screen geometry like his Home Screen app; Chromium emulation keeps display-mode browser, as on bryce-standalone",
+      "mark": {
+        "bryce": "standalone"
+      }
+    },
+    {
+      "name": "archive-bryce-ipad-landscape",
+      "like": "ios-ipad-landscape",
+      "why": "f1-game's iPad Pro 11 landscape cell (1194x834, touch, iPadOS Safari UA) booted on Bryce's live settings export (archive cell)",
       "mark": {
         "bryce": "standalone"
       }
@@ -74,7 +94,11 @@
         "profile": "bryce",
         "form": "desktop",
         "device": "desktop-1280x800"
-      }
+      },
+      { "profile": "default", "form": "ipadlandscape", "device": "ios-ipad-landscape" },
+      { "profile": "bryce", "form": "ipadlandscape", "device": "ios-ipad-landscape" },
+      { "profile": "default", "form": "ipadportrait", "device": "ios-ipad-portrait" },
+      { "profile": "bryce", "form": "ipadportrait", "device": "ios-ipad-portrait" }
     ],
     "owner_profiles": {
       "bryce": "standalone"
@@ -195,9 +219,15 @@
   "batch": {
     "_doc": "Shoot-job planning (scripts/capture/batches.mjs, #77). Each form's screens are LPT-balanced on that form's recorded seconds (state/shot-times.json). max_jobs: shoot jobs in all, the 4 race-HUD jobs included (run 50506895747 ran 28 at once). Batches go to the form with the slowest estimated job until it is at most target_seconds, or no form can get faster (its slowest screen fills a job), or max_jobs is spent. overhead_seconds: per job, outside the screens' own seconds (checkout, npm ci, browser, page boot, upload): median job time minus its screens' net seconds over run 50506895747's 24 gallery jobs. screens: batch size when nothing is recorded (equal-count chunks) and the default budget.",
     "screens": 12,
-    "max_jobs": 28,
+    "max_jobs": 36,
+    "_max_jobs": "28 -> 36 with the iPad forms: 10 cells instead of 6. Runs 50555519723 and 50562619819 ran all 28 shoot jobs at once (above GitHub Free's 20 concurrent jobs, so this account allows at least Pro's 40); 36 leaves room for the gate / merge jobs and other workflows (Test capture scripts, Pages). Past the account limit extra jobs queue: slower, never wrong.",
     "target_seconds": 200,
-    "overhead_seconds": 46
+    "overhead_seconds": 46,
+    "seed_forms": {
+      "_doc": "Shot-time seeds for forms with no records yet (shot-times.mjs seedForms, read by batches.mjs): a screen with no state/shot-times.json record on the form costs its `from` form's seconds x scale (concurrent and heavy-lane isolated seconds alike). A measured record always wins, so the first capture that shoots a form replaces its seeds; nothing is written to state/shot-times.json by hand.",
+      "ipadlandscape": { "from": "landscape", "scale": 1 },
+      "ipadportrait": { "from": "portrait", "scale": 1 }
+    }
   },
   "determinism": {
     "_doc": "Pinned page environment (scripts/capture/hook.mjs). fixed_time is one constant instant (2026-12-15 12:00 America/Los_Angeles = 1797364800000), not the commit time, so day-derived UI (title's Daily Time Trial track/weather, week keys) is the same in every snapshot and only real UI changes show (#36); \"commit\" is still accepted. The instant sits after the last session the Data Hub reads (OpenF1 session_key=latest: the 2026 Abu Dhabi race, 2026-12-06 13:00-15:00 UTC), so LIVE shows that finished race and RESULTS its classification, not an 'UPCOMING' session 11 months out (it was 2026-01-01 12:00 PT until #117). When OpenF1's latest becomes a 2027 session it is in this clock's future again (UPCOMING): move the instant then, as one deliberate snapshot-wide change. timezone_id/locale pin the browser's zone and language whatever the host's. Seed and clock reset at the start of every screen, so a screen shot alone matches the same screen in a full run (#38).",

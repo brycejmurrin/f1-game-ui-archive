@@ -354,6 +354,7 @@ def main():
     stats = {
         "pairs": s.get("pairs", 0),
         "portrait_pairs": byvp.get("portrait", 0), "landscape_pairs": byvp.get("landscape", 0), "desktop_pairs": byvp.get("desktop", 0),
+        "ipadportrait_pairs": byvp.get("ipadportrait", 0), "ipadlandscape_pairs": byvp.get("ipadlandscape", 0),
         "changed_pairs": s.get("changedPairs", 0), "identical_pairs": s.get("identicalPairs", 0),
         "bryce_shaped_pairs": s.get("bryceShapedPairs", 0),
         "total_screenshots": 2 * s.get("pairs", 0) + len(data.get("singles", [])),

@@ -27,12 +27,14 @@ from urllib.parse import quote_plus, urljoin
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
+import screen_meta  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/"
 ARCHIVE_REPO = "brycejmurrin/f1-game-ui-archive"
 FLAG_LABEL = "review-flag"
-FORMS = ["landscape", "portrait", "desktop"]
+# preference order when a flag names no form (Bryce plays landscape); every form of screen_meta.FORMS
+FORMS = ["landscape", "portrait", "desktop"] + [f for f in screen_meta.FORMS if f not in ("landscape", "portrait", "desktop")]
 PROFILES = ["default", "bryce"]
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
 

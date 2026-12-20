@@ -6,7 +6,9 @@ export const ARCHIVE_REPO = "brycejmurrin/f1-game-ui-archive";
 export const FLAG_LABEL = "review-flag";
 // Preferred order of the forms the archive knows today. Not a closed list: the page builds its form chips from
 // the forms the snapshot's compare data actually has (formsOf), so a new form (iPad, ...) shows up by itself.
-export const FORMS = ["landscape", "portrait", "desktop"];
+export const FORMS = ["landscape", "portrait", "desktop", "ipadlandscape", "ipadportrait"];
+// Labels for forms whose id is not a plain word (the iPad forms, #77).
+const FORM_LABELS = { ipadlandscape: "iPad landscape", ipadportrait: "iPad portrait" };
 export const PROFILES = ["default", "bryce"];
 // Where a snapshot-diff changes file may live, relative to the snapshot dir. First hit wins.
 // changes/changes.json is what scripts/build-snapshot-diff.py writes; the others are older guesses.
@@ -30,8 +32,8 @@ export function formsOf(items) {
   return [...set].sort((a, b) => formRank(a) - formRank(b) || a.localeCompare(b));
 }
 
-/** Chip label for a form id: "landscape" -> "Landscape", "ipad-portrait" -> "Ipad portrait". */
-export const formLabel = (f) => { const s = String(f || "").replace(/[-_]+/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
+/** Chip label for a form id: "landscape" -> "Landscape", "ipadportrait" -> "iPad portrait", "foo-bar" -> "Foo bar". */
+export const formLabel = (f) => { if (FORM_LABELS[f]) return FORM_LABELS[f]; const s = String(f || "").replace(/[-_]+/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
 
 /**
  * Review items (one per screen x form) from compare data. Image paths in the compare page are

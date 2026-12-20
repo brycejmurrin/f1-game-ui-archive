@@ -17,7 +17,7 @@ function webp(w, h, tag) {
 }
 
 export /** Two snapshots; the newer one has a digest, a flow map, a HUD screen and a screen without portrait. */
-function fixtureSite() {
+function fixtureSite({ ipad = false } = {}) {
   const site = fs.mkdtempSync(path.join(os.tmpdir(), "agentman-"));
   fs.mkdirSync(path.join(site, "assets"), { recursive: true });
   const put = (buf) => {
@@ -53,6 +53,8 @@ function fixtureSite() {
       pairs.push({ id: `${screen}__${vp}`, screen, viewport: vp, label: screen.toUpperCase(), area, img, src: img });
     };
     for (const vp of ["portrait", "landscape", "desktop"]) add("title", vp, vp === "portrait" ? 1179 : 2556, vp === "portrait" ? 2556 : 1179, "Main Menus", true);
+    // ipad: the newer snapshot also has the iPad forms (f1-game ios-ipad-*, 834x1194 at DPR 1) for title only
+    if (ipad && s.ver === "2") for (const vp of ["ipadportrait", "ipadlandscape"]) add("title", vp, vp === "ipadportrait" ? 834 : 1194, vp === "ipadportrait" ? 1194 : 834, "Main Menus");
     for (const vp of ["landscape", "desktop"]) add("garage", vp, 1280, 800, "Garage & Studio");
     for (const vp of ["landscape", "desktop"]) add("hudmock-shipped-cockpit", vp, 852, 393, "In-Race / Post-Race");
     fs.writeFileSync(path.join(dir, "compare", "index.html"),

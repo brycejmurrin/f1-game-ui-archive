@@ -28,8 +28,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import review_lib as rl  # noqa: E402
 import screen_meta  # noqa: E402
 
-ALL_COLS = {"portrait": 5, "landscape": 3, "desktop": 3}   # all-screens sheets: tiles per row
-ALL_PER_SHEET = {"portrait": 25, "landscape": 30, "desktop": 30}
+ALL_COLS = {"portrait": 5, "landscape": 3, "desktop": 3, "ipadportrait": 4, "ipadlandscape": 3}   # all-screens sheets: tiles per row
+ALL_PER_SHEET = {"portrait": 25, "landscape": 30, "desktop": 30, "ipadportrait": 24, "ipadlandscape": 30}
 DUP_PCT = 0.5       # suspected duplicate: fewer changed pixels than this (at SCAN_DIM) ...
 DUP_MIN_CELLS = 2   # ... in at least this many cells, and in at least half of the cells both screens have
 SCAN_DIM = 96

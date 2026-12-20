@@ -260,10 +260,18 @@ i = load("build-archive-index")
 print(json.dumps({"vps": m.VPS, "desc": list(m.VP_DESC),
   "chips": i.stat_chips({"pairs": 9, "portrait_pairs": 3, "landscape_pairs": 3, "desktop_pairs": 3}),
   "none": i.stat_chips({"pairs": 9})}))`);
-  assert.deepEqual(r.vps, ["portrait", "landscape", "desktop"]);
+  assert.deepEqual(r.vps, ["portrait", "landscape", "desktop", "ipadportrait", "ipadlandscape"]);
   assert.deepEqual(r.desc, r.vps);
-  assert.match(r.chips, /3 portrait \/ 3 landscape \/ 3 desktop<\/b> by viewport/);
+  assert.match(r.chips, /3 portrait \/ 3 landscape \/ 3 desktop<\/b> by viewport/, "a snapshot from before the iPad forms");
   assert.doesNotMatch(r.none, /by viewport/);
+  const ipad = py(`
+i = load("build-archive-index")
+m = load("build-compare-site")
+print(json.dumps({"chips": i.stat_chips({"pairs": 15, "portrait_pairs": 3, "landscape_pairs": 3, "desktop_pairs": 3, "ipadportrait_pairs": 3, "ipadlandscape_pairs": 3}),
+  "desc": m.VP_DESC}))`);
+  assert.match(ipad.chips, /3 portrait \/ 3 landscape \/ 3 desktop \/ 3 iPad portrait \/ 3 iPad landscape<\/b> by viewport/);
+  assert.equal(ipad.desc.ipadportrait, "iPad portrait 834x1194 @1x");
+  assert.equal(ipad.desc.portrait, "Portrait 393x852 @3x", "the phone descriptions are unchanged");
 });
 
 // #33: a re-run, a retried dispatch or a queued duplicate of one SHA must never mint a

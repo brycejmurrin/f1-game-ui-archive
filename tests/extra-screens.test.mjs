@@ -79,7 +79,7 @@ test("checkRecipes: an unknown selector or start screen breaks only that recipe,
 });
 
 /** A fake Playwright page that records calls and fails on selectors in `fail`. */
-function fakePage({ fail = [], coarse = false, closedDetails = [], hidden = [] } = {}) {
+function fakePage({ fail = [], coarse = false, closedDetails = [], hidden = [], media = null } = {}) {
   const calls = [];
   const open = new Set();
   const chk = (sel) => { if (fail.includes(sel)) throw new Error(`page.x: Timeout 15000ms exceeded.\nCall log:\n  - waiting for ${sel}`); };
@@ -92,7 +92,7 @@ function fakePage({ fail = [], coarse = false, closedDetails = [], hidden = [] }
     isVisible: async (sel) => !hidden.includes(sel),
     waitForFunction: async (fn, arg) => { calls.push(["fn", arg]); if (typeof arg === "string" && closedDetails.includes(arg) && !open.has(arg)) throw new Error("not open"); },
     evaluate: async (fn, arg) => {
-      if (fn === x.pointerIs) return arg === "touch" ? coarse : !coarse;
+      if (fn === x.pointerIs) return media ? media(arg) : arg === x.ONLY_MEDIA.touch ? coarse : !coarse;
       if (typeof arg === "string" && closedDetails.includes(arg)) return open.has(arg);
       return true;
     },
@@ -222,4 +222,41 @@ test("catalogSuggestion: paste-ready f1-game SCREENS entries for every recipe, v
   assert.equal(list.find((s) => s.id === "pausephoto").race, "live");
   assert.equal(list.find((s) => s.id === "hudlive").race, "tail");
   assert.match(src, /await openFrom\(p, "pause"\);\n\s+await p\.click\("#pm-resume"\);/);
+});
+
+/** A tiny matchMedia over one emulated cell: (orientation), (pointer) and max-width / max-height features joined by `and`. */
+function cellMedia({ w, h, coarse }) {
+  return (q) => q.split(/\s+and\s+/).every((f) => {
+    const m = /^\(\s*([a-z-]+)\s*:\s*([a-z0-9]+)\s*\)$/.exec(f.trim());
+    if (!m) throw new Error(`unparsed media feature ${f}`);
+    const [, k, v] = m;
+    if (k === "orientation") return v === (h > w ? "portrait" : "landscape");
+    if (k === "pointer") return v === (coarse ? "coarse" : "fine");
+    if (k === "max-width") return w <= parseInt(v, 10);
+    if (k === "max-height") return h <= parseInt(v, 10);
+    throw new Error(`unknown feature ${k}`);
+  });
+}
+
+test("only rotategate: the race gate's phone-portrait cells wait for RACE IN PORTRAIT; iPad portrait has no gate and skips it", async () => {
+  const doc = JSON.parse(fs.readFileSync(new URL("../config/extra-screens.json", import.meta.url), "utf8"));
+  const hudlive = doc.screens.find((r) => r.id === "hudlive");
+  assert.ok(hudlive.steps.filter((s) => /rotate-race/.test(s.wait || s.click || "")).every((s) => s.only === "rotategate"),
+    "hudlive's rotate-gate steps run only where f1-game shows the gate (an iPad portrait would time out waiting)");
+  const s = x.buildScreen(recipe({ id: "hudlive", steps: [{ click: "#rs-go" }, { wait: "#rotate-race", only: "rotategate" }, { click: "#rotate-race", only: "rotategate", ifVisible: true }] }),
+    { id: "racesettings", root: "#race-settings", open: async () => {} });
+  const cells = {
+    "iphone portrait": { w: 393, h: 852, coarse: true, gate: true },
+    "iphone landscape": { w: 852, h: 393, coarse: true, gate: false },
+    "ipad portrait": { w: 834, h: 1194, coarse: true, gate: false },
+    "ipad landscape": { w: 1194, h: 834, coarse: true, gate: false },
+    "desktop": { w: 1280, h: 800, coarse: false, gate: false },
+  };
+  for (const [name, c] of Object.entries(cells)) {
+    const p = fakePage({ media: cellMedia(c) });
+    await s.open(p);
+    const gated = p.calls.some((k) => k[0] === "wait" && k[1] === "#rotate-race");
+    assert.equal(gated, c.gate, `${name}: waits for the gate = ${c.gate}`);
+  }
+  assert.deepEqual(x.validateConfig({ screens: [recipe({ only: "rotategate" })] }), []);
 });

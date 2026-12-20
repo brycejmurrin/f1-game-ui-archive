@@ -12,9 +12,12 @@ import argparse, html, json, re, sys
 from collections import defaultdict
 from pathlib import Path
 
-VPS = ("portrait", "landscape", "desktop")
-VP_LABEL = {"portrait": "portrait 393x852", "landscape": "landscape 852x393", "desktop": "desktop 1280x800"}
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import screen_meta  # noqa: E402
+
+VPS = tuple(screen_meta.FORMS)
+VP_LABEL = {v: f"{screen_meta.FORM_LABEL[v].lower()} {screen_meta.FORM_SIZE[v][0]}x{screen_meta.FORM_SIZE[v][1]}" for v in VPS}
 AREAS = json.loads((ROOT / "config" / "flow-areas.json").read_text())
 CATS = AREAS["order"] + AREAS.get("legacy_order", [])
 CAT_COLOR = {"Main Menus": "#f2f2f2", "Play": "#c6e2ff", "Career": "#d9c8ff", "Garage": "#c9f2d4", "Create": "#bfeee8",
@@ -116,7 +119,7 @@ def compare_thumbs(compare_html):
     if not m:
         return {}
     data = json.loads(m.group(1))
-    rank = {"landscape": 0, "portrait": 1, "desktop": 2}
+    rank = {"landscape": 0, "portrait": 1, "desktop": 2, "ipadlandscape": 3, "ipadportrait": 4}
     out = {}
     for e in sorted(data.get("pairs", []) + data.get("singles", []), key=lambda e: rank.get(e.get("viewport"), 9)):
         img = e.get("img") or {}
@@ -164,8 +167,10 @@ def layout(data):
 
 
 def forms_line(data):
-    vps = {v.split(" ")[0] for n in data["nodes"] for v in n.get("verifiedLive", [])}
-    got = [v.title() for v in VPS if v in vps]
+    labels = {v for n in data["nodes"] for v in n.get("verifiedLive", [])}
+    # older maps have bare "portrait ..." labels; a label is its form's VP_LABEL or starts with the form name
+    got = [screen_meta.FORM_LABEL[v] for v in VPS
+           if VP_LABEL[v] in labels or any(x.split(" ")[0] == v for x in labels)]
     return " & ".join(got) if got else "no captured viewports"
 
 

@@ -60,7 +60,7 @@ test("selection: a selective plan with no previous snapshot re-shoots everything
 
 test("config batch.screens is the batch size (default 12) and every form of the config gets batches", () => {
   assert.equal(CFG.batch?.screens ?? DEFAULT_BATCH, 12);
-  assert.deepEqual(forms(CFG).sort(), ["desktop", "landscape", "portrait"]);
+  assert.deepEqual(forms(CFG).sort(), ["desktop", "ipadlandscape", "ipadportrait", "landscape", "portrait"]);
 });
 
 test("CLI prints the matrix JSON the gate passes to fromJSON", () => {
@@ -70,7 +70,7 @@ test("CLI prints the matrix JSON the gate passes to fromJSON", () => {
   const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/batches.mjs"), "--plan", plan, "--state", path.join(dir, "none.json")], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
-  assert.equal(out.matrix.include.length, 3 * 3 + HUD_JOBS);
+  assert.equal(out.matrix.include.length, forms(CFG).length * 3 + HUD_JOBS);
   assert.equal(out.parts.length, out.matrix.include.length);
 });
 
@@ -124,7 +124,7 @@ test("gate with no f1-game node_modules: plan.mjs crashes, plan.json is empty, b
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(r.stdout);
   assert.match(out.fallback, /empty or unreadable/);
-  assert.equal(out.parts.length, 3 * 6 + HUD_JOBS, "full matrix: 6 gallery batches per form + one HUD job per form x HUD profile");
+  assert.equal(out.parts.length, forms(CFG).length * 6 + HUD_JOBS, "full matrix: 6 gallery batches per form + one HUD job per form x HUD profile");
   assert.deepEqual(out.shoot, ids);
   const rewritten = JSON.parse(fs.readFileSync(plan, "utf8"));
   assert.equal(rewritten.full, true, "shoot jobs and publish read a full plan");
@@ -216,8 +216,9 @@ test("HUD split (#77): one job per form x HUD profile with --profiles; forms wit
   // nothing but the HUD to shoot: portrait still gets its one "none" job, so every form has a part
   const only = buildMatrix({ shoot: [], hud: true, forms: ["landscape", "portrait"], hudProfiles: hp });
   assert.deepEqual(only.matrix.include.map((j) => `${j.form}-${j.batch}`), ["landscape-hud-default", "landscape-hud-bryce", "portrait-none"]);
-  // the real config: bryce and default HUD cells on landscape and desktop, none on portrait
-  assert.deepEqual(hudProfiles(CFG), { landscape: ["default", "bryce"], desktop: ["default", "bryce"], portrait: [] });
+  // the real config: bryce and default HUD cells on landscape, desktop and both iPad forms, none on phone portrait
+  assert.deepEqual(hudProfiles(CFG), { landscape: ["default", "bryce"], desktop: ["default", "bryce"], portrait: [],
+    ipadportrait: ["default", "bryce"], ipadlandscape: ["default", "bryce"] });
 });
 
 test("per-form plan (#77): each form LPT-balanced on its own costs, batches to the slowest form within the job budget", async () => {
@@ -247,11 +248,12 @@ test("per-form plan (#77): each form LPT-balanced on its own costs, batches to t
   assert.deepEqual(buildMatrix({ shoot: all, hud: false, forms: ["landscape"], formSeconds, budget: 8 }), buildMatrix({ shoot: all, hud: false, forms: ["landscape"], formSeconds, budget: 8 }), "deterministic");
 });
 
-test("real costs (run 50506895747): per-form plan within 28 jobs, slowest job at the floor, far below the shared split", async () => {
+test("real costs (run 50506895747): per-form plan within max_jobs, slowest job near the floor, far below the shared split", async () => {
   const { balance } = await import("../scripts/capture/batches.mjs");
-  const { secondsOf, formSecondsOf } = await import("../scripts/capture/shot-times.mjs");
+  const { secondsOf, formSecondsOf, seedForms } = await import("../scripts/capture/shot-times.mjs");
   const doc = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/shot-times-run-50506895747.json"), "utf8"));
-  const fsec = formSecondsOf(doc);
+  // the fixture predates the iPad forms: they cost their seed_forms seconds, as batches.mjs does
+  const fsec = seedForms(formSecondsOf(doc), CFG.batch.seed_forms);
   const shoot = Object.keys(doc.screens);
   assert.equal(shoot.length, 86);
   const b = CFG.batch;
@@ -264,10 +266,13 @@ test("real costs (run 50506895747): per-form plan within 28 jobs, slowest job at
     assert.deepEqual(shot.sort(), [...shoot].sort());
   }
   const floor = b.overhead_seconds + Math.max(...Object.values(fsec).flatMap((x) => Object.values(x)));
-  assert.ok(m.est_makespan <= Math.round(floor) + 1, `est ${m.est_makespan} s vs floor ${floor} s`);
+  // 3 forms in 28 jobs reached the floor; 5 forms (the iPad forms, 8 HUD jobs) in 36 land within 25 % of it
+  // (377 s vs 314 s on this fixture): one more job per form is what the budget does not cover.
+  assert.ok(m.est_makespan <= Math.round(floor * 1.25), `est ${m.est_makespan} s vs floor ${floor} s`);
   // the plan main ran: 8 batches shared by every form, balanced on the slowest form
   const shared = balance(shoot, Math.ceil(shoot.length / b.screens), secondsOf(doc)).batches;
   const span = (f, batch) => b.overhead_seconds + batch.reduce((a, id) => a + fsec[f][id], 0);
   const sharedSpan = Math.max(...forms(CFG).flatMap((f) => shared.map((x) => span(f, x))));
-  assert.ok(m.est_makespan < 0.8 * sharedSpan, `${m.est_makespan} vs shared ${Math.round(sharedSpan)}`);
+  // 3 forms: < 0.8x the shared split; with the iPad forms each form has fewer jobs, so the gain is smaller
+  assert.ok(m.est_makespan < 0.9 * sharedSpan, `${m.est_makespan} vs shared ${Math.round(sharedSpan)}`);
 });

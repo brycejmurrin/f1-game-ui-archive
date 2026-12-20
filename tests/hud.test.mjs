@@ -13,11 +13,12 @@ import { patchPlaywright } from "../scripts/capture/hook.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
 
-test("config: the HUD covers shipped + all-on, both profiles, both forms", () => {
+test("config: the HUD covers shipped + all-on, both profiles, landscape, desktop and both iPad forms", () => {
   const h = CFG.hud;
   assert.deepEqual([...h.sets].sort(), ["all-on", "shipped"]);
   const slots = h.cells.map((c) => `${c.profile}/${c.form}`).sort();
-  assert.deepEqual(slots, ["bryce/desktop", "bryce/landscape", "default/desktop", "default/landscape"]);
+  assert.deepEqual(slots, ["bryce/desktop", "bryce/ipadlandscape", "bryce/ipadportrait", "bryce/landscape",
+    "default/desktop", "default/ipadlandscape", "default/ipadportrait", "default/landscape"]);
   assert.ok(h.owner_profiles.bryce, "the bryce HUD run seeds his settings");
   assert.ok(!h.owner_profiles.default, "the default HUD run boots fresh");
   for (const set of h.sets) for (const cam of h.cams)
@@ -28,7 +29,7 @@ test("planHud makes one run per profile with every set x cam per device", () => 
   const runs = planHud(CFG.hud);
   assert.deepEqual(runs.map((r) => r.profile), ["default", "bryce"]);
   const n = CFG.hud.sets.length * CFG.hud.cams.length;
-  for (const r of runs) assert.equal(r.expect.length, n * 2);
+  for (const r of runs) assert.equal(r.expect.length, n * 4, "landscape, desktop, iPad portrait, iPad landscape");
   const bryce = runs.find((r) => r.profile === "bryce");
   assert.equal(bryce.ownerWindow, "standalone");
   assert.ok(bryce.expect.some((e) => e.id === "bryce-852x393-cockpit-shipped" && e.screen === "hudmock-shipped-cockpit" && e.form === "landscape"));
@@ -41,7 +42,7 @@ test("hudArgs asks hud-mock for clean, uncached PNGs under artifacts/", () => {
   const a = hudArgs(CFG.hud, run, "artifacts/archive-hud/default");
   assert.equal(a[0], "tools/shot/hud-mock.mjs");
   for (const f of ["--no-boxes", "--no-cache", "--format=png", "--json", "--out=artifacts/archive-hud/default"]) assert.ok(a.includes(f), f);
-  assert.ok(a.includes("--devices=ios-iphone-landscape,desktop-1280x800"));
+  assert.ok(a.includes("--devices=ios-iphone-landscape,desktop-1280x800,ios-ipad-landscape,ios-ipad-portrait"));
   // every flag the adapter passes is one the contract pins
   for (const f of a.slice(1)) assert.ok(CFG.hud.tool_contract.flags.includes(f.split("=")[0]), `${f} not in hud.tool_contract.flags`);
 });

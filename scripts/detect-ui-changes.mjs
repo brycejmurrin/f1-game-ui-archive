@@ -555,7 +555,7 @@ export function extractPairs(html) {
 }
 
 const assetName = (u) => { const m = /([0-9a-f]{64}\.[A-Za-z0-9]+)$/.exec(u || ""); return m ? m[1] : null; };
-const VP_PREF = ["landscape", "desktop", "portrait"];
+const VP_PREF = ["landscape", "desktop", "portrait", "ipadlandscape", "ipadportrait"];
 
 // Pure: screens whose Default or Bryce image changed since the previous snapshot
 // (content-addressed assets, so equal hash == identical pixels). One cell per

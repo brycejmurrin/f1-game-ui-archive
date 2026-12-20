@@ -1,6 +1,6 @@
 // Pure logic of the screenshot gallery (site/latest/gallery/). No DOM: tests import it directly.
 
-export const FORMS = ["portrait", "landscape", "desktop"];
+export const FORMS = ["portrait", "landscape", "desktop", "ipadportrait", "ipadlandscape"];
 export const PROFILES = ["default", "bryce", "both"];
 const KEY = { default: "d", bryce: "b" };
 
