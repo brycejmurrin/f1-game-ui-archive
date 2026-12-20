@@ -151,8 +151,10 @@ export async function renderRaceScene({ timeoutMs = 15000 } = {}) {
   if (!a || !info?.track || !document.body.classList.contains("in-race")) return null;
   const g = document.getElementById("game");
   const undo = (globalThis.__archiveHudUndo ||= {});
-  if (!("scene" in undo)) undo.scene = { hidden: !!g && g.style.visibility === "hidden", headless: !!a.headless?.() };
+  const soft = document.getElementById("game-soft");
+  if (!("scene" in undo)) undo.scene = { hidden: !!g && g.style.visibility === "hidden", softHidden: !!soft && soft.style.visibility === "hidden", headless: !!a.headless?.() };
   if (g) g.style.visibility = "";
+  if (soft) soft.style.visibility = "";   // hook.mjs resetBackdrop hid it at the screen start (#129 W3)
   a.headless?.(false);
   for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   let presented = null;
@@ -172,6 +174,8 @@ export function unposeRaceHud() {
   if (u.scene) {
     const g = document.getElementById("game");
     if (g && u.scene.hidden) g.style.visibility = "hidden";
+    const soft = document.getElementById("game-soft");
+    if (soft && u.scene.softHidden) soft.style.visibility = "hidden";
     if (u.scene.headless) a?.headless?.(true);
   }
   return true;

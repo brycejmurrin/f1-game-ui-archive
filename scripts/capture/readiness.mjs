@@ -205,6 +205,9 @@ export async function revealScene({ frames = 3, cap_ms = 6000, freeze = false, p
   const u = (globalThis.__archiveShotUndo ||= {});
   if (!u.scene) u.scene = { vis: g.style.visibility };
   g.style.visibility = "visible";
+  // the soft-GL present overlay too: hook.mjs resetBackdrop hides it at every screen start (#129 W3)
+  const soft = document.getElementById("game-soft");
+  if (soft) { if (!("soft" in u.scene)) u.scene.soft = soft.style.visibility; soft.style.visibility = "visible"; }
   let frozen = null;
   if (freeze && typeof a.freeze === "function") {
     let info = null;

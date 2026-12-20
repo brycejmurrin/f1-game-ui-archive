@@ -140,8 +140,9 @@ test("patchPage: without shotState nothing extra runs (hud-mock, --no-hook basel
 
 // ---- capture.mjs / lint.mjs ------------------------------------------------------------
 test("shotStateConfig: defaults on, each step switchable, whole thing off", () => {
-  assert.deepEqual(shotStateConfig({}), { rotateGate: true });
-  assert.deepEqual(shotStateConfig({ rotate_gate: false }), { rotateGate: false });
+  assert.deepEqual(shotStateConfig({}), { rotateGate: true, resetBackdrop: true, parkPointer: true });
+  assert.deepEqual(shotStateConfig({ rotate_gate: false }), { rotateGate: false, resetBackdrop: true, parkPointer: true });
+  assert.deepEqual(shotStateConfig({ reset_backdrop: false, park_pointer: false }), { rotateGate: true, resetBackdrop: false, parkPointer: false });
   assert.equal(shotStateConfig({ enabled: false }), null);
   assert.equal(shotStateConfig(undefined), null);
 });
