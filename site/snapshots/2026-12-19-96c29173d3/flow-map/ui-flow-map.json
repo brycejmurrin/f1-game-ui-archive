@@ -1,0 +1,6304 @@
+{
+ "build": 1695,
+ "sha": "96c29173d317e84420eac4ff8041c1cfcee57b94",
+ "backend": "three WebGL2 (headless Chromium, software GL)",
+ "settingsSource": "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
+ "stats": {
+  "nodes": 96,
+  "edges": 111,
+  "nodesByCategory": {
+   "Settings & Utilities": 21,
+   "Garage": 7,
+   "Create": 8,
+   "In-Race / Post-Race": 28,
+   "Watch & Explore": 9,
+   "Career": 7,
+   "Play": 14,
+   "Main Menus": 2
+  },
+  "verifiedLiveNodes": 96,
+  "verifiedAllThreeViewports": 84,
+  "notVerifiedLive": 0,
+  "totalVariantStates": 0,
+  "edgesByKind": {
+   "nav": 72,
+   "variant": 14,
+   "tab": 9,
+   "shortcut": 9,
+   "back": 7
+  },
+  "edgesByEntry": {
+   "ui": 96,
+   "synthetic": 13,
+   "hook": 2
+  },
+  "ghosts": 0,
+  "hookOnlyNodes": 1,
+  "noRouteNodes": 0,
+  "maxDepth": 7
+ },
+ "nodes": [
+  {
+   "id": "settingsvisual",
+   "label": "Visual Studio",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/13730486bba472af7861771bcf0ece2982d0096775bd6c200c1726b7eba42e5d.webp",
+   "compare": "../compare/#pair=settingsvisual__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsvisual",
+      "kind": "nav",
+      "trigger": "#pm-open-visual",
+      "text": "VISUAL STUDIO…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › VISUAL STUDIO…"
+   }
+  },
+  {
+   "id": "settingspractice",
+   "label": "Practice",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/4c19574ebfd74cd0943a4fedce0d2c200aa321085da111f6dd4bb58e5123102b.webp",
+   "compare": "../compare/#pair=settingspractice__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 6,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "settingspractice",
+      "kind": "nav",
+      "trigger": "#pm-practice",
+      "text": "PRACTICE",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › PRACTICE"
+   }
+  },
+  {
+   "id": "settingsappearance",
+   "label": "Settings — appearance",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/30c3c22140d3b5509cec5e99dc20bc086125c3b3b1453bce0c7856fa95b42242.webp",
+   "compare": "../compare/#pair=settingsappearance__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsappearance",
+      "kind": "nav",
+      "trigger": "#pm-open-appearance",
+      "text": "APPEARANCE…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › APPEARANCE…"
+   }
+  },
+  {
+   "id": "bench",
+   "label": "Benchmark",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/5f6cc62bdae93c469df38b05810f5cf0aa093785f40922d8530416178e388f44.webp",
+   "compare": "../compare/#pair=bench__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsgraphics",
+      "kind": "nav",
+      "trigger": "#pm-open-graphics",
+      "text": "GRAPHICS…",
+      "entry": "ui"
+     },
+     {
+      "from": "settingsgraphics",
+      "to": "bench",
+      "kind": "nav",
+      "trigger": "#pm-bench-open",
+      "text": "BENCHMARK",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › GRAPHICS… › BENCHMARK"
+   }
+  },
+  {
+   "id": "garagelivery",
+   "label": "Garage — livery tab",
+   "category": "Garage",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/6f63cc887556f915608be34219065606ad7de69ee98c4d976c04f426ad94232b.webp",
+   "compare": "../compare/#pair=garagelivery__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "garage",
+      "kind": "nav",
+      "trigger": "#cs-tab-engine",
+      "text": "ENGINE",
+      "entry": "ui"
+     },
+     {
+      "from": "garage",
+      "to": "garagelivery",
+      "kind": "tab",
+      "trigger": "#cs-tab-livery",
+      "text": "LIVERY",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Garage › ENGINE › LIVERY"
+   }
+  },
+  {
+   "id": "lightingtunerfly",
+   "label": "Lighting tuner — free camera",
+   "category": "Create",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/d5a60a4d96642d34849d110ebe4a6fd90cd7ca828d63d7e1d000aca749ee1219.webp",
+   "compare": "../compare/#pair=lightingtunerfly__landscape",
+   "reach": {
+    "depth": 7,
+    "taps": 10,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "lightingtuner",
+      "kind": "nav",
+      "trigger": "#pm-lighting",
+      "text": "LIGHTING TUNER…",
+      "entry": "ui"
+     },
+     {
+      "from": "lightingtuner",
+      "to": "lightingtunerfly",
+      "kind": "nav",
+      "trigger": "#pc-toggle",
+      "text": "📷 FREE CAMERA",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › LIGHTING TUNER… › 📷 FREE CAMERA"
+   }
+  },
+  {
+   "id": "garagewheels",
+   "label": "Garage — wheels tab (last)",
+   "category": "Garage",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/6d0f752decc69011cac63e136aedafa72c897bff34af0932ac20da42556c72a4.webp",
+   "compare": "../compare/#pair=garagewheels__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "garage",
+      "kind": "nav",
+      "trigger": "#cs-tab-engine",
+      "text": "ENGINE",
+      "entry": "ui"
+     },
+     {
+      "from": "garage",
+      "to": "garagewheels",
+      "kind": "tab",
+      "trigger": "#cs-tab-wheels",
+      "text": "WHEELS",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Garage › ENGINE › WHEELS"
+   }
+  },
+  {
+   "id": "hudmanual",
+   "label": "In-race HUD — manual gears",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "steering",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/406655052254f86ad8f40d264f8449c2278596aba34fcc16afa489932630ad72.webp",
+   "compare": "../compare/#pair=hudmanual__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 5,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmanual",
+      "kind": "variant",
+      "trigger": "#pm-gears-sel=manual",
+      "text": "Gears: MANUAL",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Gears: MANUAL"
+   }
+  },
+  {
+   "id": "learn",
+   "label": "Learn — lessons",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/c713f0da198fb8fbb154f8989e77ef166f8ddac0fd964d6c6d4d3b617866ff79.webp",
+   "compare": "../compare/#pair=learn__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "learn",
+      "kind": "nav",
+      "trigger": "#mb-learn",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-learn"
+   }
+  },
+  {
+   "id": "career",
+   "label": "Career hub",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/6fc294e387d1007a44e78ab32854895d3483905d84282e9315077b923dd8c7ec.webp",
+   "compare": "../compare/#pair=career__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "career",
+      "kind": "nav",
+      "trigger": "#mb-career",
+      "text": "Career modes",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Career modes"
+   }
+  },
+  {
+   "id": "racesettings",
+   "label": "Race settings",
+   "category": "Play",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/b30d309b7269b47a41d50840d9bc6da9e7c68f8c1b33c0d45782407ee9a5e819.webp",
+   "compare": "../compare/#pair=racesettings__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP"
+   }
+  },
+  {
+   "id": "careeroffers",
+   "label": "Career contract offers",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f69c313bbc89239ab48e0f35e2747f84d3095f7b3f56a8e5fc90c7ca04dafd91.webp",
+   "compare": "../compare/#pair=careeroffers__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "career",
+      "kind": "nav",
+      "trigger": "#mb-career",
+      "text": "Career modes",
+      "entry": "ui"
+     },
+     {
+      "from": "career",
+      "to": "careerhub",
+      "kind": "nav",
+      "trigger": "text:Start a career here",
+      "text": "Start a career here",
+      "entry": "ui"
+     },
+     {
+      "from": "careerhub",
+      "to": "careeroffers",
+      "kind": "nav",
+      "trigger": "#cr-go",
+      "text": "GO RACING",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Career modes › Start a career here › GO RACING"
+   }
+  },
+  {
+   "id": "lightingtuner",
+   "label": "Lighting tuner",
+   "category": "Create",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/8d7855c3a420110c77b60fec1ce0939306964a3bb9d9b7f1645b33afdaa86053.webp",
+   "compare": "../compare/#pair=lightingtuner__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 9,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "lightingtuner",
+      "kind": "nav",
+      "trigger": "#pm-lighting",
+      "text": "LIGHTING TUNER…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › LIGHTING TUNER…"
+   }
+  },
+  {
+   "id": "cameratuner",
+   "label": "Camera tuner",
+   "category": "Create",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/634239f92a5e7a850fc3ce81f4ba3129003a1b3ac8912a43f1f0c39741c57154.webp",
+   "compare": "../compare/#pair=cameratuner__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 9,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "cameratuner",
+      "kind": "nav",
+      "trigger": "#pm-camtune",
+      "text": "CAMERA TUNER…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › CAMERA TUNER…"
+   }
+  },
+  {
+   "id": "datalive",
+   "label": "Data hub — live",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/ca9ebd44123a4bd7700cddce8ff30daadf8356cbe73de2453ac10b838d0e1abe.webp",
+   "compare": "../compare/#pair=datalive__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "datahub",
+      "kind": "nav",
+      "trigger": "#dh-tab-schedule",
+      "text": "SCHEDULE",
+      "entry": "ui"
+     },
+     {
+      "from": "datahub",
+      "to": "datalive",
+      "kind": "tab",
+      "trigger": "#dh-tab-live",
+      "text": "LIVE",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "DATA HUB › SCHEDULE › LIVE"
+   }
+  },
+  {
+   "id": "dataexport",
+   "label": "Data hub — export",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/4df9c80438a8898f6bab2564f92cd032c099f69b4a326557189a9fb3fb53341f.webp",
+   "compare": "../compare/#pair=dataexport__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "datahub",
+      "kind": "nav",
+      "trigger": "#dh-tab-schedule",
+      "text": "SCHEDULE",
+      "entry": "ui"
+     },
+     {
+      "from": "datahub",
+      "to": "dataexport",
+      "kind": "tab",
+      "trigger": "#dh-tab-export",
+      "text": "EXPORT",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "DATA HUB › SCHEDULE › EXPORT"
+   }
+  },
+  {
+   "id": "titlecontinue",
+   "label": "Title — with the Continue card",
+   "category": "Main Menus",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "careerhub",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/d381c0ca5233b1e94c48ac2764d9611f7849afc265d295f87d6dc79cc0984406.webp",
+   "compare": "../compare/#pair=titlecontinue__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "career",
+      "kind": "nav",
+      "trigger": "#mb-career",
+      "text": "Career modes",
+      "entry": "ui"
+     },
+     {
+      "from": "career",
+      "to": "careerhub",
+      "kind": "nav",
+      "trigger": "text:Start a career here",
+      "text": "Start a career here",
+      "entry": "ui"
+     },
+     {
+      "from": "careerhub",
+      "to": "titlecontinue",
+      "kind": "nav",
+      "trigger": "#cr-back",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Career modes › Start a career here › #cr-back"
+   }
+  },
+  {
+   "id": "pauseinputs",
+   "label": "Pause — Review inputs",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "pause",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/bec6fb8a6374faf8b231cded174174bf731dd67198f274313bf8f8b43e94275a.webp",
+   "compare": "../compare/#pair=pauseinputs__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 8,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "pauseinputs",
+      "kind": "nav",
+      "trigger": "#pausemenu details.input-review > summary",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › #pm-resume › #pausebtn › #pausemenu details.input-review > summary"
+   }
+  },
+  {
+   "id": "garage",
+   "label": "Garage",
+   "category": "Garage",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/694b386e36959b5676da0b596d5d4df238590b28fca28dca4091ad25c207a50e.webp",
+   "compare": "../compare/#pair=garage__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "garage",
+      "kind": "nav",
+      "trigger": "#cs-tab-engine",
+      "text": "ENGINE",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Garage › ENGINE"
+   }
+  },
+  {
+   "id": "settings",
+   "label": "Settings",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f8403eaf3cd3356ce641644584ec2d6c596194b19823f2f65ee3422ab63394da.webp",
+   "compare": "../compare/#pair=settings__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS"
+   }
+  },
+  {
+   "id": "trackdetail",
+   "label": "Circuit detail",
+   "category": "Play",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/de7ac0c537e63e6db10d89e217f7087f2153019c483672bb199e4fe3bae916d3.webp",
+   "compare": "../compare/#pair=trackdetail__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "trackdetail",
+      "kind": "nav",
+      "trigger": "#sel-preview-map",
+      "text": "CIRCUIT DETAIL",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › CIRCUIT DETAIL"
+   }
+  },
+  {
+   "id": "careerhistory",
+   "label": "Career history",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/70c99402f5c8e9194bb4628973f2fb090c2ef3a36c60f92fa350ee39c450849d.webp",
+   "compare": "../compare/#pair=careerhistory__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 0,
+    "hookOnly": true,
+    "steps": [
+     {
+      "from": "title",
+      "to": "careerhistory",
+      "kind": "nav",
+      "trigger": "text:SEASON BY SEASON",
+      "text": "SEASON BY SEASON",
+      "entry": "hook"
+     }
+    ],
+    "breadcrumb": "⟨test hook: apex.career⟩ › SEASON BY SEASON"
+   }
+  },
+  {
+   "id": "pausephoto",
+   "label": "Pause — Photo (in-race photo studio)",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "pause",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/a22dafd35da887c7afb28d13e574bc33e8f10324d962c4d4e34b4e68713e0058.webp",
+   "compare": "../compare/#pair=pausephoto__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 8,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "pausephoto",
+      "kind": "nav",
+      "trigger": "#pm-photo",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › #pm-resume › #pausebtn › #pm-photo"
+   }
+  },
+  {
+   "id": "pausehowto",
+   "label": "Pause — How to play",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "pause",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/d7b3637274c3789f6e109abf75dde67ce46adc187cc82db35d0821efd3abb924.webp",
+   "compare": "../compare/#pair=pausehowto__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 8,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "pausehowto",
+      "kind": "nav",
+      "trigger": "#pm-howto",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › #pm-resume › #pausebtn › #pm-howto"
+   }
+  },
+  {
+   "id": "careergarage",
+   "label": "Career hub — GARAGE",
+   "category": "Career",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "careerhub",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/88e2fda32c62e060cf6e9fdebd0d0d056da443ab29eb0a8c24a783d8efae7524.webp",
+   "compare": "../compare/#pair=careergarage__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "career",
+      "kind": "nav",
+      "trigger": "#mb-career",
+      "text": "Career modes",
+      "entry": "ui"
+     },
+     {
+      "from": "career",
+      "to": "careerhub",
+      "kind": "nav",
+      "trigger": "text:Start a career here",
+      "text": "Start a career here",
+      "entry": "ui"
+     },
+     {
+      "from": "careerhub",
+      "to": "careergarage",
+      "kind": "nav",
+      "trigger": "#cr-garage",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Career modes › Start a career here › #cr-garage"
+   }
+  },
+  {
+   "id": "careergo",
+   "label": "Career hub — GO RACING (race settings)",
+   "category": "Career",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "careerhub",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f8c8553a8b37dc0741f84f3a6ab160b74a4c49b057be2cc692dc0502ad0b29dd.webp",
+   "compare": "../compare/#pair=careergo__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "career",
+      "kind": "nav",
+      "trigger": "#mb-career",
+      "text": "Career modes",
+      "entry": "ui"
+     },
+     {
+      "from": "career",
+      "to": "careerhub",
+      "kind": "nav",
+      "trigger": "text:Start a career here",
+      "text": "Start a career here",
+      "entry": "ui"
+     },
+     {
+      "from": "careerhub",
+      "to": "careergo",
+      "kind": "nav",
+      "trigger": "#cr-go",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Career modes › Start a career here › #cr-go"
+   }
+  },
+  {
+   "id": "title",
+   "label": "Title / main menu",
+   "category": "Main Menus",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/a39d1e91e120c1f6c95cba7113ba46fbc142a58420535262567d7ea8c8cacf8a.webp",
+   "compare": "../compare/#pair=title__landscape",
+   "reach": {
+    "depth": 0,
+    "taps": 0,
+    "hookOnly": false,
+    "steps": [],
+    "breadcrumb": ""
+   }
+  },
+  {
+   "id": "season-setup",
+   "label": "Season setup",
+   "category": "Play",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/4789ae06c02a2072d3677db5a9d55fae28194ae3f6e9bebe37634cf3cc29425b.webp",
+   "compare": "../compare/#pair=season-setup__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "season-setup",
+      "kind": "nav",
+      "trigger": "#sel-customise",
+      "text": "CUSTOMISE",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Season › CUSTOMISE"
+   }
+  },
+  {
+   "id": "settingsdisplay",
+   "label": "Settings — HUD & camera",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/e78b822dfa7e572495413cc3a8fb715bb223a94ecc1bfb0b024dd08676b37b57.webp",
+   "compare": "../compare/#pair=settingsdisplay__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsdisplay",
+      "kind": "nav",
+      "trigger": "#pm-open-display",
+      "text": "HUD & CAMERA…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › HUD & CAMERA…"
+   }
+  },
+  {
+   "id": "settingsa11y",
+   "label": "Settings — accessibility",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/1eb8a29680c19e66d3aff824ff3605ba55e23743756b35c49817176ade83b703.webp",
+   "compare": "../compare/#pair=settingsa11y__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsa11y",
+      "kind": "nav",
+      "trigger": "#pm-open-a11y",
+      "text": "ACCESSIBILITY…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › ACCESSIBILITY…"
+   }
+  },
+  {
+   "id": "standings",
+   "label": "Championship standings",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/8fab4a8e8e7393bc36c6b8ba6b144512f4195c81d6a82c730e5c487b712d4f99.webp",
+   "compare": "../compare/#pair=standings__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 6,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "standings",
+      "kind": "nav",
+      "trigger": "#pm-standings",
+      "text": "STANDINGS",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › STANDINGS"
+   }
+  },
+  {
+   "id": "flybyeditor",
+   "label": "Flyby shot editor",
+   "category": "Create",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/2f869f466a3eeb007f799152035d70939e38f18e8ba200135194ca99876862db.webp",
+   "compare": "../compare/#pair=flybyeditor__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 9,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "flybyeditor",
+      "kind": "nav",
+      "trigger": "#pm-flyby",
+      "text": "FLYBY SHOT EDITOR…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › FLYBY SHOT EDITOR…"
+   }
+  },
+  {
+   "id": "hudbuttons",
+   "label": "In-race HUD — button steering",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "steering",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/fce4bae34963de850e89819d211c082275ddf85b4f503bf3b64293eaed7ef271.webp",
+   "compare": "../compare/#pair=hudbuttons__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 5,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudbuttons",
+      "kind": "variant",
+      "trigger": "#pm-steer-sel=buttons",
+      "text": "Steering: BUTTONS",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Steering: BUTTONS"
+   }
+  },
+  {
+   "id": "pausecheckpoints",
+   "label": "Pause — Practice checkpoints",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "pause",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f0263c3f9efefa78ac5ed6596575000d9fc6930b2404783e961ec96f0a8dd7c1.webp",
+   "compare": "../compare/#pair=pausecheckpoints__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 8,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "pausecheckpoints",
+      "kind": "nav",
+      "trigger": "#pm-checkpoint > summary",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › #pm-resume › #pausebtn › #pm-checkpoint > summary"
+   }
+  },
+  {
+   "id": "settingscontrols",
+   "label": "Settings — controls",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/6bc799ad9044e2803745e13ffb4e04f7f30c3319c41a3806ad05071a9f38e698.webp",
+   "compare": "../compare/#pair=settingscontrols__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingscontrols",
+      "kind": "nav",
+      "trigger": "#pm-open-controls",
+      "text": "CONTROLS…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › CONTROLS…"
+   }
+  },
+  {
+   "id": "settingscredits",
+   "label": "About & credits",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f741e0c1ad9e2286ef4d37a804f4450c32381bfc47944ea647525070c0439ce3.webp",
+   "compare": "../compare/#pair=settingscredits__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingscredits",
+      "kind": "nav",
+      "trigger": "#pm-open-credits",
+      "text": "ABOUT & CREDITS…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › ABOUT & CREDITS…"
+   }
+  },
+  {
+   "id": "settingsstrategy",
+   "label": "Pit strategy",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/e3a68f3317e70263e9e0e71b2e71ee5956bb418e1cbbc57d6b37108f70a6d69f.webp",
+   "compare": "../compare/#pair=settingsstrategy__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 6,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "settingsstrategy",
+      "kind": "nav",
+      "trigger": "#pm-strategy",
+      "text": "STRATEGY",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › STRATEGY"
+   }
+  },
+  {
+   "id": "duelpicker",
+   "label": "Duel rival picker",
+   "category": "Play",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/4a198b9ea6026589785d267133453b2a29922fad2ce61794930fb487b91ab2ab.webp",
+   "compare": "../compare/#pair=duelpicker__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 5,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "duelpicker",
+      "kind": "nav",
+      "trigger": "#rs-duel-open",
+      "text": "DUEL",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › FIELD › DUEL"
+   }
+  },
+  {
+   "id": "pause",
+   "label": "Pause menu",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f754b30726cdc36a2924f0158f5ef359de2f4c2cff9fb259116572a95d7d6640.webp",
+   "compare": "../compare/#pair=pause__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 5,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause"
+   }
+  },
+  {
+   "id": "loading",
+   "label": "Pre-race loading",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/bc0a6498f5331977ecc84f0a5c2f7308dbcafaede2f3e4a12e4fe9fe429677f5.webp",
+   "compare": "../compare/#pair=loading__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE"
+   }
+  },
+  {
+   "id": "hudtouch",
+   "label": "In-race HUD — touch steering",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "steering",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/18c5b4219b0f0ac8ddfc2b6fd3ce8d976a9461c9605614798c85da523043f69a.webp",
+   "compare": "../compare/#pair=hudtouch__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 5,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudtouch",
+      "kind": "variant",
+      "trigger": "#pm-steer-sel=touch",
+      "text": "Steering: TOUCH",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Steering: TOUCH"
+   }
+  },
+  {
+   "id": "pausequit",
+   "label": "Pause — Quit armed (tap again)",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "pause",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/b8dc341459e7cb9d955e0abf428b8ba08f573d8cea438256b03a638b6ee8bb1b.webp",
+   "compare": "../compare/#pair=pausequit__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 8,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "pausequit",
+      "kind": "nav",
+      "trigger": "#pm-quit",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › #pm-resume › #pausebtn › #pm-quit"
+   }
+  },
+  {
+   "id": "pausemessages",
+   "label": "Pause — Race messages",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "pause",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/ab0ee652e3777cc283a16dfc892752dc392bfb5a5cfa0e0c7fe9748b58d4ba7d.webp",
+   "compare": "../compare/#pair=pausemessages__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 8,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "pausemessages",
+      "kind": "nav",
+      "trigger": "#pm-message-history > summary",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › #pm-resume › #pausebtn › #pm-message-history > summary"
+   }
+  },
+  {
+   "id": "photostudio",
+   "label": "Photo Studio",
+   "category": "Create",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/74d6d34f4cac8530473a09a3f5de8cf7c5d355be497234e93a8d3983ffa13037.webp",
+   "compare": "../compare/#pair=photostudio__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "photostudio",
+      "kind": "nav",
+      "trigger": "#mb-photo",
+      "text": "Photo Studio",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Photo Studio"
+   }
+  },
+  {
+   "id": "settingsdriving",
+   "label": "Settings — driving aids",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/377c06e73cf6be256105361828528add050275b6e1dc48b34ff61e530868b698.webp",
+   "compare": "../compare/#pair=settingsdriving__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsdriving",
+      "kind": "nav",
+      "trigger": "#pm-open-driving",
+      "text": "DRIVING AIDS…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › DRIVING AIDS…"
+   }
+  },
+  {
+   "id": "settingsprogress",
+   "label": "Progress",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/979a110010c7a426c400e3ff802fc97a1f77a8f6e76d1ae2c72356470d9bb6a5.webp",
+   "compare": "../compare/#pair=settingsprogress__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsprogress",
+      "kind": "nav",
+      "trigger": "#pm-open-progress",
+      "text": "PROGRESS…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › PROGRESS…"
+   }
+  },
+  {
+   "id": "hud",
+   "label": "Race HUD (survey shell)",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/bf4f63d5de230dbdf6c9ed1d392bb7c8189338cc1a0a7bdc36a14bbed8aa5579.webp",
+   "compare": "../compare/#pair=hud__landscape",
+   "reach": {
+    "depth": 4,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts)"
+   }
+  },
+  {
+   "id": "quali",
+   "label": "Qualifying",
+   "category": "Play",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/b42960aa609f391cdc9d704625cec2549fbb86ca2a33d96b698b7c08c686b4b6.webp",
+   "compare": "../compare/#pair=quali__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 6,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "quali",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › FIELD › Session: QUALIFYING › START RACE"
+   }
+  },
+  {
+   "id": "customize",
+   "label": "My Team identity",
+   "category": "Garage",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/730c4b9da597e09d96f95241181616c280eb88b04f5bc4f612100780ac89fd6f.webp",
+   "compare": "../compare/#pair=customize__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "garage",
+      "kind": "nav",
+      "trigger": "#cs-tab-engine",
+      "text": "ENGINE",
+      "entry": "ui"
+     },
+     {
+      "from": "garage",
+      "to": "garageteam",
+      "kind": "tab",
+      "trigger": "#cs-tab-team",
+      "text": "TEAM",
+      "entry": "ui"
+     },
+     {
+      "from": "garageteam",
+      "to": "customize",
+      "kind": "nav",
+      "trigger": "#cs-customize",
+      "text": "MY TEAM",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Garage › ENGINE › TEAM › MY TEAM"
+   }
+  },
+  {
+   "id": "careerguide",
+   "label": "Career guide",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/ecfe3e62ed2de085e82127b601ce5701dc2b9c858ec863f5597947cceafbc549.webp",
+   "compare": "../compare/#pair=careerguide__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "career",
+      "kind": "nav",
+      "trigger": "#mb-career",
+      "text": "Career modes",
+      "entry": "ui"
+     },
+     {
+      "from": "career",
+      "to": "careerguide",
+      "kind": "nav",
+      "trigger": "text:HOW (CAREER|MY TEAM) WORKS",
+      "text": "HOW CAREER WORKS",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Career modes › HOW CAREER WORKS"
+   }
+  },
+  {
+   "id": "garageteam",
+   "label": "Garage — team tab",
+   "category": "Garage",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f97be59e607f151d20f5abe48d38c0311d68613dbd746a9e21c9b8e0e6d99e42.webp",
+   "compare": "../compare/#pair=garageteam__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "garage",
+      "kind": "nav",
+      "trigger": "#cs-tab-engine",
+      "text": "ENGINE",
+      "entry": "ui"
+     },
+     {
+      "from": "garage",
+      "to": "garageteam",
+      "kind": "tab",
+      "trigger": "#cs-tab-team",
+      "text": "TEAM",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Garage › ENGINE › TEAM"
+   }
+  },
+  {
+   "id": "practice",
+   "label": "Practice — circuit select (goals & checkpoints)",
+   "category": "Play",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/4aa6d7ffa327ffd1989601b947fc87a49ab7008cab90ec9c294cd5843acbdc36.webp",
+   "compare": "../compare/#pair=practice__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "practice",
+      "kind": "nav",
+      "trigger": "#mb-practice",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-practice"
+   }
+  },
+  {
+   "id": "selectcar",
+   "label": "Circuit select — CHANGE CAR (garage)",
+   "category": "Garage",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "select",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/e162dfbfca2a90cca107ae8d2a05410ef060a6b641cf17adff4daed0c6a72d7a.webp",
+   "compare": "../compare/#pair=selectcar__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "selectcar",
+      "kind": "nav",
+      "trigger": "#sel-car",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › #sel-car"
+   }
+  },
+  {
+   "id": "vsfriend",
+   "label": "VS friend lobby",
+   "category": "Play",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/d84fb60410a46cf4e92effc730f62b1ef287517626c6dbf948e8d317cb4bda81.webp",
+   "compare": "../compare/#pair=vsfriend__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "vsfriend",
+      "kind": "nav",
+      "trigger": "#mb-vs",
+      "text": "Race a Friend",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race a Friend"
+   }
+  },
+  {
+   "id": "resultsseason",
+   "label": "Results — season round",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/0e986281e40c6c585c9b25578523f07cf7c4b2a8e97026a09bfee2f96c55308c.webp",
+   "compare": "../compare/#pair=resultsseason__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "resultsseason",
+      "kind": "nav",
+      "trigger": "chequered flag",
+      "text": "Finish a season race",
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (Finish a season race)"
+   }
+  },
+  {
+   "id": "evening",
+   "label": "Evening run — circuit select",
+   "category": "Play",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/931f285807df47d799f5f18236471fb45815b7ed8db796da465e981674a5e4ef.webp",
+   "compare": "../compare/#pair=evening__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "evening",
+      "kind": "nav",
+      "trigger": "#mb-evening",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-evening"
+   }
+  },
+  {
+   "id": "phonepad",
+   "label": "Use as controller — phone wheel page",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "recipeBroken": "no cell shot",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393"
+   ],
+   "thumb": "../../../assets/b4838e574cce38758bce3509a5230b42f8684a026317e416505d861aafc866a0.webp",
+   "compare": "../compare/#pair=phonepad__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "phonepad",
+      "kind": "nav",
+      "trigger": "#mb-phonepad",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-phonepad"
+   }
+  },
+  {
+   "id": "selectclassics",
+   "label": "Circuit select — CLASSICS chip",
+   "category": "Play",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "select",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/b24a1c751483b0e228f9c36d6bd63ada09153aba9c76f86e6f1a232e1a9f9afe.webp",
+   "compare": "../compare/#pair=selectclassics__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "selectclassics",
+      "kind": "nav",
+      "trigger": "#select [data-filter=\"classic\"]",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › #select [data-filter=\"classic\"]"
+   }
+  },
+  {
+   "id": "select",
+   "label": "Circuit select",
+   "category": "Play",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/ab5e04f5eeb6a9d242e88c171c8fc25dc416d304534d9ee2f4797fb8ea1f5ffb.webp",
+   "compare": "../compare/#pair=select__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit"
+   }
+  },
+  {
+   "id": "datahub",
+   "label": "F1 data hub",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/9bbd5739a3f960a90b9f9da11598e7492904602543f2cb474b9361ef069dee3a.webp",
+   "compare": "../compare/#pair=datahub__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "datahub",
+      "kind": "nav",
+      "trigger": "#dh-tab-schedule",
+      "text": "SCHEDULE",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "DATA HUB › SCHEDULE"
+   }
+  },
+  {
+   "id": "settingsgraphics",
+   "label": "Graphics",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/67c0de21ab802e340a4993c4fc5360593d113c2e326c788dcf5e30392eb93a83.webp",
+   "compare": "../compare/#pair=settingsgraphics__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsgraphics",
+      "kind": "nav",
+      "trigger": "#pm-open-graphics",
+      "text": "GRAPHICS…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › GRAPHICS…"
+   }
+  },
+  {
+   "id": "teampicker",
+   "label": "Team picker",
+   "category": "Garage",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/5405dde1a9ddf15736fbf43b26a3645f45ee4470b9f352804b0abaaebf04f754.webp",
+   "compare": "../compare/#pair=teampicker__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "garage",
+      "kind": "nav",
+      "trigger": "#cs-tab-engine",
+      "text": "ENGINE",
+      "entry": "ui"
+     },
+     {
+      "from": "garage",
+      "to": "garageteam",
+      "kind": "tab",
+      "trigger": "#cs-tab-team",
+      "text": "TEAM",
+      "entry": "ui"
+     },
+     {
+      "from": "garageteam",
+      "to": "teampicker",
+      "kind": "nav",
+      "trigger": "#cs-team-card",
+      "text": "Team card",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Garage › ENGINE › TEAM › Team card"
+   }
+  },
+  {
+   "id": "dataschedule",
+   "label": "Data hub — schedule",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/ec0614387137c8d5b8c7bb33082354c30b03acb2f15471e20bf31db293954a24.webp",
+   "compare": "../compare/#pair=dataschedule__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "datahub",
+      "kind": "nav",
+      "trigger": "#dh-tab-schedule",
+      "text": "SCHEDULE",
+      "entry": "ui"
+     },
+     {
+      "from": "datahub",
+      "to": "dataschedule",
+      "kind": "tab",
+      "trigger": "#dh-tab-schedule",
+      "text": "SCHEDULE",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "DATA HUB › SCHEDULE › SCHEDULE"
+   }
+  },
+  {
+   "id": "datastandings",
+   "label": "Data hub — standings",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/7aa0a3d988320ae02604d64e09a3d30aed7a6dec2e8a8caf574635e835536743.webp",
+   "compare": "../compare/#pair=datastandings__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "datahub",
+      "kind": "nav",
+      "trigger": "#dh-tab-schedule",
+      "text": "SCHEDULE",
+      "entry": "ui"
+     },
+     {
+      "from": "datahub",
+      "to": "datastandings",
+      "kind": "tab",
+      "trigger": "#dh-tab-standings",
+      "text": "STANDINGS",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "DATA HUB › SCHEDULE › STANDINGS"
+   }
+  },
+  {
+   "id": "dataresults",
+   "label": "Data hub — results",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/aa8ad6e7dfc22708cb562031a1e272e747cd73dfac788f64c1fe922bdd8a3976.webp",
+   "compare": "../compare/#pair=dataresults__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "datahub",
+      "kind": "nav",
+      "trigger": "#dh-tab-schedule",
+      "text": "SCHEDULE",
+      "entry": "ui"
+     },
+     {
+      "from": "datahub",
+      "to": "dataresults",
+      "kind": "tab",
+      "trigger": "#dh-tab-results",
+      "text": "RESULTS",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "DATA HUB › SCHEDULE › RESULTS"
+   }
+  },
+  {
+   "id": "watch",
+   "label": "Watch — broadcast / real races",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/b22ae6992b1e32f3dada952f429c6d2120e818f561489d38c7f51635bde64d16.webp",
+   "compare": "../compare/#pair=watch__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "watch",
+      "kind": "nav",
+      "trigger": "#mb-watch",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-watch"
+   }
+  },
+  {
+   "id": "hudlive",
+   "label": "Live race HUD (RACE SETUP > START)",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "racesettings",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/8c002e7011b6e1112412e3bbefccfa741a93a50757822f3937e128d2f7eaed6a.webp",
+   "compare": "../compare/#pair=hudlive__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 7,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "hudlive",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › #rs-fold-field › #rs-quali-sel=tier › #rs-go › #rotate-race"
+   }
+  },
+  {
+   "id": "photostudiocircuit",
+   "label": "Photo Studio — circuit",
+   "category": "Create",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f77efcef62a28f096c812bac3594833e370618d5731238eedc2f83d797183ae8.webp",
+   "compare": "../compare/#pair=photostudiocircuit__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "photostudio",
+      "kind": "nav",
+      "trigger": "#mb-photo",
+      "text": "Photo Studio",
+      "entry": "ui"
+     },
+     {
+      "from": "photostudio",
+      "to": "photostudiocircuit",
+      "kind": "nav",
+      "trigger": "#photo-studio:not([hidden]) #ps-subject=circuit",
+      "text": "Subject: CIRCUIT",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Photo Studio › Subject: CIRCUIT"
+   }
+  },
+  {
+   "id": "howtoplay",
+   "label": "How to play",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/c6fceb5451d6d43f727ccfb0d740b4700765f18233d96c6719aeaa25335202b8.webp",
+   "compare": "../compare/#pair=howtoplay__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "howtoplay",
+      "kind": "nav",
+      "trigger": "#mb-help",
+      "text": "HOW TO PLAY",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "HOW TO PLAY"
+   }
+  },
+  {
+   "id": "results",
+   "label": "Results",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/b9ba39c7b95500554eed59f4ac0d5f6f96c71eb4332ae95cf194e8639d113fce.webp",
+   "compare": "../compare/#pair=results__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "results",
+      "kind": "nav",
+      "trigger": "chequered flag",
+      "text": "Finish the race",
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (Finish the race)"
+   }
+  },
+  {
+   "id": "spotify",
+   "label": "Spotify player",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/352ef34caa7d0081dae68d6bb6948e82b9522810d33c5178d378981e4f2bfe7f.webp",
+   "compare": "../compare/#pair=spotify__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "audioset",
+      "kind": "nav",
+      "trigger": "#pm-audio",
+      "text": "MUSIC & SOUND…",
+      "entry": "ui"
+     },
+     {
+      "from": "audioset",
+      "to": "spotify",
+      "kind": "nav",
+      "trigger": "#as-sp-open",
+      "text": "♫ OPEN PLAYER…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › MUSIC & SOUND… › ♫ OPEN PLAYER…"
+   }
+  },
+  {
+   "id": "datatelemetry",
+   "label": "Data hub — telemetry",
+   "category": "Watch & Explore",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/952c1a8218d80589191476c579b41dcf64d14adba72e68653ecf8eb85aacfae8.webp",
+   "compare": "../compare/#pair=datatelemetry__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "datahub",
+      "kind": "nav",
+      "trigger": "#dh-tab-schedule",
+      "text": "SCHEDULE",
+      "entry": "ui"
+     },
+     {
+      "from": "datahub",
+      "to": "datatelemetry",
+      "kind": "tab",
+      "trigger": "#dh-tab-telemetry",
+      "text": "TELEMETRY",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "DATA HUB › SCHEDULE › TELEMETRY"
+   }
+  },
+  {
+   "id": "photocontrols",
+   "label": "Free camera — photo controls",
+   "category": "Create",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/9a64315bfbb762ec47756022a05693b6f73f8006e316c504bff7403c06e9ba9d.webp",
+   "compare": "../compare/#pair=photocontrols__landscape",
+   "reach": {
+    "depth": 7,
+    "taps": 10,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "lightingtuner",
+      "kind": "nav",
+      "trigger": "#pm-lighting",
+      "text": "LIGHTING TUNER…",
+      "entry": "ui"
+     },
+     {
+      "from": "lightingtuner",
+      "to": "photocontrols",
+      "kind": "nav",
+      "trigger": "#pc-toggle",
+      "text": "FREE CAMERA",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › SETTINGS… › VISUAL STUDIO… › ▸ fold › LIGHTING TUNER… › FREE CAMERA"
+   }
+  },
+  {
+   "id": "timetrial",
+   "label": "Time Trial — circuit select",
+   "category": "Play",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/3bbd4fea1f4aa2d3a5cd8c5fd6b0f670fba5502df7b7b07299e3e9e07266a45e.webp",
+   "compare": "../compare/#pair=timetrial__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "timetrial",
+      "kind": "nav",
+      "trigger": "#mb-tt",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-tt"
+   }
+  },
+  {
+   "id": "steerphone",
+   "label": "Phone controller — pair a phone (desktop)",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "verifiedLive": [
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/a3e07694cc39a332784bd9d3ab5beec0aa4d762cb9f10ea190c526347fe8c1e5.webp",
+   "compare": "../compare/#pair=steerphone__desktop",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "steerphone",
+      "kind": "nav",
+      "trigger": "#mb-steerphone",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-steerphone"
+   }
+  },
+  {
+   "id": "selectseason",
+   "label": "Circuit select — SEASON chip",
+   "category": "Play",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "select",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/99ec7da44446dff802cbf0f178bb317aeff0e05f1f84f7e55884f3bfe88e4cf1.webp",
+   "compare": "../compare/#pair=selectseason__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "selectseason",
+      "kind": "nav",
+      "trigger": "#select [data-filter=\"season\"]",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › #select [data-filter=\"season\"]"
+   }
+  },
+  {
+   "id": "settingsfiles",
+   "label": "Saves & Data",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/076f6f24dd8d4bfdddb55032f469732dedd3188ed41ff429cfab06b6e0dfa156.webp",
+   "compare": "../compare/#pair=settingsfiles__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingsfiles",
+      "kind": "nav",
+      "trigger": "#pm-open-files",
+      "text": "SAVES & DATA…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › SAVES & DATA…"
+   }
+  },
+  {
+   "id": "settingsreview",
+   "label": "Session review",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/c35bdd5a8820744f3e6e2638931db2998abf36c38e398b648fba35b15082252b.webp",
+   "compare": "../compare/#pair=settingsreview__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 6,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "settingsreview",
+      "kind": "nav",
+      "trigger": "#pm-review",
+      "text": "REVIEW",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › REVIEW"
+   }
+  },
+  {
+   "id": "advanced",
+   "label": "Advanced input & handling",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/1b28f2b6b835f865340fdb8b4fce9a0f46bd62e1e18cc894d6e45dc370187ceb.webp",
+   "compare": "../compare/#pair=advanced__landscape",
+   "reach": {
+    "depth": 3,
+    "taps": 3,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "settingscontrols",
+      "kind": "nav",
+      "trigger": "#pm-open-controls",
+      "text": "CONTROLS…",
+      "entry": "ui"
+     },
+     {
+      "from": "settingscontrols",
+      "to": "advanced",
+      "kind": "nav",
+      "trigger": "#pm-advanced",
+      "text": "ADVANCED INPUT & HANDLING…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › CONTROLS… › ADVANCED INPUT & HANDLING…"
+   }
+  },
+  {
+   "id": "audioset",
+   "label": "Music & sound",
+   "category": "Settings & Utilities",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/0da1727d179a9a8386f1ad4df8c20a439c97a338a3bcd973f4b1420028c35ca2.webp",
+   "compare": "../compare/#pair=audioset__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "settings",
+      "kind": "nav",
+      "trigger": "#mb-settings",
+      "text": "SETTINGS",
+      "entry": "ui"
+     },
+     {
+      "from": "settings",
+      "to": "audioset",
+      "kind": "nav",
+      "trigger": "#pm-audio",
+      "text": "MUSIC & SOUND…",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "SETTINGS › MUSIC & SOUND…"
+   }
+  },
+  {
+   "id": "daily",
+   "label": "Daily time trial — circuit select",
+   "category": "Play",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/e3a8cd46685b1be62d75cf4a2c85ac5e7f3107feb9450b25b55be2f6b6e160fe.webp",
+   "compare": "../compare/#pair=daily__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "daily",
+      "kind": "nav",
+      "trigger": "#mb-daily",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-daily"
+   }
+  },
+  {
+   "id": "trackdesigner",
+   "label": "Track designer",
+   "category": "Create",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/4feef463bd9ab2fbda9a19b9559c8c044ccc9f3ccadcce1045a4d84f1835b9a4.webp",
+   "compare": "../compare/#pair=trackdesigner__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "trackdesigner",
+      "kind": "nav",
+      "trigger": "#mb-designer",
+      "text": "Track designer",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Track designer"
+   }
+  },
+  {
+   "id": "hudpause",
+   "label": "Survey pause (no race)",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "pause",
+   "variantGroup": "survey",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/bc0c102cb63935020a23981b291d250352b6f7c8c74d47834dd256cf930629f3.webp",
+   "compare": "../compare/#pair=hudpause__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 5,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "hudpause",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "hook"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › (variant)"
+   }
+  },
+  {
+   "id": "careerhub",
+   "label": "Career hub (season)",
+   "category": "Career",
+   "bryceShaped": false,
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/d4ade04ae6ee3eb319a0eec342cb3d1ed8b37e305761cc5b3c7e7e511d1a5950.webp",
+   "compare": "../compare/#pair=careerhub__landscape",
+   "reach": {
+    "depth": 2,
+    "taps": 2,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "career",
+      "kind": "nav",
+      "trigger": "#mb-career",
+      "text": "Career modes",
+      "entry": "ui"
+     },
+     {
+      "from": "career",
+      "to": "careerhub",
+      "kind": "nav",
+      "trigger": "text:Start a career here",
+      "text": "Start a career here",
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Career modes › Start a career here"
+   }
+  },
+  {
+   "id": "weekly",
+   "label": "Weekly cup — circuit select",
+   "category": "Play",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "title",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/857cd7e3a4a47179ba1493df98c0ae0942f9cd658ce1345174698f7d828d4b3e.webp",
+   "compare": "../compare/#pair=weekly__landscape",
+   "reach": {
+    "depth": 1,
+    "taps": 1,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "weekly",
+      "kind": "nav",
+      "trigger": "#mb-weekly",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "#mb-weekly"
+   }
+  },
+  {
+   "id": "pauserestart",
+   "label": "Pause — Restart armed (tap again)",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "source": "archive-recipe",
+   "recipeFrom": "pause",
+   "verifiedLive": [
+    "portrait 393x852",
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/7f3543e4ae8e0528e3c7a2d0830928b838cc94ada3141dab666dbcfb804ce1bc.webp",
+   "compare": "../compare/#pair=pauserestart__landscape",
+   "reach": {
+    "depth": 6,
+    "taps": 8,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "pause",
+      "kind": "nav",
+      "trigger": "#pausebtn",
+      "text": "Pause",
+      "entry": "ui"
+     },
+     {
+      "from": "pause",
+      "to": "pauserestart",
+      "kind": "nav",
+      "trigger": "#pm-restart",
+      "text": null,
+      "entry": "ui"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › Pause › #pm-resume › #pausebtn › #pm-restart"
+   }
+  },
+  {
+   "id": "hudmock-shipped-cockpit",
+   "label": "Race HUD mock (no race, on black) — shipped, cockpit camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/968f6df61b9c16f10b6d9406b643056587bbd0397f4ddfb81da7c32305ca6b9c.webp",
+   "compare": "../compare/#pair=hudmock-shipped-cockpit__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-shipped-cockpit",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-shipped-chase",
+   "label": "Race HUD mock (no race, on black) — shipped, chase camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/d05295b651ef4bb071d0a34fc8859d2b1946e65e474d4d71e99cf431f7e5b19d.webp",
+   "compare": "../compare/#pair=hudmock-shipped-chase__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-shipped-chase",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-shipped-hood",
+   "label": "Race HUD mock (no race, on black) — shipped, hood camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/27bb8009f84142fc7d2e681028c052d316844118b2f276b249d2fc26d8baac1f.webp",
+   "compare": "../compare/#pair=hudmock-shipped-hood__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-shipped-hood",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-shipped-helmet",
+   "label": "Race HUD mock (no race, on black) — shipped, helmet camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/bd303ec30e17d1bdda2299abf08ec48cb97d90c5d12aa72d51c4c54e724fa062.webp",
+   "compare": "../compare/#pair=hudmock-shipped-helmet__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-shipped-helmet",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-shipped-tv",
+   "label": "Race HUD mock (no race, on black) — shipped, tv camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/afe1e37ea90f772eaeb8768c6d8119f49951bed550c43c984e2f745d5827dd81.webp",
+   "compare": "../compare/#pair=hudmock-shipped-tv__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-shipped-tv",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-all-on-cockpit",
+   "label": "Race HUD mock (no race, on black) — all-on, cockpit camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/efa8b6ed78b56da24d4d5919ed2a664a466184700f219190510907e5f6c3d923.webp",
+   "compare": "../compare/#pair=hudmock-all-on-cockpit__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-all-on-cockpit",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-all-on-chase",
+   "label": "Race HUD mock (no race, on black) — all-on, chase camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/045e6da09ede8bb25feceb7cc9f5f44532a7e5cd3262d12370df9e07e4a394c1.webp",
+   "compare": "../compare/#pair=hudmock-all-on-chase__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-all-on-chase",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-all-on-hood",
+   "label": "Race HUD mock (no race, on black) — all-on, hood camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/207c39374e4989556a24a18ab11f3f5b1af489ddc640046c1efb2fc8a69dc33e.webp",
+   "compare": "../compare/#pair=hudmock-all-on-hood__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-all-on-hood",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-all-on-helmet",
+   "label": "Race HUD mock (no race, on black) — all-on, helmet camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/f83cfb27d005c3e0b3e67b053b6846432246e626b4be47bbea8a281509fb586e.webp",
+   "compare": "../compare/#pair=hudmock-all-on-helmet__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-all-on-helmet",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  },
+  {
+   "id": "hudmock-all-on-tv",
+   "label": "Race HUD mock (no race, on black) — all-on, tv camera",
+   "category": "In-Race / Post-Race",
+   "bryceShaped": false,
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock",
+   "verifiedLive": [
+    "landscape 852x393",
+    "desktop 1280x800"
+   ],
+   "thumb": "../../../assets/bdf8a8d12ef594a3d1bdeced0007277f39ce83e9b04cba7a4c49a7bd632ce0f2.webp",
+   "compare": "../compare/#pair=hudmock-all-on-tv__landscape",
+   "reach": {
+    "depth": 5,
+    "taps": 4,
+    "hookOnly": false,
+    "steps": [
+     {
+      "from": "title",
+      "to": "select",
+      "kind": "nav",
+      "trigger": "pickCircuit",
+      "text": "pick a circuit",
+      "entry": "ui"
+     },
+     {
+      "from": "select",
+      "to": "racesettings",
+      "kind": "nav",
+      "trigger": "#sel-go",
+      "text": "RACE SETUP",
+      "entry": "ui"
+     },
+     {
+      "from": "racesettings",
+      "to": "loading",
+      "kind": "nav",
+      "trigger": "#rs-go",
+      "text": "START RACE",
+      "entry": "ui"
+     },
+     {
+      "from": "loading",
+      "to": "hud",
+      "kind": "nav",
+      "trigger": "lights out",
+      "text": "Race starts",
+      "entry": "synthetic"
+     },
+     {
+      "from": "hud",
+      "to": "hudmock-all-on-tv",
+      "kind": "variant",
+      "trigger": null,
+      "text": null,
+      "entry": "synthetic"
+     }
+    ],
+    "breadcrumb": "Race › pick a circuit › RACE SETUP › START RACE › (Race starts) › (automatic)"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "from": "title",
+   "to": "photostudio",
+   "kind": "nav",
+   "trigger": "#mb-photo",
+   "derived": "prefix",
+   "path": [
+    "#mb-photo"
+   ],
+   "entry": "ui",
+   "triggerText": "Photo Studio",
+   "pathText": [
+    "Photo Studio"
+   ]
+  },
+  {
+   "from": "photostudio",
+   "to": "photostudiocircuit",
+   "kind": "nav",
+   "trigger": "#photo-studio:not([hidden]) #ps-subject=circuit",
+   "derived": "prefix",
+   "path": [
+    "#photo-studio:not([hidden]) #ps-subject=circuit"
+   ],
+   "entry": "ui",
+   "triggerText": "Subject: CIRCUIT",
+   "pathText": [
+    "Subject: CIRCUIT"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "select",
+   "kind": "nav",
+   "trigger": "pickCircuit",
+   "derived": "path",
+   "path": [
+    "#mb-race",
+    "pickCircuit"
+   ],
+   "entry": "ui",
+   "triggerText": "pick a circuit",
+   "pathText": [
+    "Race",
+    "pick a circuit"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "garage",
+   "kind": "nav",
+   "trigger": "#cs-tab-engine",
+   "derived": "path",
+   "path": [
+    "#mb-garage",
+    "#cs-tab-engine"
+   ],
+   "entry": "ui",
+   "triggerText": "ENGINE",
+   "pathText": [
+    "Garage",
+    "ENGINE"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "season-setup",
+   "kind": "nav",
+   "trigger": "#sel-customise",
+   "derived": "path",
+   "path": [
+    "#mb-season",
+    "#sel-customise"
+   ],
+   "entry": "ui",
+   "triggerText": "CUSTOMISE",
+   "pathText": [
+    "Season",
+    "CUSTOMISE"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "career",
+   "kind": "nav",
+   "trigger": "#mb-career",
+   "derived": "prefix",
+   "path": [
+    "#mb-career"
+   ],
+   "entry": "ui",
+   "triggerText": "Career modes",
+   "pathText": [
+    "Career modes"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "datahub",
+   "kind": "nav",
+   "trigger": "#dh-tab-schedule",
+   "derived": "path",
+   "path": [
+    "#mb-data",
+    "#dh-tab-schedule"
+   ],
+   "entry": "ui",
+   "triggerText": "SCHEDULE",
+   "pathText": [
+    "DATA HUB",
+    "SCHEDULE"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "trackdesigner",
+   "kind": "nav",
+   "trigger": "#mb-designer",
+   "derived": "prefix",
+   "path": [
+    "#mb-designer"
+   ],
+   "entry": "ui",
+   "triggerText": "Track designer",
+   "pathText": [
+    "Track designer"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "howtoplay",
+   "kind": "nav",
+   "trigger": "#mb-help",
+   "derived": "prefix",
+   "path": [
+    "#mb-help"
+   ],
+   "entry": "ui",
+   "triggerText": "HOW TO PLAY",
+   "pathText": [
+    "HOW TO PLAY"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "settings",
+   "kind": "nav",
+   "trigger": "#mb-settings",
+   "derived": "prefix",
+   "path": [
+    "#mb-settings"
+   ],
+   "entry": "ui",
+   "triggerText": "SETTINGS",
+   "pathText": [
+    "SETTINGS"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingscontrols",
+   "kind": "nav",
+   "trigger": "#pm-open-controls",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-controls"
+   ],
+   "entry": "ui",
+   "triggerText": "CONTROLS…",
+   "pathText": [
+    "CONTROLS…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingsdriving",
+   "kind": "nav",
+   "trigger": "#pm-open-driving",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-driving"
+   ],
+   "entry": "ui",
+   "triggerText": "DRIVING AIDS…",
+   "pathText": [
+    "DRIVING AIDS…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingsdisplay",
+   "kind": "nav",
+   "trigger": "#pm-open-display",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-display"
+   ],
+   "entry": "ui",
+   "triggerText": "HUD & CAMERA…",
+   "pathText": [
+    "HUD & CAMERA…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingsgraphics",
+   "kind": "nav",
+   "trigger": "#pm-open-graphics",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-graphics"
+   ],
+   "entry": "ui",
+   "triggerText": "GRAPHICS…",
+   "pathText": [
+    "GRAPHICS…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingsvisual",
+   "kind": "nav",
+   "trigger": "#pm-open-visual",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-visual"
+   ],
+   "entry": "ui",
+   "triggerText": "VISUAL STUDIO…",
+   "pathText": [
+    "VISUAL STUDIO…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingsprogress",
+   "kind": "nav",
+   "trigger": "#pm-open-progress",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-progress"
+   ],
+   "entry": "ui",
+   "triggerText": "PROGRESS…",
+   "pathText": [
+    "PROGRESS…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingscredits",
+   "kind": "nav",
+   "trigger": "#pm-open-credits",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-credits"
+   ],
+   "entry": "ui",
+   "triggerText": "ABOUT & CREDITS…",
+   "pathText": [
+    "ABOUT & CREDITS…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingsfiles",
+   "kind": "nav",
+   "trigger": "#pm-open-files",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-files"
+   ],
+   "entry": "ui",
+   "triggerText": "SAVES & DATA…",
+   "pathText": [
+    "SAVES & DATA…"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "settingspractice",
+   "kind": "nav",
+   "trigger": "#pm-practice",
+   "path": [
+    "#pm-practice"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "js/ui/experience.js wire('pm-practice'); the catalog opens it with SettingsNav.showDirect from the title",
+   "testRoute": [
+    "#pm-practice"
+   ],
+   "testEntry": "ui",
+   "triggerText": "PRACTICE",
+   "pathText": [
+    "PRACTICE"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "settingsstrategy",
+   "kind": "nav",
+   "trigger": "#pm-strategy",
+   "path": [
+    "#pm-strategy"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "testRoute": [
+    "#pm-strategy"
+   ],
+   "testEntry": "ui",
+   "triggerText": "STRATEGY",
+   "pathText": [
+    "STRATEGY"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "settingsreview",
+   "kind": "nav",
+   "trigger": "#pm-review",
+   "path": [
+    "#pm-review"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "testRoute": [
+    "#pm-review"
+   ],
+   "testEntry": "ui",
+   "triggerText": "REVIEW",
+   "pathText": [
+    "REVIEW"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingsappearance",
+   "kind": "nav",
+   "trigger": "#pm-open-appearance",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-appearance"
+   ],
+   "entry": "ui",
+   "triggerText": "APPEARANCE…",
+   "pathText": [
+    "APPEARANCE…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "settingsa11y",
+   "kind": "nav",
+   "trigger": "#pm-open-a11y",
+   "derived": "prefix",
+   "path": [
+    "#pm-open-a11y"
+   ],
+   "entry": "ui",
+   "triggerText": "ACCESSIBILITY…",
+   "pathText": [
+    "ACCESSIBILITY…"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "vsfriend",
+   "kind": "nav",
+   "trigger": "#mb-vs",
+   "derived": "prefix",
+   "path": [
+    "#mb-vs"
+   ],
+   "entry": "ui",
+   "triggerText": "Race a Friend",
+   "pathText": [
+    "Race a Friend"
+   ]
+  },
+  {
+   "from": "garageteam",
+   "to": "teampicker",
+   "kind": "nav",
+   "trigger": "#cs-team-card",
+   "derived": "prefix",
+   "path": [
+    "#cs-team-card"
+   ],
+   "entry": "ui",
+   "triggerText": "Team card",
+   "pathText": [
+    "Team card"
+   ]
+  },
+  {
+   "from": "select",
+   "to": "racesettings",
+   "kind": "nav",
+   "trigger": "#sel-go",
+   "derived": "branch",
+   "path": [
+    "#sel-go"
+   ],
+   "entry": "ui",
+   "triggerText": "RACE SETUP",
+   "pathText": [
+    "RACE SETUP"
+   ]
+  },
+  {
+   "from": "racesettings",
+   "to": "duelpicker",
+   "kind": "nav",
+   "trigger": "#rs-duel-open",
+   "derived": "prefix",
+   "path": [
+    "#rs-fold-field-sum",
+    "#rs-duel-open"
+   ],
+   "entry": "ui",
+   "triggerText": "DUEL",
+   "pathText": [
+    "FIELD",
+    "DUEL"
+   ]
+  },
+  {
+   "from": "hud",
+   "to": "results",
+   "kind": "nav",
+   "trigger": "chequered flag",
+   "path": [
+    "chequered flag"
+   ],
+   "entry": "synthetic",
+   "derived": "override",
+   "triggerText": "Finish the race",
+   "testRoute": [
+    "enterMonza",
+    "apex.go",
+    "apex.setLap",
+    "apex.finishRace"
+   ],
+   "testEntry": "hook",
+   "pathText": [
+    null
+   ]
+  },
+  {
+   "from": "hud",
+   "to": "pause",
+   "kind": "nav",
+   "trigger": "#pausebtn",
+   "path": [
+    "#pausebtn"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "Pause",
+   "testRoute": [
+    "enterMonza",
+    "apex.go",
+    "apex.jump",
+    "#pm-settings-close",
+    "#pausebtn"
+   ],
+   "testEntry": "hook",
+   "pathText": [
+    "Pause"
+   ]
+  },
+  {
+   "from": "loading",
+   "to": "hud",
+   "kind": "nav",
+   "trigger": "lights out",
+   "path": [
+    "lights out"
+   ],
+   "entry": "synthetic",
+   "derived": "override",
+   "triggerText": "Race starts",
+   "note": "the catalog's hud is the survey HUD shell; the live HUD is the race the loading screen opens",
+   "testRoute": [
+    "SurveyHud.apply"
+   ],
+   "testEntry": "hook",
+   "pathText": [
+    null
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "hudpause",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "hook",
+   "derived": "override",
+   "note": "the pause menu over the survey HUD (no race)",
+   "testRoute": [
+    "SurveyHud.apply",
+    "SurveyHud.openPause"
+   ],
+   "testEntry": "hook",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "select",
+   "to": "trackdetail",
+   "kind": "nav",
+   "trigger": "#sel-preview-map",
+   "derived": "prefix",
+   "path": [
+    "#sel-preview-map"
+   ],
+   "entry": "ui",
+   "triggerText": "CIRCUIT DETAIL",
+   "pathText": [
+    "CIRCUIT DETAIL"
+   ]
+  },
+  {
+   "from": "racesettings",
+   "to": "quali",
+   "kind": "nav",
+   "trigger": "#rs-go",
+   "derived": "prefix",
+   "path": [
+    "#rs-fold-field-sum",
+    "#rs-quali-sel=quali",
+    "#rs-go"
+   ],
+   "entry": "ui",
+   "triggerText": "START RACE",
+   "pathText": [
+    "FIELD",
+    "Session: QUALIFYING",
+    "START RACE"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "standings",
+   "kind": "nav",
+   "trigger": "#pm-standings",
+   "derived": "prefix",
+   "path": [
+    "#pm-standings"
+   ],
+   "entry": "ui",
+   "triggerText": "STANDINGS",
+   "pathText": [
+    "STANDINGS"
+   ]
+  },
+  {
+   "from": "garageteam",
+   "to": "customize",
+   "kind": "nav",
+   "trigger": "#cs-customize",
+   "derived": "prefix",
+   "path": [
+    "#cs-customize"
+   ],
+   "entry": "ui",
+   "triggerText": "MY TEAM",
+   "pathText": [
+    "MY TEAM"
+   ]
+  },
+  {
+   "from": "settingscontrols",
+   "to": "advanced",
+   "kind": "nav",
+   "trigger": "#pm-advanced",
+   "derived": "prefix",
+   "path": [
+    "#pm-advanced"
+   ],
+   "entry": "ui",
+   "triggerText": "ADVANCED INPUT & HANDLING…",
+   "pathText": [
+    "ADVANCED INPUT & HANDLING…"
+   ]
+  },
+  {
+   "from": "settings",
+   "to": "audioset",
+   "kind": "nav",
+   "trigger": "#pm-audio",
+   "derived": "prefix",
+   "path": [
+    "#pm-audio"
+   ],
+   "entry": "ui",
+   "triggerText": "MUSIC & SOUND…",
+   "pathText": [
+    "MUSIC & SOUND…"
+   ]
+  },
+  {
+   "from": "audioset",
+   "to": "spotify",
+   "kind": "nav",
+   "trigger": "#as-sp-open",
+   "path": [
+    "#as-sp-open"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "the catalog unhides #spotifypanel",
+   "testRoute": [
+    "show:#spotifypanel"
+   ],
+   "testEntry": "hook",
+   "triggerText": "♫ OPEN PLAYER…",
+   "pathText": [
+    "♫ OPEN PLAYER…"
+   ]
+  },
+  {
+   "from": "racesettings",
+   "to": "loading",
+   "kind": "nav",
+   "trigger": "#rs-go",
+   "path": [
+    "#rs-go"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "START RACE shows the loading screen before lights out",
+   "testRoute": [
+    "LoadingScreen.create"
+   ],
+   "testEntry": "hook",
+   "triggerText": "START RACE",
+   "pathText": [
+    "START RACE"
+   ]
+  },
+  {
+   "from": "career",
+   "to": "careerguide",
+   "kind": "nav",
+   "trigger": "text:HOW (CAREER|MY TEAM) WORKS",
+   "derived": "prefix",
+   "path": [
+    "text:HOW (CAREER|MY TEAM) WORKS"
+   ],
+   "entry": "ui",
+   "triggerText": "HOW CAREER WORKS",
+   "pathText": [
+    "HOW CAREER WORKS"
+   ]
+  },
+  {
+   "from": "settingsgraphics",
+   "to": "bench",
+   "kind": "nav",
+   "trigger": "#pm-bench-open",
+   "derived": "prefix",
+   "path": [
+    "#pm-bench-open"
+   ],
+   "entry": "ui",
+   "triggerText": "BENCHMARK",
+   "pathText": [
+    "BENCHMARK"
+   ]
+  },
+  {
+   "from": "career",
+   "to": "careerhub",
+   "kind": "nav",
+   "trigger": "text:Start a career here",
+   "path": [
+    "text:Start a career here"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "the catalog starts a career with __apex.career()",
+   "testRoute": [
+    "#cr-left .cr-slot.empty .cr-slot-main",
+    "#cr-go"
+   ],
+   "testEntry": "ui",
+   "triggerText": "Start a career here",
+   "pathText": [
+    "Start a career here"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "careerhistory",
+   "kind": "nav",
+   "trigger": "text:SEASON BY SEASON",
+   "derived": "root",
+   "path": [
+    "apex.career",
+    "text:SEASON BY SEASON"
+   ],
+   "entry": "hook",
+   "triggerText": "SEASON BY SEASON",
+   "pathText": [
+    null,
+    "SEASON BY SEASON"
+   ]
+  },
+  {
+   "from": "careerhub",
+   "to": "careeroffers",
+   "kind": "nav",
+   "trigger": "#cr-go",
+   "path": [
+    "#cr-go"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "offers replace GO RACING once a season has finished",
+   "testRoute": [
+    "prepareCareerOffers",
+    "clickCareerOffersGo"
+   ],
+   "testEntry": "hook",
+   "triggerText": "GO RACING",
+   "pathText": [
+    "GO RACING"
+   ]
+  },
+  {
+   "from": "garage",
+   "to": "garagelivery",
+   "kind": "tab",
+   "trigger": "#cs-tab-livery",
+   "derived": "sibling",
+   "path": [
+    "#cs-tab-livery"
+   ],
+   "entry": "ui",
+   "triggerText": "LIVERY",
+   "pathText": [
+    "LIVERY"
+   ]
+  },
+  {
+   "from": "garage",
+   "to": "garageteam",
+   "kind": "tab",
+   "trigger": "#cs-tab-team",
+   "derived": "sibling",
+   "path": [
+    "#cs-tab-team"
+   ],
+   "entry": "ui",
+   "triggerText": "TEAM",
+   "pathText": [
+    "TEAM"
+   ]
+  },
+  {
+   "from": "datahub",
+   "to": "datatelemetry",
+   "kind": "tab",
+   "trigger": "#dh-tab-telemetry",
+   "derived": "sibling",
+   "path": [
+    "#dh-tab-telemetry"
+   ],
+   "entry": "ui",
+   "triggerText": "TELEMETRY",
+   "pathText": [
+    "TELEMETRY"
+   ]
+  },
+  {
+   "from": "datahub",
+   "to": "dataschedule",
+   "kind": "tab",
+   "trigger": "#dh-tab-schedule",
+   "derived": "sibling",
+   "path": [
+    "#dh-tab-schedule"
+   ],
+   "entry": "ui",
+   "triggerText": "SCHEDULE",
+   "pathText": [
+    "SCHEDULE"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "lightingtuner",
+   "kind": "nav",
+   "trigger": "#pm-lighting",
+   "derived": "prefix",
+   "path": [
+    "#pm-settings",
+    "#pm-open-visual",
+    "#pm-visual-tuners > summary",
+    "#pm-lighting"
+   ],
+   "entry": "ui",
+   "triggerText": "LIGHTING TUNER…",
+   "pathText": [
+    "SETTINGS…",
+    "VISUAL STUDIO…",
+    "▸ fold",
+    "LIGHTING TUNER…"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "cameratuner",
+   "kind": "nav",
+   "trigger": "#pm-camtune",
+   "derived": "prefix",
+   "path": [
+    "#pm-settings",
+    "#pm-open-visual",
+    "#pm-visual-tuners > summary",
+    "#pm-camtune"
+   ],
+   "entry": "ui",
+   "triggerText": "CAMERA TUNER…",
+   "pathText": [
+    "SETTINGS…",
+    "VISUAL STUDIO…",
+    "▸ fold",
+    "CAMERA TUNER…"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "flybyeditor",
+   "kind": "nav",
+   "trigger": "#pm-flyby",
+   "derived": "prefix",
+   "path": [
+    "#pm-settings",
+    "#pm-open-visual",
+    "#pm-visual-tuners > summary",
+    "#pm-flyby"
+   ],
+   "entry": "ui",
+   "triggerText": "FLYBY SHOT EDITOR…",
+   "pathText": [
+    "SETTINGS…",
+    "VISUAL STUDIO…",
+    "▸ fold",
+    "FLYBY SHOT EDITOR…"
+   ]
+  },
+  {
+   "from": "lightingtuner",
+   "to": "lightingtunerfly",
+   "kind": "nav",
+   "trigger": "#pc-toggle",
+   "derived": "prefix",
+   "path": [
+    "#pc-toggle"
+   ],
+   "entry": "ui",
+   "triggerText": "📷 FREE CAMERA",
+   "pathText": [
+    "📷 FREE CAMERA"
+   ]
+  },
+  {
+   "from": "lightingtuner",
+   "to": "photocontrols",
+   "kind": "nav",
+   "trigger": "#pc-toggle",
+   "path": [
+    "#pc-toggle"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "FREE CAMERA",
+   "note": "the catalog route (same as lightingtunerfly's): the lighting tuner's FREE CAMERA button (js/camera/photo-cam.js enterPhotoMode shows #photo-controls). #pm-photo opens #photo-studio, not this screen on its own: the studio turns the free camera on under it (js/ui/photo-studio-ui.js fc.enterFrom), so the sticks come with it; that in-race studio is the archive recipe pausephoto (config/extra-screens.json edges)",
+   "testRoute": [
+    "#pc-toggle"
+   ],
+   "testEntry": "ui",
+   "pathText": [
+    "📷 FREE CAMERA"
+   ]
+  },
+  {
+   "from": "datahub",
+   "to": "datastandings",
+   "kind": "tab",
+   "trigger": "#dh-tab-standings",
+   "derived": "sibling",
+   "path": [
+    "#dh-tab-standings"
+   ],
+   "entry": "ui",
+   "triggerText": "STANDINGS",
+   "pathText": [
+    "STANDINGS"
+   ]
+  },
+  {
+   "from": "datahub",
+   "to": "dataresults",
+   "kind": "tab",
+   "trigger": "#dh-tab-results",
+   "derived": "sibling",
+   "path": [
+    "#dh-tab-results"
+   ],
+   "entry": "ui",
+   "triggerText": "RESULTS",
+   "pathText": [
+    "RESULTS"
+   ]
+  },
+  {
+   "from": "datahub",
+   "to": "datalive",
+   "kind": "tab",
+   "trigger": "#dh-tab-live",
+   "derived": "sibling",
+   "path": [
+    "#dh-tab-live"
+   ],
+   "entry": "ui",
+   "triggerText": "LIVE",
+   "pathText": [
+    "LIVE"
+   ]
+  },
+  {
+   "from": "datahub",
+   "to": "dataexport",
+   "kind": "tab",
+   "trigger": "#dh-tab-export",
+   "derived": "sibling",
+   "path": [
+    "#dh-tab-export"
+   ],
+   "entry": "ui",
+   "triggerText": "EXPORT",
+   "pathText": [
+    "EXPORT"
+   ]
+  },
+  {
+   "from": "hud",
+   "to": "resultsseason",
+   "kind": "nav",
+   "trigger": "chequered flag",
+   "path": [
+    "chequered flag"
+   ],
+   "entry": "synthetic",
+   "derived": "override",
+   "triggerText": "Finish a season race",
+   "testRoute": [
+    "enterMonza",
+    "apex.career",
+    "apex.go",
+    "apex.setLap",
+    "apex.finishRace"
+   ],
+   "testEntry": "hook",
+   "pathText": [
+    null
+   ]
+  },
+  {
+   "from": "hud",
+   "to": "hudtouch",
+   "kind": "variant",
+   "trigger": "#pm-steer-sel=touch",
+   "path": [
+    "#pm-steer-sel=touch"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "the live in-race HUD under each STEERING / GEARS setting (pause > settings > controls)",
+   "testRoute": [
+    "enterMonza",
+    "apex.go",
+    "apex.jump",
+    "apex.snapCam"
+   ],
+   "testEntry": "hook",
+   "triggerText": "Steering: TOUCH",
+   "pathText": [
+    "Steering: TOUCH"
+   ]
+  },
+  {
+   "from": "hud",
+   "to": "hudbuttons",
+   "kind": "variant",
+   "trigger": "#pm-steer-sel=buttons",
+   "path": [
+    "#pm-steer-sel=buttons"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "the live in-race HUD under each STEERING / GEARS setting (pause > settings > controls)",
+   "testRoute": [
+    "apex.snapCam"
+   ],
+   "testEntry": "hook",
+   "triggerText": "Steering: BUTTONS",
+   "pathText": [
+    "Steering: BUTTONS"
+   ]
+  },
+  {
+   "from": "garage",
+   "to": "garagewheels",
+   "kind": "tab",
+   "trigger": "#cs-tab-wheels",
+   "derived": "sibling",
+   "path": [
+    "#cs-tab-wheels"
+   ],
+   "entry": "ui",
+   "triggerText": "WHEELS",
+   "pathText": [
+    "WHEELS"
+   ]
+  },
+  {
+   "from": "hud",
+   "to": "hudmanual",
+   "kind": "variant",
+   "trigger": "#pm-gears-sel=manual",
+   "path": [
+    "#pm-gears-sel=manual"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "the live in-race HUD under each STEERING / GEARS setting (pause > settings > controls)",
+   "testRoute": [
+    "apex.snapCam"
+   ],
+   "testEntry": "hook",
+   "triggerText": "Gears: MANUAL",
+   "pathText": [
+    "Gears: MANUAL"
+   ]
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-shipped-cockpit",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-shipped-chase",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-shipped-hood",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-shipped-helmet",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-shipped-tv",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-all-on-cockpit",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-all-on-chase",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-all-on-hood",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-all-on-helmet",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "hud",
+   "to": "hudmock-all-on-tv",
+   "kind": "variant",
+   "trigger": null,
+   "path": [],
+   "entry": "synthetic",
+   "derived": "override",
+   "note": "f1-game tools/shot/hud-mock.mjs mock states (scripts/capture/hud.mjs), not navigable screens",
+   "triggerText": null,
+   "pathText": []
+  },
+  {
+   "from": "title",
+   "to": "settingsvisual",
+   "kind": "shortcut",
+   "trigger": "#mb-visual",
+   "path": [
+    "#mb-visual"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "title-menu.js wireShortcuts: SettingsNav.showDirect('visual')",
+   "triggerText": "VISUAL STUDIO",
+   "pathText": [
+    "VISUAL STUDIO"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "settingsfiles",
+   "kind": "shortcut",
+   "trigger": "#mb-saves",
+   "path": [
+    "#mb-saves"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "note": "title-menu.js wireShortcuts: SettingsNav.showDirect('files')",
+   "triggerText": "SAVES & DATA",
+   "pathText": [
+    "SAVES & DATA"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "settings",
+   "kind": "shortcut",
+   "trigger": "#pm-settings",
+   "path": [
+    "#pm-settings"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "SETTINGS…",
+   "pathText": [
+    "SETTINGS…"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "howtoplay",
+   "kind": "shortcut",
+   "trigger": "#pm-howto",
+   "path": [
+    "#pm-howto"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "HOW TO PLAY",
+   "pathText": [
+    "HOW TO PLAY"
+   ]
+  },
+  {
+   "from": "careerhub",
+   "to": "garage",
+   "kind": "shortcut",
+   "trigger": "#cr-garage",
+   "path": [
+    "#cr-garage"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "GARAGE",
+   "pathText": [
+    "GARAGE"
+   ]
+  },
+  {
+   "from": "select",
+   "to": "garage",
+   "kind": "shortcut",
+   "trigger": "#sel-car",
+   "path": [
+    "#sel-car"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "CHANGE CAR",
+   "pathText": [
+    "CHANGE CAR"
+   ]
+  },
+  {
+   "from": "garage",
+   "to": "title",
+   "kind": "back",
+   "trigger": "#cs-done",
+   "path": [
+    "#cs-done"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "DONE",
+   "pathText": [
+    "DONE"
+   ]
+  },
+  {
+   "from": "teampicker",
+   "to": "garageteam",
+   "kind": "back",
+   "trigger": "#tp-close",
+   "path": [
+    "#tp-close"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "CLOSE",
+   "pathText": [
+    "CLOSE"
+   ]
+  },
+  {
+   "from": "select",
+   "to": "title",
+   "kind": "back",
+   "trigger": "#sel-back",
+   "path": [
+    "#sel-back"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "BACK",
+   "pathText": [
+    "BACK"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "hud",
+   "kind": "back",
+   "trigger": "#pm-resume",
+   "path": [
+    "#pm-resume"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "RESUME",
+   "pathText": [
+    "RESUME"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "title",
+   "kind": "back",
+   "trigger": "#pm-quit",
+   "path": [
+    "#pm-quit"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "QUIT TO MENU",
+   "pathText": [
+    "QUIT TO MENU"
+   ]
+  },
+  {
+   "from": "careerhub",
+   "to": "title",
+   "kind": "back",
+   "trigger": "#cr-back",
+   "path": [
+    "#cr-back"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "MAIN MENU",
+   "pathText": [
+    "MAIN MENU"
+   ]
+  },
+  {
+   "from": "results",
+   "to": "title",
+   "kind": "back",
+   "trigger": "#res-menu",
+   "path": [
+    "#res-menu"
+   ],
+   "entry": "ui",
+   "derived": "override",
+   "triggerText": "MENU",
+   "pathText": [
+    "MENU"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "daily",
+   "kind": "nav",
+   "trigger": "#mb-daily",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-daily"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "evening",
+   "kind": "nav",
+   "trigger": "#mb-evening",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-evening"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "weekly",
+   "kind": "nav",
+   "trigger": "#mb-weekly",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-weekly"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "timetrial",
+   "kind": "nav",
+   "trigger": "#mb-tt",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-tt"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "practice",
+   "kind": "nav",
+   "trigger": "#mb-practice",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-practice"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "watch",
+   "kind": "nav",
+   "trigger": "#mb-watch",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-watch"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "learn",
+   "kind": "nav",
+   "trigger": "#mb-learn",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-learn"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "steerphone",
+   "kind": "nav",
+   "trigger": "#mb-steerphone",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-steerphone"
+   ]
+  },
+  {
+   "from": "title",
+   "to": "phonepad",
+   "kind": "nav",
+   "trigger": "#mb-phonepad",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#mb-phonepad"
+   ]
+  },
+  {
+   "from": "careerhub",
+   "to": "titlecontinue",
+   "kind": "nav",
+   "trigger": "#cr-back",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#cr-back"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "pausephoto",
+   "kind": "nav",
+   "trigger": "#pm-photo",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#pm-resume",
+    "#pausebtn",
+    "#pm-photo"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "pausehowto",
+   "kind": "nav",
+   "trigger": "#pm-howto",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#pm-resume",
+    "#pausebtn",
+    "#pm-howto"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "pauserestart",
+   "kind": "nav",
+   "trigger": "#pm-restart",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#pm-resume",
+    "#pausebtn",
+    "#pm-restart"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "pausequit",
+   "kind": "nav",
+   "trigger": "#pm-quit",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#pm-resume",
+    "#pausebtn",
+    "#pm-quit"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "pausecheckpoints",
+   "kind": "nav",
+   "trigger": "#pm-checkpoint > summary",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#pm-resume",
+    "#pausebtn",
+    "#pm-checkpoint > summary"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "pausemessages",
+   "kind": "nav",
+   "trigger": "#pm-message-history > summary",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#pm-resume",
+    "#pausebtn",
+    "#pm-message-history > summary"
+   ]
+  },
+  {
+   "from": "pause",
+   "to": "pauseinputs",
+   "kind": "nav",
+   "trigger": "#pausemenu details.input-review > summary",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#pm-resume",
+    "#pausebtn",
+    "#pausemenu details.input-review > summary"
+   ]
+  },
+  {
+   "from": "select",
+   "to": "selectseason",
+   "kind": "nav",
+   "trigger": "#select [data-filter=\"season\"]",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#select [data-filter=\"season\"]"
+   ]
+  },
+  {
+   "from": "select",
+   "to": "selectclassics",
+   "kind": "nav",
+   "trigger": "#select [data-filter=\"classic\"]",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#select [data-filter=\"classic\"]"
+   ]
+  },
+  {
+   "from": "select",
+   "to": "selectcar",
+   "kind": "nav",
+   "trigger": "#sel-car",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#sel-car"
+   ]
+  },
+  {
+   "from": "careerhub",
+   "to": "careergarage",
+   "kind": "nav",
+   "trigger": "#cr-garage",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#cr-garage"
+   ]
+  },
+  {
+   "from": "careerhub",
+   "to": "careergo",
+   "kind": "nav",
+   "trigger": "#cr-go",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#cr-go"
+   ]
+  },
+  {
+   "from": "racesettings",
+   "to": "hudlive",
+   "kind": "nav",
+   "trigger": "#rs-go",
+   "derived": "recipe",
+   "entry": "ui",
+   "path": [
+    "#rs-fold-field",
+    "#rs-quali-sel=tier",
+    "#rs-go",
+    "#rotate-race"
+   ]
+  },
+  {
+   "kind": "shortcut",
+   "derived": "recipe",
+   "entry": "ui",
+   "from": "titlecontinue",
+   "to": "careerhub",
+   "trigger": "#mb-continue",
+   "note": "CONTINUE resumes the career (title-menu.js)"
+  },
+  {
+   "kind": "shortcut",
+   "derived": "recipe",
+   "entry": "ui",
+   "from": "pausephoto",
+   "to": "photocontrols",
+   "trigger": "#ps-focus-camera",
+   "text": "MOVE CAMERA",
+   "note": "#pm-photo opens Photo Studio with the free camera on under it (photo-studio-ui.js fc.enterFrom), so #photo-controls' sticks come with it; MOVE CAMERA hands focus to them (Photomode.focusScene)"
+  },
+  {
+   "kind": "shortcut",
+   "derived": "recipe",
+   "entry": "ui",
+   "from": "title",
+   "to": "standings",
+   "trigger": "#mb-standings",
+   "note": "hidden until a season has progress; the same screen as the pause menu's STANDINGS, which the catalog shoots"
+  }
+ ],
+ "nodeMeta": {
+  "hudtouch": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "steering"
+  },
+  "hudbuttons": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "steering"
+  },
+  "hudmanual": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "steering"
+  },
+  "hudmock-shipped-cockpit": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-shipped-chase": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-shipped-hood": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-shipped-helmet": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-shipped-tv": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-all-on-cockpit": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-all-on-chase": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-all-on-hood": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-all-on-helmet": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudmock-all-on-tv": {
+   "kind": "variant",
+   "variantOf": "hud",
+   "variantGroup": "mock"
+  },
+  "hudpause": {
+   "kind": "variant",
+   "variantOf": "pause",
+   "variantGroup": "survey"
+  },
+  "customize": {
+   "label": "My Team identity"
+  },
+  "hud": {
+   "label": "Race HUD (survey shell)"
+  }
+ }
+}
