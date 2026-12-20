@@ -420,3 +420,20 @@ test("caches: no job with a write token restores one; only npm's integrity-check
   for (const j of ["capture-snapshot.yml:gate", "capture-snapshot.yml:shoot", "test.yml:capture-selftest"]) assert.ok(seen.includes(j), `${j}: cache not recognised`);
   assert.equal(caches("      - uses: actions/cache@x # v\n        with:\n          path: f1-game/node_modules\n          key: k\n")[0].path, "f1-game/node_modules");
 });
+
+test("every Chromium install goes through install-chromium.sh (third-party apt 403, run 50692087451)", () => {
+  const bad = [];
+  let n = 0;
+  for (const f of FILES) {
+    for (const line of read(f).split("\n")) {
+      if (/^\s*#/.test(line)) continue;
+      if (/playwright install/.test(line)) bad.push(`${f}: ${line.trim()}`);
+      if (/scripts\/ops\/install-chromium\.sh/.test(line)) n++;
+    }
+  }
+  assert.deepEqual(bad, [], "call scripts/ops/install-chromium.sh instead of npx playwright install");
+  assert.equal(n, 3, "capture-snapshot shoot, capture-candidate capture and test.yml capture-selftest");
+  const sh = fs.readFileSync(path.join(ROOT, "scripts/ops/install-chromium.sh"), "utf8");
+  assert.match(sh, /ubuntu\.sources \| ubuntu\*\.list\) continue/, "the Ubuntu archive stays enabled");
+  assert.match(sh, /for attempt in 1 2/, "one retry");
+});

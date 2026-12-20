@@ -240,7 +240,7 @@ jobs:
         working-directory: f1-game
         run: |
           npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          bash "$GITHUB_WORKSPACE/scripts/ops/install-chromium.sh"  # parks third-party apt lists, retries once
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

@@ -69,7 +69,7 @@ jobs:
           node scripts/capture/capture-candidate.mjs "${args[@]}"
       - name: Install Chromium
         working-directory: f1-game
-        run: npx playwright install --with-deps chromium
+        run: bash "$GITHUB_WORKSPACE/scripts/ops/install-chromium.sh"  # parks third-party apt lists, retries once
       # --raw-out writes the capture DATA only (screenshots + JSON, candidate.json, entry.json): this
       # job ran unreviewed f1-game code, so nothing it builds (HTML, scripts) is published; the publish
       # job rebuilds every page from the data with archive templates (#37). Nothing is pushed from here.

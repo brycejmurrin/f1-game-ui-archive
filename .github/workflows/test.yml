@@ -116,7 +116,7 @@ jobs:
         working-directory: f1-game
         run: |
           npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
-          npx playwright install --with-deps chromium
+          bash "$GITHUB_WORKSPACE/scripts/ops/install-chromium.sh"  # parks third-party apt lists, retries once
       - run: pip install --quiet pillow numpy
       - name: Tool contract
         run: node scripts/capture/capture.mjs --f1-game f1-game --contract-only

@@ -21,6 +21,7 @@ test("#77 restructure: the moved files keep their old capture-code status", () =
 });
 
 test("capture code: scripts/capture, capture + ui-paths config, test.yml; nothing else", () => {
+  assert.deepEqual(touchesCapture(["scripts/ops/install-chromium.sh"]), ["scripts/ops/install-chromium.sh"]);
   assert.deepEqual(touchesCapture(["scripts/capture/capture.mjs", "config/capture.json", "config/ui-paths.json", ".github/workflows/test.yml",
     "scripts/agent/ui-lint.py", "config/other.json", "tests/land.test.mjs", "site/index.html", ".github/workflows/land.yml", "state/shot-times.json"]),
   ["scripts/capture/capture.mjs", "config/capture.json", "config/ui-paths.json", ".github/workflows/test.yml"]);
