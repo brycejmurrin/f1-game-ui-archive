@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2026-12-20-0f405222d9",
+  "latest": "2026-12-20-f756cf6367",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-20-0f405222d9",
+      "snapshot_id": "2026-12-20-f756cf6367",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "0f405222d958ff9e1db1408f14c39b01f3dfde32",
-      "short_sha": "0f405222d9",
-      "commit_subject": "Merge pull request #14157 from brycejmurrin/train/20261220T2136-14147-14152-14154",
-      "commit_date_utc": "2026-12-20T21:51:36Z",
-      "commit_date_pt": "Sun Dec 20, 2026, 1:51 PM PT",
-      "captured_at_pt": "Sun Dec 20, 2026, 2:13 PM PT",
-      "captured_at_utc": "2026-12-20T22:13:41.030307Z",
+      "sha": "f756cf636753a5876b8cc6ad942ef1490ed199a9",
+      "short_sha": "f756cf6367",
+      "commit_subject": "Merge pull request #14162 from brycejmurrin/train/20261220T2242-14149",
+      "commit_date_utc": "2026-12-20T22:56:29Z",
+      "commit_date_pt": "Sun Dec 20, 2026, 2:56 PM PT",
+      "captured_at_pt": "Sun Dec 20, 2026, 3:24 PM PT",
+      "captured_at_utc": "2026-12-20T23:24:32.808190Z",
       "date_label": "Dec 20, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -66,13 +66,13 @@
         "extra_screen_cells": 32,
         "extra_screens_broken": 0,
         "dom_cells": 998,
-        "lint_total": 224,
+        "lint_total": 228,
         "lint_new": 4,
-        "lint_errors": 28
+        "lint_errors": 29
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 387,
+        "seconds": 446,
         "cells": [
           {
             "profile": "default",
@@ -449,27 +449,27 @@
         "selection": {
           "mode": "selective",
           "pt_day": "2026-12-20",
-          "reuse_from": "2026-12-20-fa2e93c97c",
+          "reuse_from": "2026-12-20-0f405222d9",
           "shot": 8,
           "reused": 78,
           "fallback": {
-            "steerphone": "previous snapshot 2026-12-20-fa2e93c97c has no landscape pair"
+            "steerphone": "previous snapshot 2026-12-20-0f405222d9 has no landscape pair"
           }
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50685392986",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50692087451",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
             "hudlive",
-            "learn",
             "steerphone",
-            "phonepad"
+            "phonepad",
+            "learn"
           ],
           "shot": [
             "hudlive",
-            "learn",
             "steerphone",
+            "learn",
             "phonepad"
           ],
           "shot_cells": 32,
@@ -489,20 +489,14 @@
             },
             {
               "screen": "steerphone",
+              "profile": "default",
+              "form": "ipadlandscape",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
               "profile": "bryce",
               "form": "ipadlandscape",
-              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
-            },
-            {
-              "screen": "steerphone",
-              "profile": "default",
-              "form": "ipadlandscape",
-              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
-            },
-            {
-              "screen": "steerphone",
-              "profile": "default",
-              "form": "ipadportrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
@@ -513,8 +507,8 @@
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
-              "form": "landscape",
+              "profile": "default",
+              "form": "ipadportrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
@@ -526,12 +520,18 @@
             {
               "screen": "steerphone",
               "profile": "bryce",
+              "form": "landscape",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
+              "profile": "default",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "default",
+              "profile": "bryce",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             }
@@ -540,23 +540,23 @@
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-20-0f405222d9/meta.json",
-        "compare": "snapshots/2026-12-20-0f405222d9/compare/",
-        "review": "snapshots/2026-12-20-0f405222d9/review/",
-        "flow_map_html": "snapshots/2026-12-20-0f405222d9/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-20-0f405222d9/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-20-0f405222d9/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-20-0f405222d9/changes/"
+        "meta": "snapshots/2026-12-20-f756cf6367/meta.json",
+        "compare": "snapshots/2026-12-20-f756cf6367/compare/",
+        "review": "snapshots/2026-12-20-f756cf6367/review/",
+        "flow_map_html": "snapshots/2026-12-20-f756cf6367/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-20-f756cf6367/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-20-f756cf6367/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-20-f756cf6367/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-20-fa2e93c97c",
-        "screens_changed": 1,
+        "base": "2026-12-20-0f405222d9",
+        "screens_changed": 3,
         "changed": 4,
-        "unchanged": 884,
-        "added": 2,
+        "unchanged": 885,
+        "added": 0,
         "removed": 0,
-        "unstable": 40
+        "unstable": 41
       }
     }
   ]
