@@ -202,7 +202,13 @@ the gallery):
 
 DOM outline of one cell (curl):          jq -r '.screens[] | select(.id=="settings") | .cells["bryce/landscape"].dom_url'
 
-History of one screen across snapshots:  .../screens/<id>/history.json
+When did screen X last change, at which f1-game SHA, and what changed (survives pruning; hashes, no images):
+  curl -s https://brycejmurrin.github.io/f1-game-ui-archive/latest/screens/title.json | jq '.history[0]'
+  history[] (newest first): {snapshot, sha, short, captured_at, subject, kind: new|changed,
+    cells: {"<profile>/<form>": {kind, image_sha256_prefix, dom_sha256_prefix, lint: {error, warn, info}, pct}}}
+  The whole ledger: index.json ledger_url (screens/ledger.json; schema apex-screen-ledger/1, keys explained in it).
+  A pruned image: `git log --all --oneline -- "site/assets/<prefix>*"` in the archive repo.
+History of one screen across snapshots:  .../screens/<id>/history.json (ledger rows under .ledger)
 What changed vs the previous snapshot:   changes_url (pixel diff, boxes) and digest_url
 Navigation edges with triggers:          flow_map.json (edges[]: from, to, kind, trigger)
 Archive README (all tools):              https://github.com/brycejmurrin/f1-game-ui-archive#for-agents
