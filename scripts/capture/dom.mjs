@@ -230,8 +230,10 @@ export function patchPageForDom(c, page, { lintPage = null } = {}) {
 }
 
 /** Which hud-mock step a page.evaluate is, by its source: "release" (the cell start, where the rAF
- *  callbacks held over from the previous cell run) or "fit" (the three fit passes, rAF held). null otherwise. */
+ *  callbacks held over from the previous cell run), "knobs" (hud-survey's applyCell: the cell's HUD style,
+ *  elements and camera, rAF running) or "fit" (the three fit passes, rAF held). null otherwise. */
 export function hudMockStep(fn) {
+  if (fn.name === "applyCell") return "knobs";
   const src = String(fn);
   if (src.includes("__uiMock.release()")) return "release";
   if (src.includes("__uiMock.hold = true") && src.includes("invalidateFit")) return "fit";
@@ -243,7 +245,10 @@ export function hudMockStep(fn) {
  *  window is 400 ms (js/ui/hud-fit.js FIT_SETTLE_MS). hud-mock moves on after 30-60 ms, so whether a
  *  pack moved the inputs strip before the radio card's slot was chosen depended on runner speed: on
  *  ipadportrait the card flipped between the top-row slot and the lane under the tower (#139). Two
- *  frames (when rAF is not held) and then `ms`, past both timers, so the order is the same every run. */
+ *  frames (when rAF is not held) and then `ms`, past both timers, so the order is the same every run.
+ *  After the knobs too: hud-mock calls the fit right after applyCell, and whether a game frame ran in
+ *  between (its HUD tick re-hides or re-shows the mirror and readouts for the new camera) depended on load;
+ *  on ipadportrait shipped-chase, the first cell after cockpit, the card flipped slots in both profiles. */
 export async function hudQuiet({ ms = 500 } = {}) {
   const held = !!globalThis.__uiMock?.hold;
   if (!held) for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));

@@ -327,16 +327,18 @@ test("hudMockStep: names hud-mock's cell-start release and its rAF-held fit pass
     for (let pass = 0; pass < 3; pass++) { try { GameHud.invalidateFit(); } catch { /* */ } a.freeze(false); a.jump(frac, 60, 0); a.freeze(true); }
   }), "fit");
   assert.equal(hudMockStep(function mockWidgets() { GameHud.invalidateFit(); }), null);
-  assert.equal(hudMockStep(function applyCell() {}), null);
+  assert.equal(hudMockStep(function applyCell() {}), "knobs");
+  assert.equal(hudMockStep(function probeHudElements() {}), null);
 });
 
-test("patchPageForDom: with hudQuietMs, hud-mock's release and fit steps wait for the HUD's deferred work", async () => {
+test("patchPageForDom: with hudQuietMs, hud-mock's release, knobs and fit steps wait for the HUD's deferred work", async () => {
   const { page, calls } = fakePage();
   patchPageForDom({ sideDir: tmp("dom-q-"), hudQuietMs: 500 }, page);
   await page.evaluate(() => { window.__uiMock.release(); });   // hud-mock passes no argument
   await page.evaluate(function applyCell() {}, { id: "x" });
+  await page.evaluate(function probeHudElements() {}, { targets: [] });
   const names = calls.filter((c) => c[0] === "eval").map((c) => c[1]);
-  assert.equal(names.filter((n) => n === "hudQuiet").length, 1, "one wait, after the release only");
+  assert.deepEqual(names, ["anon", "hudQuiet", "applyCell", "hudQuiet", "probeHudElements"]);
   assert.deepEqual(calls.find((c) => c[1] === "hudQuiet")[2], { ms: 500 });
   const off = fakePage();
   patchPageForDom({ sideDir: tmp("dom-q-") }, off.page);
@@ -352,7 +354,7 @@ test("patchPageForDom: with hudCalmRadio, the radio card is calmed right BEFORE 
   await page.evaluate(async function fit() { window.__uiMock.hold = true; GameHud.invalidateFit(); }, 0.18);
   await page.evaluate(function mockWidgets() { GameHud.invalidateFit(); }, { mock: true });
   const names = calls.filter((c) => c[0] === "eval").map((c) => c[1]);
-  assert.deepEqual(names, ["anon", "hudQuiet", "applyCell", "hudCalmRadio", "fit", "hudQuiet", "mockWidgets"]);
+  assert.deepEqual(names, ["anon", "hudQuiet", "applyCell", "hudQuiet", "hudCalmRadio", "fit", "hudQuiet", "mockWidgets"]);
   const off = fakePage();
   patchPageForDom({ sideDir: tmp("dom-r-"), hudQuietMs: 500 }, off.page);
   await off.page.evaluate(async function fit() { window.__uiMock.hold = true; GameHud.invalidateFit(); }, 0.18);
