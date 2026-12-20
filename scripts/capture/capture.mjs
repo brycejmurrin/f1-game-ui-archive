@@ -44,6 +44,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId, raceHudConfig } from "./hud.mjs";
 import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edges.mjs";
+import { apiFixturesConfig } from "./api-fixtures.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
 import * as extras from "./extra-screens.mjs";
 import { shotClock } from "./shot-times.mjs";
@@ -150,7 +151,8 @@ export function hookConfig(det = {}, { f1Game, commitTime } = {}) {
 /** Shot-state options handed to hook.mjs (config "shot_state", #74); null when disabled. */
 export function shotStateConfig(ss) {
   if (!ss || ss.enabled === false) return null;
-  return { rotateGate: ss.rotate_gate !== false, resetBackdrop: ss.reset_backdrop !== false, parkPointer: ss.park_pointer !== false };
+  return { rotateGate: ss.rotate_gate !== false, resetBackdrop: ss.reset_backdrop !== false, parkPointer: ss.park_pointer !== false,
+    clickDispatchMs: ss.click_dispatch_ms ?? 0 };
 }
 
 /** hook.mjs writes <gallery>/state/<cell>.json next to <gallery>/shots/<cell>.png: what it did to
@@ -528,6 +530,7 @@ async function main() {
   hookCfg.raceHud = hookCfg.shotState ? raceHudConfig(cfg.hud?.in_race) : null;   // in-race HUD (hud.mjs); gallery only
   hookCfg.readiness = hookCfg.shotState ? cfg.readiness || null : null;
   hookCfg.dom = o.hook && cfg.dom?.enabled !== false;
+  hookCfg.apiFixtures = o.hook ? apiFixturesConfig(cfg.api_fixtures, ROOT) : null;   // Data Hub APIs from fixtures/ (api-fixtures.mjs)
   const env = childEnv();   // allow-listed: f1-game code never sees a token (#37)
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraScreens: extraRun });

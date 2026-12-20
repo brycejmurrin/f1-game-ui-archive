@@ -34,10 +34,12 @@
 //      call per page at shot time, after 4's readiness gate (wirePageForDom below); see dom.mjs for the format.
 //   7. extra screens (cfg.extraScreens): config/extra-screens.json recipes appended to SCREENS
 //      (extra-screens.mjs injectScreens), so the gallery shoots them like catalog screens.
+//   8. Data Hub APIs (cfg.apiFixtures): OpenF1 / Jolpica requests answered from committed fixtures
+//      (api-fixtures.mjs), so data* and watch never wait on a rate-limited live feed; a miss goes live.
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
-//     extraViewports[], ownerWindow?, lint, shotState?, dom?, hudLint?, sideDir? }
+//     extraViewports[], ownerWindow?, lint, shotState?, dom?, hudLint?, sideDir?, apiFixtures? }
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -47,6 +49,7 @@ import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
 import { applyPreShot, preShotSteps, preShotWhy } from "./pre-shot.mjs";
+import { routeApiFixtures } from "./api-fixtures.mjs";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
 
@@ -347,6 +350,26 @@ export async function withRepick(wait, evaluate, page, r, { log = console.error,
   try { return await run; } finally { done = true; await watch.catch(() => {}); }
 }
 
+/** A recipe click in two phases (cfg.shotState.clickDispatchMs). Run 50581170512 skipped customize/teampicker on
+ *  archive-bryce-desktop with "page.click: Timeout 12000ms exceeded" after "performing click action": #mb-garage
+ *  was visible, enabled and stable within milliseconds, but its click handler (game.js openGarage) builds the
+ *  garage synchronously when it is cold, and a headless title never prebuilds it (GaragePrebuild blockers:
+ *  ["headless"]): one 5.7-9.6 s long task, 11.6-12.0 s with the other cell of the job on the CPU, and Playwright's
+ *  click waits for the renderer to acknowledge the input. So: (1) a trial click (actionability only, nothing
+ *  dispatched) on the recipe's own deadline, so a missing, covered or disabled control still fails as before;
+ *  (2) the real click with `dispatchMs`, the time the page may spend running the click's own handler (the
+ *  recipes' next step already allows 60 s for that screen to open). A slow handler is logged. */
+export async function twoPhaseClick(click, args, dispatchMs, { log = console.error, slowMs = 5000 } = {}) {
+  const [sel, o] = args;
+  if (!dispatchMs || typeof sel !== "string" || o?.trial || o?.timeout === 0) return click(...args);
+  await click(sel, { ...(o || {}), trial: true });
+  const t0 = Date.now();
+  const r = await click(sel, { ...(o || {}), timeout: Math.max(dispatchMs, typeof o?.timeout === "number" ? o.timeout : 0) });
+  const took = Date.now() - t0;
+  if (took >= slowMs) log(`archive hook: click(${sel}) took ${(took / 1000).toFixed(1)} s to dispatch (the page was running its handler)`);
+  return r;
+}
+
 /** The mouse off the page (#129 W3): a desktop cell's pointer stayed wherever the previous screen's recipe last
  *  clicked, so a row under it took :hover (careeroffers D/Dt: Williams, none, then Haas across three snapshots).
  *  A move to a point outside the viewport ends every hover; touch cells have no hover to end, so nothing changes
@@ -458,6 +481,8 @@ export function patchPage(c, page) {
       try {
         // readiness `repick` (photostudiocircuit): while the recipe waits, a pick that f1-game dropped is made again
         if (m === "waitForFunction" && spec?.repick) return await withRepick(() => orig(...a), evaluate, page, spec.repick);
+        // a recipe's click: actionability on its own deadline, then the page's handler gets the open budget
+        if (m === "click" && page.__archiveOpening && c.shotState?.clickDispatchMs) return await twoPhaseClick(orig, a, c.shotState.clickDispatchMs);
         return await orig(...a);
       } catch (e) {
         if (/Timeout \d+ms exceeded/.test(String(e?.message))) {
@@ -503,6 +528,7 @@ export function wrapContextOptions(c, opts = {}) {
 
 async function prepContext(c, ctx) {
   await ctx.addInitScript(pageDeterminism, { t0: c.fixedTimeMs ?? null, seed: c.seed ?? null, freeze: !!c.freezeAnimations });
+  if (c.apiFixtures) await routeApiFixtures(ctx, c.apiFixtures);   // 8. Data Hub APIs from fixtures/ (api-fixtures.mjs)
   if (c.shotState && c.readiness && c.readiness.enabled !== false) await ctx.addInitScript(networkTracker);
   if (c.ownerSeed) await ctx.addInitScript(c.ownerSeed.fn, c.ownerSeed.entries);
   if (!ctx.__archivePatched) {
