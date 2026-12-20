@@ -354,3 +354,23 @@ test("capture-snapshot Summary exits 0 under bash -e with no capture files (alre
   for (const s of ["gate says ok", '{"plan":1}']) assert.ok(full.md.includes(s), s);
   if (spawnSync("jq", ["--version"]).status === 0) assert.match(full.md, /"shots": 3/);
 });
+
+test("publish TIMES_ONLY (a shoot job failed): archive code records state/shot-times.json and nothing else (#77)", () => {
+  const j = jobs(read("capture-snapshot.yml"));
+  assert.match(j.publish, /needs\.shoot\.result == 'failure'/, "publish also runs when a shoot job failed");
+  assert.match(j.publish, /TIMES_ONLY: \$\{\{ needs\.shoot\.result == 'failure' \}\}/);
+  const step = j.publish.match(/- name: Record shot times from the failed run[\s\S]*?\n {6}exit 1|- name: Record shot times from the failed run[\s\S]*?exit 1\n/)[0];
+  assert.match(step, /if: env\.TIMES_ONLY == 'true'/);
+  assert.match(step, /merge\.mjs --times-only --run-id "\$GITHUB_RUN_ID" --shot-times state\/shot-times\.json/);
+  assert.match(step, /git add state\/shot-times\.json\n/, "only the shot times are staged");
+  assert.doesNotMatch(step, /git add (site|state)\b(?!\/shot-times)/);
+  assert.match(step, /http\.https:\/\/github\.com\/\.extraheader="\$auth" push/, "the token goes to git push alone (#37)");
+  // every step that publishes, deploys or closes is off in TIMES_ONLY
+  for (const name of ["Merge the shoot batches", "Fetch f1-game at the deployed SHA (read only)", "Publish snapshot", "Snapshot id", "Redeploy Pages", "Close the rolling issue with the snapshot link and thumbnails"]) {
+    const i = j.publish.indexOf(`- name: ${name}`);
+    assert.ok(i >= 0, name);
+    const head = j.publish.slice(i, j.publish.indexOf("run:", i));
+    assert.match(head, /env\.TIMES_ONLY != 'true'/, `${name} must not run in TIMES_ONLY`);
+  }
+  assert.match(j.publish, /merge\.mjs --out capture [^\n]*--run-id "\$GITHUB_RUN_ID"/, "a publish skips parts a times-only pass of the run recorded");
+});

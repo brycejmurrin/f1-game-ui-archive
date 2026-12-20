@@ -280,12 +280,17 @@ jobs:
   publish:
     name: Publish snapshot, redeploy Pages, close the issue
     needs: [gate, shoot]
-    # Runs after a full capture, or (already archived) to redeploy and close without shooting.
+    # Runs after a full capture, or (already archived) to redeploy and close without shooting, or
+    # (a shoot job failed) in TIMES_ONLY mode: it records the parts' shot times in state/shot-times.json and
+    # nothing else, so the planner learns from slow runs too (watchdog.mjs; run 50592754504). Archive code
+    # only, like the rest of this job: merge.mjs reads the parts' capture.json; nothing from f1-game runs.
     if: >-
       always() && needs.gate.result == 'success' && needs.gate.outputs.skip != 'true' &&
-      (needs.shoot.result == 'success' || (needs.shoot.result == 'skipped' && needs.gate.outputs.already == 'true'))
+      (needs.shoot.result == 'success' || needs.shoot.result == 'failure' || (needs.shoot.result == 'skipped' && needs.gate.outputs.already == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      TIMES_ONLY: ${{ needs.shoot.result == 'failure' }}
     permissions:
       contents: write   # push the snapshot commit
       issues: write     # close the rolling issue
@@ -307,7 +312,7 @@ jobs:
           path: parts
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: needs.gate.outputs.already != 'true'
+        if: needs.gate.outputs.already != 'true' && env.TIMES_ONLY != 'true'
         with:
           name: gate-detect-result
 
@@ -315,16 +320,16 @@ jobs:
       # batches' parts from the earlier attempt); together they must shoot the whole selection.
       - name: Merge the shoot batches
         id: merge
-        if: needs.gate.outputs.already != 'true'
+        if: needs.gate.outputs.already != 'true' && env.TIMES_ONLY != 'true'
         env:
           PARTS: ${{ needs.gate.outputs.parts }}
-        run: node scripts/capture/merge.mjs --out capture --timeout-minutes "$SHOOT_TIMEOUT" --expect "$PARTS" parts/capture-part-*
+        run: node scripts/capture/merge.mjs --out capture --timeout-minutes "$SHOOT_TIMEOUT" --run-id "$GITHUB_RUN_ID" --expect "$PARTS" parts/capture-part-*
 
       # Archive code only: f1-game is fetched for `git log` (publish.py); nothing from it is
       # executed in this job. plan.json is the gate's (downloaded above).
       - name: Fetch f1-game at the deployed SHA (read only)
         id: f1game
-        if: needs.gate.outputs.already != 'true'
+        if: needs.gate.outputs.already != 'true' && env.TIMES_ONLY != 'true'
         run: |
           git init -q f1-game
           git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
@@ -332,7 +337,7 @@ jobs:
           git -C f1-game checkout -q FETCH_HEAD
 
       - name: Install Pillow + numpy (compare-site build)
-        if: needs.gate.outputs.already != 'true'
+        if: needs.gate.outputs.already != 'true' && env.TIMES_ONLY != 'true'
         run: pip install --quiet pillow numpy
 
       # Regenerate instead of rebasing (#39.6): publish.py is deterministic from capture/,
@@ -340,7 +345,7 @@ jobs:
       # write token is passed to `git push` alone, never stored in .git/config (#37).
       - name: Publish snapshot
         id: publish
-        if: needs.gate.outputs.already != 'true'
+        if: needs.gate.outputs.already != 'true' && env.TIMES_ONLY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           FORCE: ${{ inputs.force_capture && 'true' || 'false' }}
@@ -404,9 +409,38 @@ jobs:
           done
           exit 1
 
+      # TIMES_ONLY (a shoot job failed): the parts' shot times, and nothing else, go to main. Only
+      # state/shot-times.json is staged; the same median of the last 3 as a published capture
+      # (merge.mjs recordTimesOnly), and parts already recorded for this run are not added again, so a
+      # later "Re-run failed jobs" that publishes does not count them twice. The token goes to `git push`
+      # alone, never into .git/config (#37); a push that loses a race re-reads main and records again.
+      - name: Record shot times from the failed run
+        id: times
+        if: env.TIMES_ONLY == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          parts=(parts/capture-part-*)
+          if [ ${#parts[@]} -eq 0 ]; then echo "no part uploaded: nothing to record"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898299+github-actions[bot]@users.noreply.github.com"
+          auth="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          for i in 1 2 3 4; do
+            if [ "$i" -gt 1 ]; then sleep $((i * 5)); git fetch -q origin main && git reset -q --hard origin/main; fi
+            node scripts/capture/merge.mjs --times-only --run-id "$GITHUB_RUN_ID" --shot-times state/shot-times.json "${parts[@]}"
+            git add state/shot-times.json
+            if git diff --cached --quiet; then echo "shot times unchanged"; exit 0; fi
+            if [ -n "$(git diff --cached --name-only | grep -v '^state/shot-times.json$')" ]; then echo "::error::times-only staged more than state/shot-times.json"; exit 1; fi
+            git commit -q -m "Shot times from failed capture run $GITHUB_RUN_ID (f1-game ${SHA:0:10})" -m "Run: $CAPTURE_RUN_URL"
+            if git -c http.https://github.com/.extraheader="$auth" push -q origin HEAD:main; then exit 0; fi
+          done
+          exit 1
+
       - name: Snapshot id
         id: sid
-        if: steps.publish.outputs.stale != 'true'
+        if: steps.publish.outputs.stale != 'true' && env.TIMES_ONLY != 'true'
         env:
           PUBLISHED: ${{ steps.publish.outputs.snapshot_id }}
           ALREADY: ${{ needs.gate.outputs.snapshot_id }}
@@ -416,6 +450,7 @@ jobs:
       # documented exception. Check + Test run on the snapshot commit too (#35).
       - name: Redeploy Pages
         id: redeploy
+        if: env.TIMES_ONLY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           PUSHED: ${{ steps.publish.outputs.pushed }}
@@ -431,7 +466,7 @@ jobs:
       # then close.
       - name: Close the rolling issue with the snapshot link and thumbnails
         id: close
-        if: steps.publish.outputs.stale != 'true'
+        if: steps.publish.outputs.stale != 'true' && env.TIMES_ONLY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           SID: ${{ steps.sid.outputs.sid }}
@@ -445,8 +480,9 @@ jobs:
             gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed >/dev/null
           done
 
+      # (TIMES_ONLY: the report job comments the failed shoot; this job only records times)
       - name: Comment the failure reason on the rolling issue
-        if: failure() || cancelled()
+        if: (failure() || cancelled()) && env.TIMES_ONLY != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           STEPS_JSON: ${{ toJSON(steps) }}
@@ -466,6 +502,7 @@ jobs:
           {
             echo "### Capture"
             echo "Gate: ${{ needs.gate.outputs.reason }}"
+            if [ "$TIMES_ONLY" = true ]; then echo "Shoot failed: recorded shot times only (${{ steps.times.outcome }})"; fi
             echo "Snapshot: \`${{ steps.sid.outputs.sid }}\` (pushed: ${{ steps.publish.outputs.pushed || 'false' }})"
             if [ -s gate.md ]; then cat gate.md; fi
             echo '~~~json'

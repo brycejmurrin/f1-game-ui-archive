@@ -12,7 +12,12 @@
 // Recording (merge.mjs -> capture.json screen_seconds + form_seconds, publish.py -> state/shot-times.json):
 // per screen and form a short history `h` of net seconds (the page boot taken out: BOOT_S, which the
 // planner charges once per batch instead) and its median `s`, so one slow outlier (a skip timeout plus its
-// retry) moves the estimate only halfway and a real change wins after two captures. The screen's
+// retry) moves the estimate only halfway and a real change wins after two captures.
+// A FAILED run records too (#77): the publish job's TIMES_ONLY mode runs merge.mjs --times-only over the parts the
+// shoot jobs uploaded (a job the watchdog's deadline stopped still writes capture.json), the same median update,
+// committing state/shot-times.json alone. Without it only runs that published were measured, so the costs lagged
+// slow runners (run 50592754504 planned desktop jobs at ~506 s that took up to 916 s). `runs` names the parts
+// recorded per run, so a run's later publish (after "Re-run failed jobs") does not add them twice. The screen's
 // top-level `s` is its slowest form. Forms are kept apart because they differ a lot: run 50506895747's
 // desktop shot hudlive in 142 s, landscape in 32 s.
 //
