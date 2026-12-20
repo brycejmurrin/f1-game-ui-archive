@@ -254,7 +254,7 @@ export async function runHud({ f1Game, out, hud, runs, hookCfg }) {
     fs.rmSync(side, { recursive: true, force: true });
     const env = childEnv();   // allow-listed: f1-game code never sees a token (#37)
     if (hookCfg) {
-      env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraViewports: [], ownerWindow: run.ownerWindow, sideDir: side });
+      env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraViewports: [], ownerWindow: run.ownerWindow, sideDir: side, hudQuietMs: hud.quiet_ms ?? 0 });
       env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${pathToFileURL(path.join(HERE, "hook.mjs")).href}`.trim();
     } else if (run.ownerWindow) {
       console.error(`hud: --no-hook shoots ${run.profile} without the owner seed (looks like default)`);

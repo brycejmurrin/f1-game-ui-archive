@@ -188,12 +188,15 @@ export function patchPageForDom(c, page, { lintPage = null } = {}) {
   page.__archiveDom = true;
   let root = null, cellId = null;
   const evaluate = page.evaluate.bind(page);
-  page.evaluate = (fn, arg, ...rest) => {
+  page.evaluate = async (fn, arg, ...rest) => {
     if (typeof fn === "function" && arg && typeof arg === "object") {
       if (fn.name === "collectDomInfo" && typeof arg.root === "string") root = arg.root;
       if (fn.name === "applyCell" && typeof arg.id === "string") cellId = arg.id;
     }
-    return evaluate(fn, arg, ...rest);
+    const r = await evaluate(fn, arg, ...rest);
+    const step = c.sideDir && c.hudQuietMs > 0 && typeof fn === "function" ? hudMockStep(fn) : null;
+    if (step) await evaluate(hudQuiet, { ms: c.hudQuietMs }).catch(() => {});
+    return r;
   };
   // layout-audit --gallery (menu-capture writeMenuCapture): collectDomInfo({ root }), then screenshot({ path: <dir>/shots/<cell>.png }).
   const screenshot = page.screenshot.bind(page);
@@ -223,6 +226,28 @@ export function patchPageForDom(c, page, { lintPage = null } = {}) {
   }
   page.__archiveCellId = () => cellId;
   return page;
+}
+
+/** Which hud-mock step a page.evaluate is, by its source: "release" (the cell start, where the rAF
+ *  callbacks held over from the previous cell run) or "fit" (the three fit passes, rAF held). null otherwise. */
+export function hudMockStep(fn) {
+  const src = String(fn);
+  if (src.includes("__uiMock.release()")) return "release";
+  if (src.includes("__uiMock.hold = true") && src.includes("invalidateFit")) return "fit";
+  return null;
+}
+
+/** In-page (self-contained): let f1-game's deferred HUD work run out before hud-mock's next step. The HUD
+ *  packer (js/ui/hud-layout-pack.js) re-packs on rAF and on a trailing 120 ms timer, and the fit's settle
+ *  window is 400 ms (js/ui/hud-fit.js FIT_SETTLE_MS). hud-mock moves on after 30-60 ms, so whether a
+ *  pack moved the inputs strip before the radio card's slot was chosen depended on runner speed: on
+ *  ipadportrait the card flipped between the top-row slot and the lane under the tower (#139). Two
+ *  frames (when rAF is not held) and then `ms`, past both timers, so the order is the same every run. */
+export async function hudQuiet({ ms = 500 } = {}) {
+  const held = !!globalThis.__uiMock?.hold;
+  if (!held) for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  await new Promise((r) => setTimeout(r, ms));
+  return { held, ms };
 }
 
 /** hud-mock cell: outline (c.dom) and lint facts (c.hudLint) under c.sideDir, named by hud-mock's cell id. */
