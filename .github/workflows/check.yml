@@ -36,4 +36,5 @@ jobs:
           set -euo pipefail
           for f in scripts/*/*.mjs site/review/*.mjs; do node --check "$f"; done
           python3 -m py_compile scripts/*/*.py
+          for f in scripts/*/*.sh; do bash -n "$f"; done
           for f in config/*.json state/*.json; do python3 -m json.tool "$f" > /dev/null; done

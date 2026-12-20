@@ -42,6 +42,10 @@ The capture job ([ARCHITECTURE.md](ARCHITECTURE.md#how-ui-change-detection-works
    - Optional: building with `--asset-store site/assets --asset-url ../../../assets/` writes images straight into the content-addressed store instead of `web/`; the pack step is idempotent, so either layout deploys.
 6. Close the open `ui-change-detected` issue.
 
+## Installing Chromium on runners
+
+Every CI job that needs a browser (`capture-snapshot.yml` shoot, `capture-candidate.yml` capture, `test.yml` capture self-test) runs `scripts/ops/install-chromium.sh` from the f1-game checkout instead of calling `npx playwright install --with-deps chromium` directly. Run [50692087451](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50692087451) lost a whole snapshot because one shoot job's `apt-get update` got `403 Forbidden` from the runner's preinstalled `packages.microsoft.com` source, which Playwright's deps never use. So on a runner the script first moves every list in `/etc/apt/sources.list.d` except the Ubuntu archive (`ubuntu.sources`, `ubuntu*.list`; `/etc/apt/sources.list` is untouched) aside to `/etc/apt/sources.list.d.disabled/`, then runs f1-game's pinned Playwright install, and retries it once after 30 s (`INSTALL_CHROMIUM_RETRY_SLEEP`) with a `::warning::`. Off CI (no `GITHUB_ACTIONS`, or no passwordless sudo) it leaves apt alone. It changes nothing about caches, permissions or which jobs run f1-game code; `tests/workflow.test.mjs` fails on any direct `playwright install` in a workflow. A change to the script triggers the capture self-test.
+
 ## Security model
 
 f1-game code is untrusted here: a candidate capture can run any f1-game branch or unreviewed PR head. The rules (#37, #57, #114, #145):

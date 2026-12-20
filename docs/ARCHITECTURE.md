@@ -57,6 +57,7 @@ scripts/ops/                  Running the archive
   health_check.mjs            Daily health check (health.yml)
   pipeline_status.mjs         latest/status.json (live pipeline status for agents)
   selftest-gate.mjs           Does this test.yml run need the real-browser capture self-test?
+  install-chromium.sh         Playwright Chromium + deps for CI jobs: parks third-party apt lists, retries once
 scripts/agent/                Agent CLIs over a checkout
   review-compare.py           Change list + side-by-side sheets for any two snapshots
   review-crop.py              Full-resolution crop of one screen (for a close look or an issue)
