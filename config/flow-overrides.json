@@ -1,5 +1,5 @@
 {
-  "_doc": "Archive overlay on the flow-map edges derived from f1-game's SCREENS open() routes (scripts/capture/flow-edges.mjs applyOverrides, issue #75 section 6.4). Those routes enter many screens through test hooks (enterMonza, __apex.*, SurveyHud, hidden = false, SettingsNav.showDirect); `parents` names the screen a player really comes from and the control they use (entry ui: a tap; synthetic: the game moves on by itself, e.g. the race ends). The derived hook route is kept on the edge as testRoute. `edges` adds shortcut doors (not part of the tree), `back` adds back/close edges, `variants` folds screens that are one screen in another state into kind 'variant' edges off a base node, `labels` corrects catalog names. Sources: f1-game index.html ids, js/ui/title-menu.js DESTINATION_GROUPS + wireShortcuts, js/ui/experience.js wire('pm-*'), js/career/career-ui.js. Checked on every capture against the catalog: an unknown screen id fails the capture (exit 3); a trigger id missing from index.html is a warning (some controls are built at runtime).",
+  "_doc": "Archive overlay on the flow-map edges derived from f1-game's SCREENS open() routes (scripts/capture/flow-edges.mjs applyOverrides, issue #75 section 6.4). Those routes enter many screens through test hooks (enterMonza, __apex.*, SurveyHud, hidden = false, SettingsNav.showDirect); `parents` names the screen a player really comes from and the control they use (entry ui: a tap; synthetic: the game moves on by itself, e.g. the race ends). The derived hook route is kept on the edge as testRoute. `edges` adds shortcut doors (not part of the tree), `back` adds back/close edges (they win over the back edges scripts/capture/flow-back.mjs derives from data-esc-close and close buttons), `backStacks` names layers whose BACK walks a page stack (each sub-page gets a back edge to the page it was opened from, not to where the layer was opened), `variants` folds screens that are one screen in another state into kind 'variant' edges off a base node, `labels` corrects catalog names. Sources: f1-game index.html ids, js/ui/title-menu.js DESTINATION_GROUPS + wireShortcuts, js/ui/experience.js wire('pm-*'), js/career/career-ui.js. Checked on every capture against the catalog: an unknown screen id fails the capture (exit 3); a trigger id missing from index.html is a warning (some controls are built at runtime).",
   "parents": {
     "loading": {
       "from": "racesettings",
@@ -136,6 +136,9 @@
       "to": "title",
       "trigger": "#res-menu"
     }
+  ],
+  "backStacks": [
+    "#pmsettings"
   ],
   "variants": {
     "hud": [
