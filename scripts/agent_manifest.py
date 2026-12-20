@@ -289,6 +289,8 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
                         "pt": meta.get("captured_at_pt")},
         "commit_date": {"utc": meta.get("commit_date_utc"), "pt": meta.get("commit_date_pt")},
         "live_url": meta.get("live_url", "https://brycejmurrin.github.io/f1-game/"),
+        # Every *_url below is url_base + a site-relative path; images are url_base + "assets/<sha256>.webp" (#129 W16).
+        "url_base": PAGES,
         "catalog_url": _url(rel_snap + (meta.get("compare") or {}).get("path", "compare/")),
         "manifest_url": _url(f"{out_rel}index.json"),
         "agents_url": _url("latest/AGENTS.md"),
@@ -324,10 +326,11 @@ def _write_screens(out, m):
     if sdir.is_dir():
         shutil.rmtree(sdir)
     sdir.mkdir(parents=True)
-    head = {k: m[k] for k in ("schema", "kind", "snapshot", "sha", "captured_at", "live_url", "catalog_url", "manifest_url")}
+    head = {k: m[k] for k in ("schema", "kind", "snapshot", "sha", "captured_at", "live_url", "url_base", "catalog_url", "manifest_url")}
     for e in m["screens"] + m["hud"]:
         (sdir / f"{e['id']}.json").write_text(json.dumps({**head, "screen": e}, indent=1) + "\n", encoding="utf-8")
-    (out / "index.json").write_text(json.dumps(m, indent=1) + "\n", encoding="utf-8")
+    # Compact: the full manifest is about 0.4 MB; one screen's record is screens/<id>.json (#129 W16).
+    (out / "index.json").write_text(json.dumps(m, separators=(",", ":")) + "\n", encoding="utf-8")
 
 
 def alias_html(target, name, note=""):

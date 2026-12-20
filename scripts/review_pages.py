@@ -47,18 +47,13 @@ def review_shell(sid):
 <button type="button" data-changed="0" aria-pressed="true">All</button>
 <span class="sep"></span>
 <button type="button" data-form="" aria-pressed="true">Any form</button>
-<button type="button" data-form="landscape" aria-pressed="false">Landscape</button>
-<button type="button" data-form="portrait" aria-pressed="false">Portrait</button>
-<button type="button" data-form="desktop" aria-pressed="false">Desktop</button>
-<button type="button" data-form="ipadlandscape" aria-pressed="false" aria-label="iPad landscape">iPad L</button>
-<button type="button" data-form="ipadportrait" aria-pressed="false" aria-label="iPad portrait">iPad P</button>
 </div>
 <div class="actions">
 <button type="button" id="prev" aria-label="Previous screen">&#8249;</button>
-<button type="button" id="mode" aria-pressed="false">Tap: Default &#8644; Bryce</button>
+<button type="button" id="mode" class="mode" aria-pressed="false" title="Tap the image to toggle">Default &#8644; Bryce</button>
 <button type="button" id="zoom" aria-label="Reset zoom">1&times;</button>
 <span class="grow"></span>
-<a class="btn flagbtn" id="flag" target="_blank" rel="noopener">&#9873; Flag</a>
+<a class="btn flagbtn" id="flag" target="_blank" rel="noopener" aria-label="Flag this screen">&#9873;<span class="lbl"> Flag</span></a>
 <a class="btn" id="compare" href="../compare/" aria-label="Open compare site">&#9638;</a>
 <button type="button" id="next" aria-label="Next screen">&#8250;</button>
 </div>

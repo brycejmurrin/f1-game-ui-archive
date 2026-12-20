@@ -33,8 +33,11 @@ button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);
 .flagbtn{border-color:var(--flag);color:var(--flag)}
 .bottom{display:flex;flex-wrap:wrap;align-items:center;column-gap:6px}
 .bottom .chips{flex:1 1 100%;min-width:0}
-.bottom .actions{display:flex;gap:6px;flex:1 1 100%;padding-bottom:2px}
+.bottom .actions{display:flex;gap:6px;flex:1 1 100%;min-width:0;padding-bottom:2px}
 .bottom .actions .grow{flex:1}
+/* The mode toggle gives way first, so prev ... next always fit the screen (Next was at 400-440 px on a 390 px phone). */
+.bottom .actions .mode{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;display:block;line-height:38px}
+@media (max-width:430px){.flagbtn .lbl{display:none}.bottom .actions{gap:5px}.bottom .actions button,.bottom .actions a.btn{padding:0 10px}}
 /* Landscape phone (iPhone 15: 852x393): slim bars, chips and actions share one bottom row. */
 @media (max-height:500px) and (orientation:landscape){
  .row{min-height:32px}

@@ -24,7 +24,7 @@ anti-aliasing / WebP edge fringes. A cell is "changed" when more than MAX_PCT (0
 same-SHA noise bound) of its pixels count as changed. Screens config/capture.json lists as "unstable"
 (3D canvas, noisy run to run) are reported separately, never as changed.
 """
-import argparse, hashlib, html, io, json, os, re, sys, threading
+import argparse, glob, hashlib, html, io, json, os, re, sys, threading
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
 
@@ -360,10 +360,11 @@ def snapshot_page(res, meta, base_meta, depth, others=()):
     root = up + "../../"
     sid, base = res["snapshot"], res["base"]
     word = "previous" if depth == 1 else "older"
-    sub = (f'Compared with the {word} snapshot <code>{e(base)}</code> ({e(base_meta.get("captured_at_pt", ""))})'
+    when = base_meta.get("captured_at_pt", "")
+    sub = (f'Compared with the {word} snapshot <code>{e(base)}</code>{f" ({e(when)})" if when else ""}'
            f' &middot; this one {e(meta.get("captured_at_pt", ""))}')
-    nav = (f'<a href="{root}">&larr; Archive</a><a href="{up}compare/">Compare site (this snapshot)</a>'
-           f'<a href="{root}snapshots/{e(base)}/compare/">Compare site ({word})</a>'
+    nav = (f'<a href="{root}" data-history="{root}history.json">&larr; Archive</a><a href="{up}compare/">Compare site (this snapshot)</a>'
+           f'<a href="{root}snapshots/{e(base)}/compare/" data-pruned="{e(base)}">Compare site ({word})</a>'
            + "".join(f'<a href="{"" if depth == 1 else "../"}vs-{e(o)}/">vs {e(o)}</a>' for o in others)
            + ('<a href="../">vs previous</a>' if depth == 2 else "")
            + '<a href="changes.json">changes.json</a>' + ('<a href="contact.webp">Contact sheet</a>' if res.get("contact") else ""))
@@ -392,6 +393,11 @@ def link_compare(site, sid):
             f.write(n)
 
 
+def bases_of(snap):
+    """Older bases this snapshot was also diffed against (its changes/vs-<id>/ dirs)."""
+    return sorted(os.path.basename(d)[3:] for d in glob.glob(os.path.join(snap, "changes", "vs-*")) if os.path.isdir(d))
+
+
 def load_json(p):
     try:
         with open(p) as f:
@@ -406,12 +412,14 @@ def write_json(path, res):
         f.write("\n")
 
 
-def build(site, sid, base, out_dir, depth, unstable, force, log, others=()):
+def build(site, sid, base, out_dir, depth, unstable, force, log, others=(), pages_only=False):
     """Write out_dir/changes.json (reused when base, VERSION and the unstable list match, unless force),
-    contact.webp and index.html."""
+    contact.webp and index.html. pages_only: only re-render index.html from an existing changes.json."""
     jp = os.path.join(out_dir, "changes.json")
     res = load_json(jp)
-    if (force or not res or res.get("base") != base or res.get("version") != VERSION
+    if pages_only and res:
+        pass
+    elif (force or not res or res.get("base") != base or res.get("version") != VERSION
             or res.get("unstable_screens") != sorted(unstable)):  # config/capture.json "unstable" changed
         os.makedirs(out_dir, exist_ok=True)
         res = diff_snapshots(site, sid, base, out_dir, unstable, log)
@@ -419,6 +427,12 @@ def build(site, sid, base, out_dir, depth, unstable, force, log, others=()):
         write_json(jp, res)
     meta = load_json(os.path.join(site, "snapshots", sid, "meta.json")) or {}
     bmeta = load_json(os.path.join(site, "snapshots", base, "meta.json")) or {}
+    if not bmeta and os.path.isfile(os.path.join(out_dir, "index.html")):
+        # The base is pruned already (pages_only): keep the capture time the old page showed.
+        with open(os.path.join(out_dir, "index.html"), encoding="utf-8") as f:
+            m = re.search(r"</code> \(([^)<]+)\) &middot; this one", f.read())
+        if m:
+            bmeta = {"captured_at_pt": html.unescape(m.group(1))}
     with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
         f.write(snapshot_page(res, meta, bmeta, depth, others))
     return res
@@ -475,6 +489,8 @@ def main():
     ap.add_argument("--manifest", default=os.path.join(ROOT, "config", "snapshot-diff.json"))
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "capture.json"))
     ap.add_argument("--force", action="store_true", help="recompute even when changes.json is current")
+    ap.add_argument("--pages-only", action="store_true",
+                    help="only re-render index.html from each existing changes.json (the base may be pruned already)")
     ag = ap.add_argument_group("agent mode: any two manifests (snapshot dir, candidates/<id>/, compare index.html "
                                "or compare-manifest JSON; a snapshot id also works)")
     ag.add_argument("--candidate", help="the new UI to check")
@@ -497,6 +513,16 @@ def main():
             sys.exit(f"unknown snapshot {sid}")
         i = order.index(sid)
         snap = os.path.join(args.site, "snapshots", sid)
+        if args.pages_only:
+            for jp in glob.glob(os.path.join(snap, "changes", "**", "changes.json"), recursive=True):
+                res, out_dir = load_json(jp), os.path.dirname(jp)
+                if not res or not res.get("base"):
+                    continue
+                depth = 1 if os.path.basename(out_dir) == "changes" else 2
+                others = [o for o in bases_of(snap) if o != (res["base"] if depth == 2 else None)]
+                build(args.site, sid, res["base"], out_dir, depth, unstable, False, log, others, pages_only=True)
+                summary.setdefault(sid, {"pages": 0})["pages"] += 1
+            continue
         bases = [p["base"] for p in extra if p.get("snapshot") == sid and p.get("base") in order[:i]]
         if i > 0:
             r = build(args.site, sid, order[i - 1], os.path.join(snap, "changes"), 1, unstable, args.force, log, bases)
@@ -528,6 +554,10 @@ h1{font-size:1.25rem;margin:4px 0}
 .nav{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .nav a,.chipbtn{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);text-decoration:none;font:inherit;color:var(--text)}
 .counts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;padding:0;list-style:none}
+details.more{margin:6px 0}
+details.more>summary{min-height:44px;font-weight:500;color:var(--muted)}
+details.more .nav{margin:4px 0 8px}
+.nav span.gone{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;color:var(--muted);border:1px dashed var(--line);border-radius:10px}
 .counts li{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:.88rem}
 .counts b{color:var(--text)}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -538,7 +568,7 @@ h1{font-size:1.25rem;margin:4px 0}
 .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;padding:10px 12px}
 .pct{font-weight:700;color:var(--warn)}
 .tabs{display:flex;gap:4px;padding:0 12px 8px;overflow-x:auto}
-.tabs button{flex:0 0 auto;min-height:40px;min-width:64px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
+.tabs button{flex:1 0 auto;min-height:40px;min-width:56px;padding:6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
 .tabs button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
 .stage{position:relative;margin:0 auto;max-width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:#000}
 .stage img{display:block;width:100%;height:auto}
@@ -550,6 +580,8 @@ h1{font-size:1.25rem;margin:4px 0}
 .box{position:absolute;border:2px solid var(--warn);border-radius:3px;pointer-events:none;box-shadow:0 0 0 1px #000}
 .ctl{display:flex;align-items:center;gap:10px;padding:8px 12px}
 .ctl input[type=range]{flex:1;height:32px}
+.ctl label{display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+.ctl input[type=checkbox]{width:24px;height:24px;margin:0}
 .lbl{position:absolute;top:6px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.65);color:#fff;font-size:.78rem;pointer-events:none}
 .lbl.l{left:6px}.lbl.r{right:6px}
 details{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 12px}
@@ -565,10 +597,12 @@ details ul{margin:0 0 10px;padding-left:18px;columns:2 260px;font-size:.88rem;co
 <header>
 <h1>What changed: <code>{{H1}}</code></h1>
 <p class="sub">{{SUB}}</p>
-<nav class="nav">{{NAV}}</nav>
 <ul class="counts" id="counts"></ul>
 <div class="filters" id="filters" role="group" aria-label="Filter by form and profile"></div>
+<details class="more" id="more"><summary>Links and how changes are measured</summary>
+<nav class="nav">{{NAV}}</nav>
 <p class="note" id="rule"></p>
+</details>
 </header>
 <section id="list"></section>
 <section id="rest"></section>
@@ -581,6 +615,18 @@ function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function fmt(p){return p==null?"–":(p>=10?p.toFixed(1):p.toFixed(2))+"%";}
 var c=D.counts||{};
+// Phones: the header folds its links (they filled the first screen). Wide screens: open.
+try{if(matchMedia("(min-width:800px)").matches)$("more").open=true;}catch(e){}
+// Retention keeps few snapshots: a link to a pruned one would 404. The site's history.json lists what Pages has.
+(function(){
+  var ls=document.querySelectorAll("a[data-pruned]"),h=document.querySelector("a[data-history]");
+  if(!ls.length||!h||!window.fetch)return;
+  fetch(h.getAttribute("data-history")).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||!j.snapshots)return;var have={};j.snapshots.forEach(function(x){have[x.snapshot_id]=1;});
+    [].forEach.call(ls,function(a){if(have[a.dataset.pruned])return;var s=document.createElement("span");s.className="gone";
+      s.textContent=a.textContent+": pruned";s.title=a.dataset.pruned+" is no longer on Pages (git history keeps it)";a.replaceWith(s);});
+  },function(){});
+})();
 $("counts").innerHTML=[["changed","changed"],["unchanged","unchanged"],["added","new"],["removed","gone"],["unstable","3D-canvas (not compared)"]]
   .map(function(k){return "<li><b>"+(c[k[0]]||0)+"</b> "+k[1]+"</li>";}).join("")+"<li><b>"+D.screens_changed+"</b> screens changed</li>";
 $("rule").textContent="Changed = more than "+D.max_pct+"% of pixels differ by more than "+D.threshold+" (max RGB channel), counting a pixel only when "+D.min_neighbors+"+ of its 3×3 block differ (drops anti-alias fringes). Cell = screen × form × profile.";
@@ -590,18 +636,20 @@ rows.forEach(function(r){if(forms.indexOf(r.form)<0)forms.push(r.form);if(profs.
 function chips(kind,vals){vals.forEach(function(v){var b=document.createElement("button");b.type="button";b.className="chipbtn";b.textContent=v==="all"?"All "+kind+"s":v;b.dataset.k=kind;b.dataset.v=v;b.setAttribute("aria-pressed",String(F[kind]===v));b.onclick=function(){F[kind]=v;[].forEach.call($("filters").querySelectorAll('[data-k="'+kind+'"]'),function(x){x.setAttribute("aria-pressed",String(x.dataset.v===v));});draw();};$("filters").appendChild(b);});}
 chips("form",forms);chips("profile",profs);
 function keep(r){return (F.form==="all"||r.form===F.form)&&(F.profile==="all"||r.profile===F.profile);}
-var io="IntersectionObserver" in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){fill(e.target);io.unobserve(e.target);}});},{rootMargin:"600px"}):null;
+var io="IntersectionObserver" in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){fill(e.target);io.unobserve(e.target);}});},{rootMargin:"300px 0px"}):null;
 function card(r){
+  var sz=r.size||[16,9];
+  // The stage is sized before its images load, so only cards near the viewport fill (they all did at 0 px tall).
   var el=document.createElement("article");el.className="card";el.id="c-"+r.key.replace(/[^a-z0-9_-]/gi,"_");
   el.innerHTML='<div class="head"><h2>'+esc(r.label)+'</h2><span class="note">'+esc(r.id)+" · "+esc(r.form)+" · "+esc(r.profile)+(r.res==="thumb"?" · thumbnail":"")+(r.resized?" · size changed":"")+'</span><span class="pct">'+fmt(r.pct)+'</span><span class="note">'+(r.boxes||[]).length+' region'+((r.boxes||[]).length===1?"":"s")+'</span></div>'
    +'<div class="tabs" role="group" aria-label="View">'+["wipe","overlay","before","after","heat"].map(function(m){return '<button type="button" data-m="'+m+'" aria-pressed="'+(m==="wipe")+'">'+{wipe:"Wipe",overlay:"Overlay",before:"Before",after:"After",heat:"Heatmap"}[m]+'</button>';}).join("")+'</div>'
-   +'<div class="stage mode-wipe"></div><div class="ctl"><span class="note" data-cl>Drag</span><input type="range" min="0" max="100" value="50" aria-label="Wipe position"><label class="note"><input type="checkbox" data-bx checked> boxes</label></div>';
+   +'<div class="stage mode-wipe'+(sz[1]>sz[0]?" tall":"")+'" style="--ar:'+(sz[0]/sz[1]).toFixed(3)+';aspect-ratio:'+sz[0]+'/'+sz[1]+'"></div><div class="ctl"><span class="note" data-cl>Drag</span><input type="range" min="0" max="100" value="50" aria-label="Wipe position"><label class="note"><input type="checkbox" data-bx checked> boxes</label></div>';
   el._r=r;return el;
 }
 function fill(el){
   var r=el._r,st=el.querySelector(".stage"),size=r.size||[16,9];
   st.style.setProperty("--ar",(size[0]/size[1]).toFixed(3));if(size[1]>size[0])st.classList.add("tall");
-  st.innerHTML='<img alt="before" class="base" src="'+esc(r.before)+'" width="'+size[0]+'" height="'+size[1]+'" decoding="async"><img alt="after" class="top" src="'+esc(r.after)+'" decoding="async"><div class="bar"></div><span class="lbl l">Before</span><span class="lbl r">After</span>'
+  st.innerHTML='<img alt="before" class="base" src="'+esc(r.before)+'" width="'+size[0]+'" height="'+size[1]+'" loading="lazy" decoding="async"><img alt="after" class="top" src="'+esc(r.after)+'" width="'+size[0]+'" height="'+size[1]+'" loading="lazy" decoding="async"><div class="bar"></div><span class="lbl l">Before</span><span class="lbl r">After</span>'
    +(r.boxes||[]).map(function(b){return '<div class="box" style="left:'+(b[0]/size[0]*100)+'%;top:'+(b[1]/size[1]*100)+'%;width:'+(b[2]/size[0]*100)+'%;height:'+(b[3]/size[1]*100)+'%"></div>';}).join("");
   var base=st.querySelector(".base"),top=st.querySelector(".top"),rng=el.querySelector("input[type=range]"),mode="wipe";
   function setMode(m){mode=m;[].forEach.call(el.querySelectorAll(".tabs button"),function(b){b.setAttribute("aria-pressed",String(b.dataset.m===m));});

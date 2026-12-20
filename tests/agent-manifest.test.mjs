@@ -47,6 +47,10 @@ test("fixture: build-archive-index.py (the publish/prune/deploy path) writes lat
   assert.equal(m.live_url, "https://brycejmurrin.github.io/f1-game/");
   assert.equal(m.catalog_url, PAGES + "snapshots/2026-12-19-bbbbbbbbbb/compare/");
   for (const k of ["screens", "hud", "skipped", "not_captured"]) assert.ok(Array.isArray(m[k]), k);
+  // #129 W16: one base for every URL; the manifest is compact, the per-screen files carry the base too
+  assert.equal(m.url_base, PAGES);
+  assert.ok(!fs.readFileSync(path.join(site, "latest", "index.json"), "utf8").includes("\n "), "index.json is compact JSON");
+  assert.equal(readJSON(path.join(site, "latest", "screens", "title.json")).url_base, PAGES);
 
   // HUD split out, with set/cam
   assert.deepEqual(m.screens.map((s) => s.id), ["title", "garage"]);

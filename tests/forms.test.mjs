@@ -100,14 +100,22 @@ print(json.dumps(out))`], { encoding: "utf8", env: { ...process.env, PYTHONDONTW
   };
   const lists = {
     "site/gallery/gallery-core.mjs FORMS": jsList("site/gallery/gallery-core.mjs", /export const FORMS = \[([^\]]*)\]/),
+    "site/review/review-core.mjs FORMS": jsList("site/review/review-core.mjs", /export const FORMS = \[([^\]]*)\]/),
     "site/latest/apex-shot.mjs FORMS": jsList("site/latest/apex-shot.mjs", /const FORMS = \[([^\]]*)\]/),
     "scripts/detect-ui-changes.mjs VP_PREF": jsList("scripts/detect-ui-changes.mjs", /const VP_PREF = \[([^\]]*)\]/),
     "compare page VPS fallback": jsList("scripts/build-compare-site.py", /var VPS = DATA\.viewports \|\| \[([^\]]*)\]/),
     "site/gallery/gallery.mjs FORM_LABEL": jsKeys("site/gallery/gallery.mjs", /const FORM_LABEL = \{([^}]*)\}/),
     "site/gallery/gallery.mjs FORM_SHORT": jsKeys("site/gallery/gallery.mjs", /const FORM_SHORT = \{([^}]*)\}/),
     "site/gallery/gallery.mjs ASPECT": jsKeys("site/gallery/gallery.mjs", /const ASPECT = \{([^}]*)\}/),
-    "review page form chips": [...read("scripts/review_pages.py").matchAll(/data-form="([a-z]+)"/g)].map((x) => x[1]),
     "publish.py <form>_pairs": [...read("scripts/capture/publish.py").matchAll(/"([a-z]+)_pairs": byvp\.get/g)].map((x) => x[1]),
   };
   for (const [where, list] of Object.entries(lists)) assert.deepEqual(sorted(list), sorted(FORMS), where);
+});
+
+test("review page: iPad chips read 'iPad portrait' / 'iPad landscape' and sort after the phone and desktop forms", async () => {
+  const C = await import("../site/review/review-core.mjs");
+  assert.equal(C.formLabel("ipadportrait"), "iPad portrait");
+  assert.equal(C.formLabel("ipadlandscape"), "iPad landscape");
+  assert.deepEqual(C.formsOf([{ form: "ipadportrait" }, { form: "desktop" }, { form: "ipadlandscape" }, { form: "landscape" }]),
+    ["landscape", "desktop", "ipadlandscape", "ipadportrait"]);
 });

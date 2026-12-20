@@ -679,6 +679,21 @@ header.top h1{font-size:clamp(1.05rem,2.4vw,1.45rem);margin:0;flex:1 1 auto}
 .crumbs{display:flex;flex-wrap:wrap;gap:6px;width:100%}.crumbs[hidden]{display:none}
 .crumbs a{display:inline-flex;align-items:center;min-height:44px;padding:6px 12px;border-radius:10px;background:var(--panel2);color:var(--text);text-decoration:none;border:1px solid var(--line);font-size:.9rem}
 .summary{display:flex;flex-wrap:wrap;gap:6px;width:100%}
+/* Stats and filters fold on phones so the first screen reaches an image (#129 W14); open on wide screens. */
+details.fold{width:100%}
+details.fold>summary{min-height:44px;display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);font-size:.9rem}
+details.fold[open]>summary{margin-bottom:6px}
+.filtrows{display:flex;flex-direction:column;gap:8px}
+@media (max-width:700px){header.top{padding-top:8px;gap:4px 8px}header.top .crumbs{width:auto;flex:1 1 0;min-width:0}
+ header.top #themeBtn{order:1}header.top #themeBtn .tl{display:none}
+ header.top h1{flex-basis:100%;order:2;font-size:1rem}
+ header.top .sub{order:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.78rem}
+ header.top>a.chip{order:4;margin:0!important}header.top details.fold{order:5}
+ .controls{padding:4px 14px;gap:4px}.controls .row{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
+ .controls .row .seg{flex-wrap:nowrap}.controls .row select{flex:1 1 auto;min-width:0}
+ .controls .row button{white-space:nowrap;padding:6px 10px}.controls>.row>.lbl{display:none}
+ .controls .filtrows .row{flex-wrap:wrap}.controls .filtrows .row .seg{flex-wrap:wrap}
+ main{padding-top:4px}.pairhead{margin:2px 0 4px}}
 .chip{font-size:.8rem;border:1px solid var(--line);border-radius:999px;padding:3px 10px;background:var(--panel)}
 .chip b{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .draft{background:#d99000;color:#000;border-radius:6px;padding:2px 8px;font-weight:700;font-size:.8rem}
@@ -767,15 +782,17 @@ details.other summary{min-height:44px;display:flex;align-items:center;cursor:poi
 <header class="top">
   <nav class="crumbs" id="crumbs" aria-label="Archive"></nav>
   <h1 id="ttl">Apex UI — Default vs Bryce's Settings</h1>
-  <button id="themeBtn" type="button" aria-label="Toggle light/dark theme" title="Theme (T)">◐ Theme</button>
+  <button id="themeBtn" type="button" aria-label="Toggle light/dark theme" title="Theme (T)">◐<span class="tl"> Theme</span></button>
   <div class="sub" id="sub"></div>
-  <div class="summary" id="summary"></div>
+  <details class="fold stats" id="statsBox"><summary id="statsSum">Stats</summary><div class="summary" id="summary"></div></details>
 </header>
 <div class="controls" id="controls">
+  <details class="fold filt" id="filtBox"><summary id="filtSum">Filters</summary><div class="filtrows">
   <div class="row"><span class="lbl">Viewport</span><div class="seg" id="vpPills" role="group" aria-label="Viewport filter"></div>
     <span class="lbl">Sort</span><div class="seg" id="sortSeg" role="group" aria-label="Sort">
       <button type="button" data-sort="play" aria-pressed="true">Play order</button><button type="button" data-sort="changed" aria-pressed="false">Most changed</button></div></div>
   <div class="row"><span class="lbl">Area</span><div class="seg" id="areaPills" role="group" aria-label="Area filter"></div></div>
+  </div></details>
   <div class="row"><span class="lbl">Mode</span><div class="seg" id="modeSeg" role="group" aria-label="Comparison mode">
       <button type="button" data-mode="slide" aria-pressed="true">1 · Slide</button><button type="button" data-mode="fade" aria-pressed="false">2 · Fade</button>
       <button type="button" data-mode="flip" aria-pressed="false">3 · Flip</button><button type="button" data-mode="sbs" aria-pressed="false">4 · Side by side</button></div>
@@ -883,8 +900,9 @@ $("themeBtn").addEventListener("click",toggleTheme);
   if(DATA.onlyViewport) bits.push(VPL[DATA.onlyViewport] + " only");
   sub.appendChild(document.createTextNode((sub.childNodes.length? " · ":"") + bits.filter(Boolean).join(" · ")));
   var bs = DATA.bryceSettings||{}; var bsTxt = Object.keys(bs).map(function(k){return k+"="+bs[k];}).join(", ");
+  /* "Changed" here meant Default vs Bryce differ, not "changed since the last snapshot" (that is the changes page). */
   var chips = [
-    ["Matched pairs", s.pairs], ["Changed", s.changedPairs], ["Identical", s.identicalPairs],
+    ["Matched pairs", s.pairs], ["Default vs Bryce differ", s.changedPairs+" pairs"], ["Identical", s.identicalPairs],
     ["Bryce-shaped pairs", s.bryceShapedPairs], ["Single-profile", s.singleProfile]
   ];
   var h = chips.map(function(c){return '<span class="chip">'+esc(c[0])+' <b>'+esc(c[1])+'</b></span>';}).join("");
@@ -892,8 +910,11 @@ $("themeBtn").addEventListener("click",toggleTheme);
   h += '<span class="chip">Pairs by viewport <b>'+VPS.map(function(v){return VPL[v]+" "+(pbv[v]||0);}).join(" · ")+'</b></span>';
   if(s.alignedPairs && s.alignedPairs.length) h += '<span class="chip">Lanczos-aligned <b>'+s.alignedPairs.length+'</b></span>';
   if(bsTxt) h += '<span class="chip" title="Bryce settings">Bryce: '+esc(bsTxt)+'</span>';
-  h += '<span class="chip">Changed = max channel diff &gt; '+esc(DATA.threshold||30)+'</span>';
+  h += '<span class="chip">Differ = max channel diff &gt; '+esc(DATA.threshold||30)+'</span>';
   $("summary").innerHTML = h;
+  $("statsSum").textContent = "Stats · "+(s.pairs||0)+" pairs, Default vs Bryce differ in "+(s.changedPairs||0);
+  var wide=false; try{ wide=matchMedia("(min-width:701px)").matches; }catch(e){}
+  if(wide){ $("statsBox").open=true; $("filtBox").open=true; }
 })();
 
 /* ---------- filters ---------- */
@@ -1050,7 +1071,12 @@ function markStrip(){
   if(tr.left>=sr.left && tr.right<=sr.right) return;  /* already fully visible: leave the strip where the user put it */
   strip.scrollLeft += (tr.left - sr.left) - (sr.width - tr.width)/2;
 }
+function filtSummary(){
+  var v=state.vp==="all"?"All viewports":(VPL[state.vp]||state.vp), a=state.area==="all"?"all areas":(state.area==="__shaped"?"Bryce-shaped":state.area);
+  $("filtSum").textContent="Filters · "+v+" · "+a+" · "+(state.sort==="changed"?"most changed":"play order");
+}
 function refresh(keepCur){
+  filtSummary();
   var list=filtered();
   var ids=list.map(function(p){return p.id;});
   if(!keepCur || ids.indexOf(state.cur)<0){ if(ids.indexOf(state.cur)<0) state.cur = ids.length? ids[0] : null; }
@@ -1191,6 +1217,11 @@ function applyHash(){
   state.diff = o.diff==="1" || state.diff;
   refresh(true);
   if(o.mode) setMode(o.mode);
+  /* A deep link (flow map: compare/#pair=X__landscape) names one pair: bring it on screen. */
+  if(o.pair && byId[o.pair] && state.cur===o.pair){
+    var go2=function(){ var el=$("pairhead"); if(el && el.scrollIntoView) el.scrollIntoView({block:"start"}); };
+    if(document.readyState==="complete") requestAnimationFrame(go2); else window.addEventListener("load", go2, {once:true});
+  }
 }
 window.addEventListener("hashchange", function(){ if(!suppressHash) applyHash(); });
 

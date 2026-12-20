@@ -148,7 +148,8 @@ function renderGrid() {
   renderNa();
   const nCh = list.filter((s) => C.cellImages(D, s, S.form).changed).length;
   $("snap").textContent = `${D.short || ""} · ${D.captured || ""} · ${list.length} screen${list.length === 1 ? "" : "s"}` +
-    (D.previous ? ` · ${nCh} changed in ${FORM_LABEL[S.form] || S.form}` : "");
+    (D.previous ? ` · ${nCh} changed in ${FORM_LABEL[S.form] || S.form}` : "") +
+    (S.q || S.group ? "" : C.naCountNote(D, S.form, FORM_LABEL[S.form] || S.form));
 }
 $("grid").addEventListener("click", () => { S.fromGrid = true; });
 

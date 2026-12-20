@@ -3,13 +3,14 @@
 
   python3 scripts/review-digest.py SNAPSHOT [--site site] [--prev ID|none] [--per-sheet 12] [--max-sheets 3]
   python3 scripts/review-digest.py --all [--site site]      # backfill every snapshot (oldest first)
+  python3 scripts/review-digest.py SNAPSHOT --pages-only    # re-render index.html/all.html from digest.json
 
 SNAPSHOT is an id (2026-12-18-b6020dde34) or a path to site/snapshots/<id>. Writes site/snapshots/<id>/digest/:
   digest.md      short human summary (start here)
   digest.json    per screen id: cells, content hashes, status vs previous (new/changed/same), % changed,
                  bbox of the change, image URLs (current + previous), lint findings and snapshot-diff data
                  when those workers' files exist in the snapshot
-  sheets/*.jpg   contact sheets of the new/changed screens per cell (profile/viewport), ~12 labelled
+  sheets/*.webp  contact sheets of the new/changed screens per cell (profile/viewport), ~12 labelled
                  screens per 1179px-wide image (iPhone width at 3x), biggest change first, change outlined red
   index.html     the summary + sheets as a phone page
   all.html       every screen of the snapshot, one set of labelled WebP contact sheets per cell
@@ -166,7 +167,7 @@ def refresh_extras(site, snap):
     with open(os.path.join(out_dir, "digest.json"), "w") as f:
         json.dump(d, f, indent=1, ensure_ascii=False)
         f.write("\n")
-    for name, body in (("digest.md", summary_md(d)), ("index.html", page(d)), ("all.html", all_page(d))):
+    for name, body in (("digest.md", summary_md(d)), ("index.html", page(d, out_dir)), ("all.html", all_page(d, out_dir))):
         with open(os.path.join(out_dir, name), "w") as f:
             f.write(body)
     return d
@@ -198,7 +199,7 @@ def all_sheets(cur, changed, out_dir, sid, archived, al):
         rl.pmap(lambda t: rl.save_webp(t[0][0], os.path.join(out_dir, t[1])), zip(sheets, names))  # WebP method 6 is slow: encode in parallel
         for (im, n), name in zip(sheets, names):
             files.append({"file": name, "url": f"{rl.PAGES_BASE}snapshots/{sid}/digest/{name}" if archived else None,
-                          "screens": [r["screen"] for r in recs[start:start + n]]})
+                          "w": im.width, "h": im.height, "screens": [r["screen"] for r in recs[start:start + n]]})
             start += n
         out[cell] = {"images": len(recs), "sheets": files}
     return out
@@ -248,10 +249,10 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
         files = []
         start = 0
         for i, (im, n) in enumerate(sheets):
-            name = f"sheets/{cell.replace('/', '-')}-{i + 1}.jpg"
-            rl.save_jpeg(im, os.path.join(out_dir, name))
+            name = f"sheets/{cell.replace('/', '-')}-{i + 1}.webp"
+            rl.save_webp(im, os.path.join(out_dir, name), quality=60)  # about half a 72-quality JPEG (#129 W6)
             files.append({"file": name, "url": f"{rl.PAGES_BASE}snapshots/{sid}/digest/{name}" if archived else None,
-                          "screens": [r["screen"] for r, _ in items[start:start + n]]})
+                          "w": im.width, "h": im.height, "screens": [r["screen"] for r, _ in items[start:start + n]]})
             start += n
         sheets_meta[cell] = {"images": sum(1 for k in cur if k[1] == cell),
                              "changed": sum(1 for _, x in items if x["status"] == "changed"),
@@ -329,10 +330,38 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
     with open(os.path.join(out_dir, "digest.md"), "w") as f:
         f.write(md)
     with open(os.path.join(out_dir, "index.html"), "w") as f:
-        f.write(page(digest))
+        f.write(page(digest, out_dir))
     with open(os.path.join(out_dir, "all.html"), "w") as f:
-        f.write(all_page(digest))
+        f.write(all_page(digest, out_dir))
     return digest
+
+
+def rerender_pages(snap):
+    """Rewrite digest/index.html and all.html from the existing digest.json (sheets and comparison untouched)."""
+    out_dir = os.path.join(snap, "digest")
+    with open(os.path.join(out_dir, "digest.json")) as f:
+        d = json.load(f)
+    for name, body in (("index.html", page(d, out_dir)), ("all.html", all_page(d, out_dir))):
+        with open(os.path.join(out_dir, name), "w") as f:
+            f.write(body)
+    return d
+
+
+def sheet_img(s, alt, out_dir=None):
+    """<img> for a contact sheet with its intrinsic width/height (#129 W6). Without them every lazy image is
+    0x0 at load, sits inside the lazy-load margin and downloads at once (5 MB on open). Sizes come from the
+    sheet entry ("w"/"h"), else from the file's header (older digests)."""
+    e = html.escape
+    w, h = s.get("w"), s.get("h")
+    if not (w and h) and out_dir:
+        try:
+            from PIL import Image
+            with Image.open(os.path.join(out_dir, s["file"])) as im:
+                w, h = im.size
+        except (OSError, ImportError):
+            w = h = None
+    size = f' width="{int(w)}" height="{int(h)}"' if w and h else ""
+    return f'<img loading="lazy" decoding="async"{size} src="{e(s["file"])}" alt="{e(alt)}">'
 
 
 def top_changes(d, n=10):
@@ -415,12 +444,12 @@ def summary_md(d):
     return "\n".join(L) + "\n"
 
 
-def page(d):
+def page(d, out_dir=None):
     e = html.escape
     parts = []
     for cell, v in d["cells"].items():
         for s in v["sheets"]:
-            parts.append(f'<figure><a href="{e(s["file"])}"><img loading="lazy" src="{e(s["file"])}" alt="{e(cell)} contact sheet"></a>'
+            parts.append(f'<figure><a href="{e(s["file"])}">{sheet_img(s, f"{cell} contact sheet", out_dir)}</a>'
                          f'<figcaption>{e(cell)} · {e(", ".join(s["screens"]))}</figcaption></figure>')
     top = "".join(f"<li><b>{e(scr)}</b> · {e(cell)} · {'?' if pct > 100 else pct}%</li>" for pct, scr, cell in top_changes(d))
     return f"""<!doctype html>
@@ -458,14 +487,18 @@ def alias_lines(d):
     return out
 
 
-def all_page(d):
+def alt_all(cell, s):
+    return f"{cell} screens {s['screens'][0]} to {s['screens'][-1]}" if s.get("screens") else f"{cell} screens"
+
+
+def all_page(d, out_dir=None):
     """digest/all.html: every screen of the snapshot on contact sheets, one section per cell (phone first)."""
     e = html.escape
     cells = d.get("all_sheets") or {}
     nav = "".join(f'<a href="#{e(c.replace("/", "-"))}">{e(c)}</a>' for c in cells)
     secs = []
     for c, v in cells.items():
-        figs = "".join(f'<figure><a href="{e(s["file"])}"><img loading="lazy" src="{e(s["file"])}" alt="{e(c)} screens {e(s["screens"][0])} to {e(s["screens"][-1])}"></a>'
+        figs = "".join(f'<figure><a href="{e(s["file"])}">{sheet_img(s, alt_all(c, s), out_dir)}</a>'
                        f'<figcaption>{i + 1}/{len(v["sheets"])} · {e(", ".join(s["screens"]))}</figcaption></figure>'
                        for i, s in enumerate(v["sheets"]))
         secs.append(f'<section id="{e(c.replace("/", "-"))}"><h2>{e(c)} <small>{v["images"]} screens</small></h2>{figs}</section>')
@@ -516,6 +549,8 @@ def main():
     ap.add_argument("--per-sheet", type=int, default=12)
     ap.add_argument("--max-sheets", type=int, default=3, help="contact sheets per cell (the rest are listed by name)")
     ap.add_argument("--all", action="store_true", help="(re)build the digest of every archived snapshot")
+    ap.add_argument("--pages-only", action="store_true",
+                    help="only re-render index.html and all.html from an existing digest.json (sheets untouched)")
     ap.add_argument("--extras-only", action="store_true",
                     help="only add/refresh all-screens sheets, aliases, duplicates scan and n/a cells in an existing "
                          "digest (keeps its comparison with a previous snapshot that may be pruned)")
@@ -529,6 +564,10 @@ def main():
     else:
         ap.error("give a SNAPSHOT or --all")
     for sid, d in jobs:
+        if args.pages_only and os.path.isfile(os.path.join(d, "digest", "digest.json")):
+            rerender_pages(d)
+            print(f"{sid}: pages re-rendered")
+            continue
         if args.extras_only:
             if not os.path.isfile(os.path.join(d, "digest", "digest.json")):
                 print(f"{sid}: no digest yet, building it")

@@ -4,10 +4,15 @@
 
 export const ARCHIVE_REPO = "brycejmurrin/f1-game-ui-archive";
 export const FLAG_LABEL = "review-flag";
-export const FORMS = ["landscape", "portrait", "desktop"];
+// Preferred order of the forms the archive knows today. Not a closed list: the page builds its form chips from
+// the forms the snapshot's compare data actually has (formsOf), so a new form (iPad, ...) shows up by itself.
+export const FORMS = ["landscape", "portrait", "desktop", "ipadlandscape", "ipadportrait"];
+// Labels for forms whose id is not a plain word (the iPad forms, #77).
+const FORM_LABELS = { ipadlandscape: "iPad landscape", ipadportrait: "iPad portrait" };
 export const PROFILES = ["default", "bryce"];
 // Where a snapshot-diff changes file may live, relative to the snapshot dir. First hit wins.
-export const CHANGES_PATHS = ["changes.json", "diff/changes.json", "compare/changes.json"];
+// changes/changes.json is what scripts/build-snapshot-diff.py writes; the others are older guesses.
+export const CHANGES_PATHS = ["changes/changes.json", "changes.json", "diff/changes.json", "compare/changes.json"];
 
 /** The apex-data JSON embedded in a compare/index.html (build-compare-site.py). */
 export function extractCompareData(html) {
@@ -19,6 +24,16 @@ export function extractCompareData(html) {
 export const itemKey = (screen, form) => `${screen}__${form}`;
 
 const formRank = (f) => (FORMS.indexOf(f) < 0 ? FORMS.length : FORMS.indexOf(f));
+
+/** The distinct forms of a list of items (or compare entries), known forms first, then the rest A-Z. */
+export function formsOf(items) {
+  const set = new Set();
+  for (const it of items || []) { const f = it && (it.form || it.viewport); if (f) set.add(String(f)); }
+  return [...set].sort((a, b) => formRank(a) - formRank(b) || a.localeCompare(b));
+}
+
+/** Chip label for a form id: "landscape" -> "Landscape", "ipadportrait" -> "iPad portrait", "foo-bar" -> "Foo bar". */
+export const formLabel = (f) => { if (FORM_LABELS[f]) return FORM_LABELS[f]; const s = String(f || "").replace(/[-_]+/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); };
 
 /**
  * Review items (one per screen x form) from compare data. Image paths in the compare page are
@@ -47,13 +62,18 @@ export function buildItems(data, compareBase) {
   return [...byKey.values()].sort((a, b) => a.order - b.order || formRank(a.form) - formRank(b.form) || a.screen.localeCompare(b.screen));
 }
 
-/** Cell string ("bryce/landscape", "landscape", "bryce") -> {profile, form}; unknown parts are null. */
-export function parseCell(cell) {
+/**
+ * Cell string ("bryce/landscape", "landscape", "bryce") -> {profile, form}; unknown parts are null.
+ * `forms` lists the forms to recognise (default FORMS; the page passes formsOf(its items)).
+ */
+export function parseCell(cell, forms = FORMS) {
   const out = { profile: null, form: null };
-  for (const part of String(cell || "").toLowerCase().split(/[/_:\s-]+/)) {
-    if (PROFILES.includes(part)) out.profile = part;
-    else if (FORMS.includes(part)) out.form = part;
+  const s = String(cell || "").toLowerCase();
+  // Whole form ids first, so a form with a separator in its name ("ipad-landscape") still matches.
+  for (const f of [...forms].sort((a, b) => b.length - a.length)) {
+    if (new RegExp(`(^|[/_:\\s-])${f.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[/_:\\s-])`).test(s)) { out.form = f; break; }
   }
+  for (const part of s.split(/[/_:\s-]+/)) if (PROFILES.includes(part)) out.profile = part;
   return out;
 }
 
@@ -75,7 +95,7 @@ export function buildHash(screen, cell) {
 /** Index of the item a deep link names, or -1. Prefers the cell's form; else (unless strict) the screen's first form. */
 export function findItem(items, screen, cell, strict = false) {
   if (!screen) return -1;
-  const { form } = parseCell(cell);
+  const { form } = parseCell(cell, [...new Set([...FORMS, ...formsOf(items)])]);
   const exact = form ? items.findIndex((it) => it.screen === screen && it.form === form) : -1;
   if (exact >= 0 || (strict && form)) return exact;
   return items.findIndex((it) => it.screen === screen);
@@ -84,7 +104,7 @@ export function findItem(items, screen, cell, strict = false) {
 /**
  * Normalize a snapshot-diff changes file into Map<key, {changed, before?:{default,bryce}, note?}>.
  * Tolerant of shape so this page can land before (or drift from) the diff worker:
- *   array of entries, or {changes|screens|items|entries|pairs: [...]}, or {changes: {key: entry}};
+ *   array of entries, or {rows (build-snapshot-diff.py changes.json)|changes|screens|items|entries|pairs: [...]}, or {changes: {key: entry}};
  *   entry keys: id | key | (screen + viewport|form|cell); change: changed (bool) | status
  *   ("unchanged"/"same"/"identical" = not changed) | pct/pctChanged/diff (> 0 = changed);
  *   before images: before | prev | previous (string = both profiles, or {default, bryce}).
@@ -94,7 +114,7 @@ export function parseChanges(json, base) {
   if (!json || typeof json !== "object") return null;
   let list = Array.isArray(json) ? json : null;
   if (!list) {
-    for (const k of ["changes", "screens", "items", "entries", "pairs", "cells"]) {
+    for (const k of ["rows", "changes", "screens", "items", "entries", "pairs", "cells"]) {
       const v = json[k];
       if (Array.isArray(v)) { list = v; break; }
       if (v && typeof v === "object") { list = Object.entries(v).map(([id, e]) => ({ id, ...(typeof e === "object" ? e : { changed: !!e }) })); break; }
@@ -106,11 +126,11 @@ export function parseChanges(json, base) {
   for (const e of list) {
     if (!e || typeof e !== "object") continue;
     let key = e.key || e.id || null;
-    const form = e.viewport || e.form || parseCell(e.cell).form;
+    const form = e.form || e.viewport || parseCell(e.cell).form;
     if (e.screen && form) key = itemKey(e.screen, form);
     if (!key) continue;
     key = String(key).replace(/^(default|bryce)[/_:]/, "");
-    if (!key.includes("__")) { const m = /^(.*)[/:](landscape|portrait|desktop)$/.exec(key); if (m) key = itemKey(m[1], m[2]); }
+    if (!key.includes("__")) { const m = /^(.*)[/:|]([a-z][a-z0-9-]*)$/.exec(key); if (m) key = itemKey(m[1], m[2]); }
     let changed;
     if (typeof e.changed === "boolean") changed = e.changed;
     else if (typeof e.status === "string") changed = !/^(unchanged|same|identical|equal|none)$/i.test(e.status);
@@ -118,7 +138,9 @@ export function parseChanges(json, base) {
     const rec = out.get(key) || { changed: false };
     rec.changed = rec.changed || changed;
     const b = e.before ?? e.prev ?? e.previous;
-    if (typeof b === "string") rec.before = { default: abs(b), bryce: abs(b) };
+    // build-snapshot-diff.py rows are one per screen x form x profile: the "before" belongs to that profile.
+    if (typeof b === "string" && PROFILES.includes(e.profile)) { rec.before = rec.before || {}; rec.before[e.profile] = abs(b); }
+    else if (typeof b === "string") rec.before = { default: abs(b), bryce: abs(b) };
     else if (b && typeof b === "object") {
       rec.before = rec.before || {};
       for (const p of PROFILES) if (typeof b[p] === "string") rec.before[p] = abs(b[p]);

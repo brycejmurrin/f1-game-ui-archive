@@ -144,6 +144,12 @@ test("landing: Browse screenshots is the first action, snapshot line, other tool
   assert.match(latest, /http-equiv="refresh" content="0; url=gallery\/"/, "latest/ opens the gallery");
 });
 
+test("#129 W18: screens a form leaves out by design are counted next to the gallery's per-form total", () => {
+  const D = { screens: [{ id: "a" }, { id: "hudmock-x", na: { portrait: "no portrait layout" } }, { id: "hudmock-y", na: { portrait: "no portrait layout" } }] };
+  assert.equal(C.naCountNote(D, "portrait", "Portrait"), " (+2 not in Portrait by design)");
+  assert.equal(C.naCountNote(D, "landscape"), "");
+});
+
 test("hash routes parse and round-trip", () => {
   assert.deepEqual(C.parseHash("#settings/portrait/bryce"), { screen: "settings", form: "portrait", profile: "bryce" });
   assert.deepEqual(C.parseHash("#/settings/desktop/both"), { screen: "settings", form: "desktop", profile: "both" });
