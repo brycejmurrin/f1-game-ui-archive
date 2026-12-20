@@ -21,7 +21,7 @@ base, algorithm version and unstable-screen list match are kept unless --force. 
 snapshot's SHA and this one's (#129 W10: commit_range, commits[], prs[]; f1_commits.py, public GitHub API,
 GITHUB_TOKEN or GH_TOKEN when set). Fetched once per (base, head); a failed fetch is retried next run.
 
-Noise rule (see README "What changed since the last snapshot"): a pixel differs when its max RGB channel
+Noise rule (see docs/ARCHITECTURE.md "What changed since the last snapshot"): a pixel differs when its max RGB channel
 difference exceeds THRESHOLD (30, the compare site's and stability.py's rule). It only counts as changed
 when at least MIN_NEIGHBORS of the 9 pixels in its 3x3 block differ, which drops the 1-px
 anti-aliasing / WebP edge fringes. A cell is "changed" when more than MAX_PCT (0.1 %, stability.py's
@@ -42,7 +42,7 @@ from snapshot_order import snapshot_sort_key  # noqa: E402
 import f1_commits  # noqa: E402
 import screen_meta  # noqa: E402
 
-SCHEMA = "apex-ui-diff/1"   # changes.json shape; documented in README "For agents"
+SCHEMA = "apex-ui-diff/1"   # changes.json shape; documented in docs/AGENTS.md
 VERSION = 2
 THRESHOLD = 30
 MIN_NEIGHBORS = 4
@@ -283,7 +283,7 @@ def contact_sheet(rows, out_dir, limit=24, th=150):
 
 
 def diff_cells(cur, old, store, unstable=(), workers=None):
-    """Rows for every cell key in either side, biggest change first (see SCHEMA in the README).
+    """Rows for every cell key in either side, biggest change first (see SCHEMA in docs/AGENTS.md).
     Cells are diffed on a thread pool (PIL decode/encode and numpy release the GIL); the rows do not
     depend on the order they finish in."""
 

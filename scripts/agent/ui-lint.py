@@ -13,7 +13,7 @@ Exit: 0 pass, 1 fail, 2 bad input (no lint data: capture was run with lint off o
 A capture dir's screenshots also feed the minimap check (minimapBlank); findings that are the intended HUD
 layout are marked n/a and never fail. Fail = any finding at or above --fail-on (default error) in single mode; any NEW finding at or
 above --fail-on in baseline/candidate mode. --fail-on none never fails.
---json prints a machine report instead of text (schema in README "For agents").
+--json prints a machine report instead of text (schema in docs/AGENTS.md).
 """
 import argparse, importlib.util, json, sys
 from pathlib import Path

@@ -358,7 +358,7 @@
     "enabled": true
   },
   "lint": {
-    "_doc": "UI lint per screen x cell (scripts/capture/lint.mjs, README 'UI lint'). max_per_rule caps findings per rule per cell (the overflow is counted in lint.json `capped`).",
+    "_doc": "UI lint per screen x cell (scripts/capture/lint.mjs, docs/CAPTURE.md 'UI lint'). max_per_rule caps findings per rule per cell (the overflow is counted in lint.json `capped`).",
     "enabled": true,
     "max_per_rule": 25
   },
