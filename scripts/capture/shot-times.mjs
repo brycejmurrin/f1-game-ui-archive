@@ -22,6 +22,10 @@
 // concurrent forms.<form>.s / h stay what light screens (and a heavy screen with no isolated record yet) cost:
 // the two are different quantities and never share a history.
 //
+// Lane profiles (config/capture.json profiles `lane: true`, the light theme, #129 W12): their cells are shot alone
+// too (run(t0, { iso: true, suffix: profile })) and recorded under "<screen>@<profile>" (forms.<form>.iso), so they
+// never mix with the pair's seconds of the same screen; batches.mjs prices a lane cell from that key.
+//
 // (Before #77's per-form costs: one value per screen, and a boot-inclusive measurement never replaced a
 // boot-free one, which froze photostudiocircuit at 85 s after its 180 s open floor made it 154-280 s.)
 const LINE_RE = /^(\S+)\s+(\S+)\s+(shot|SKIPPED|resumed)\b/;
@@ -30,12 +34,14 @@ const LINE_RE = /^(\S+)\s+(\S+)\s+(shot|SKIPPED|resumed)\b/;
 export function shotClock() {
   const cells = new Map(); // "screen\0viewport" -> { s, boot }
   return {
-    run(t0 = Date.now(), { iso = false } = {}) {
+    run(t0 = Date.now(), { iso = false, suffix = null } = {}) {
       const last = new Map();
       return (line, now = Date.now()) => {
         const m = LINE_RE.exec(String(line).trim());
         if (!m) return null;
-        const [, screen, vp] = m;
+        // a lane profile's cell (config profiles, light): recorded as "<screen>@<profile>", its own record
+        const [, screen0, vp] = m;
+        const screen = suffix ? `${screen0}@${suffix}` : screen0;
         const boot = !last.has(vp);
         const s = Math.max(0, (now - (last.has(vp) ? last.get(vp) : t0)) / 1000);
         last.set(vp, now);

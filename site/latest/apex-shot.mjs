@@ -7,8 +7,9 @@
 //   curl -s https://brycejmurrin.github.io/f1-game-ui-archive/latest/apex-shot.mjs | node --input-type=module - settings --dom
 //
 //   <screen>       gallery id (tools/ui/menu-screens.mjs), e.g. title, settings, garage, hudmock-shipped-chase
-//   profile/form   default|bryce / portrait|landscape|desktop|ipadportrait|ipadlandscape. Default bryce/landscape (Bryce's phone).
-//                  A bare form (landscape) means bryce/<form>; a bare profile (default) means <profile>/landscape.
+//   profile/form   default|bryce|light / portrait|landscape|desktop|ipadportrait|ipadlandscape. Default bryce/landscape (Bryce's phone).
+//                  A bare form (landscape) means bryce/<form>; a bare profile (default) means <profile>/landscape (light: light/portrait).
+//                  light = the LIGHT theme on default settings: menus, settings, Data Hub, pause/results; portrait + desktop only.
 //   --form F / --profile P   that half of the cell, e.g. --form ipadlandscape (= bryce/ipadlandscape).
 //   --sha SHA      the f1-game commit you care about (7-40 hex; a short sha is expanded via the GitHub API).
 //                  Default: what is live now (apex-sha meta).
@@ -36,7 +37,9 @@ const DEFAULT_BASE = "https://brycejmurrin.github.io/f1-game-ui-archive/";
 const ARCHIVE_REPO = "brycejmurrin/f1-game-ui-archive";
 const EXIT = { fresh: 0, stale: 3, pending: 4, missing: 5 };
 const FORMS = ["portrait", "landscape", "desktop", "ipadportrait", "ipadlandscape"];
-const PROFILES = ["default", "bryce"];
+// light: the light theme on default settings, a subset of screens in portrait + desktop only (#129 W12)
+const PROFILES = ["default", "bryce", "light"];
+const BARE_FORM = { light: "portrait" };
 
 const HELP = `apex-shot.mjs <screen> [profile/form] [--form F] [--profile P] [--sha SHA | --ref BRANCH] [--candidate ID] [--out DIR] [--dom] [--no-download] [--base URL]
   forms: ${FORMS.join(", ")} (ipadportrait / ipadlandscape: iPad Pro 11, 834x1194 @1x)
@@ -80,7 +83,7 @@ export function parseArgs(argv) {
   o.screen = o.pos[0];
   o.cell = cellKey(o.pos[1]);
   // --form / --profile override that half of the cell (positional or default bryce/landscape)
-  if (o.form || o.profile) { const [p, f] = o.cell.split("/"); o.cell = (o.profile || p) + "/" + (o.form || f); }
+  if (o.form || o.profile) { const [p, f] = o.cell.split("/"); o.cell = (o.profile || p) + "/" + (o.form || (o.pos[1] ? f : BARE_FORM[o.profile] || f)); }
   const f = o.cell.split("/")[1];
   if (o.cell.includes("/") && !FORMS.includes(f)) usage("unknown form " + f + " (forms: " + FORMS.join(", ") + ")");
   return o;
@@ -90,7 +93,7 @@ export function cellKey(spec) {
   if (!spec) return "bryce/landscape";
   if (spec.includes("/")) return spec;
   if (FORMS.includes(spec)) return "bryce/" + spec;
-  if (PROFILES.includes(spec)) return spec + "/landscape";
+  if (PROFILES.includes(spec)) return spec + "/" + (BARE_FORM[spec] || "landscape");
   return spec;
 }
 

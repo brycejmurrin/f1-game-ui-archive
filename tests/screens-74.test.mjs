@@ -149,7 +149,8 @@ test("agent manifest + gallery: duplicate_of / aliases / not_applicable, badges,
   assert.equal(by.title.duplicate_of, null);
   assert.deepEqual(by.title.not_applicable, {});
   assert.deepEqual(Object.keys(by["hudmock-shipped-tv"].not_applicable), ["default/portrait", "bryce/portrait"]);
-  assert.deepEqual(Object.keys(by.phonepad.not_applicable), ["default/desktop", "bryce/desktop"]);
+  // + the light profile's cells: phonepad is not in config profiles.light.screens (#129 W12)
+  assert.deepEqual(Object.keys(by.phonepad.not_applicable), ["default/desktop", "bryce/desktop", "light/portrait", "light/desktop"]);
   assert.ok(!m.not_captured.some((x) => ["phonepad", "steerphone"].includes(x.id)), "n/a cells are not 'not captured'");
   assert.equal(m.aliases.pause2.of, "pause");
   assert.match(m.all_screens_url, new RegExp(`snapshots/${SID}/digest/all\\.html$`));

@@ -40,7 +40,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import screen_meta  # noqa: E402
 
-PROFILES = ["default", "bryce"]
+PROFILES = list(screen_meta.PROFILES)  # config/capture.json profiles (+ light, #129 W12)
 VIEWPORTS = list(screen_meta.FORMS)
 CELLS = [f"{p}/{v}" for p in PROFILES for v in VIEWPORTS]
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
@@ -93,7 +93,8 @@ def snapshot_images(site, meta, data, cache=None, base=None):
         if not screen or vp not in VIEWPORTS or not SAFE_ID_RE.match(screen):
             continue
         img = e.get("img") or e.get("src") or {}
-        profs = [e["single"]] if e.get("single") else PROFILES
+        # a lane profile's image (light) rides on the pair's (or single's) entry: img.light (build-compare-site.py)
+        profs = ([e["single"]] if e.get("single") else screen_meta.PAIR_PROFILES) + [v for v in e.get("variants") or [] if v != e.get("single")]
         for prof in profs:
             if prof not in PROFILES:
                 continue

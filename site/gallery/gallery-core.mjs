@@ -1,8 +1,12 @@
 // Pure logic of the screenshot gallery (site/latest/gallery/). No DOM: tests import it directly.
 
 export const FORMS = ["portrait", "landscape", "desktop", "ipadportrait", "ipadlandscape"];
-export const PROFILES = ["default", "bryce", "both"];
-const KEY = { default: "d", bryce: "b" };
+// light: the light-theme profile (config/capture.json profiles, #129 W12), a subset of screens and forms
+export const PROFILES = ["default", "bryce", "light", "both"];
+// a cell's per-profile keys ("w" for light: "l" is the cell's lint)
+const KEY = { default: "d", bryce: "b", light: "w" };
+export const PROFILE_LABEL = { default: "Default", bryce: "Bryce", light: "Light" };
+export const PROFILE_DESC = { default: "default settings", bryce: "Bryce's settings", light: "light theme (default settings)" };
 
 /** "#settings/portrait/bryce" -> { screen, form, profile }; "" / "#" -> null. Unknown form/profile -> null field. */
 export function parseHash(hash) {
@@ -30,12 +34,12 @@ export function imgUrl(data, name) {
   return name.includes("/") ? name : (data.assets || "../../assets/") + name;
 }
 
-/** { default, bryce } full and thumb URLs for one screen x form (missing profiles are null). */
+/** { default, bryce, light } full and thumb URLs for one screen x form (missing profiles are null). */
 export function cellImages(data, screen, form) {
   const c = screen && screen.f && screen.f[form];
-  const out = { default: null, bryce: null, defaultThumb: null, bryceThumb: null, changed: false };
+  const out = { default: null, bryce: null, light: null, defaultThumb: null, bryceThumb: null, lightThumb: null, changed: false };
   if (!c) return out;
-  for (const p of ["default", "bryce"]) {
+  for (const p of ["default", "bryce", "light"]) {
     out[p] = imgUrl(data, c[KEY[p]]);
     out[p + "Thumb"] = imgUrl(data, c[KEY[p] + "t"] || c[KEY[p]]);
   }
@@ -45,11 +49,13 @@ export function cellImages(data, screen, form) {
 
 const norm = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
 
-/** Screens shown in the grid: in the form, in the group ("" = all), matching every word of the query. */
-export function filterScreens(screens, { q = "", group = "", form = "" } = {}) {
+/** Screens shown in the grid: in the form, in the group ("" = all), matching every word of the query; with
+ *  profile "light", only screens that have a light image in the form (the light profile is a subset). */
+export function filterScreens(screens, { q = "", group = "", form = "", profile = "" } = {}) {
   const words = norm(q).split(/\s+/).filter(Boolean);
   return (screens || []).filter((s) => {
     if (form && !(s.f && s.f[form])) return false;
+    if (profile === "light" && !(form && s.f[form] && s.f[form][KEY.light])) return false;
     if (group && s.group !== group) return false;
     const hay = norm(s.label + " " + s.id + " " + s.area);
     return words.every((w) => hay.includes(w));

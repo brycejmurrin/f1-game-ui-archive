@@ -403,7 +403,8 @@ def main():
         "commit_date_utc": commit_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "commit_date_pt": pt_label(commit_utc),
         "captured_at_pt": pt_label(now), "captured_at_utc": now.strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "date_label": f"{now.astimezone(PT):%b %-d, %Y} PT",
         "backend": "three WebGL2", "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
-        "profiles": {"default": "Apex default settings", "bryce": "Bryce's live settings export (f1-game tests/data)"},
+        # config/capture.json profiles (#129 W12: + light, a subset of screens and forms)
+        "profiles": dict(load_script("screen_meta").PROFILE_LABEL),
         "live_url": "https://brycejmurrin.github.io/f1-game/",
         "compare": {"path": "compare/", "title": "Apex UI — Default vs Bryce's Settings", "image_format": "webp",
                     "asset_store": "../../assets/"},

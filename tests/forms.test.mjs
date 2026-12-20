@@ -19,9 +19,10 @@ const FORMS = cfgForms(cfg);
 const IPAD = ["ipadportrait", "ipadlandscape"];
 const sorted = (xs) => [...xs].sort();
 
-test("config: 5 forms x 2 profiles = 10 cells, the iPad ones on f1-game's ios-ipad-* (bryce via `like`)", () => {
+test("config: 5 forms x 2 profiles = 10 pair cells (+ light on portrait, desktop), the iPad ones on f1-game's ios-ipad-* (bryce via `like`)", () => {
   assert.deepEqual(sorted(FORMS), sorted(["portrait", "landscape", "desktop", ...IPAD]));
-  assert.equal(cfg.cells.length, 10);
+  assert.equal(cfg.cells.filter((c) => c.profile !== "light").length, 10);
+  assert.deepEqual(cfg.cells.filter((c) => c.profile === "light").map((c) => c.form), ["portrait", "desktop"]);
   for (const f of FORMS) assert.deepEqual(sorted(formProfiles(cfg)[f]), ["bryce", "default"], f);
   const vp = Object.fromEntries(cfg.cells.map((c) => [`${c.profile}/${c.form}`, c.viewport]));
   assert.equal(vp["default/ipadportrait"], "ios-ipad-portrait");

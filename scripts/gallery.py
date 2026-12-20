@@ -81,6 +81,10 @@ def changed_cells(snap):
     return out, ch.get("base"), ch.get("screens_changed", len({s for s, _ in out}))
 
 
+# Per-profile key in a cell (gallery-core.mjs KEY): "w" for light, since "l" is a cell's lint (#129 W12).
+KEY = {"default": "d", "bryce": "b", "light": "w"}
+
+
 def lint_cells(snap):
     """{(screen, form): {"d"|"b": [findings, n/a]}} from the snapshot's lint/lint.json (error + warn only).
     n/a = the intended HUD layout (build-lint-page.py marks those "na"): the gallery shows them as a badge."""
@@ -94,7 +98,7 @@ def lint_cells(snap):
         if not fs or c.get("profile") not in rl.PROFILES:
             continue
         na = sum(1 for f in fs if f.get("na"))
-        out.setdefault((c.get("screen"), c.get("form")), {})[c["profile"][0]] = [len(fs) - na, na]
+        out.setdefault((c.get("screen"), c.get("form")), {})[KEY.get(c["profile"], c["profile"][0])] = [len(fs) - na, na]
     return out
 
 
@@ -115,13 +119,15 @@ def gallery_data(site, m):
             if not scr or not form:
                 continue
             img = e.get("img") or e.get("src") or {}
-            profs = [e["single"]] if kind == "singles" else rl.PROFILES
+            # lane profiles (light) ride on the entry as img.<profile> (build-compare-site.py VARIANTS)
+            profs = ([e["single"]] if kind == "singles" else rl.screen_meta.PAIR_PROFILES) + [v for v in e.get("variants") or [] if v != e.get("single")]
             cell = {}
             for p in profs:
-                full = _img(site, snap, gal, img.get(p) or img.get(p + "Thumb"))
+                k = KEY.get(p)
+                full = _img(site, snap, gal, img.get(p) or img.get(p + "Thumb")) if k else None
                 if full:
-                    cell[p[0]] = full
-                    cell[p[0] + "t"] = _img(site, snap, gal, img.get(p + "Thumb")) or full
+                    cell[k] = full
+                    cell[k + "t"] = _img(site, snap, gal, img.get(p + "Thumb")) or full
             if not cell:
                 continue
             if changed and (scr, form) in changed:
@@ -193,6 +199,9 @@ def _json_script(obj):
 
 def page(data, head_meta=""):
     e = lambda v: html.escape(str(v), quote=True)  # noqa: E731
+    # the light-theme profile (#129 W12): a filter button only when the snapshot has light cells
+    LIGHT_BTN = ('<button type="button" data-p="light" title="Light theme (a subset of screens, portrait and desktop)">Light</button>'
+                 if any("w" in c for s in data.get("screens") or [] for c in (s.get("f") or {}).values()) else "")
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -216,7 +225,7 @@ def page(data, head_meta=""):
 <div class="row segs">
 <div class="seg" id="forms" role="group" aria-label="Form"></div>
 <div class="seg" id="profiles" role="group" aria-label="Profile">
-<button type="button" data-p="default">Default</button><button type="button" data-p="bryce">Bryce</button><button type="button" data-p="both">Both</button>
+<button type="button" data-p="default">Default</button><button type="button" data-p="bryce">Bryce</button>{LIGHT_BTN}<button type="button" data-p="both">Both</button>
 </div>
 </div>
 </header>
@@ -237,7 +246,7 @@ def page(data, head_meta=""):
 <div class="vfoot">
 <button class="ic" id="vPrev" type="button" aria-label="Previous screen">&#8249;</button>
 <div class="seg" id="vProfiles" role="group" aria-label="Profile">
-<button type="button" data-p="default">Default</button><button type="button" data-p="bryce">Bryce</button><button type="button" data-p="both">Both</button>
+<button type="button" data-p="default">Default</button><button type="button" data-p="bryce">Bryce</button>{LIGHT_BTN}<button type="button" data-p="both">Both</button>
 </div>
 <button class="ic" id="vNext" type="button" aria-label="Next screen">&#8250;</button>
 </div>
