@@ -57,6 +57,7 @@ import readline from "node:readline";
 import { GALLERY_DOM_DIR, gallerySidecar } from "./dom.mjs";
 import { childEnv } from "./child-env.mjs";
 import { watchdogConfig } from "./watchdog.mjs";
+import { readCatalog } from "./f1-catalog.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -574,7 +575,7 @@ async function main() {
   if (hookCfg.apiFixtures) {
     const rootOf = Object.fromEntries(ex.ok.filter((r) => r.root).map((r) => [r.id, r.root]));
     try {
-      const { SCREENS } = await import(pathToFileURL(path.join(o.f1Game, "tools/ui/menu-screens.mjs")).href);
+      const SCREENS = readCatalog(o.f1Game).screens;   // child process (#37)
       for (const sc of SCREENS) if (typeof sc.root === "string") rootOf[sc.id] = sc.root;
     } catch (e) { console.error(`api fixtures: catalog roots unreadable (${e.message.split("\n")[0]}); routing every run`); }
     const hub = fixtureScreens(screens, rootOf, cfg.api_fixtures.roots);

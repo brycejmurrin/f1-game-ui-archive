@@ -5,7 +5,8 @@ name: Capture a candidate (unshipped f1-game UI)
 # and dispatches this with `request`; the report job then comments the result and closes it). Same capture path as the scheduled snapshots (scripts/capture-candidate.mjs
 # -> capture.mjs -> publish.py --candidate); the result lands in site/candidates/<id>/, outside
 # site/snapshots, the landing pages and state/last-capture.json. The capture job runs f1-game code
-# with a read-only token and uploads an artifact; only the archive-only publish job can push (#37).
+# with a read-only token and uploads capture DATA; only the archive-only publish job builds pages
+# from it and can push (#37).
 on:
   workflow_dispatch:
     inputs:
@@ -69,21 +70,19 @@ jobs:
       - name: Install Chromium
         working-directory: f1-game
         run: npx playwright install --with-deps chromium
-      # --publish writes site/candidates/<id>/ and index.json in this workspace only; nothing is
-      # pushed from this job.
-      - name: Capture under site/candidates/
+      # --raw-out writes the capture DATA only (screenshots + JSON, candidate.json, entry.json): this
+      # job ran unreviewed f1-game code, so nothing it builds (HTML, scripts) is published; the publish
+      # job rebuilds every page from the data with archive templates (#37). Nothing is pushed from here.
+      - name: Capture (data only)
         id: cap
         run: |
           set -o pipefail
-          args=(--ref "$REF" --src f1-game --screens "$SCREENS" --cells "$CELLS" --publish)
+          args=(--ref "$REF" --src f1-game --screens "$SCREENS" --cells "$CELLS" --raw-out candidate-out --no-review)
           [ -n "$BASE" ] && args+=(--base "$BASE")
           node scripts/capture-candidate.mjs "${args[@]}" 2>&1 | tee candidate.log
-          id=$(sed -n 's/^\[candidate\] candidate \([A-Za-z0-9._-]*\) -> site\/candidates\/.*/\1/p' candidate.log | tail -1)
+          id=$(sed -n 's/^\[candidate\] candidate \([A-Za-z0-9._-]*\) -> raw .*/\1/p' candidate.log | tail -1)
           echo "id=$id" >> "$GITHUB_OUTPUT"
-          if [ -z "$id" ] || [ ! -d "site/candidates/$id" ]; then echo "nothing captured (no UI change vs the baseline?)"; exit 0; fi
-          mkdir candidate-out
-          cp -r "site/candidates/$id" "candidate-out/$id"
-          jq '.[0]' site/candidates/index.json > candidate-out/entry.json
+          if [ -z "$id" ] || [ ! -d "candidate-out/$id" ]; then echo "nothing captured (no UI change vs the baseline?)"; exit 0; fi
           echo "captured=true" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: steps.cap.outputs.captured == 'true'
@@ -102,15 +101,17 @@ jobs:
             echo '~~~'
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # The write half (#37): archive code only. It never checks out or runs f1-game code; it checks
-  # the capture job's artifact (scripts/publish-candidate.mjs), commits it and pushes, with the
-  # token passed to git alone, never stored in .git/config.
+  # The write half (#37): archive code only. It never checks out or runs f1-game code. It checks the
+  # capture job's DATA (scripts/publish-candidate.mjs: PNG + JSON only), rebuilds every page from it
+  # with archive templates and hardens them (CSP, archive scripts only, candidate-safety.mjs), then
+  # commits and pushes, with the token passed to git alone, never stored in .git/config.
   publish:
     name: Publish under site/candidates/
     needs: capture
     if: needs.capture.outputs.captured == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Builds the pages too now (publish.py + review tools over the data, like the snapshot publish job).
+    timeout-minutes: 25
     permissions:
       contents: write
       actions: write
@@ -132,6 +133,7 @@ jobs:
         with:
           name: candidate
           path: incoming
+      - run: pip install --quiet pillow numpy
       - name: Commit and push
         id: push
         env:

@@ -15,15 +15,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { apiFixturesConfig } from "./api-fixtures.mjs";
+import { readCatalog } from "./f1-catalog.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, "../..");
 const MISS = /archive hook: api fixture miss \(live\): (\S+)/;
 
 /** Data Hub screen ids from the catalog roots and config/extra-screens.json recipes. */
 export async function dataHubScreens(f1Game) {
-  const { SCREENS } = await import(pathToFileURL(path.join(f1Game, "tools/ui/menu-screens.mjs")).href);
+  const SCREENS = readCatalog(f1Game).screens;   // child process (#37)
   const recipes = JSON.parse(fs.readFileSync(path.join(ROOT, "config/extra-screens.json"), "utf8")).screens || [];
   return [...SCREENS, ...recipes].filter((s) => s.id && s.root === "#datahub").map((s) => s.id);
 }

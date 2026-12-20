@@ -109,9 +109,9 @@ jobs:
           printf 'skip=%s\nalready=%s\nreason=%s\nsnapshot_id=%s\nlast_sha=%s\n' "$skip" "$already" "$reason" "$sid" "$last" | tee -a "$GITHUB_OUTPUT"
 
       # Plan the re-capture once (#25), here, so every shoot job uses the same plan (same PT
-      # day, same last_full_pt_day) and they agree on what to reuse. plan.mjs imports f1-game's
-      # tools/ui/menu-screens.mjs, so f1-game code does run here: fine, this job's token is
-      # read-only (contents: read, actions: read).
+      # day, same last_full_pt_day) and they agree on what to reuse. plan.mjs reads f1-game's
+      # tools/ui/menu-screens.mjs in a childEnv() child (f1-catalog.mjs), so f1-game code does run
+      # in this job: fine, its token is read-only (contents: read, actions: read).
       - name: Fetch f1-game at the deployed SHA (read only)
         id: f1game
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
@@ -121,20 +121,25 @@ jobs:
           for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
           git -C f1-game checkout -q FETCH_HEAD
 
-      # plan.mjs imports f1-game's tools/ui/menu-screens.mjs, which requires playwright: without
-      # node_modules the plan is empty and batches.mjs fails the gate (run 50467779997). Same
-      # cache as the shoot jobs; no Chromium (nothing is launched here); scripts ignored.
-      - name: Cache f1-game node_modules
+      # plan.mjs reads f1-game's tools/ui/menu-screens.mjs (in a child, f1-catalog.mjs), which
+      # requires playwright: without node_modules the plan is empty and batches.mjs fails the gate
+      # (run 50467779997). Same npm cache as the shoot jobs; no Chromium (nothing is launched here);
+      # scripts ignored.
+      # Only npm's tarball cache is cached, never node_modules or a browser (#37): any job that runs
+      # f1-game code (an unreviewed candidate ref too) can write a cache entry under any key, but
+      # npm ci checks every tarball against package-lock.json's integrity hashes, so a poisoned
+      # ~/.npm entry fails the install instead of running.
+      - name: Cache npm downloads for f1-game
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: f1-game/node_modules
-          key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
+          path: ~/.npm
+          key: f1-npm-${{ runner.os }}-${{ hashFiles('f1-game/package-lock.json') }}
 
-      - name: Install f1-game dependencies (for plan.mjs's catalog import)
+      - name: Install f1-game dependencies (for plan.mjs's catalog read)
         if: steps.decide.outputs.skip != 'true' && steps.decide.outputs.already != 'true'
         working-directory: f1-game
-        run: '[ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund'
+        run: npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
 
       # Default shell (no pipefail): a plan.mjs crash leaves an unreadable plan.json; the
       # batches step below then warns and falls back to a full plan over the previous
@@ -218,25 +223,20 @@ jobs:
           for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
           git -C f1-game checkout -q FETCH_HEAD
           git -C f1-game log -1 --format='%H %s'
-          echo "pw=$(jq -r '.packages["node_modules/playwright"].version // "none"' f1-game/package-lock.json)" >> "$GITHUB_OUTPUT"
 
-      - name: Cache f1-game node_modules
+      # npm's tarball cache only (integrity-checked by npm ci), never node_modules or Chromium:
+      # those would run unverified, and a job running f1-game code can write any cache key (#37).
+      - name: Cache npm downloads for f1-game
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: f1-game/node_modules
-          key: f1-node-${{ hashFiles('f1-game/package-lock.json') }}
-
-      - name: Cache Playwright's Chromium
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/ms-playwright
-          key: ms-playwright-${{ runner.os }}-${{ steps.f1game.outputs.pw }}
+          path: ~/.npm
+          key: f1-npm-${{ runner.os }}-${{ hashFiles('f1-game/package-lock.json') }}
 
       - name: Install f1-game dependencies and Chromium
         id: deps
         working-directory: f1-game
         run: |
-          [ -d node_modules/playwright ] || npm ci --ignore-scripts --no-audit --no-fund
+          npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
           npx playwright install --with-deps chromium
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
