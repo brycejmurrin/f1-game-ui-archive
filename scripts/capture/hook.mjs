@@ -58,9 +58,12 @@ export function pageDeterminism({ t0, seed, freeze }) {
   const resets = [];
   if (typeof t0 === "number") {
     const RealDate = Date;
-    let off = 0, held = null;
-    const now = () => (held ?? RealDate.now() + off);
-    resets.push(() => { off = t0 - RealDate.now(); held = null; });
+    let off = 0, held = null, step = 0;
+    // step (readiness clock_step_ms, __archiveClockStep): the clock still runs, in whole steps from t0, so a time
+    // the screen stamps a few seconds after open ("updated 12:00:15 PM", datalive) reads the same in every run
+    const run = () => { const t = RealDate.now() + off; return step > 0 ? t0 + Math.floor((t - t0) / step) * step : t; };
+    const now = () => (held ?? run());
+    resets.push(() => { off = t0 - RealDate.now(); held = null; step = 0; });
     class FixedDate extends RealDate {
       constructor(...a) { if (a.length === 0) super(now()); else super(...a); }
       static now() { return now(); }
@@ -74,6 +77,7 @@ export function pageDeterminism({ t0, seed, freeze }) {
       else if (held != null) { off = held - RealDate.now(); held = null; }
       return held != null;
     };
+    globalThis.__archiveClockStep = (ms) => { step = ms > 0 ? ms : 0; return step; };
   }
   if (typeof seed === "number") {
     let s = 0;
@@ -364,6 +368,8 @@ export function patchPage(c, page) {
       const spec = specOf(id);
       page.__archiveClockHeld = !!spec?.hold_clock;
       if (page.__archiveClockHeld) await evaluate(() => globalThis.__archiveClockHold?.(true)).catch(() => {});
+      // readiness clock_step_ms: until the next screen start (its reseed clears the step)
+      if (spec?.clock_step_ms > 0) await evaluate((ms) => globalThis.__archiveClockStep?.(ms), spec.clock_step_ms).catch(() => {});
       // readiness motion_sensor: before open(), so the recipe's TILT pick sees readings from its first frame
       page.__archiveMotion = spec?.motion_sensor && c.shotState
         ? await evaluate(startMotionSensor, spec.motion_sensor === true ? {} : spec.motion_sensor).catch((e) => ({ error: String(e?.message || e).split("\n")[0] }))

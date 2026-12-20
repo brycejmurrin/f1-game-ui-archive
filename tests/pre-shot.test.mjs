@@ -230,6 +230,25 @@ test("pageDeterminism: __archiveClockHold stands the clock at t0, and it runs on
   assert.ok(vm.runInContext("Date.now()", ctx) > 1797364800000, "a screen start (reseed) drops a hold");
 });
 
+test("pageDeterminism: __archiveClockStep runs the clock in whole steps from t0 until the next reseed (#129 W4, datalive)", async () => {
+  const ctx = vm.createContext({ Math: Object.create(Math), Date });
+  ctx.globalThis = ctx;
+  const t0 = 1797364800000;
+  vm.runInContext(`(${pageDeterminism})({ seed: 26, t0: ${t0}, freeze: false })`, ctx);
+  assert.equal(vm.runInContext("__archiveClockStep(60000)", ctx), 60000);
+  await new Promise((r) => setTimeout(r, 25));
+  assert.equal(vm.runInContext("Date.now()", ctx), t0, "inside the first step: t0, however many ms ran");
+  assert.equal(vm.runInContext("new Date().getTime()", ctx), t0);
+  vm.runInContext("__archiveClockStep(10)", ctx);
+  await new Promise((r) => setTimeout(r, 25));
+  const t = vm.runInContext("Date.now()", ctx);
+  assert.ok(t >= t0 + 20 && (t - t0) % 10 === 0, `still runs, in steps: ${t - t0}`);
+  vm.runInContext("__archiveReseed()", ctx);
+  await new Promise((r) => setTimeout(r, 15));
+  const free = vm.runInContext("Date.now()", ctx);
+  assert.ok(free > t0 && free < t0 + 1000, "a screen start (reseed) drops the step: real time again");
+});
+
 test("tagScreenOpens: the page's open hooks run around the OUTERMOST open only (hold_clock, motion_sensor)", async () => {
   const calls = [];
   const p = { __archiveOnOpen: async (id) => calls.push(`on ${id}`), __archiveOnOpened: async (id) => calls.push(`off ${id}`) };
