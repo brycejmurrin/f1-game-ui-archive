@@ -31,8 +31,9 @@
 //     after midnight, never counts. A missing or unreadable state also means full.
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import * as extras from "./extra-screens.mjs";
+import { readCatalog } from "./f1-catalog.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const PT_ZONE = "America/Los_Angeles";
@@ -177,7 +178,7 @@ async function main() {
   if (!Number.isFinite(now)) { console.error(`--now: not a time: ${get("--now")}`); process.exit(2); }
   let state = null;
   try { state = JSON.parse(fs.readFileSync(get("--state") || path.join(ROOT, "state/last-capture.json"), "utf8")); } catch { /* -> full */ }
-  const ms = await import(pathToFileURL(path.resolve(f1, "tools/ui/menu-screens.mjs")).href);
+  const ms = { SCREENS: readCatalog(f1).screens };   // child process: f1-game code never runs here (#37)
   const baseline = JSON.parse(fs.readFileSync(path.resolve(f1, "tests/data/dom-ownership-baseline.json"), "utf8"));
   const changedText = changedPath ? fs.readFileSync(changedPath, "utf8") : null;
   const changed = changedText ? readChanged(changedText) : [];

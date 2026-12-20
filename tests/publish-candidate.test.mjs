@@ -5,48 +5,85 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { publishCandidate, checkEntry, checkTree, parseArgs } from "../scripts/publish-candidate.mjs";
+import { publishCandidate, checkEntry, checkTree, checkCandidate, parseArgs } from "../scripts/publish-candidate.mjs";
 import { childEnv } from "../scripts/capture/child-env.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const ID = "20261219-1200-0123456789-pr42";
 const entry = (o = {}) => ({ id: ID, ref: "PR #42", sha: "0123456789".repeat(4), dirty: false, base_snapshot: "2026-12-19-966c1a554b", screens: 3, path: `${ID}/`, ...o });
 
+const PNG = Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000" + "1f15c4890000000d4944415478da63f8ffff3f0005fe02fea7d6a4" + "5f0000000049454e44ae426082", "hex");
+const cand = (o = {}) => ({ ...entry(), base_sha: "966c1a554b", changed_files: ["js/ui/a.js"],
+  screen_selection: { spec: "title", mode: "some", screens: ["title"], reasons: { "*": "--screens list" } }, commit: { subject: "idea", time: 1766000000 }, ...o });
+
+/** An artifact as capture-candidate.mjs --raw-out writes it, and a site with its baseline snapshot. */
 function fixture(mut = () => {}) {
   const t = fs.mkdtempSync(path.join(os.tmpdir(), "pubcand-"));
   const inDir = path.join(t, "incoming"), site = path.join(t, "site");
-  fs.mkdirSync(path.join(inDir, ID, "compare"), { recursive: true });
-  fs.writeFileSync(path.join(inDir, ID, "meta.json"), "{}");
-  fs.writeFileSync(path.join(inDir, ID, "compare/index.html"), "<p>x</p>");
+  const cap = path.join(inDir, ID, "capture");
+  fs.mkdirSync(path.join(cap, "images/default/landscape"), { recursive: true });
+  fs.writeFileSync(path.join(cap, "images/default/landscape/title.png"), PNG);
+  fs.writeFileSync(path.join(cap, "capture.json"), "{}");
+  fs.writeFileSync(path.join(cap, "ui-flow-map.json"), "{}");
+  fs.writeFileSync(path.join(inDir, ID, "candidate.json"), JSON.stringify(cand()));
   fs.writeFileSync(path.join(inDir, "entry.json"), JSON.stringify(entry()));
-  mut({ t, inDir, site });
-  return { t, inDir, site };
+  fs.mkdirSync(path.join(site, "snapshots", entry().base_snapshot), { recursive: true });
+  fs.writeFileSync(path.join(site, "snapshots", entry().base_snapshot, "meta.json"), "{}");
+  mut({ t, inDir, site, cap });
+  return { t, inDir, site, cap };
 }
 
-test("publishes the candidate dir and prepends its index entry", () => {
-  const { inDir, site } = fixture(({ site }) => {
+/** Stand-in for buildCandidate: records its arguments and writes one page. */
+function fakeBuild(calls = []) {
+  return (a) => {
+    calls.push(a);
+    fs.mkdirSync(path.join(a.out, "compare"), { recursive: true });
+    fs.writeFileSync(path.join(a.out, "compare/index.html"), "<p>x</p>");
+  };
+}
+
+test("rebuilds the candidate from its data (never copies the artifact) and prepends its index entry", () => {
+  const { inDir, site } = fixture(({ site, inDir }) => {
     fs.mkdirSync(path.join(site, "candidates"), { recursive: true });
     fs.writeFileSync(path.join(site, "candidates/index.json"), JSON.stringify([{ id: "older" }]));
   });
-  const r = publishCandidate({ in: inDir, id: ID, site });
-  assert.equal(r.files, 2);
-  assert.ok(fs.existsSync(path.join(site, "candidates", ID, "compare/index.html")));
+  const calls = [];
+  const r = publishCandidate({ in: inDir, id: ID, site }, fakeBuild(calls));
+  assert.equal(r.files, 3);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].out, path.join(site, "candidates", ID));
+  assert.deepEqual(calls[0].commit, { subject: "idea", time: 1766000000 });
+  assert.equal(calls[0].harden, true);
+  assert.ok(!calls[0].capDir.startsWith(inDir), "built from a copy outside the artifact");
+  assert.ok(!fs.existsSync(path.join(site, "candidates", ID, "capture")), "the artifact's files are not published as such");
   const idx = JSON.parse(fs.readFileSync(path.join(site, "candidates/index.json"), "utf8"));
   assert.deepEqual(idx.map((e) => e.id), [ID, "older"]);
 });
 
-test("rejects a bad id, extra artifact entries, symlinks, an existing dir and a bad entry", () => {
+test("rejects a bad id, extra entries, symlinks, non-data files, an existing dir, a bad entry or candidate", () => {
+  const fails = (mut, re) => {
+    const f = fixture(mut);
+    assert.throws(() => publishCandidate({ in: f.inDir, id: ID, site: f.site }, fakeBuild()), re);
+    assert.ok(!fs.existsSync(path.join(f.site, "candidates", ID, "compare")), "nothing published on a rejected artifact");
+  };
   let f = fixture();
-  assert.throws(() => publishCandidate({ in: f.inDir, id: "../x", site: f.site }), /bad candidate id/);
-  f = fixture(({ inDir }) => fs.writeFileSync(path.join(inDir, "extra"), ""));
-  assert.throws(() => publishCandidate({ in: f.inDir, id: ID, site: f.site }), /exactly/);
-  f = fixture(({ inDir }) => fs.symlinkSync("/etc/passwd", path.join(inDir, ID, "leak")));
-  assert.throws(() => publishCandidate({ in: f.inDir, id: ID, site: f.site }), /not a plain file/);
-  f = fixture(({ site }) => fs.mkdirSync(path.join(site, "candidates", ID), { recursive: true }));
-  assert.throws(() => publishCandidate({ in: f.inDir, id: ID, site: f.site }), /already exists/);
-  f = fixture(({ inDir }) => fs.writeFileSync(path.join(inDir, "entry.json"), JSON.stringify(entry({ path: "../../" }))));
-  assert.throws(() => publishCandidate({ in: f.inDir, id: ID, site: f.site }), /bad path/);
-  assert.ok(!fs.existsSync(path.join(f.site, "candidates", ID)), "nothing copied on a rejected artifact");
+  assert.throws(() => publishCandidate({ in: f.inDir, id: "../x", site: f.site }, fakeBuild()), /bad candidate id/);
+  fails(({ inDir }) => fs.writeFileSync(path.join(inDir, "extra"), ""), /exactly/);
+  fails(({ inDir }) => fs.mkdirSync(path.join(inDir, ID, "compare")), /exactly capture\/ and candidate\.json/);
+  fails(({ cap }) => fs.symlinkSync("/etc/passwd", path.join(cap, "images/default/landscape/leak.png")), /not a plain file/);
+  fails(({ cap }) => fs.writeFileSync(path.join(cap, "index.html"), "<script>alert(1)</script>"), /not capture data/);
+  fails(({ cap }) => fs.writeFileSync(path.join(cap, "images/default/landscape/x.html"), ""), /expected <screen>\.png/);
+  fails(({ cap }) => fs.writeFileSync(path.join(cap, "images/default/landscape/x.png"), "<svg onload=alert(1)>"), /not a PNG/);
+  fails(({ cap }) => fs.writeFileSync(path.join(cap, "lint.json"), "{nope"), /not JSON/);
+  fails(({ site }) => fs.mkdirSync(path.join(site, "candidates", ID), { recursive: true }), /already exists/);
+  fails(({ inDir }) => fs.writeFileSync(path.join(inDir, "entry.json"), JSON.stringify(entry({ path: "../../" }))), /bad path/);
+  fails(({ inDir }) => fs.writeFileSync(path.join(inDir, ID, "candidate.json"), JSON.stringify(cand({ sha: "1".repeat(40) }))), /sha differs/);
+  fails(({ inDir }) => fs.writeFileSync(path.join(inDir, ID, "candidate.json"), JSON.stringify(cand({ commit: { subject: 1, time: 1 } }))), /commit subject/);
+  fails(({ site }) => fs.rmSync(path.join(site, "snapshots"), { recursive: true }), /no baseline snapshot/);
+  // A failed build leaves nothing half-built behind.
+  f = fixture();
+  assert.throws(() => publishCandidate({ in: f.inDir, id: ID, site: f.site }, (a) => { fakeBuild()(a); throw new Error("csp"); }), /csp/);
+  assert.ok(!fs.existsSync(path.join(f.site, "candidates", ID)));
 });
 
 test("checkEntry and checkTree", () => {
@@ -56,6 +93,7 @@ test("checkEntry and checkTree", () => {
   assert.throws(() => checkEntry(entry({ id: "other" }), ID), /is not/);
   const { inDir } = fixture();
   assert.throws(() => checkTree(path.join(inDir, ID), { files: 1, bytes: 1e9 }), /more than 1 files/);
+  assert.equal(checkCandidate(cand({ screen_selection: { spec: "x", mode: "some", screens: ["title"], reasons: {}, extra: "<b>" } }), entry(), fixture().site).screen_selection.extra, undefined, "unknown fields dropped");
   assert.throws(() => parseArgs(["--in", "x"]), /usage/);
 });
 
