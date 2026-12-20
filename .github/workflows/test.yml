@@ -166,6 +166,11 @@ jobs:
           python3 scripts/capture/publish.py run-a --f1-game f1-game
           test -f site/snapshots/*-b3bb25537f/compare/index.html
           jq -e '.cells > 0' site/snapshots/*-b3bb25537f/dom/index.json
+          # screen ledger (#129 W7): the new snapshot is folded in, and publishing it again changes nothing
+          jq -e '.updated.snapshot | endswith("b3bb25537f")' state/screen-ledger.json
+          cp state/screen-ledger.json "$RUNNER_TEMP/ledger.json"
+          python3 scripts/screen_history.py --ledger-update "$(jq -r .updated.snapshot state/screen-ledger.json)"
+          cmp state/screen-ledger.json "$RUNNER_TEMP/ledger.json"
           git status --short | head
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
