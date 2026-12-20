@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { detect, setIo, decideCaptureSkip } from "../scripts/detect-ui-changes.mjs";
+import { detect, setIo, decideCaptureSkip } from "../scripts/capture/detect-ui-changes.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = (f) => fs.readFileSync(path.join(ROOT, ".github/workflows", f), "utf8");

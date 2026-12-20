@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // merge.mjs — join the shoot jobs' capture.mjs outputs into one capture dir for publish.py (#40, #57).
 //
-//   node scripts/capture/merge.mjs --out capture [--expect landscape-b1,...] parts/capture-part-*
-//   node scripts/capture/merge.mjs --out capture --allow-partial parts/*   (failure report)
+//   node scripts/publish/merge.mjs --out capture [--expect landscape-b1,...] parts/capture-part-*
+//   node scripts/publish/merge.mjs --out capture --allow-partial parts/*   (failure report)
 //
 // The capture workflow shoots form x screen batch (batches.mjs) in jobs of their own with
 // `capture.mjs --plan plan.json --forms <form> --screens <batch>`. Each part is a capture.mjs
@@ -17,11 +17,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { mergeExtra } from "./extra-screens.mjs";
-import { mergeParts, formParts, updateState } from "./shot-times.mjs";
-import { hudProfiles } from "./batches.mjs";
-import { laneProfiles, profileWants } from "./profiles.mjs";
-import { heavyRule } from "./heavy.mjs";
+import { mergeExtra } from "../capture/extra-screens.mjs";
+import { mergeParts, formParts, updateState } from "../capture/shot-times.mjs";
+import { hudProfiles } from "../capture/batches.mjs";
+import { laneProfiles, profileWants } from "../capture/profiles.mjs";
+import { heavyRule } from "../capture/heavy.mjs";
 
 /** (screen, profile) -> does the profile shoot the screen: a pair profile always; a lane profile its non-heavy `screens`. */
 export function laneWanted(cfg) {
@@ -242,7 +242,7 @@ export function shotTimesDoc(prev, summary, { runId = null, recorded = [] } = {}
     _doc: "Per-screen shoot seconds (slowest viewport) from the latest captures that shot each screen; batches.mjs balances "
       + "each form's shoot jobs on them (LPT). forms.<form>.h: the last measurements on that form, page boot taken out "
       + "(shot-times.mjs BOOT_S); forms.<form>.s: their median; s: the slowest form. A legacy { s, boot } record has no "
-      + "per-form data yet. runs: the parts recorded per capture run (never counted twice). Written by scripts/capture/merge.mjs, "
+      + "per-form data yet. runs: the parts recorded per capture run (never counted twice). Written by scripts/publish/merge.mjs, "
       + "committed by publish.py, or alone by the publish job's TIMES_ONLY mode after a failed run.",
     sha: summary.sha ?? (prev && prev.sha) ?? null,
     runs: recordRuns(prev && prev.runs, runId, recorded),

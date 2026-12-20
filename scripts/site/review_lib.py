@@ -27,7 +27,7 @@ MEASURE_DIM = 640   # longest side both images are scaled to before measuring (f
 MIN_PCT = 0.1       # hash differs but fewer changed pixels than this: re-encode noise, counts as same
 
 
-ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
 
 def _is_manifest_dir(d):

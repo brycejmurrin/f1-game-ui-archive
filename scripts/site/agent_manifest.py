@@ -17,7 +17,7 @@ Built only from data the snapshot already has (no images are copied):
   state/screen-ledger.json  per-screen change history that survives pruning (#129 W7): screens/<id>.json
                       `history` (newest first) and index.json `ledger_url`
   config/screen-aliases.json  near-duplicate screens (#74): duplicate_of, alias_kind, alias_note, aliases
-  scripts/screen_meta.py      cells a screen is not shot in by design (#74): not_applicable
+  scripts/site/screen_meta.py      cells a screen is not shot in by design (#74): not_applicable
 Image identity and size are read from the stored webp (sha256 = content-addressed file name).
 
 Writes ONLY under <site>/latest/: index.json, screens/ and ui-rules.json (all regenerated, gitignored).
@@ -32,7 +32,7 @@ It runs wherever the landing pages are rebuilt, so deploy-pages.yml builds it af
 ui-rules.json is the detector's UI path rules (config/ui-paths.json + config/dom-owners.json), so
 latest/apex-shot.mjs can tell whether an f1-game commit changed UI since the archived one.
 
-  python3 scripts/agent_manifest.py [--site site] [--out DIR]
+  python3 scripts/site/agent_manifest.py [--site site] [--out DIR]
 """
 import argparse
 import hashlib
@@ -43,7 +43,7 @@ import struct
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import agent_detail  # noqa: E402
 import screen_history  # noqa: E402
@@ -168,6 +168,7 @@ def ui_rules():
     owners = (_load_json(ROOT / (dom.get("file") or "config/dom-owners.json")) or {}).get("owners") or []
     return {"schema": "apex-ui-rules/1", "source_repo": cfg.get("sourceRepo"), "deploy_branch": cfg.get("deployBranch"),
             "live_url": cfg.get("liveUrl"), "live_sha_meta": cfg.get("liveShaMeta", "apex-sha"),
+            # Published text (latest/ui-rules.json, agent API): kept verbatim across the #77 move (the detector is now scripts/capture/detect-ui-changes.mjs).
             "match": "gitignore-style globs on repo-relative paths (scripts/detect-ui-changes.mjs globToRegExp): "
                      "capture_input when it matches capture_inputs; else ui when it matches no exclude and "
                      "any include or is listed in dom_owners",

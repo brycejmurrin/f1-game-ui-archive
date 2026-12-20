@@ -13,7 +13,7 @@ REVIEW_DIR = "review/"
 
 
 # Candidate pages (unreviewed f1-game data, #37): no inline script at all, only the archive's own module.
-# Same policy as scripts/candidate-safety.mjs CSP_BASE.
+# Same policy as scripts/capture/candidate-safety.mjs CSP_BASE.
 CANDIDATE_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
                  "connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; "
                  "frame-src 'none'; script-src 'self'")

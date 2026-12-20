@@ -1,4 +1,4 @@
-// node --test tests/*.test.mjs — scripts/capture-candidate.mjs (argument parsing, cell/screen selection)
+// node --test tests/*.test.mjs — scripts/capture/capture-candidate.mjs (argument parsing, cell/screen selection)
 // and publish.py --candidate (manifest shape). No browser.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -7,9 +7,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { parseArgs, refSpec, selectCells, selectScreens, candidateId, reviewCommands } from "../scripts/capture-candidate.mjs";
+import { parseArgs, refSpec, selectCells, selectScreens, candidateId, reviewCommands } from "../scripts/capture/capture-candidate.mjs";
 import { plan } from "../scripts/capture/plan.mjs";
-import { isUiPath } from "../scripts/detect-ui-changes.mjs";
+import { isUiPath } from "../scripts/capture/detect-ui-changes.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CELLS = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8")).cells;
@@ -79,15 +79,15 @@ test("candidateId is filesystem-safe and says dirty / which ref", () => {
 
 test("reviewCommands feature-detects tools by file", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "cand-tools-"));
-  fs.mkdirSync(path.join(dir, "scripts"));
-  fs.writeFileSync(path.join(dir, "scripts/review-compare.py"), "");
+  fs.mkdirSync(path.join(dir, "scripts/agent"), { recursive: true });
+  fs.writeFileSync(path.join(dir, "scripts/agent/review-compare.py"), "");
   const t = reviewCommands(dir, { baseSnapshot: "2026-12-18-b6020dde34", candidateDir: path.join(dir, "candidates/x") });
-  const rc = t.find((x) => x.file === "scripts/review-compare.py");
+  const rc = t.find((x) => x.file === "scripts/agent/review-compare.py");
   assert.ok(rc.present);
   assert.deepEqual(rc.cmd.slice(2, 4), ["2026-12-18-b6020dde34", "candidates/x"]);
-  assert.ok(t.filter((x) => x.file !== "scripts/review-compare.py").every((x) => !x.present));
+  assert.ok(t.filter((x) => x.file !== "scripts/agent/review-compare.py").every((x) => !x.present));
   const real = reviewCommands(ROOT, { baseSnapshot: "b", candidateDir: path.join(ROOT, "candidates/x") });
-  for (const f of ["scripts/ui-lint.py", "scripts/build-snapshot-diff.py", "scripts/review-compare.py"]) assert.ok(real.find((x) => x.file === f).present, `${f} on main`);
+  for (const f of ["scripts/agent/ui-lint.py", "scripts/site/build-snapshot-diff.py", "scripts/agent/review-compare.py"]) assert.ok(real.find((x) => x.file === f).present, `${f} on main`);
 });
 
 // publish.py --candidate on a tiny fake capture: snapshot meta.json shape + candidate block,
@@ -117,7 +117,7 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   fs.writeFileSync(cand, JSON.stringify({ id: "t1", ref: "PR #1", sha, dirty: true, base_snapshot: "2026-12-18-b6020dde34", base_sha: "b6020dde34", changed_files: ["js/ui/title-flow.js"], screen_selection: { mode: "some" } }));
   const site = path.join(dir, "site"), state = path.join(dir, "state.json");
   const out = path.join(dir, "cand");
-  const r = spawnSync("python3", [path.join(ROOT, "scripts/capture/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state,
+  const r = spawnSync("python3", [path.join(ROOT, "scripts/publish/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state,
     "--candidate", cand, "--out", out, "--asset-store", path.join(out, "assets"), "--asset-url", "../assets/"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout.trim(), "t1");
@@ -139,7 +139,7 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   assert.ok(fs.readdirSync(path.join(out, "assets")).length > 0, "images in the candidate's own asset store");
   assert.ok(!fs.existsSync(state), "state/last-capture.json untouched");
   assert.ok(!fs.existsSync(path.join(site, "index.html")) && !fs.existsSync(path.join(site, "snapshots")), "no landing page / snapshot history writes");
-  const again = spawnSync("python3", [path.join(ROOT, "scripts/capture/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state, "--candidate", cand, "--out", out], { encoding: "utf8" });
+  const again = spawnSync("python3", [path.join(ROOT, "scripts/publish/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state, "--candidate", cand, "--out", out], { encoding: "utf8" });
   assert.notEqual(again.status, 0, "never overwrites an existing candidate");
 
   // --publish layout: site/candidates/<id>/assets survives deploy-pages' --pack-site, whose GC
@@ -155,7 +155,7 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   const pubOut = path.join(site, "candidates", "t2");
   const cand2 = path.join(dir, "cand/candidate2.json");
   fs.writeFileSync(cand2, JSON.stringify({ ...JSON.parse(fs.readFileSync(cand, "utf8")), id: "t2" }));
-  const p2 = spawnSync("python3", [path.join(ROOT, "scripts/capture/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state,
+  const p2 = spawnSync("python3", [path.join(ROOT, "scripts/publish/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state,
     "--candidate", cand2, "--out", pubOut, "--asset-store", path.join(pubOut, "assets"), "--asset-url", "../assets/"], { encoding: "utf8" });
   assert.equal(p2.status, 0, p2.stderr);
   assert.equal(p2.stdout.trim(), "t2");
@@ -166,7 +166,7 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   assert.ok(thumbs.length > 0 && thumbs.every((t) => before.includes(t)), "lint thumbnails in the candidate's own assets/");
   assert.match(fs.readFileSync(path.join(pubOut, "lint", "index.html"), "utf8"), /"\.\.\/assets\/[0-9a-f]{64}\.webp"/);
   assert.deepEqual(fs.readdirSync(path.join(site, "assets")), ["0".repeat(64) + ".webp"], "nothing written to the shared site/assets");
-  const pack = spawnSync("python3", [path.join(ROOT, "scripts/build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
+  const pack = spawnSync("python3", [path.join(ROOT, "scripts/site/build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
   assert.equal(pack.status, 0, pack.stderr);
   assert.ok(!fs.existsSync(path.join(site, "assets", "0".repeat(64) + ".webp")), "pack-site did run its GC");
   assert.deepEqual(fs.readdirSync(path.join(pubOut, "assets")).sort(), before, "candidate assets untouched by pack-site");

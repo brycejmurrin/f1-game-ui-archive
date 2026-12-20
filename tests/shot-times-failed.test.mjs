@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { recordTimesOnly, readPartTimes, recordRuns, unrecordedParts, shotTimesDoc, formatShotTimes, RECORDED_RUNS } from "../scripts/capture/merge.mjs";
+import { recordTimesOnly, readPartTimes, recordRuns, unrecordedParts, shotTimesDoc, formatShotTimes, RECORDED_RUNS } from "../scripts/publish/merge.mjs";
 
 function tmp() { return fs.mkdtempSync(path.join(os.tmpdir(), "times-")); }
 function part(root, name, cap) {

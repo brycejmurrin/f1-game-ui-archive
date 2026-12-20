@@ -1,5 +1,5 @@
 // Phone review page: pure logic (site/review/review-core.mjs) and the per-snapshot shell writer
-// (scripts/review_pages.py via build-archive-index.py). No browser.
+// (scripts/site/review_pages.py via build-archive-index.py). No browser.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -177,7 +177,7 @@ test("build-archive-index writes a review page per snapshot with a compare site,
   mk("2026-12-17-cccccccccc", false, "2026-12-17T01:00:00Z");
   fs.mkdirSync(path.join(site, "candidates", "pr-9-abc", "compare"), { recursive: true });
   fs.writeFileSync(path.join(site, "candidates", "pr-9-abc", "compare", "index.html"), "<html></html>");
-  const r = spawnSync("python3", [path.join(ROOT, "scripts", "build-archive-index.py"), "--site", site], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  const r = spawnSync("python3", [path.join(ROOT, "scripts", "site", "build-archive-index.py"), "--site", site], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r.status, 0, r.stderr);
   const page = path.join(site, "snapshots", "2026-12-19-aaaaaaaaaa", "review", "index.html");
   const shell = fs.readFileSync(page, "utf8");
@@ -194,10 +194,10 @@ test("build-archive-index writes a review page per snapshot with a compare site,
   for (const f of ["review.mjs", "review-core.mjs", "review.css"]) assert.ok(fs.existsSync(path.join(ROOT, "site", "review", f)), f);
 });
 
-// ---- agent flag path (scripts/flag-screen.py) and baselines / candidates -----------------------------
+// ---- agent flag path (scripts/agent/flag-screen.py) and baselines / candidates -----------------------------
 
 const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
-const FLAG = path.join(ROOT, "scripts", "flag-screen.py");
+const FLAG = path.join(ROOT, "scripts", "agent", "flag-screen.py");
 
 test("flag template: review page (JS) and flag-screen.py (Python) give identical issues", () => {
   const item = { screen: "settings", label: "Settings · Display", imgs: { default: "https://p/a.webp", bryce: "https://p/b.webp" }, before: { bryce: "https://p/c.webp" } };
@@ -314,7 +314,7 @@ test("#129: form chips come from the data, so a new form (iPad) needs no page ch
   assert.equal(C.formLabel("ipad-landscape"), "Ipad landscape");
   assert.deepEqual(C.parseCell("bryce/ipad", C.formsOf(its)), { profile: "bryce", form: "ipad" });
   assert.equal(C.findItem(its, "a", "default/ipad"), its.findIndex((x) => x.form === "ipad"));
-  const shell = spawnSync("python3", ["-c", "import sys; sys.path.insert(0, 'scripts'); import review_pages; print(review_pages.review_shell('S'))"],
+  const shell = spawnSync("python3", ["-c", "import sys; sys.path.insert(0, 'scripts/site'); import review_pages; print(review_pages.review_shell('S'))"],
     { cwd: ROOT, encoding: "utf8" }).stdout;
   assert.match(shell, /data-form="" aria-pressed="true">Any form/);
   assert.doesNotMatch(shell, /data-form="(landscape|portrait|desktop)"/, "no hardcoded form chips");

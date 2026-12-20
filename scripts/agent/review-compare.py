@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compare a baseline with a candidate: print what changed, write side-by-side sheets, optionally a digest.
 
-  python3 scripts/review-compare.py BASELINE CANDIDATE [--screen ID] [--cell default/landscape] [--out DIR] [--json] [--digest]
+  python3 scripts/agent/review-compare.py BASELINE CANDIDATE [--screen ID] [--cell default/landscape] [--out DIR] [--json] [--digest]
 
 BASELINE and CANDIDATE are any two manifests: archived snapshot ids, candidate ids (site/candidates/<id>/ or
 candidates/<id>/: an f1-game branch, PR head or working tree captured with the same manifest shape), or paths
@@ -15,7 +15,7 @@ BASELINE into CANDIDATE/digest/ (or DIR/digest/ with --out), the same files a sn
 """
 import argparse, json, os, sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site"))
 import review_lib as rl  # noqa: E402
 
 
@@ -97,7 +97,7 @@ def main():
     out = args.out or os.path.join("review-compare", f"{a}..{b}")
     if args.digest:
         import importlib.util
-        spec = importlib.util.spec_from_file_location("review_digest", os.path.join(os.path.dirname(os.path.abspath(__file__)), "review-digest.py"))
+        spec = importlib.util.spec_from_file_location("review_digest", os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site", "review-digest.py"))
         rd = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(rd)
         dd = os.path.join(args.out, "digest") if args.out else os.path.join(b_dir, "digest")

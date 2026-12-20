@@ -7,10 +7,10 @@ as "<sha256>.<ext>" and resolved against "../../assets/"), or, for a manual snap
 yet, the relative path to its compare/web/ file. Nothing is copied. The "changed" dot per screen x form
 comes from the snapshot's digest/digest.json (review-digest.py), else changes/changes.json.
 Near-duplicate screens (config/screen-aliases.json) get an "alias of X" / "variant of X" badge, and forms a
-screen is not shot in by design (scripts/screen_meta.py: hud-mock has no portrait layout, touch-only or
+screen is not shot in by design (scripts/site/screen_meta.py: hud-mock has no portrait layout, touch-only or
 mouse-only doors) are explained under the grid (#74). The ▦ button opens the all-screens contact sheets.
 The viewer shows each screen's "last changed <date> at <sha>" from the screen ledger (state/screen-ledger.json,
-scripts/screen_history.py) with its newest changes in the tooltip, linked to screens/<id>/#ledger.
+scripts/site/screen_history.py) with its newest changes in the tooltip, linked to screens/<id>/#ledger.
 
 build-archive-index.py calls build() on every run (publish.py, deploy-pages.yml after the prune + pack
 steps, capture-snapshot.yml's prune reindex), so the gallery always shows the newest snapshot.
@@ -30,7 +30,7 @@ APP_DIR = "gallery"                 # site/gallery/: shared app files
 OUT_DIR = Path("latest") / "gallery"  # site/latest/gallery/index.html
 ASSETS_URL = "../../assets/"
 APP_FILES = ("gallery.mjs", "gallery-core.mjs", "gallery.css")
-REPO_SITE = Path(__file__).resolve().parent.parent / "site"
+REPO_SITE = Path(__file__).resolve().parents[2] / "site"
 HUD = "HUD"
 # Short chip labels for the compare site's areas (unknown areas keep their own name).
 AREA_LABELS = {"Data, Learn & Extras": "Data/Learn/Extras", "In-Race / Post-Race": "In-Race/Post-Race"}

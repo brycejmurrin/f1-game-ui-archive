@@ -2,9 +2,9 @@
 """Build ui-flow-map.{json,mmd,svg,html,png} from a flow-map JSON plus an optional capture directory.
 
   # automated snapshot (publish.py): the capture's ui-flow-map.json + its images/<profile>/<form>/
-  python3 scripts/build-flow-map.py --base CAPTURE/ui-flow-map.json --gallery CAPTURE --out SNAP/flow-map --png
+  python3 scripts/site/build-flow-map.py --base CAPTURE/ui-flow-map.json --gallery CAPTURE --out SNAP/flow-map --png
   # re-render an existing snapshot's JSON in place (backfill); --forms marks every node as shot in those forms
-  python3 scripts/build-flow-map.py --base SNAP/flow-map/ui-flow-map.json --out SNAP/flow-map --forms landscape,desktop --png
+  python3 scripts/site/build-flow-map.py --base SNAP/flow-map/ui-flow-map.json --out SNAP/flow-map --forms landscape,desktop --png
 
 Pure Python: the PNG is drawn with Pillow (no browser); without Pillow --png is skipped with a warning.
 """
@@ -12,7 +12,7 @@ import argparse, html, json, re, sys
 from collections import Counter, defaultdict
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import screen_meta  # noqa: E402
 

@@ -113,7 +113,7 @@ test("build-flow-map.py draws the derived edges (svg paths, mermaid arrows, coun
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "flowmap-"));
   const base = { build: "fixture", nodes: cat.map((s) => ({ id: s.id, label: s.name, category: "Main Menus" })), edges };
   fs.writeFileSync(path.join(dir, "in.json"), JSON.stringify(base));
-  const r = spawnSync("python3", [path.join(ROOT, "scripts/build-flow-map.py"), "--base", path.join(dir, "in.json"), "--out", path.join(dir, "out"), "--forms", "landscape"],
+  const r = spawnSync("python3", [path.join(ROOT, "scripts/site/build-flow-map.py"), "--base", path.join(dir, "in.json"), "--out", path.join(dir, "out"), "--forms", "landscape"],
     { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, new RegExp(`${cat.length} nodes, ${edges.length} edges`));
@@ -363,7 +363,7 @@ test("build-flow-map.py: reach per node, ghosts, variant/label meta, edge styles
     { id: "select__landscape", screen: "select", viewport: "landscape", img: { defaultThumb: "../../../assets/l.webp" } }],
     singles: [{ id: "hud__landscape", screen: "hud", viewport: "landscape", single: "bryce", img: { bryceThumb: "web/bryce/landscape/hud.thumb.webp" } }] };
   fs.writeFileSync(path.join(dir, "compare/index.html"), `<script id="apex-data" type="application/json">${JSON.stringify(cmp)}</script>`);
-  const r = spawnSync("python3", [path.join(ROOT, "scripts/build-flow-map.py"), "--base", path.join(dir, "in.json"), "--out", path.join(dir, "out"),
+  const r = spawnSync("python3", [path.join(ROOT, "scripts/site/build-flow-map.py"), "--base", path.join(dir, "in.json"), "--out", path.join(dir, "out"),
     "--compare", path.join(dir, "compare/index.html"), "--png"], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r.status, 0, r.stderr);
   const out = (ext) => fs.readFileSync(path.join(dir, "out", `ui-flow-map.${ext}`), "utf8");
@@ -403,7 +403,7 @@ test("build-flow-map.py: a shot screen missing from the flow map gets an area fr
   fs.mkdirSync(path.join(dir, "cap/images/default/landscape"), { recursive: true });
   for (const id of ["title", "lightingtuner", "garagecam"]) fs.writeFileSync(path.join(dir, "cap/images/default/landscape", `${id}.png`), "x");
   fs.writeFileSync(path.join(dir, "in.json"), JSON.stringify({ build: "b", nodes: [{ id: "title", label: "Title", category: "Main Menus" }], edges: [] }));
-  const r = spawnSync("python3", [path.join(ROOT, "scripts/build-flow-map.py"), "--base", path.join(dir, "in.json"), "--gallery", path.join(dir, "cap"), "--out", path.join(dir, "out")],
+  const r = spawnSync("python3", [path.join(ROOT, "scripts/site/build-flow-map.py"), "--base", path.join(dir, "in.json"), "--gallery", path.join(dir, "cap"), "--out", path.join(dir, "out")],
     { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r.status, 0, r.stderr);
   const json = JSON.parse(fs.readFileSync(path.join(dir, "out/ui-flow-map.json"), "utf8"));

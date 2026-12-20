@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cut a full-resolution crop of one screen from a snapshot (for a close look or a review-flag issue).
 
-  python3 scripts/review-crop.py SNAPSHOT_OR_CANDIDATE SCREEN CELL [--box x0,y0,x1,y1] [--out crop.png] [--scale 1]
+  python3 scripts/agent/review-crop.py SNAPSHOT_OR_CANDIDATE SCREEN CELL [--box x0,y0,x1,y1] [--out crop.png] [--scale 1]
 
 CELL is profile/viewport (bryce/landscape). --box is in fractions of the image (0..1, as digest.json's
 bbox), default the whole image. Reads the image from the site/ checkout. Without a checkout, fetch the
@@ -9,7 +9,7 @@ image URL from digest.json (screens.<id>.cells.<cell>.url) and crop it with Pill
 """
 import argparse, os, sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site"))
 import review_lib as rl  # noqa: E402
 
 

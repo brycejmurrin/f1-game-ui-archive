@@ -1,7 +1,7 @@
 name: Capture request
 
 # An agent or Bryce opens an issue labelled `capture-request` whose body names an f1-game sha or
-# branch (`ref: <sha|branch>`, optional `screens:` / `cells:`). scripts/capture-request.mjs
+# branch (`ref: <sha|branch>`, optional `screens:` / `cells:`). scripts/capture/capture-request.mjs
 # validates it and dispatches capture-candidate.yml for that commit; capture-candidate.yml's
 # report job comments the result link and closes the issue. See latest/AGENTS.md.
 #
@@ -43,4 +43,4 @@ jobs:
       - name: Validate and dispatch
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/capture-request.mjs
+        run: node scripts/capture/capture-request.mjs

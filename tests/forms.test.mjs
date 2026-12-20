@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { forms as cfgForms, buildMatrix, formProfiles, hudProfiles } from "../scripts/capture/batches.mjs";
-import { partName } from "../scripts/capture/merge.mjs";
+import { partName } from "../scripts/publish/merge.mjs";
 import { planHud } from "../scripts/capture/hud.mjs";
 import { seedForms } from "../scripts/capture/shot-times.mjs";
 
@@ -72,10 +72,10 @@ test("planner: the iPad forms get their own batches and HUD jobs, costed from se
 
 test("every hardcoded forms list names exactly the config's forms", () => {
   const py = spawnSync("python3", ["-c", `
-import sys, json; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, "scripts"))})
+import sys, json; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, "scripts/site"))})
 import screen_meta, importlib.util as u
 def load(n):
-    s = u.spec_from_file_location(n.replace("-", "_"), ${JSON.stringify(path.join(ROOT, "scripts"))} + "/" + n + ".py")
+    s = u.spec_from_file_location(n.replace("-", "_"), __import__("glob").glob(${JSON.stringify(path.join(ROOT, "scripts"))} + "/*/" + n + ".py")[0])
     m = u.module_from_spec(s); s.loader.exec_module(m); return m
 out = {"screen_meta": screen_meta.FORMS, "labels": sorted(screen_meta.FORM_LABEL), "sizes": sorted(screen_meta.FORM_SIZE),
        "dpr": sorted(screen_meta.FORM_DPR)}
@@ -103,12 +103,12 @@ print(json.dumps(out))`], { encoding: "utf8", env: { ...process.env, PYTHONDONTW
     "site/gallery/gallery-core.mjs FORMS": jsList("site/gallery/gallery-core.mjs", /export const FORMS = \[([^\]]*)\]/),
     "site/review/review-core.mjs FORMS": jsList("site/review/review-core.mjs", /export const FORMS = \[([^\]]*)\]/),
     "site/latest/apex-shot.mjs FORMS": jsList("site/latest/apex-shot.mjs", /const FORMS = \[([^\]]*)\]/),
-    "scripts/detect-ui-changes.mjs VP_PREF": jsList("scripts/detect-ui-changes.mjs", /const VP_PREF = \[([^\]]*)\]/),
-    "compare page VPS fallback": jsList("scripts/build-compare-site.py", /var VPS = DATA\.viewports \|\| \[([^\]]*)\]/),
+    "scripts/capture/detect-ui-changes.mjs VP_PREF": jsList("scripts/capture/detect-ui-changes.mjs", /const VP_PREF = \[([^\]]*)\]/),
+    "compare page VPS fallback": jsList("scripts/site/build-compare-site.py", /var VPS = DATA\.viewports \|\| \[([^\]]*)\]/),
     "site/gallery/gallery.mjs FORM_LABEL": jsKeys("site/gallery/gallery.mjs", /const FORM_LABEL = \{([^}]*)\}/),
     "site/gallery/gallery.mjs FORM_SHORT": jsKeys("site/gallery/gallery.mjs", /const FORM_SHORT = \{([^}]*)\}/),
     "site/gallery/gallery.mjs ASPECT": jsKeys("site/gallery/gallery.mjs", /const ASPECT = \{([^}]*)\}/),
-    "publish.py <form>_pairs": [...read("scripts/capture/publish.py").matchAll(/"([a-z]+)_pairs": byvp\.get/g)].map((x) => x[1]),
+    "publish.py <form>_pairs": [...read("scripts/publish/publish.py").matchAll(/"([a-z]+)_pairs": byvp\.get/g)].map((x) => x[1]),
   };
   for (const [where, list] of Object.entries(lists)) assert.deepEqual(sorted(list), sorted(FORMS), where);
 });

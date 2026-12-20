@@ -11,7 +11,7 @@ import { wrapContextOptions, contextTheme, seedTheme, THEME_KEY } from "../scrip
 import { buildMatrix, formItems, formProfiles } from "../scripts/capture/batches.mjs";
 import { heavyRule, parseHeavy } from "../scripts/capture/heavy.mjs";
 import { shotClock } from "../scripts/capture/shot-times.mjs";
-import { unshot, laneWanted } from "../scripts/capture/merge.mjs";
+import { unshot, laneWanted } from "../scripts/publish/merge.mjs";
 import { selectScreens, parseArgs } from "../scripts/capture/capture.mjs";
 import * as G from "../site/gallery/gallery-core.mjs";
 
@@ -151,7 +151,7 @@ test("gallery-core: light is its own profile key (w), filters the grid to its su
 });
 
 test("profile lists in step: Python (screen_meta) and every JS copy name the config's profiles", () => {
-  const py = spawnSync("python3", ["-c", "import sys; sys.path.insert(0, 'scripts'); import screen_meta as m; import json; "
+  const py = spawnSync("python3", ["-c", "import sys; sys.path.insert(0, 'scripts/site'); import screen_meta as m; import json; "
     + "print(json.dumps([m.PROFILES, m.PAIR_PROFILES, m.LANE_PROFILES, m.PROFILE_FORMS['light'], m.na_cells('garage'), m.na_cells('title')]))"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(py.status, 0, py.stderr);
   const [all, pair, lane, forms, garage, title] = JSON.parse(py.stdout);

@@ -14,12 +14,12 @@ Screen ledger (#77 finding 6, #129 W7): with keep_snapshots: 1 the fold above se
 publish.py folds each snapshot into state/screen-ledger.json (update_ledger), a committed, bounded list of
 change events per screen x cell (hashes, f1-game SHA, time, lint counts, % changed; never images). The
 screen pages, the gallery viewer (gallery.py) and latest/screens/<id>.json `history` (agent_manifest.py) read it.
-  python3 scripts/screen_history.py --ledger [SCREEN] [--json]   last change of every screen / one screen's events
-  python3 scripts/screen_history.py --ledger-update SNAPSHOT     fold one snapshot in (idempotent)
-  python3 scripts/screen_history.py --ledger-seed-git            rebuild from git history + site/
+  python3 scripts/site/screen_history.py --ledger [SCREEN] [--json]   last change of every screen / one screen's events
+  python3 scripts/site/screen_history.py --ledger-update SNAPSHOT     fold one snapshot in (idempotent)
+  python3 scripts/site/screen_history.py --ledger-seed-git            rebuild from git history + site/
 
-CLI (agents): python3 scripts/screen_history.py <screen> [--cell C] [--candidate DIR] [--sheet PNG] [--json]
-              python3 scripts/screen_history.py --list [--json]
+CLI (agents): python3 scripts/site/screen_history.py <screen> [--cell C] [--candidate DIR] [--sheet PNG] [--json]
+              python3 scripts/site/screen_history.py --list [--json]
 
 Source of truth per snapshot: its meta.json (from load_snapshots) plus the JSON manifest embedded in
 compare/index.html (<script id="apex-data">). Image identity is the content hash: the asset file name
@@ -572,7 +572,7 @@ def ledger_path(site):
 
 def ledger_max_events():
     try:
-        n = int(json.loads((Path(__file__).resolve().parent.parent / "config" / "retention.json").read_text())
+        n = int(json.loads((Path(__file__).resolve().parents[2] / "config" / "retention.json").read_text())
                 .get("ledger_events_per_cell", LEDGER_MAX_EVENTS))
         return max(2, n)
     except (OSError, ValueError, TypeError, AttributeError):
@@ -1072,7 +1072,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="When did a screen last change, and what did it look like before? "
                                  "Reads site/ in a checkout (no build needed). Image paths are relative to --site.")
     ap.add_argument("screen", nargs="?", help="screen id (e.g. title, settings--bottom); omit with --list")
-    ap.add_argument("--site", default=str(Path(__file__).resolve().parent.parent / "site"))
+    ap.add_argument("--site", default=str(Path(__file__).resolve().parents[2] / "site"))
     ap.add_argument("--cell", action="append", help="limit to a cell like default/landscape (repeatable)")
     ap.add_argument("--list", action="store_true", help="list screens, most recently changed first")
     ap.add_argument("--candidate", help="candidate capture dir (meta.json + compare/index.html) to place against the history")

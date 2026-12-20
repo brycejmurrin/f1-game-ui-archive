@@ -2,12 +2,12 @@
 // Detect whether the live-deployed brycejmurrin/f1-game build changed UI files
 // since the last archived snapshot. Zero npm dependencies (Node 20+).
 //
-// Usage: node scripts/detect-ui-changes.mjs [--json-only]
-//        node scripts/detect-ui-changes.mjs --issue <result.json> [--dry-run [--issues-json <file>]]
-//        node scripts/detect-ui-changes.mjs --self-test
-//        node scripts/detect-ui-changes.mjs --should-capture          (capture job: skip if a newer run is queued)
-//        node scripts/detect-ui-changes.mjs --capture-comment <sid> [--prev <sid>]   (markdown, stdout)
-//        node scripts/detect-ui-changes.mjs --capture-failed [--capture-json <file>] (markdown, stdout; env STEPS_JSON)
+// Usage: node scripts/capture/detect-ui-changes.mjs [--json-only]
+//        node scripts/capture/detect-ui-changes.mjs --issue <result.json> [--dry-run [--issues-json <file>]]
+//        node scripts/capture/detect-ui-changes.mjs --self-test
+//        node scripts/capture/detect-ui-changes.mjs --should-capture          (capture job: skip if a newer run is queued)
+//        node scripts/capture/detect-ui-changes.mjs --capture-comment <sid> [--prev <sid>]   (markdown, stdout)
+//        node scripts/capture/detect-ui-changes.mjs --capture-failed [--capture-json <file>] (markdown, stdout; env STEPS_JSON)
 // Env:   GITHUB_TOKEN or GH_TOKEN (optional, raises API rate limits; required
 //        for --issue without --dry-run)
 //        GITHUB_OUTPUT (optional, GitHub Actions step outputs)
@@ -38,9 +38,9 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { catalogDiff } from "./capture/catalog-diff.mjs";
+import { catalogDiff } from "./catalog-diff.mjs";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/ui-paths.json"), "utf8"));
 const state = JSON.parse(fs.readFileSync(path.join(ROOT, "state/last-capture.json"), "utf8"));
 
@@ -144,7 +144,7 @@ const excludeRes = (cfg.exclude || []).map(globToRegExp);
 const captureInputRes = (cfg.captureInputs || []).map(globToRegExp);
 const domCfg = cfg.domOwners || {};
 const domOwnersFile = domCfg.file ? path.join(ROOT, domCfg.file) : "";
-// Missing only while bootstrapping scripts/sync-dom-owners.mjs; tests/detect.test.mjs pins it.
+// Missing only while bootstrapping scripts/capture/sync-dom-owners.mjs; tests/detect.test.mjs pins it.
 const domOwners = new Set(domOwnersFile && fs.existsSync(domOwnersFile) ? JSON.parse(fs.readFileSync(domOwnersFile, "utf8")).owners : []);
 
 // f1-game's dom-ownership baseline -> the owner files that count as UI: every file that names
@@ -384,7 +384,7 @@ function issueBody(r) {
     ...lines,
     ...(inputs.length ? ["", "Capture inputs changed (files the capture reads; full capture):", ...inputs.slice(0, MAX_LISTED_FILES).map((f) => "- `" + f.status + "` `" + f.filename + "`")] : []),
     "",
-    "Next step: capture a fresh Default vs Bryce screenshot set and UI flow map for `" + r.short_sha + "`, add it under `site/snapshots/`, update `state/last-capture.json`, rebuild the index with `python3 scripts/build-archive-index.py`, and close this issue.",
+    "Next step: capture a fresh Default vs Bryce screenshot set and UI flow map for `" + r.short_sha + "`, add it under `site/snapshots/`, update `state/last-capture.json`, rebuild the index with `python3 scripts/site/build-archive-index.py`, and close this issue.",
     "",
   ].join("\n");
 }

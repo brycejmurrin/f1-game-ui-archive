@@ -1,4 +1,4 @@
-// node --test tests/*.test.mjs — screen history pages (scripts/screen_history.py) on fixture snapshots.
+// node --test tests/*.test.mjs — screen history pages (scripts/site/screen_history.py) on fixture snapshots.
 // Spawns python3 (standard library only).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -56,9 +56,9 @@ function py(code, args = []) {
   const prelude = `
 import importlib.util, json, sys
 from pathlib import Path
-sys.path.insert(0, ${JSON.stringify(SCRIPTS)})
+sys.path.insert(0, ${JSON.stringify(path.join(SCRIPTS, "site"))})
 def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(SCRIPTS)} + "/" + name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), __import__("glob").glob(${JSON.stringify(SCRIPTS)} + "/*/" + name + ".py")[0])
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 `;
   const r = spawnSync("python3", ["-c", prelude + code, ...args], { encoding: "utf8", env: PYENV });
@@ -67,7 +67,7 @@ def load(name):
 }
 
 const buildIndex = (site) => {
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(fs.readFileSync(path.join(site, "screens", "screens.json"), "utf8"));
 };
@@ -197,7 +197,7 @@ test("agent CLI: screen report, --candidate placement (outside site/), unknown s
   const ref = (b) => "../../../assets/" + sha(b) + ".webp";
   const pairs = [{ screen: "title", viewport: "landscape", img: { default: ref(C), bryce: ref(Buffer.from("new")) } }];
   fs.writeFileSync(path.join(cand, "compare", "index.html"), `<script id="apex-data" type="application/json">${JSON.stringify({ pairs, singles: [] })}</script>`);
-  const run = (...a) => spawnSync("python3", [path.join(SCRIPTS, "screen_history.py"), "--site", site, ...a], { encoding: "utf8", env: PYENV });
+  const run = (...a) => spawnSync("python3", [path.join(SCRIPTS, "site/screen_history.py"), "--site", site, ...a], { encoding: "utf8", env: PYENV });
   const r = run("title", "--json", "--candidate", cand);
   assert.equal(r.status, 0, r.stderr);
   const rep = JSON.parse(r.stdout);

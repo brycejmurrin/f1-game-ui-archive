@@ -1,5 +1,5 @@
 {
-  "_doc": "Flow-map / compare-site areas, first match wins (scripts/capture/capture.mjs areaFor and scripts/build-flow-map.py). Aligned with f1-game js/ui/title-menu.js DESTINATION_GROUPS (Play, Garage, Watch & Explore, Create, Utilities) plus Career and In-Race (issue #75 section 3). `order` is the column order of the flow map and the compare site's area chips; older snapshots keep the names they were published with (legacy_order).",
+  "_doc": "Flow-map / compare-site areas, first match wins (scripts/capture/capture.mjs areaFor and scripts/site/build-flow-map.py). Aligned with f1-game js/ui/title-menu.js DESTINATION_GROUPS (Play, Garage, Watch & Explore, Create, Utilities) plus Career and In-Race (issue #75 section 3). `order` is the column order of the flow map and the compare site's area chips; older snapshots keep the names they were published with (legacy_order).",
   "order": ["Main Menus", "Play", "Career", "Garage", "Create", "Watch & Explore", "Settings & Utilities", "In-Race / Post-Race"],
   "legacy_order": ["Mode Flows", "Settings", "Garage & Studio", "Data, Learn & Extras"],
   "rules": [

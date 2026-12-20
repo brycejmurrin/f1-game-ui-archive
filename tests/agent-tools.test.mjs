@@ -1,6 +1,6 @@
 // node --test tests/*.test.mjs — agent tools: latest/apex-shot.mjs (against a fixture site served
-// locally, with a stub GitHub compare API and live shell), scripts/pipeline_status.mjs (status.json),
-// scripts/capture-request.mjs (capture-request issues), and dom_url in latest/index.json.
+// locally, with a stub GitHub compare API and live shell), scripts/ops/pipeline_status.mjs (status.json),
+// scripts/capture/capture-request.mjs (capture-request issues), and dom_url in latest/index.json.
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -19,8 +19,8 @@ const readJSON = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 
 process.env.APEX_SHOT_LIB = "1";
 const shot = await import(HELPER);
-const status = await import(path.join(ROOT, "scripts/pipeline_status.mjs"));
-const req = await import(path.join(ROOT, "scripts/capture-request.mjs"));
+const status = await import(path.join(ROOT, "scripts/ops/pipeline_status.mjs"));
+const req = await import(path.join(ROOT, "scripts/capture/capture-request.mjs"));
 
 function buildSite({ dom = true } = {}) {
   const { site, hashes } = fixtureSite();
@@ -34,7 +34,7 @@ function buildSite({ dom = true } = {}) {
       title: { cells: { "bryce/landscape": { sha256: h, path: `assets/${h}.json`, bytes: doc.length, nodes: 2 } } } } }));
     hashes.dom = h;
   }
-  const r = spawnSync("python3", [path.join(ROOT, "scripts/build-archive-index.py"), "--site", site], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  const r = spawnSync("python3", [path.join(ROOT, "scripts/site/build-archive-index.py"), "--site", site], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r.status, 0, r.stderr);
   return { site, hashes };
 }
@@ -62,7 +62,7 @@ test("ui-rules.json mirrors the detector's rules (same classification as detect-
   const { site } = buildSite({ dom: false });
   const rules = readJSON(path.join(site, "latest/ui-rules.json"));
   assert.equal(rules.schema, "apex-ui-rules/1");
-  const det = await import(path.join(ROOT, "scripts/detect-ui-changes.mjs"));
+  const det = await import(path.join(ROOT, "scripts/capture/detect-ui-changes.mjs"));
   const cls = shot.classifier(rules);
   const owners = readJSON(path.join(ROOT, "config/dom-owners.json")).owners;
   const paths = ["css/menu.css", "js/ui/hud.js", "js/physics/tyre.js", "README.md", "tools/ui/menu-screens.mjs", "js/agent/x.js", ...owners.slice(0, 20)];
@@ -350,7 +350,7 @@ test("AGENTS.md documents apex-shot, status.json, capture-request and the dom fi
 test("apex-shot --candidate <id>: reads candidates/<id>/index.json; fresh for its own sha, stale for another", async () => {
   const { site } = fixtureSite();
   const { id, hashes } = addCandidate(site);
-  const r0 = spawnSync("python3", [path.join(ROOT, "scripts/build-archive-index.py"), "--site", site], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  const r0 = spawnSync("python3", [path.join(ROOT, "scripts/site/build-archive-index.py"), "--site", site], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r0.status, 0, r0.stderr);
   const { srv, base } = await serve(site, { liveSha: A });
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "apexshot-cand-"));

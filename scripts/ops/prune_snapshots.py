@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Retention (#21): keep only the newest N archive snapshots and the images they use.
 
-  python3 scripts/prune_snapshots.py [--site site] [--keep N] [--candidate-ttl-days D] [--now ISO] [--apply]
+  python3 scripts/ops/prune_snapshots.py [--site site] [--keep N] [--candidate-ttl-days D] [--now ISO] [--apply]
 
 Dry run by default: prints the plan as JSON and changes nothing. With --apply it:
   1. removes site/snapshots/<id>/ for every snapshot but the newest N (snapshot_order.py's order);
@@ -20,7 +20,7 @@ Run it only AFTER a new snapshot has published: capture-snapshot.yml runs it wit
 after publish.py (with --protect <the new id>), before the commit. deploy-pages.yml runs it with --apply on the runner's
 checkout before --pack-site, so Pages serves only the kept snapshots. On main, git history keeps
 everything removed (recover with `git checkout <commit> -- site/snapshots/<id>` plus its assets).
-After --apply on a checkout, rebuild the landing page: python3 scripts/build-archive-index.py.
+After --apply on a checkout, rebuild the landing page: python3 scripts/site/build-archive-index.py.
 
 Standard library only.
 """
@@ -28,10 +28,10 @@ import argparse, json, os, re, shutil, sys
 from datetime import datetime, timedelta, timezone
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+sys.path.insert(0, os.path.join(HERE, "..", "site"))
 from snapshot_order import snapshot_sort_key  # noqa: E402
 
-CONFIG = os.path.join(HERE, "..", "config", "retention.json")
+CONFIG = os.path.join(HERE, "..", "..", "config", "retention.json")
 REPO_URL = "https://github.com/brycejmurrin/f1-game-ui-archive"
 ASSET_RE = re.compile(r"\b([0-9a-f]{64}\.[A-Za-z0-9]+)\b")
 TEXT_EXT = {".html", ".json", ".js", ".css", ".svg", ".mmd", ".txt"}

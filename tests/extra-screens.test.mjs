@@ -7,7 +7,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import * as x from "../scripts/capture/extra-screens.mjs";
 import { loadExtraScreens, extraEdges } from "../scripts/capture/capture.mjs";
-import { mergeSummaries } from "../scripts/capture/merge.mjs";
+import { mergeSummaries } from "../scripts/publish/merge.mjs";
 import { extraPlanScreens } from "../scripts/capture/plan.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

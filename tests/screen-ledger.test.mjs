@@ -1,4 +1,4 @@
-// node --test tests/*.test.mjs — the per-screen history ledger (scripts/screen_history.py, #77 finding 6, #129 W7):
+// node --test tests/*.test.mjs — the per-screen history ledger (scripts/site/screen_history.py, #77 finding 6, #129 W7):
 // state/screen-ledger.json survives keep_snapshots: 1, and the screen pages, gallery and agent API read it.
 // Spawns python3 (standard library only).
 import test from "node:test";
@@ -69,7 +69,7 @@ function addSnapshot(root, { sid, at, commit, base = null, cells, changes = {}, 
 function py(code, env = {}) {
   const prelude = `
 import json, sys
-sys.path.insert(0, ${JSON.stringify(SCRIPTS)})
+sys.path.insert(0, ${JSON.stringify(path.join(SCRIPTS, "site"))})
 import screen_history as sh
 `;
   const r = spawnSync("python3", ["-c", prelude + code], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1", ...env } });
@@ -176,7 +176,7 @@ test("screen pages, gallery and agent API surface the ledger; no links to pruned
     changes: { "title|default/landscape": 3.25 } });
   update(root, S(2));
   fs.rmSync(path.join(site, "snapshots", S(1)), { recursive: true });  // keep_snapshots: 1
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site],
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site],
     { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r.status, 0, r.stderr);
 
@@ -219,7 +219,7 @@ test("no ledger: pages build without it and the agent API says so", () => {
   const root = fixtureRoot();
   const site = path.join(root, "site");
   addSnapshot(root, { sid: S(1), at: AT(1), commit: "1111", cells: { "title|default/landscape": { img: "A" } } });
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site],
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site],
     { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(fs.readFileSync(path.join(site, "latest", "index.json"), "utf8")).ledger_url, null);
@@ -229,7 +229,7 @@ test("no ledger: pages build without it and the agent API says so", () => {
 });
 
 test("publish.py folds the snapshot into the ledger after the diff and before the landing pages; the self-test checks it", () => {
-  const pub = fs.readFileSync(path.join(SCRIPTS, "capture", "publish.py"), "utf8");
+  const pub = fs.readFileSync(path.join(SCRIPTS, "publish", "publish.py"), "utf8");
   const iDiff = pub.indexOf("build-snapshot-diff.py\"), \"--site\"");
   const iLedger = pub.indexOf("screen_history.update_ledger(");
   const iIndex = pub.lastIndexOf("build-archive-index.py");

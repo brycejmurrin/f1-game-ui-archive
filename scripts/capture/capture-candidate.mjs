@@ -2,16 +2,16 @@
 // capture-candidate.mjs — capture an UNSHIPPED f1-game UI (a working tree, branch, PR or SHA) the same
 // way the scheduled snapshots do, so an agent can compare its design idea with the archived baseline.
 //
-//   node scripts/capture-candidate.mjs --f1-game ../f1-game                # your working tree (dirty is fine)
-//   node scripts/capture-candidate.mjs --ref 13801                         # an f1-game PR number
-//   node scripts/capture-candidate.mjs --ref my-branch --screens title,settings --cells default/landscape
+//   node scripts/capture/capture-candidate.mjs --f1-game ../f1-game                # your working tree (dirty is fine)
+//   node scripts/capture/capture-candidate.mjs --ref 13801                         # an f1-game PR number
+//   node scripts/capture/capture-candidate.mjs --ref my-branch --screens title,settings --cells default/landscape
 //
 // What it does (no second capture path):
 //   1. picks screens: --screens ids | all | changed (default: changed vs the baseline snapshot's f1-game
 //      SHA, via the detector's UI path rules + scripts/capture/plan.mjs);
 //   2. runs scripts/capture/capture.mjs (layout-audit --gallery, which serves the tree itself) with
 //      config/capture.json narrowed to --cells;
-//   3. runs scripts/capture/publish.py --candidate: candidates/<id>/{meta.json, compare/, flow-map/,
+//   3. runs scripts/publish/publish.py --candidate: candidates/<id>/{meta.json, compare/, flow-map/,
 //      assets/, capture/} — the snapshot meta.json shape plus `candidate: {ref, sha, dirty, base_snapshot}`;
 //   4. runs whatever review tools exist (review-compare.py, lint, diff) and prints the next commands.
 //
@@ -21,16 +21,16 @@
 // Flags: --f1-game DIR | --ref REF   --screens ids|all|changed   --cells profile/form,form,profile,viewport
 //   --base SNAPSHOT_ID (default: state/last-capture.json)   --id ID   --jobs N   --publish   --dry-run
 //   --no-review   --src DIR (clone for --ref; default .candidate-src/f1-game)   --raw-out DIR (CI capture job, #37: write
-//   only the capture DATA + candidate.json + entry.json there; scripts/publish-candidate.mjs builds the pages)
+//   only the capture DATA + candidate.json + entry.json there; scripts/publish/publish-candidate.mjs builds the pages)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { readCatalog } from "./capture/f1-catalog.mjs";
+import { readCatalog } from "./f1-catalog.mjs";
 import { exportRaw, hardenTree } from "./candidate-safety.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const ROOT = path.resolve(HERE, "..");
+const ROOT = path.resolve(HERE, "../..");
 const REPO_URL = "https://github.com/brycejmurrin/f1-game";
 
 export function parseArgs(argv) {
@@ -115,9 +115,9 @@ export function candidateId({ sha, dirty, ref, now = new Date() }) {
 export function reviewCommands(root, { baseSnapshot, candidateDir }) {
   const rel = path.relative(root, candidateDir) || ".";
   const tools = [
-    { file: "scripts/ui-lint.py", cmd: ["python3", "scripts/ui-lint.py", "--baseline", baseSnapshot, "--candidate", rel] },
-    { file: "scripts/build-snapshot-diff.py", cmd: ["python3", "scripts/build-snapshot-diff.py", "--candidate", rel, "--baseline", baseSnapshot] },
-    { file: "scripts/review-compare.py", cmd: ["python3", "scripts/review-compare.py", baseSnapshot, rel, "--out", path.join(rel, "review"), "--digest"] },
+    { file: "scripts/agent/ui-lint.py", cmd: ["python3", "scripts/agent/ui-lint.py", "--baseline", baseSnapshot, "--candidate", rel] },
+    { file: "scripts/site/build-snapshot-diff.py", cmd: ["python3", "scripts/site/build-snapshot-diff.py", "--candidate", rel, "--baseline", baseSnapshot] },
+    { file: "scripts/agent/review-compare.py", cmd: ["python3", "scripts/agent/review-compare.py", baseSnapshot, rel, "--out", path.join(rel, "review"), "--digest"] },
   ];
   return tools.map((t) => ({ ...t, present: fs.existsSync(path.join(root, t.file)) }));
 }
@@ -196,7 +196,7 @@ export function addIndexEntry(idx, entry) {
 export function buildCandidate({ capDir, candFile, out, f1Game = null, commit = null, baseSnapshot, review = true, harden = true, site = path.join(ROOT, "site") }) {
   const assets = path.join(out, "assets");   // own store: deploy-pages' --pack-site GCs site/assets by snapshot refs
   const src = f1Game ? ["--f1-game", f1Game] : ["--commit-subject", String(commit.subject), "--commit-time", String(commit.time)];
-  const pub = sh("python3", [path.join(HERE, "capture/publish.py"), capDir, ...src, "--candidate", candFile,
+  const pub = sh("python3", [path.join(HERE, "..", "publish", "publish.py"), capDir, ...src, "--candidate", candFile,
     "--site", site, "--out", out, "--asset-store", assets, "--asset-url", path.relative(path.join(out, "compare"), assets) + "/"], { stdio: ["ignore", "pipe", "inherit"] });
   if (pub.code) throw new Error(`publish.py --candidate failed (${pub.code})`);
   const tools = reviewCommands(ROOT, { baseSnapshot, candidateDir: out });
@@ -234,8 +234,8 @@ async function main() {
   const catalog = (ms?.SCREENS || []).map((s) => s.id);
   if (!catalog.length) throw new Error("cannot read the tree's SCREENS catalog (tools/ui/menu-screens.mjs)");
   const changed = o.screens === "changed" ? changedVsBase(tree, base.sha) : null;
-  const detector = await tryImport(() => import("./detect-ui-changes.mjs"), "scripts/detect-ui-changes.mjs");
-  const planner = await tryImport(() => import("./capture/plan.mjs"), "scripts/capture/plan.mjs");
+  const detector = await tryImport(() => import("./detect-ui-changes.mjs"), "scripts/capture/detect-ui-changes.mjs");
+  const planner = await tryImport(() => import("./plan.mjs"), "scripts/capture/plan.mjs");
   const ownFile = path.join(tree, "tests/data/dom-ownership-baseline.json");
   const sel = selectScreens({
     screens: o.screens, catalog, changed, isUi: detector?.isUiPath, planFn: planner?.plan,
@@ -256,7 +256,7 @@ async function main() {
   fs.mkdirSync(capDir, { recursive: true });
   const cfgFile = path.join(local, "capture-config.json");
   fs.writeFileSync(cfgFile, JSON.stringify({ ...cfg, cells }, null, 1));
-  const capArgs = [path.join(HERE, "capture/capture.mjs"), "--f1-game", tree, "--out", capDir, "--config", cfgFile,
+  const capArgs = [path.join(HERE, "capture.mjs"), "--f1-game", tree, "--out", capDir, "--config", cfgFile,
     "--screens", sel.screens.join(","), "--sha", sha, ...(o.jobs ? ["--jobs", String(o.jobs)] : [])];
   const cap = spawnSync(process.execPath, capArgs, { stdio: ["ignore", "inherit", "inherit"] });
   if (!fs.existsSync(path.join(capDir, "capture.json"))) throw new Error(`capture.mjs exited ${cap.status} without capture.json`);
@@ -291,7 +291,7 @@ async function main() {
   for (const v of verdicts) console.log(`ran ${v.tool}: exit ${v.exit}`);
   const missing = tools.filter((t) => !t.present);
   if (missing.length) console.log(`not in this checkout yet (skipped): ${missing.map((t) => t.file).join(", ")}`);
-  if (!o.publish) console.log(`local only; to publish: node scripts/capture-candidate.mjs ${o.ref ? `--ref ${o.ref}` : `--f1-game ${path.relative(ROOT, tree)}`} --screens ${sel.screens.join(",")} --publish`);
+  if (!o.publish) console.log(`local only; to publish: node scripts/capture/capture-candidate.mjs ${o.ref ? `--ref ${o.ref}` : `--f1-game ${path.relative(ROOT, tree)}`} --screens ${sel.screens.join(",")} --publish`);
   if (cap.status) process.exitCode = 6;
 }
 

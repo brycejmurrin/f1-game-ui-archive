@@ -55,7 +55,7 @@ Screenshots: `all-screens-top-phone.jpg`, `all-screens-bryce-landscape-phone.jpg
 
 ## 3. By-design n/a cells
 
-`scripts/screen_meta.py` holds the rules. They appear in `digest.json` `not_applicable`, as each screen's
+`scripts/site/screen_meta.py` holds the rules. They appear in `digest.json` `not_applicable`, as each screen's
 `not_applicable {cell: reason}` in `latest/index.json` (and n/a cells no longer count as `not_captured`), in a
 dashed note under the gallery grid ("Not shot in Portrait, by design") and on hover in the viewer subtitle. They are
 also documented in `latest/AGENTS.md`.

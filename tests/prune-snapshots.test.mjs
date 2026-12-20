@@ -1,4 +1,4 @@
-// scripts/prune_snapshots.py + config/retention.json (#21: keep only the newest snapshot).
+// scripts/ops/prune_snapshots.py + config/retention.json (#21: keep only the newest snapshot).
 // Runs on a temp copy of tests/fixtures/storage-site (see storage-report.test.mjs):
 //   2026-12-01 (unpacked: compare/web/ a, b), 2026-12-02 (assets b, c),
 //   2026-12-03 (asset c; d via changes/vs-x/, which links to 2026-12-02's compare page),
@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SCRIPT = path.join(ROOT, "scripts/prune_snapshots.py");
+const SCRIPT = path.join(ROOT, "scripts/ops/prune_snapshots.py");
 const FIXTURE = path.join(ROOT, "tests/fixtures/storage-site");
 const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
 const NEWEST = "2026-12-03-cccccccccc";
@@ -126,12 +126,12 @@ test("--keep 0 is refused: the newest snapshot is never pruned", () => {
 test("deploy-pages.yml applies retention before packing, then indexes, guards and uploads", () => {
   const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy-pages.yml"), "utf8");
   const at = (s) => wf.indexOf(s);
-  const order = ["prune_snapshots.py --site site --apply", "--pack-site site", "python3 scripts/build-archive-index.py",
+  const order = ["prune_snapshots.py --site site --apply", "--pack-site site", "python3 scripts/site/build-archive-index.py",
     "storage_report.py site", "actions/upload-pages-artifact@"].map(at);
   assert.ok(order.every((i) => i > 0), String(order));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
   assert.match(wf, /- "config\/retention\.json"/, "a retention change redeploys");
-  assert.match(wf, /- "scripts\/prune_snapshots\.py"/);
+  assert.match(wf, /- "scripts\/ops\/prune_snapshots\.py"/);
 });
 
 test("--protect keeps a just-published snapshot even when it is not the newest (force_capture of an older SHA)", () => {
@@ -150,12 +150,12 @@ test("capture-snapshot.yml prunes after publish.py, protecting the new snapshot,
   const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/capture-snapshot.yml"), "utf8");
   const at = (s) => wf.indexOf(s);
   // the closing comment diffs against the previous snapshot, so it is written before the prune removes it
-  const order = ["sid=$(python3 scripts/capture/publish.py", '--capture-comment "$sid" --prev "$prev" > comment.md',
+  const order = ["sid=$(python3 scripts/publish/publish.py", '--capture-comment "$sid" --prev "$prev" > comment.md',
     'prune_snapshots.py --site site --protect "$sid" --apply',
     "build-archive-index.py --site site", "git add site state", "git commit -q"].map(at);
   assert.ok(order.every((i) => i > 0), String(order));
   assert.deepEqual([...order].sort((a, b) => a - b), order);
-  assert.match(wf, /\[ -s comment\.md \] \|\| node scripts\/detect-ui-changes\.mjs --capture-comment "\$SID"/, "close step reuses it");
+  assert.match(wf, /\[ -s comment\.md \] \|\| node scripts\/capture\/detect-ui-changes\.mjs --capture-comment "\$SID"/, "close step reuses it");
 });
 
 // ---------------------------------------------------------------- candidate TTL (#77)

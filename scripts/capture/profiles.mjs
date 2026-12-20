@@ -2,7 +2,7 @@
 //
 // default and bryce are the compare PAIR: every screen, every form. A profile with `lane: true` (light) is a
 // variant: only its `screens`, only in the forms its cells name, each cell shot alone (heavy-lane shape) and
-// planned per cell by batches.mjs. scripts/screen_meta.py reads the same block for the Python builders.
+// planned per cell by batches.mjs. scripts/site/screen_meta.py reads the same block for the Python builders.
 
 /** The pair every compare entry has; a config without `profiles` has only these. */
 export const PAIR = ["default", "bryce"];

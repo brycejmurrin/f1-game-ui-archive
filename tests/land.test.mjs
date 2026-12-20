@@ -159,7 +159,7 @@ test("the capture self-test runs only when capture code changes (PR, main) plus 
   assert.match(changes, /pull-requests: read/);
   assert.doesNotMatch(changes, /write/, "read-only");
   assert.deepEqual(changes.match(/uses: \S+/g), ["uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1"], "only the pinned checkout");
-  assert.match(changes, /run: node scripts\/selftest-gate\.mjs/);
+  assert.match(changes, /run: node scripts\/ops\/selftest-gate\.mjs/);
   assert.match(t, /schedule:\n\s+- cron: "\d+ \d+ \* \* \*"/, "nightly");
   assert.match(t, /force_selftest:/);
 });

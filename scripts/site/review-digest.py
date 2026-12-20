@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Write a review digest for one archive snapshot: what changed since the previous snapshot, cheap to read.
 
-  python3 scripts/review-digest.py SNAPSHOT [--site site] [--prev ID|none] [--per-sheet 12] [--max-sheets 3]
-  python3 scripts/review-digest.py --all [--site site]      # backfill every snapshot (oldest first)
-  python3 scripts/review-digest.py SNAPSHOT --pages-only    # re-render index.html/all.html from digest.json
+  python3 scripts/site/review-digest.py SNAPSHOT [--site site] [--prev ID|none] [--per-sheet 12] [--max-sheets 3]
+  python3 scripts/site/review-digest.py --all [--site site]      # backfill every snapshot (oldest first)
+  python3 scripts/site/review-digest.py SNAPSHOT --pages-only    # re-render index.html/all.html from digest.json
 
 SNAPSHOT is an id (2026-12-18-b6020dde34) or a path to site/snapshots/<id>. Writes site/snapshots/<id>/digest/:
   digest.md      short human summary (start here)
@@ -18,7 +18,7 @@ SNAPSHOT is an id (2026-12-18-b6020dde34) or a path to site/snapshots/<id>. Writ
 
 digest.json also has "aliases" (config/screen-aliases.json pairs measured per cell), "suspected_duplicates"
 (screen pairs whose images are near-identical in most cells, found by a cheap scan) and "not_applicable"
-(cells a screen is not shot in by design, scripts/screen_meta.py).
+(cells a screen is not shot in by design, scripts/site/screen_meta.py).
 
 publish.py runs it for every new snapshot. Pillow + numpy. Re-runnable: replaces digest/ wholesale.
 """

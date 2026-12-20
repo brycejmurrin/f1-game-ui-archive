@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """What changed since the last snapshot: per screen x cell pixel diffs between archive snapshots.
 
-  python3 scripts/build-snapshot-diff.py [--site site] [--snapshot SID ...] [--force]
+  python3 scripts/site/build-snapshot-diff.py [--site site] [--snapshot SID ...] [--force]
                                          [--manifest config/snapshot-diff.json]
 
 For every snapshot (or only --snapshot SID) it diffs each screen x cell (screen id x form x profile)
@@ -10,7 +10,7 @@ against the previous snapshot in snapshot_order.py order and writes
   site/snapshots/<sid>/changes/changes.json machine-readable result
   site/snapshots/<sid>/changes/contact.webp  one-image contact sheet of the biggest changes (before|after|heat)
 Agent mode (any two manifests, e.g. a candidates/<id>/ capture vs the latest snapshot):
-  python3 scripts/build-snapshot-diff.py --candidate candidates/<id> [--baseline latest|<sid>|DIR] [--out DIR]
+  python3 scripts/site/build-snapshot-diff.py --candidate candidates/<id> [--baseline latest|<sid>|DIR] [--out DIR]
 writes changes.json / contact.webp / index.html (+ assets/) to --out and prints a short JSON brief.
 Extra (snapshot, base) pairs from the manifest go to changes/vs-<base>/. Heatmaps are stored once in
 site/assets/<sha256>.webp; before/after images are referenced there too (a manual snapshot's
@@ -36,7 +36,7 @@ import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.abspath(os.path.join(HERE, ".."))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, HERE)
 from snapshot_order import snapshot_sort_key  # noqa: E402
 import f1_commits  # noqa: E402

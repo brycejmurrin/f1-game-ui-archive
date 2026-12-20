@@ -45,11 +45,11 @@ jobs:
             const { owner, repo } = context.repo;
             const BRANCH = 'main';
             // Must match deploy-pages.yml's on.push.paths (tests/land-deploy.test.mjs checks).
-            const DEPLOY_PATHS = [/^site\//, /^scripts\/build-compare-site\.py$/,
-              /^scripts\/build-archive-index\.py$/,
-              /^scripts\/build-flow-map\.py$/, /^scripts\/snapshot_order\.py$/, /^scripts\/screen_meta\.py$/, /^scripts\/screen_history\.py$/, /^scripts\/agent_manifest\.py$/, /^scripts\/review_pages\.py$/,
-              /^scripts\/gallery\.py$/, /^scripts\/review_lib\.py$/,
-              /^scripts\/prune_snapshots\.py$/, /^config\/retention\.json$/, /^config\/ui-paths\.json$/, /^config\/dom-owners\.json$/, /^\.github\/workflows\/deploy-pages\.yml$/];
+            const DEPLOY_PATHS = [/^site\//, /^scripts\/site\/build-compare-site\.py$/,
+              /^scripts\/site\/build-archive-index\.py$/,
+              /^scripts\/site\/build-flow-map\.py$/, /^scripts\/site\/snapshot_order\.py$/, /^scripts\/site\/screen_meta\.py$/, /^scripts\/site\/screen_history\.py$/, /^scripts\/site\/agent_manifest\.py$/, /^scripts\/site\/review_pages\.py$/,
+              /^scripts\/site\/gallery\.py$/, /^scripts\/site\/review_lib\.py$/,
+              /^scripts\/ops\/prune_snapshots\.py$/, /^config\/retention\.json$/, /^config\/ui-paths\.json$/, /^config\/dom-owners\.json$/, /^\.github\/workflows\/deploy-pages\.yml$/];
             const CI = ['check.yml', 'test.yml'];
 
             const { data: branch } = await github.rest.repos.getBranch({ owner, repo, branch: BRANCH });

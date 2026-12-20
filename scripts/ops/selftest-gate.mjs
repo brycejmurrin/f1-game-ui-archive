@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // selftest-gate.mjs — does this test.yml run need the slow real-browser capture self-test? (#77, #63)
 //
-//   node scripts/selftest-gate.mjs     (in test.yml's `changes` job; writes selftest=true|false to GITHUB_OUTPUT)
+//   node scripts/ops/selftest-gate.mjs     (in test.yml's `changes` job; writes selftest=true|false to GITHUB_OUTPUT)
 //
 // Env: GITHUB_EVENT_NAME, GITHUB_REPOSITORY, GITHUB_SHA, GH_TOKEN; PR (pull request number);
 //      FORCE ("true": workflow_dispatch input force_selftest).
@@ -15,12 +15,14 @@
 //                      land-deploy dispatches only main's tip, so a merge followed quickly by another
 //                      commit is never tested on its own. No such earlier run found (or any API
 //                      error): run it.
-// Capture code: scripts/capture/, config/capture.json, config/ui-paths.json, test.yml itself.
+// Capture code: scripts/capture/ (shoot path), scripts/publish/{publish.py,publish_gate.py,merge.mjs}, config/capture.json, config/ui-paths.json, test.yml itself.
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const CAPTURE_CODE_RE = /^(scripts\/capture\/|config\/capture\.json$|config\/ui-paths\.json$|\.github\/workflows\/test\.yml$)/;
+// (#77 restructure: the same files as before the move. publish.py, publish_gate.py and merge.mjs moved to
+// scripts/publish/ and still count; the detector and candidate scripts that moved into scripts/capture/ still do not.)
+export const CAPTURE_CODE_RE = /^(scripts\/capture\/(?!(detect-ui-changes|sync-dom-owners|capture-candidate|candidate-safety|capture-request)\.mjs$)|scripts\/publish\/(publish\.py|publish_gate\.py|merge\.mjs)$|config\/capture\.json$|config\/ui-paths\.json$|\.github\/workflows\/test\.yml$)/;
 export const SELFTEST_JOB = /^Capture self-test/;
 
 export const touchesCapture = (files) => files.filter((f) => CAPTURE_CODE_RE.test(f));

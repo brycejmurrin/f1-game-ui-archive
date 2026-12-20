@@ -25,9 +25,9 @@ const shot = await import(HELPER);
 function py(code) {
   const prelude = `
 import importlib.util, json, sys
-sys.path.insert(0, ${JSON.stringify(SCRIPTS)})
+sys.path.insert(0, ${JSON.stringify(path.join(SCRIPTS, "site"))})
 def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(SCRIPTS)} + "/" + name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), __import__("glob").glob(${JSON.stringify(SCRIPTS)} + "/*/" + name + ".py")[0])
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 `;
   const r = spawnSync("python3", ["-c", prelude + code], { encoding: "utf8", env: PYENV });
@@ -70,7 +70,7 @@ function richSite({ dom = true, lint = true, changes = true } = {}) {
         "default/landscape": outline([{ ...go, hidden: true }]) } },
       garage: { cells: { "bryce/desktop": outline([{ ...go, name: "GO GARAGE" }, { tag: "select", id: "g-tyre", role: "combobox", vis: [0, 0, 0, 0] }]) } } } }));
   }
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
   return { site, hashes };
 }
@@ -134,7 +134,7 @@ test("W13: latest/dom/selectors.json maps each interactive #id to the screens an
   const bare = richSite({ dom: false });
   fs.mkdirSync(path.join(bare.site, "latest/dom"), { recursive: true });
   fs.writeFileSync(path.join(bare.site, "latest/dom/selectors.json"), "{}");
-  spawnSync("python3", [path.join(SCRIPTS, "agent_manifest.py"), "--site", bare.site], { env: PYENV });
+  spawnSync("python3", [path.join(SCRIPTS, "site/agent_manifest.py"), "--site", bare.site], { env: PYENV });
   assert.equal(readJSON(path.join(bare.site, "latest/index.json")).selectors_url, null);
   assert.ok(!fs.existsSync(path.join(bare.site, "latest/dom/selectors.json")));
 });
@@ -145,7 +145,7 @@ test("W11: candidates/index.json is [] until a candidate exists; gate_url when t
   assert.equal(readJSON(path.join(site, "latest/index.json")).gate_url, null);
   fs.writeFileSync(path.join(site, "candidates/index.json"), JSON.stringify([{ id: "x" }]));
   fs.writeFileSync(path.join(site, "snapshots", SID, "gate.json"), JSON.stringify({ schema: "apex-ui-gate/1", ok: true }));
-  spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { env: PYENV });
+  spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site], { env: PYENV });
   assert.deepEqual(readJSON(path.join(site, "candidates/index.json")), [{ id: "x" }], "an existing list is kept");
   assert.equal(readJSON(path.join(site, "latest/index.json")).gate_url, PAGES + `snapshots/${SID}/gate.json`);
 });
@@ -222,9 +222,9 @@ print(json.dumps({"first": first, "again": again, "retried": retried, "calls": c
 });
 
 test("W10: review-digest copies commit_range / commits / prs from changes.json into digest.json", () => {
-  const src = fs.readFileSync(path.join(SCRIPTS, "review-digest.py"), "utf8");
+  const src = fs.readFileSync(path.join(SCRIPTS, "site/review-digest.py"), "utf8");
   assert.match(src, /for k in \("commit_range", "commits", "prs"\) if k in changes/);
-  const pub = fs.readFileSync(path.join(SCRIPTS, "capture/publish.py"), "utf8");
+  const pub = fs.readFileSync(path.join(SCRIPTS, "publish/publish.py"), "utf8");
   assert.match(pub, /"--commits"\] if want_commits/);
 });
 

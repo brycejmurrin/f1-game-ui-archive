@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { isHeavy, heavyRule, parseHeavy, splitLane } from "../scripts/capture/heavy.mjs";
 import { lpt, formItems, buildMatrix, formProfiles, allocate } from "../scripts/capture/batches.mjs";
 import { shotClock, formParts, updateState, isoFormSecondsOf, formSecondsOf } from "../scripts/capture/shot-times.mjs";
-import { unshot } from "../scripts/capture/merge.mjs";
+import { unshot } from "../scripts/publish/merge.mjs";
 import { parseArgs } from "../scripts/capture/capture.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

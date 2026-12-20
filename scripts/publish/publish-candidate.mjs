@@ -2,7 +2,7 @@
 // publish-candidate.mjs — the write half of capture-candidate.yml (#37). Archive code only: it never
 // imports or runs anything from f1-game.
 //
-//   node scripts/publish-candidate.mjs --in incoming --id <candidate id> [--site site]
+//   node scripts/publish/publish-candidate.mjs --in incoming --id <candidate id> [--site site]
 //
 // The capture job (contents: read, no token) runs f1-game code (an unreviewed ref, maybe) and uploads
 // DATA only (capture-candidate.mjs --raw-out):
@@ -17,8 +17,8 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { checkRaw } from "./candidate-safety.mjs";
-import { buildCandidate, addIndexEntry } from "./capture-candidate.mjs";
+import { checkRaw } from "../capture/candidate-safety.mjs";
+import { buildCandidate, addIndexEntry } from "../capture/capture-candidate.mjs";
 
 export const ID_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 export const LIMITS = { files: 20000, bytes: 1024 ** 3 };

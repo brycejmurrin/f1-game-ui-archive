@@ -1,11 +1,11 @@
-// node --test tests/*.test.mjs  — scripts/detect-ui-changes.mjs: UI path rules and the SHA override. No network.
+// node --test tests/*.test.mjs  — scripts/capture/detect-ui-changes.mjs: UI path rules and the SHA override. No network.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   isUiPath, classifyPath, ownerPathsFromBaseline, resolveDeployedSha, changedFiles, compareFileList, COMPARE_FILE_CAP, detect, setIo,
-} from "../scripts/detect-ui-changes.mjs";
-import { buildOwnersDoc } from "../scripts/sync-dom-owners.mjs";
+} from "../scripts/capture/detect-ui-changes.mjs";
+import { buildOwnersDoc } from "../scripts/capture/sync-dom-owners.mjs";
 import { detectorFullReason, plan } from "../scripts/capture/plan.mjs";
 
 // Real f1-game paths (tree at claude/f1-game-project-26h3ng, Dec 18 2026).

@@ -4,12 +4,12 @@
 Writes:
   site/history.json        newest-first list of snapshots
   site/index.html          landing page (latest snapshot hero; one snapshot is kept, so no history list)
-  site/latest/index.html   redirects to the screenshot gallery (site/latest/gallery/, scripts/gallery.py)
+  site/latest/index.html   redirects to the screenshot gallery (site/latest/gallery/, scripts/site/gallery.py)
   site/latest/<page>/      stable aliases of the newest snapshot's pages: changes, lint, compare, flow-map,
                            review, digest (redirect stubs; agent_manifest.LATEST_PAGES)
-  site/latest/index.json   agent manifest of the newest snapshot (scripts/agent_manifest.py)
+  site/latest/index.json   agent manifest of the newest snapshot (scripts/site/agent_manifest.py)
   site/candidates/<id>/index.json  the same manifest for each candidate capture
-  site/screens/            per-screen history pages (scripts/screen_history.py)
+  site/screens/            per-screen history pages (scripts/site/screen_history.py)
 
 No external dependencies (Python 3 standard library only).
 """
@@ -30,7 +30,7 @@ import screen_history  # noqa: E402
 import gallery  # noqa: E402
 import agent_manifest  # noqa: E402
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
 SNAP = SITE / "snapshots"
 REPO_URL = "https://github.com/brycejmurrin/f1-game-ui-archive"
@@ -247,7 +247,7 @@ def flow_link(sid, fm, key, tpl):
 
 
 def digest_link(m, tpl):
-    """Link to the snapshot's review digest (scripts/review-digest.py) when it has one on disk."""
+    """Link to the snapshot's review digest (scripts/site/review-digest.py) when it has one on disk."""
     d = m.get("_path")
     if d is None or not (Path(d) / "digest" / "index.html").is_file():
         return ""
@@ -381,7 +381,7 @@ def build_index(snaps):
 
 
 def build_latest(snaps):
-    # The screenshot gallery for the newest snapshot (scripts/gallery.py); with no snapshot, the landing page.
+    # The screenshot gallery for the newest snapshot (scripts/site/gallery.py); with no snapshot, the landing page.
     target = "gallery/" if snaps else "../"
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">

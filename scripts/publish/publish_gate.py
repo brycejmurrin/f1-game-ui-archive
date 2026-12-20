@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Publish sanity gate (#77 finding 1): refuse to publish a capture that looks broken.
 
-  python3 scripts/capture/publish_gate.py --site site --snapshot NEW [--prev PREV]
+  python3 scripts/publish/publish_gate.py --site site --snapshot NEW [--prev PREV]
           [--config config/publish-gate.json] [--json gate.json] [--md gate.md] [--accept]
 
 With keep_snapshots: 1 (#21, #70) the retention prune deletes the previous snapshot right after
@@ -49,7 +49,7 @@ CONFIG = os.path.join(ROOT, "config", "publish-gate.json")
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
 SHA_RE = re.compile(r"([0-9a-f]{64})\.[A-Za-z0-9]+$")
 # config/capture.json profiles (default, bryce, light: #129 W12); a lane profile's image rides on the pair's entry.
-sys.path.insert(0, os.path.join(ROOT, "scripts"))
+sys.path.insert(0, os.path.join(ROOT, "scripts", "site"))
 import screen_meta  # noqa: E402
 PROFILES = tuple(screen_meta.PROFILES)
 CHECKS = ("uniform", "black", "duplicate", "undeclared", "gate")

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build a snapshot's UI lint page from capture.mjs's lint.json (README "UI lint").
 
-  python3 scripts/build-lint-page.py --lint CAPTURE/lint.json --images CAPTURE --snapshot site/snapshots/<id> \
+  python3 scripts/site/build-lint-page.py --lint CAPTURE/lint.json --images CAPTURE --snapshot site/snapshots/<id> \
       [--site site] [--prev site/snapshots/<older>/lint/lint.json | --prev auto]
 
 Writes <snapshot>/lint/{index.html, lint.json, summary.json} and cropped thumbnails (the offending box

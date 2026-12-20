@@ -19,9 +19,9 @@ const HAS_PIL = spawnSync("python3", ["-c", "import PIL, numpy"], { env: PYENV }
 function py(code, args = []) {
   const prelude = `
 import importlib.util, json, sys
-sys.path.insert(0, ${JSON.stringify(SCRIPTS)})
+sys.path.insert(0, ${JSON.stringify(path.join(SCRIPTS, "site"))})
 def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(SCRIPTS)} + "/" + name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), __import__("glob").glob(${JSON.stringify(SCRIPTS)} + "/*/" + name + ".py")[0])
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 `;
   const r = spawnSync("python3", ["-c", prelude + code, ...args], { encoding: "utf8", env: PYENV });
@@ -85,7 +85,7 @@ test("#30 --pack-site re-renders kept snapshots with the current template; data 
   fs.mkdirSync(path.join(site, "assets"));
   for (const c of "ab") fs.writeFileSync(path.join(site, "assets", c.repeat(64) + ".webp"), c);
   const pack = () => {
-    const r = spawnSync("python3", [path.join(SCRIPTS, "build-compare-site.py"), "--pack-site", site], { encoding: "utf8", env: PYENV });
+    const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-compare-site.py"), "--pack-site", site], { encoding: "utf8", env: PYENV });
     assert.equal(r.status, 0, r.stderr);
     return JSON.parse(r.stdout);
   };
@@ -101,7 +101,7 @@ test("#30 --pack-site re-renders kept snapshots with the current template; data 
 });
 
 test("#27/#28/#29/#32 compare template: strip, touch, lens and hash fixes are in place", () => {
-  const src = fs.readFileSync(path.join(SCRIPTS, "build-compare-site.py"), "utf8");
+  const src = fs.readFileSync(path.join(SCRIPTS, "site/build-compare-site.py"), "utf8");
   const tpl = src.slice(src.indexOf('TEMPLATE = r"""'));
   // #27: no page-scrolling scrollIntoView on select; the strip is rebuilt only by refresh()
   const select = tpl.slice(tpl.indexOf("function select(id){"), tpl.indexOf("/* ---------- flip"));
@@ -122,7 +122,7 @@ test("#27/#28/#29/#32 compare template: strip, touch, lens and hash fixes are in
 });
 
 test("#129 W14 compare template: Default vs Bryce wording, folded stats/filters, deep link scrolls to the pair", () => {
-  const src = fs.readFileSync(path.join(SCRIPTS, "build-compare-site.py"), "utf8");
+  const src = fs.readFileSync(path.join(SCRIPTS, "site/build-compare-site.py"), "utf8");
   const tpl = src.slice(src.indexOf('TEMPLATE = r"""'));
   assert.match(tpl, /\["Default vs Bryce differ", s\.changedPairs\+" pairs"\]/);
   assert.doesNotMatch(tpl, /\["Changed", s\.changedPairs\]/, "'Changed' read as changed since the last snapshot");
@@ -134,17 +134,17 @@ test("#129 W14 compare template: Default vs Bryce wording, folded stats/filters,
 
 test("#32.6 one theme key across landing, compare and flow-map pages", () => {
   for (const f of ["build-archive-index.py", "build-compare-site.py", "build-flow-map.py"]) {
-    const s = fs.readFileSync(path.join(SCRIPTS, f), "utf8");
+    const s = fs.readFileSync(path.join(SCRIPTS, "site", f), "utf8");
     assert.match(s, /apexArchiveTheme/, f);
   }
-  const cmp = fs.readFileSync(path.join(SCRIPTS, "build-compare-site.py"), "utf8");
+  const cmp = fs.readFileSync(path.join(SCRIPTS, "site/build-compare-site.py"), "utf8");
   assert.doesNotMatch(cmp, /store\("apexCompareTheme"/, "compare page stores the shared key (old key only read as a fallback)");
 });
 
 test("#32.5/#30 flow-map page: 44px targets, labelled search, aria-pressed, links back", () => {
   const dir = tmp("flow-a11y-");
   fs.writeFileSync(path.join(dir, "base.json"), JSON.stringify({ build: "x", nodes: [{ id: "title", label: "Title", category: "Main Menus" }], edges: [] }));
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-flow-map.py"), "--base", path.join(dir, "base.json"), "--out", path.join(dir, "out")],
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-flow-map.py"), "--base", path.join(dir, "base.json"), "--out", path.join(dir, "out")],
     { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
   const html = fs.readFileSync(path.join(dir, "out", "ui-flow-map.html"), "utf8");
@@ -161,7 +161,7 @@ test("#32.5/#30 flow-map page: 44px targets, labelled search, aria-pressed, link
 
 test("#32.7 landing and latest/ pages carry description, theme-color and a touch icon", () => {
   const site = tmp("site-meta-");
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
   for (const f of ["index.html", "latest/index.html"]) {
     const html = fs.readFileSync(path.join(site, f), "utf8");
@@ -196,7 +196,7 @@ test("#31 full frames keep native @3x resolution; sizes recorded in the manifest
   }
   fs.writeFileSync(path.join(g, "ui-flow-map.json"), JSON.stringify({ build: null, nodes: [{ id: "title", label: "Title", category: "Main Menus" }], edges: [] }));
   const store = path.join(g, "assets");
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-compare-site.py"), "--gallery", g, "--flowmap", path.join(g, "ui-flow-map.json"),
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-compare-site.py"), "--gallery", g, "--flowmap", path.join(g, "ui-flow-map.json"),
     "--mode", "linked", "--linked-dir", path.join(g, "compare"), "--manifest", path.join(g, "m.json"),
     "--asset-store", store, "--asset-url", "../../../assets/"], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);

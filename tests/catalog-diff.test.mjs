@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalogDiff, parseCatalog } from "../scripts/capture/catalog-diff.mjs";
-import { catalogInputDiff, detect, setIo } from "../scripts/detect-ui-changes.mjs";
+import { catalogInputDiff, detect, setIo } from "../scripts/capture/detect-ui-changes.mjs";
 import { plan, catalogScreens } from "../scripts/capture/plan.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

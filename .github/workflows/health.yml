@@ -5,10 +5,10 @@ name: Archive health
 # retention (plus site/candidates count/age vs candidate_ttl_days), capture self-test flakes,
 # a dead f1-game dispatch token (no repository_dispatch detect run in 7 d while f1-game
 # deploys), lint switched off in the latest capture (capture.json lint.off), and
-# `node scripts/sync-dom-owners.mjs --check` (read-only; no other workflow runs it, and
+# `node scripts/capture/sync-dom-owners.mjs --check` (read-only; no other workflow runs it, and
 # health_check.mjs runs it itself). Writes the job summary and keeps ONE rolling issue
 # labelled `archive-health` (edited each run, a comment only when the failing set changes,
-# closed when every check passes). See scripts/health_check.mjs.
+# closed when every check passes). See scripts/ops/health_check.mjs.
 #
 # It never pushes or deploys: retention and packing below run on the runner's copy only, to
 # measure the Pages artifact the way deploy-pages.yml builds it.
@@ -51,7 +51,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          env -u GITHUB_OUTPUT node scripts/detect-ui-changes.mjs --json-only > detect.json
+          env -u GITHUB_OUTPUT node scripts/capture/detect-ui-changes.mjs --json-only > detect.json
           cat detect.json
       - name: Measure the Pages artifact (runner copy, as deploy-pages.yml packs it)
         continue-on-error: true
@@ -59,14 +59,14 @@ jobs:
           set -euo pipefail
           pages="$RUNNER_TEMP/pages-site"
           cp -r site "$pages"
-          python3 scripts/prune_snapshots.py --site "$pages" --apply > /dev/null
-          python3 scripts/build-compare-site.py --pack-site "$pages" --keep 40 --budget-mb 900 > /dev/null
-          python3 scripts/storage_report.py "$pages" --json-out storage.json > /dev/null
+          python3 scripts/ops/prune_snapshots.py --site "$pages" --apply > /dev/null
+          python3 scripts/site/build-compare-site.py --pack-site "$pages" --keep 40 --budget-mb 900 > /dev/null
+          python3 scripts/ops/storage_report.py "$pages" --json-out storage.json > /dev/null
       - name: Health check
         env:
           GH_TOKEN: ${{ github.token }}
           HEALTH_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: node scripts/health_check.mjs --detect detect.json --storage storage.json --results-out results.json --issue
+        run: node scripts/ops/health_check.mjs --detect detect.json --storage storage.json --results-out results.json --issue
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

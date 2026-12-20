@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // pipeline_status.mjs — live capture-pipeline status for agents: site/latest/status.json (schema apex-ui-status/1).
 //
-//   node scripts/pipeline_status.mjs --out site/latest/status.json          # deploy-pages.yml, before upload
-//   node scripts/pipeline_status.mjs --out status.json --refresh            # pipeline-status.yml
+//   node scripts/ops/pipeline_status.mjs --out site/latest/status.json          # deploy-pages.yml, before upload
+//   node scripts/ops/pipeline_status.mjs --out status.json --refresh            # pipeline-status.yml
 //
 // What it reports (GitHub API with GITHUB_TOKEN: actions + issues read; nothing is written to GitHub
 // except, with --refresh, one deploy-pages.yml dispatch):
@@ -22,7 +22,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const SCHEMA = "apex-ui-status/1";
 export const PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/";
 const REPO = process.env.GITHUB_REPOSITORY || "brycejmurrin/f1-game-ui-archive";
@@ -108,7 +108,7 @@ export async function buildStatus({ now = new Date() } = {}) {
 
   // live: the detector's own verdict (resolve live sha, diff vs archived) — exactly what a capture would see.
   try {
-    const detect = io.detect || (await import("./detect-ui-changes.mjs")).detect;
+    const detect = io.detect || (await import("../capture/detect-ui-changes.mjs")).detect;
     const r = await detect();
     out.live = { sha: r.deployed_sha, short: r.short_sha, source: r.deployed_sha_source, checked_at: now.toISOString(),
       ui_changed: !!r.ui_changed, reason: r.reason, matched_count: r.matched_count ?? 0, compare_url: r.compare_url || null };

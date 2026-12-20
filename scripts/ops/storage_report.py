@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Measure the archive site's storage and dedup (#21). Read-only: it never moves, prunes or deletes.
 
-  python3 scripts/storage_report.py [SITE] [--json-out FILE] [--warn-mib 700] [--fail-mib 950]
+  python3 scripts/ops/storage_report.py [SITE] [--json-out FILE] [--warn-mib 700] [--fail-mib 950]
 
 SITE defaults to site/. Prints a markdown report, then the same numbers as JSON.
 
@@ -25,7 +25,7 @@ Standard library only.
 """
 import argparse, glob, hashlib, json, os, re, sys
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "site"))
 from snapshot_order import snapshot_sort_key  # noqa: E402
 
 MIB = 1048576

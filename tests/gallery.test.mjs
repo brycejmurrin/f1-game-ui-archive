@@ -1,4 +1,4 @@
-// Screenshot gallery (scripts/gallery.py via build-archive-index.py, app in site/gallery/) and the simpler
+// Screenshot gallery (scripts/site/gallery.py via build-archive-index.py, app in site/gallery/) and the simpler
 // landing page. Builds a fixture site; the browser part is skipped without Playwright.
 // GALLERY_SHOTS=<dir> also saves phone (390x844) and desktop (1280x800) screenshots of the grid and viewer.
 import test from "node:test";
@@ -64,7 +64,7 @@ function fixture() {
 }
 
 function build(site) {
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
 }
 const read = (site, rel) => fs.readFileSync(path.join(site, rel), "utf8");

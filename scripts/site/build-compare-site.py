@@ -58,7 +58,7 @@ VPS = list(screen_meta.FORMS)
 VP_LABEL = dict(screen_meta.FORM_LABEL)
 VP_DESC = {v: screen_meta.form_desc(v) for v in VPS}
 # area chip order: config/flow-areas.json (the flow map's columns), then the names older snapshots used
-_AREAS_CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config", "flow-areas.json")))
+_AREAS_CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "config", "flow-areas.json")))
 AREAS = _AREAS_CFG["order"] + _AREAS_CFG.get("legacy_order", [])
 SOURCE_ONLY = ["career-history", "career-offers", "spotify", "claude-link"]
 IMG_EXT = (".webp", ".png", ".jpg", ".jpeg")

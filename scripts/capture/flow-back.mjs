@@ -17,7 +17,7 @@
 // page it was opened from), so each of its screens gets an edge to its own parent.
 // Hand-written `back` overrides (config/flow-overrides.json) win: a derived edge with the same
 // from + to or from + trigger is dropped. Dead ends (no route back to the title) are computed by
-// scripts/build-flow-map.py over the final edge set, which also covers screens on other pages
+// scripts/site/build-flow-map.py over the final edge set, which also covers screens on other pages
 // (controller.html), which have no root in index.html at all.
 import fs from "node:fs";
 import path from "node:path";

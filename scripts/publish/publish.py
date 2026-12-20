@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Turn a capture.mjs output dir into an archive snapshot (issue #5, section 6).
 
-  python3 scripts/capture/publish.py CAPTURE_DIR --f1-game F1_GAME_DIR [--plan plan.json] [--site site]
+  python3 scripts/publish/publish.py CAPTURE_DIR --f1-game F1_GAME_DIR [--plan plan.json] [--site site]
   (or --commit-subject S --commit-time UNIX instead of --f1-game: candidate publish job, no f1-game tree)
 
 Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.{json,mmd,svg,html,png},
 meta.json, dom/index.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store)
 and DOM outlines once in site/assets/<sha256>.json (dom/index.json: screens.<id>.cells["<profile>/<form>"].path),
 updates state/last-capture.json (and state/shot-times.json from merge.mjs), folds the snapshot into the per-screen
-history ledger state/screen-ledger.json (scripts/screen_history.py, #129 W7) and rebuilds the landing pages. Never deletes anything.
+history ledger state/screen-ledger.json (scripts/site/screen_history.py, #129 W7) and rebuilds the landing pages. Never deletes anything.
 Prints the snapshot id on stdout.
 
 Selective captures (capture.mjs --plan, #5 section 5): every screen capture.json lists under
@@ -23,7 +23,7 @@ exits 0, so a re-run or a queued duplicate never mints a second snapshot for one
 --recapture (force_capture) skips that check: a deliberate re-capture of an archived SHA
 gets <id>-r2, -r3, ... (#49) instead of being dropped.
 
-Candidate mode (scripts/capture-candidate.mjs): --candidate FILE (JSON {id, ref, sha, dirty, base_snapshot, ...})
+Candidate mode (scripts/capture/capture-candidate.mjs): --candidate FILE (JSON {id, ref, sha, dirty, base_snapshot, ...})
 writes the same meta.json shape plus a `candidate` block into --out (default <site>/candidates/<id>), with
 images in --asset-store/--asset-url; it never touches state/last-capture.json or the landing pages, never
 reuses screens from a snapshot, and records a partial capture instead of refusing it (an unshipped design
@@ -41,7 +41,7 @@ DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
 def load_script(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(ROOT, "scripts", name + ".py"))
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(ROOT, "scripts", "site", name + ".py"))
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     return m
@@ -288,7 +288,7 @@ def main():
         flow_in = os.path.join(args.capture, "ui-flow-map.publish.json")
         with open(flow_in, "w") as f:
             json.dump(base_flow, f)
-        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-compare-site.py"),
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "build-compare-site.py"),
                         "--gallery", args.capture, "--flowmap", flow_in,
                         "--mode", "linked", "--linked-dir", comp, "--manifest", manifest,
                         "--asset-store", args.asset_store or os.path.join(args.site, "assets"), "--asset-url", args.asset_url],
@@ -336,7 +336,7 @@ def main():
             base_lint = os.path.join(args.site, "snapshots", cand.get("base_snapshot") or "", "lint", "lint.json")
             lint_args = ["--asset-store", store, "--asset-url", os.path.relpath(store, os.path.join(snap, "lint")) + "/",
                          "--prev", base_lint if cand.get("base_snapshot") and os.path.isfile(base_lint) else ""]
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-lint-page.py"), "--lint", os.path.join(args.capture, "lint.json"),
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "build-lint-page.py"), "--lint", os.path.join(args.capture, "lint.json"),
                             "--images", args.capture, "--snapshot", snap, "--site", args.site, *lint_args], capture_output=True, text=True)
         t = step("lint page (build-lint-page.py)", t)
         if r.returncode == 0:
@@ -453,11 +453,11 @@ def main():
     # f1_commits.py still falls back to the anonymous API when the token is refused.
     want_commits = os.environ.get("APEX_COMMITS", "") != "0" and bool(
         os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or os.environ.get("APEX_COMMITS") == "1")
-    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-snapshot-diff.py"), "--site", args.site,
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "build-snapshot-diff.py"), "--site", args.site,
                     "--snapshot", sid] + (["--commits"] if want_commits else []), check=True, stdout=subprocess.DEVNULL)
     t = step("what changed (build-snapshot-diff.py)", t)
     # Review digest (digest/: summary, digest.json, contact sheets of what changed). Never blocks publishing.
-    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "review-digest.py"), snap], stdout=subprocess.DEVNULL)
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "review-digest.py"), snap], stdout=subprocess.DEVNULL)
     t = step("review digest (review-digest.py, reads changes.json)", t)
     if r.returncode:
         print(f"publish: review-digest.py exited {r.returncode}; snapshot published without a digest", file=sys.stderr)
@@ -465,13 +465,13 @@ def main():
     # in state/screen-ledger.json, committed with the snapshot, so "when did X last change" survives the
     # keep_snapshots: 1 prune. Idempotent per snapshot id. Never blocks publishing.
     try:
-        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        sys.path.insert(0, os.path.join(ROOT, "scripts", "site"))
         import screen_history
         led = screen_history.update_ledger(args.site, sid, os.path.join(os.path.dirname(os.path.abspath(args.state)), "screen-ledger.json"))
         t = step(f"screen ledger ({led['events']} new event(s), {led['bytes']} bytes)", t)
     except Exception as err:  # noqa: BLE001 - the screenshots matter more than their history
         print(f"publish: screen ledger not updated: {err!r}", file=sys.stderr)
-    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "build-archive-index.py"), "--site", args.site],
                    check=True, stdout=subprocess.DEVNULL)
     print(sid)
 

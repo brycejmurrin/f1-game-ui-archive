@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """ui-lint.py: UI lint pass/fail for agents (no browser, standard library only).
 
-  python3 scripts/ui-lint.py <manifest>                                 # findings of one capture
-  python3 scripts/ui-lint.py --baseline <manifest> --candidate <manifest>  # new / fixed / unchanged
+  python3 scripts/agent/ui-lint.py <manifest>                                 # findings of one capture
+  python3 scripts/agent/ui-lint.py --baseline <manifest> --candidate <manifest>  # new / fixed / unchanged
 
 <manifest> is any of: a lint.json, a capture.json (its lint.json sits beside it), a capture
 --out directory, a snapshot or candidate directory (<dir>/lint/lint.json), or a snapshot id
@@ -19,8 +19,8 @@ import argparse, importlib.util, json, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent
-_spec = importlib.util.spec_from_file_location("build_lint_page", HERE / "build-lint-page.py")
+ROOT = HERE.parents[1]
+_spec = importlib.util.spec_from_file_location("build_lint_page", HERE.parent / "site" / "build-lint-page.py")
 blp = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(blp)
 

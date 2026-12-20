@@ -1,10 +1,10 @@
-// scripts/detect-ui-changes.mjs capture follow-up (#5 §7): burst collapse, snapshot comment, failure comment. No network.
+// scripts/capture/detect-ui-changes.mjs capture follow-up (#5 §7): burst collapse, snapshot comment, failure comment. No network.
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   decideCaptureSkip, extractPairs, changedScreens, captureDoneComment, captureFailureComment, pagesBaseFor,
-} from "../scripts/detect-ui-changes.mjs";
+} from "../scripts/capture/detect-ui-changes.mjs";
 
 const run = (run_number, status, event = "repository_dispatch") => ({ id: 1000 + run_number, run_number, status, event, html_url: "u" + run_number });
 

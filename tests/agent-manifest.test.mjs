@@ -1,4 +1,4 @@
-// node --test tests/*.test.mjs — agent manifest site/latest/index.json (scripts/agent_manifest.py).
+// node --test tests/*.test.mjs — agent manifest site/latest/index.json (scripts/site/agent_manifest.py).
 // Spawns python3 (standard library only).
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -15,7 +15,7 @@ const SITE = path.join(ROOT, "site");
 const PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/";
 const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
 const CELLS = ["default/portrait", "default/landscape", "default/desktop", "bryce/portrait", "bryce/landscape", "bryce/desktop"];
-// every cell key the real site may have (scripts/screen_meta.py FORMS, iPad forms from #132)
+// every cell key the real site may have (scripts/site/screen_meta.py FORMS, iPad forms from #132)
 const ALL_CELLS = ["default", "bryce"].flatMap((p) => ["portrait", "landscape", "desktop", "ipadportrait", "ipadlandscape"].map((f) => `${p}/${f}`));
 import { sha, webp, fixtureSite } from "./fixtures/agent-site.mjs";
 
@@ -49,7 +49,7 @@ test("not_captured: a recipe screen whose every cell failed (extra_screens.error
     { screen: "evening", profile: "bryce", form: "landscape", reason: why },
     { screen: "evening", profile: "default", form: "landscape", reason: why }] };
   fs.writeFileSync(mp, JSON.stringify(meta));
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   const m = readJSON(path.join(site, "latest", "index.json"));
   assert.deepEqual(m.not_captured.find((n) => n.id === "evening"), { id: "evening", cells: ["default/landscape", "bryce/landscape"], reason: why });
   assert.deepEqual(m.not_captured.find((n) => n.id === "garage"), { id: "garage", cells: ["default/portrait", "bryce/portrait"] }, "other entries unchanged");
@@ -57,7 +57,7 @@ test("not_captured: a recipe screen whose every cell failed (extra_screens.error
 
 test("fixture: build-archive-index.py (the publish/prune/deploy path) writes latest/index.json with the schema", () => {
   const { site, hashes } = fixtureSite();
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   const m = readJSON(path.join(site, "latest", "index.json"));
   assert.equal(m.schema, "apex-ui-latest/1");
   assert.equal(m.snapshot, "2026-12-19-bbbbbbbbbb");
@@ -108,11 +108,11 @@ test("fixture: build-archive-index.py (the publish/prune/deploy path) writes lat
 
 test("fixture: regenerating writes nothing outside latest/ and drops stale per-screen files", () => {
   const { site } = fixtureSite();
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   fs.writeFileSync(path.join(site, "latest", "screens", "gone.json"), "{}");
   const outside = () => listFiles(site).filter((f) => !f.startsWith("latest" + path.sep));
   const before = outside();
-  run("agent_manifest.py", ["--site", site]);
+  run("site/agent_manifest.py", ["--site", site]);
   assert.deepEqual(outside(), before);
   assert.ok(!fs.existsSync(path.join(site, "latest", "screens", "gone.json")));
   // the asset store does not grow: the manifest points at existing images
@@ -122,7 +122,7 @@ test("fixture: regenerating writes nothing outside latest/ and drops stale per-s
 test("real site: every URL resolves to a file in site/, keys are profile/form, hashes match", () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "agentman-real-"));
   const before = listFiles(SITE).filter((f) => !f.startsWith("latest" + path.sep) && !f.startsWith("screens" + path.sep));
-  run("agent_manifest.py", ["--site", SITE, "--out", out]);
+  run("site/agent_manifest.py", ["--site", SITE, "--out", out]);
   const after = listFiles(SITE).filter((f) => !f.startsWith("latest" + path.sep) && !f.startsWith("screens" + path.sep));
   assert.deepEqual(after, before, "agent_manifest.py --out must not touch site/");
   const m = readJSON(path.join(out, "index.json"));
@@ -166,11 +166,11 @@ test("real site: every URL resolves to a file in site/, keys are profile/form, h
 });
 
 test("wiring: build-archive-index.py calls the generator; generated files are gitignored; agents.txt = AGENTS.md", () => {
-  const bai = fs.readFileSync(path.join(SCRIPTS, "build-archive-index.py"), "utf8");
+  const bai = fs.readFileSync(path.join(SCRIPTS, "site/build-archive-index.py"), "utf8");
   assert.match(bai, /^\s+agent_manifest\.write\(site, snaps\b/m);
   assert.match(bai, /^\s+agent_manifest\.write_latest_aliases\(site, /m);
   assert.match(bai, /^\s+agent_manifest\.write_candidates\(site\)/m);
-  assert.match(fs.readFileSync(path.join(SCRIPTS, "capture", "publish.py"), "utf8"), /build-archive-index\.py/);
+  assert.match(fs.readFileSync(path.join(SCRIPTS, "publish", "publish.py"), "utf8"), /build-archive-index\.py/);
   const gi = fs.readFileSync(path.join(ROOT, ".gitignore"), "utf8").split("\n");
   assert.ok(gi.includes("/site/latest/index.json") && gi.includes("/site/latest/screens/"));
   for (const n of ["changes", "lint", "compare", "flow-map", "review", "digest"]) assert.ok(gi.includes(`/site/latest/${n}/`), n);
@@ -191,7 +191,7 @@ test("latest/<page>/ aliases: a redirect stub for every page, to the newest snap
   const sdir = path.join(site, "snapshots", sid);
   for (const d of ["changes", "lint"]) { fs.mkdirSync(path.join(sdir, d), { recursive: true }); fs.writeFileSync(path.join(sdir, d, "index.html"), "<html></html>"); }
   fs.writeFileSync(path.join(sdir, "flow-map", "ui-flow-map.html"), "<html></html>");
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   const target = (n) => {
     const h = fs.readFileSync(path.join(site, "latest", n, "index.html"), "utf8");
     const js = h.match(/location\.replace\(("[^"]*") \+ location\.search \+ location\.hash\)/);
@@ -213,19 +213,19 @@ test("latest/<page>/ aliases: a redirect stub for every page, to the newest snap
 
   // the next build (newer snapshot) repoints the same URLs; stale stubs are replaced
   fs.rmSync(path.join(sdir, "lint"), { recursive: true });
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   assert.equal(target("lint"), "../gallery/");
 });
 
 test("landing page: no Snapshot history list; Default-vs-Bryce chips are not called 'changed pairs'", () => {
   const { site } = fixtureSite();
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
   assert.doesNotMatch(html, /Snapshot history/);
   assert.doesNotMatch(html, /<ol class="history">/);
   const r = spawnSync("python3", ["-c", `
 import importlib.util, sys
-spec = importlib.util.spec_from_file_location("bai", "${path.join(SCRIPTS, "build-archive-index.py")}")
+spec = importlib.util.spec_from_file_location("bai", "${path.join(SCRIPTS, "site/build-archive-index.py")}")
 m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 print(m.stat_chips({"changed_pairs": 275, "identical_pairs": 0}))`], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
@@ -237,7 +237,7 @@ print(m.stat_chips({"changed_pairs": 275, "identical_pairs": 0}))`], { encoding:
 test("candidate manifest: candidates/<id>/index.json in the apex-ui-latest/1 schema, URLs under candidates/<id>/", () => {
   const { site } = fixtureSite();
   const { id, hashes } = addCandidate(site);
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   const latest = readJSON(path.join(site, "latest", "index.json"));
   const m = readJSON(path.join(site, "candidates", id, "index.json"));
   assert.equal(m.schema, latest.schema);
@@ -268,14 +268,14 @@ test("candidate manifest: candidates/<id>/index.json in the apex-ui-latest/1 sch
   assert.equal(latest.snapshot, "2026-12-19-bbbbbbbbbb");
   // agent_manifest.py on its own writes candidates too
   fs.rmSync(path.join(site, "candidates", id, "index.json"));
-  run("agent_manifest.py", ["--site", site]);
+  run("site/agent_manifest.py", ["--site", site]);
   assert.ok(fs.existsSync(path.join(site, "candidates", id, "index.json")));
 });
 
 test("iPad forms: index.json lists them in forms and cell_keys; a snapshot with iPad cells expects them on every screen", () => {
   const IPAD = ["default/ipadportrait", "default/ipadlandscape", "bryce/ipadportrait", "bryce/ipadlandscape"];
   const { site } = fixtureSite({ ipad: true });
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   const m = readJSON(path.join(site, "latest", "index.json"));
   for (const k of IPAD) assert.ok(m.cell_keys.includes(k), k);
   assert.equal(m.cell_keys.length, 12, "the pair x 5 forms + light x portrait, desktop (config profiles, #129 W12)");
@@ -292,7 +292,7 @@ test("iPad forms: index.json lists them in forms and cell_keys; a snapshot with 
 
 test("iPad forms: a snapshot taken before them does not report their cells as not captured", () => {
   const { site } = fixtureSite();
-  run("build-archive-index.py", ["--site", site]);
+  run("site/build-archive-index.py", ["--site", site]);
   const m = readJSON(path.join(site, "latest", "index.json"));
   assert.ok(!JSON.stringify(m.not_captured).includes("ipad"), JSON.stringify(m.not_captured));
   assert.ok(m.cell_keys.includes("bryce/ipadlandscape"), "cell_keys is the archive's whole cell set");
