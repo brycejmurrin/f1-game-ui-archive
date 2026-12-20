@@ -39,8 +39,8 @@
    "new_cell": false,
    "sheets": [
     {
-     "file": "sheets/default-portrait-1.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-portrait-1.jpg",
+     "file": "sheets/default-portrait-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-portrait-1.webp",
      "screens": [
       "selectcar",
       "careergarage",
@@ -54,11 +54,13 @@
       "advanced",
       "garageteam",
       "hudpause"
-     ]
+     ],
+     "w": 1179,
+     "h": 2118
     },
     {
-     "file": "sheets/default-portrait-2.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-portrait-2.jpg",
+     "file": "sheets/default-portrait-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-portrait-2.webp",
      "screens": [
       "practice",
       "selectseason",
@@ -72,11 +74,13 @@
       "careerhub",
       "hudmanual",
       "hudbuttons"
-     ]
+     ],
+     "w": 1179,
+     "h": 2118
     },
     {
-     "file": "sheets/default-portrait-3.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-portrait-3.jpg",
+     "file": "sheets/default-portrait-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-portrait-3.webp",
      "screens": [
       "lightingtuner",
       "hudtouch",
@@ -87,7 +91,9 @@
       "resultsseason",
       "results",
       "lightingtunerfly"
-     ]
+     ],
+     "w": 1179,
+     "h": 2118
     }
    ],
    "not_on_sheets": []
@@ -99,8 +105,8 @@
    "new_cell": false,
    "sheets": [
     {
-     "file": "sheets/bryce-portrait-1.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-portrait-1.jpg",
+     "file": "sheets/bryce-portrait-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-portrait-1.webp",
      "screens": [
       "careergarage",
       "garagelivery",
@@ -114,11 +120,13 @@
       "practice",
       "daily",
       "selectclassics"
-     ]
+     ],
+     "w": 1179,
+     "h": 2118
     },
     {
-     "file": "sheets/bryce-portrait-2.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-portrait-2.jpg",
+     "file": "sheets/bryce-portrait-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-portrait-2.webp",
      "screens": [
       "selectseason",
       "learn",
@@ -132,11 +140,13 @@
       "hudpause",
       "garage",
       "garagewheels"
-     ]
+     ],
+     "w": 1179,
+     "h": 2118
     },
     {
-     "file": "sheets/bryce-portrait-3.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-portrait-3.jpg",
+     "file": "sheets/bryce-portrait-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-portrait-3.webp",
      "screens": [
       "hudmanual",
       "lightingtuner",
@@ -147,7 +157,9 @@
       "resultsseason",
       "results",
       "photocontrols"
-     ]
+     ],
+     "w": 1179,
+     "h": 2118
     }
    ],
    "not_on_sheets": []
@@ -159,8 +171,8 @@
    "new_cell": false,
    "sheets": [
     {
-     "file": "sheets/default-landscape-1.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-landscape-1.jpg",
+     "file": "sheets/default-landscape-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-landscape-1.webp",
      "screens": [
       "garagelivery",
       "careergarage",
@@ -174,11 +186,13 @@
       "practice",
       "selectclassics",
       "selectseason"
-     ]
+     ],
+     "w": 1179,
+     "h": 2064
     },
     {
-     "file": "sheets/default-landscape-2.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-landscape-2.jpg",
+     "file": "sheets/default-landscape-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-landscape-2.webp",
      "screens": [
       "timetrial",
       "bench",
@@ -192,11 +206,13 @@
       "titlecontinue",
       "hudlive",
       "garage"
-     ]
+     ],
+     "w": 1179,
+     "h": 2064
     },
     {
-     "file": "sheets/default-landscape-3.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-landscape-3.jpg",
+     "file": "sheets/default-landscape-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-landscape-3.webp",
      "screens": [
       "hudmanual",
       "hudtouch",
@@ -207,7 +223,9 @@
       "results",
       "resultsseason",
       "photocontrols"
-     ]
+     ],
+     "w": 1179,
+     "h": 1732
     }
    ],
    "not_on_sheets": []
@@ -219,8 +237,8 @@
    "new_cell": false,
    "sheets": [
     {
-     "file": "sheets/bryce-landscape-1.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-landscape-1.jpg",
+     "file": "sheets/bryce-landscape-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-landscape-1.webp",
      "screens": [
       "careergarage",
       "selectcar",
@@ -234,11 +252,13 @@
       "datalive",
       "selectclassics",
       "practice"
-     ]
+     ],
+     "w": 1179,
+     "h": 2064
     },
     {
-     "file": "sheets/bryce-landscape-2.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-landscape-2.jpg",
+     "file": "sheets/bryce-landscape-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-landscape-2.webp",
      "screens": [
       "selectseason",
       "settingsreview",
@@ -252,11 +272,13 @@
       "pausecheckpoints",
       "titlecontinue",
       "pausehowto"
-     ]
+     ],
+     "w": 1179,
+     "h": 2064
     },
     {
-     "file": "sheets/bryce-landscape-3.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-landscape-3.jpg",
+     "file": "sheets/bryce-landscape-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-landscape-3.webp",
      "screens": [
       "careerhub",
       "garage",
@@ -270,7 +292,9 @@
       "lightingtunerfly",
       "photocontrols",
       "resultsseason"
-     ]
+     ],
+     "w": 1179,
+     "h": 2064
     }
    ],
    "not_on_sheets": []
@@ -282,8 +306,8 @@
    "new_cell": false,
    "sheets": [
     {
-     "file": "sheets/default-desktop-1.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-desktop-1.jpg",
+     "file": "sheets/default-desktop-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-desktop-1.webp",
      "screens": [
       "pauserestart",
       "pausecheckpoints",
@@ -297,11 +321,13 @@
       "racesettings",
       "careeroffers",
       "careergarage"
-     ]
+     ],
+     "w": 1179,
+     "h": 2634
     },
     {
-     "file": "sheets/default-desktop-2.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-desktop-2.jpg",
+     "file": "sheets/default-desktop-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-desktop-2.webp",
      "screens": [
       "pausephoto",
       "settingsreview",
@@ -315,17 +341,21 @@
       "pause",
       "results",
       "photocontrols"
-     ]
+     ],
+     "w": 1179,
+     "h": 2634
     },
     {
-     "file": "sheets/default-desktop-3.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-desktop-3.jpg",
+     "file": "sheets/default-desktop-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/default-desktop-3.webp",
      "screens": [
       "flybyeditor",
       "steerphone",
       "hudlive",
       "resultsseason"
-     ]
+     ],
+     "w": 1179,
+     "h": 926
     }
    ],
    "not_on_sheets": []
@@ -337,8 +367,8 @@
    "new_cell": false,
    "sheets": [
     {
-     "file": "sheets/bryce-desktop-1.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-desktop-1.jpg",
+     "file": "sheets/bryce-desktop-1.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-desktop-1.webp",
      "screens": [
       "garagelivery",
       "careergarage",
@@ -352,11 +382,13 @@
       "pauserestart",
       "pausecheckpoints",
       "pausephoto"
-     ]
+     ],
+     "w": 1179,
+     "h": 2634
     },
     {
-     "file": "sheets/bryce-desktop-2.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-desktop-2.jpg",
+     "file": "sheets/bryce-desktop-2.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-desktop-2.webp",
      "screens": [
       "pausequit",
       "pausemessages",
@@ -370,17 +402,21 @@
       "hudbuttons",
       "results",
       "photostudio"
-     ]
+     ],
+     "w": 1179,
+     "h": 2634
     },
     {
-     "file": "sheets/bryce-desktop-3.jpg",
-     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-desktop-3.jpg",
+     "file": "sheets/bryce-desktop-3.webp",
+     "url": "https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-19-ddff927d42/digest/sheets/bryce-desktop-3.webp",
      "screens": [
       "steerphone",
       "lightingtuner",
       "resultsseason",
       "photocontrols"
-     ]
+     ],
+     "w": 1179,
+     "h": 926
     }
    ],
    "not_on_sheets": []
@@ -424,7 +460,9 @@
       "pausemessages",
       "selectclassics",
       "photostudiocircuit"
-     ]
+     ],
+     "w": 1179,
+     "h": 2852
     },
     {
      "file": "sheets/all-default-portrait-2.webp",
@@ -455,7 +493,9 @@
       "career",
       "settingsdriving",
       "datalive"
-     ]
+     ],
+     "w": 1179,
+     "h": 2852
     },
     {
      "file": "sheets/all-default-portrait-3.webp",
@@ -486,7 +526,9 @@
       "hudpause",
       "bench",
       "careeroffers"
-     ]
+     ],
+     "w": 1179,
+     "h": 2852
     },
     {
      "file": "sheets/all-default-portrait-4.webp",
@@ -502,7 +544,9 @@
       "trackdetail",
       "loading",
       "datastandings"
-     ]
+     ],
+     "w": 1179,
+     "h": 1184
     }
    ]
   },
@@ -538,7 +582,9 @@
       "pausemessages",
       "selectclassics",
       "photostudiocircuit"
-     ]
+     ],
+     "w": 1179,
+     "h": 2852
     },
     {
      "file": "sheets/all-bryce-portrait-2.webp",
@@ -569,7 +615,9 @@
       "career",
       "settingsdriving",
       "datalive"
-     ]
+     ],
+     "w": 1179,
+     "h": 2852
     },
     {
      "file": "sheets/all-bryce-portrait-3.webp",
@@ -600,7 +648,9 @@
       "hudpause",
       "bench",
       "careeroffers"
-     ]
+     ],
+     "w": 1179,
+     "h": 2852
     },
     {
      "file": "sheets/all-bryce-portrait-4.webp",
@@ -616,7 +666,9 @@
       "trackdetail",
       "loading",
       "datastandings"
-     ]
+     ],
+     "w": 1179,
+     "h": 1184
     }
    ]
   },
@@ -657,7 +709,9 @@
       "settingsa11y",
       "weekly",
       "phonepad"
-     ]
+     ],
+     "w": 1179,
+     "h": 2492
     },
     {
      "file": "sheets/all-default-landscape-2.webp",
@@ -693,7 +747,9 @@
       "careerguide",
       "garageteam",
       "datatelemetry"
-     ]
+     ],
+     "w": 1179,
+     "h": 2492
     },
     {
      "file": "sheets/all-default-landscape-3.webp",
@@ -729,7 +785,9 @@
       "hudmock-shipped-hood",
       "hudmock-shipped-helmet",
       "hudmock-shipped-tv"
-     ]
+     ],
+     "w": 1179,
+     "h": 2492
     },
     {
      "file": "sheets/all-default-landscape-4.webp",
@@ -740,7 +798,9 @@
       "hudmock-all-on-hood",
       "hudmock-all-on-helmet",
       "hudmock-all-on-tv"
-     ]
+     ],
+     "w": 1179,
+     "h": 556
     }
    ]
   },
@@ -781,7 +841,9 @@
       "settingsa11y",
       "weekly",
       "phonepad"
-     ]
+     ],
+     "w": 1179,
+     "h": 2492
     },
     {
      "file": "sheets/all-bryce-landscape-2.webp",
@@ -817,7 +879,9 @@
       "careerguide",
       "garageteam",
       "datatelemetry"
-     ]
+     ],
+     "w": 1179,
+     "h": 2492
     },
     {
      "file": "sheets/all-bryce-landscape-3.webp",
@@ -853,7 +917,9 @@
       "hudmock-shipped-hood",
       "hudmock-shipped-helmet",
       "hudmock-shipped-tv"
-     ]
+     ],
+     "w": 1179,
+     "h": 2492
     },
     {
      "file": "sheets/all-bryce-landscape-4.webp",
@@ -864,7 +930,9 @@
       "hudmock-all-on-hood",
       "hudmock-all-on-helmet",
       "hudmock-all-on-tv"
-     ]
+     ],
+     "w": 1179,
+     "h": 556
     }
    ]
   },
@@ -905,7 +973,9 @@
       "settingsa11y",
       "weekly",
       "pausehowto"
-     ]
+     ],
+     "w": 1179,
+     "h": 3122
     },
     {
      "file": "sheets/all-default-desktop-2.webp",
@@ -941,7 +1011,9 @@
       "careerguide",
       "garageteam",
       "datatelemetry"
-     ]
+     ],
+     "w": 1179,
+     "h": 3122
     },
     {
      "file": "sheets/all-default-desktop-3.webp",
@@ -977,7 +1049,9 @@
       "hudmock-shipped-hood",
       "hudmock-shipped-helmet",
       "hudmock-shipped-tv"
-     ]
+     ],
+     "w": 1179,
+     "h": 3122
     },
     {
      "file": "sheets/all-default-desktop-4.webp",
@@ -988,7 +1062,9 @@
       "hudmock-all-on-hood",
       "hudmock-all-on-helmet",
       "hudmock-all-on-tv"
-     ]
+     ],
+     "w": 1179,
+     "h": 682
     }
    ]
   },
@@ -1029,7 +1105,9 @@
       "settingsa11y",
       "weekly",
       "pausehowto"
-     ]
+     ],
+     "w": 1179,
+     "h": 3122
     },
     {
      "file": "sheets/all-bryce-desktop-2.webp",
@@ -1065,7 +1143,9 @@
       "careerguide",
       "garageteam",
       "datatelemetry"
-     ]
+     ],
+     "w": 1179,
+     "h": 3122
     },
     {
      "file": "sheets/all-bryce-desktop-3.webp",
@@ -1101,7 +1181,9 @@
       "hudmock-shipped-hood",
       "hudmock-shipped-helmet",
       "hudmock-shipped-tv"
-     ]
+     ],
+     "w": 1179,
+     "h": 3122
     },
     {
      "file": "sheets/all-bryce-desktop-4.webp",
@@ -1112,7 +1194,9 @@
       "hudmock-all-on-hood",
       "hudmock-all-on-helmet",
       "hudmock-all-on-tv"
-     ]
+     ],
+     "w": 1179,
+     "h": 682
     }
    ]
   }

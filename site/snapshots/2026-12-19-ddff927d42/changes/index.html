@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>Changes ddff927d42 vs 30f410eb45</title>
+<title>Changes ddff927d42 vs 2026-12-19-30f410eb45</title>
 <style>
 :root{--bg:#0d0f13;--panel:#161a21;--panel2:#1e232c;--text:#eef1f5;--muted:#9aa4b2;--line:#2a313c;--accent:#e10600;--ok:#3fb37f;--warn:#f0b429;--blue:#5a8fd8}
 @media (prefers-color-scheme: light){:root:not([data-theme="dark"]){--bg:#f6f7f9;--panel:#fff;--panel2:#eef0f4;--text:#14171c;--muted:#5b6573;--line:#d7dbe2}}
@@ -18,6 +18,10 @@ h1{font-size:1.25rem;margin:4px 0}
 .nav{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
 .nav a,.chipbtn{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;border-radius:10px;background:var(--panel2);border:1px solid var(--line);text-decoration:none;font:inherit;color:var(--text)}
 .counts{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;padding:0;list-style:none}
+details.more{margin:6px 0}
+details.more>summary{min-height:44px;font-weight:500;color:var(--muted)}
+details.more .nav{margin:4px 0 8px}
+.nav span.gone{display:inline-flex;align-items:center;min-height:40px;padding:6px 12px;color:var(--muted);border:1px dashed var(--line);border-radius:10px}
 .counts li{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:.88rem}
 .counts b{color:var(--text)}
 .filters{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
@@ -28,7 +32,7 @@ h1{font-size:1.25rem;margin:4px 0}
 .head{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 10px;padding:10px 12px}
 .pct{font-weight:700;color:var(--warn)}
 .tabs{display:flex;gap:4px;padding:0 12px 8px;overflow-x:auto}
-.tabs button{flex:0 0 auto;min-height:40px;min-width:64px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
+.tabs button{flex:1 0 auto;min-height:40px;min-width:56px;padding:6px 8px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);color:var(--text);font:inherit}
 .tabs button[aria-pressed="true"]{background:var(--text);color:var(--bg)}
 .stage{position:relative;margin:0 auto;max-width:100%;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:#000}
 .stage img{display:block;width:100%;height:auto}
@@ -40,6 +44,8 @@ h1{font-size:1.25rem;margin:4px 0}
 .box{position:absolute;border:2px solid var(--warn);border-radius:3px;pointer-events:none;box-shadow:0 0 0 1px #000}
 .ctl{display:flex;align-items:center;gap:10px;padding:8px 12px}
 .ctl input[type=range]{flex:1;height:32px}
+.ctl label{display:inline-flex;align-items:center;gap:6px;min-height:44px;cursor:pointer}
+.ctl input[type=checkbox]{width:24px;height:24px;margin:0}
 .lbl{position:absolute;top:6px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,.65);color:#fff;font-size:.78rem;pointer-events:none}
 .lbl.l{left:6px}.lbl.r{right:6px}
 details{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 12px}
@@ -55,10 +61,12 @@ details ul{margin:0 0 10px;padding-left:18px;columns:2 260px;font-size:.88rem;co
 <header>
 <h1>What changed: <code>2026-12-19-ddff927d42</code></h1>
 <p class="sub">Compared with the previous snapshot <code>2026-12-19-30f410eb45</code> (Sat Dec 19, 2026, 3:56 PM PT) &middot; this one Sat Dec 19, 2026, 5:11 PM PT</p>
-<nav class="nav"><a href="../../../">&larr; Archive</a><a href="../compare/">Compare site (this snapshot)</a><a href="https://github.com/brycejmurrin/f1-game-ui-archive/commits/main/site/snapshots/2026-12-19-30f410eb45" title="Pruned from the archive site (#21); kept in git history">Compare site (previous)</a><a href="changes.json">changes.json</a><a href="contact.webp">Contact sheet</a></nav>
 <ul class="counts" id="counts"></ul>
 <div class="filters" id="filters" role="group" aria-label="Filter by form and profile"></div>
+<details class="more" id="more"><summary>Links and how changes are measured</summary>
+<nav class="nav"><a href="../../../" data-history="../../../history.json">&larr; Archive</a><a href="../compare/">Compare site (this snapshot)</a><a href="../../../snapshots/2026-12-19-30f410eb45/compare/" data-pruned="2026-12-19-30f410eb45">Compare site (previous)</a><a href="changes.json">changes.json</a><a href="contact.webp">Contact sheet</a></nav>
 <p class="note" id="rule"></p>
+</details>
 </header>
 <section id="list"></section>
 <section id="rest"></section>
@@ -71,6 +79,18 @@ function $(id){return document.getElementById(id);}
 function esc(s){return String(s==null?"":s).replace(/[&<>"']/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];});}
 function fmt(p){return p==null?"–":(p>=10?p.toFixed(1):p.toFixed(2))+"%";}
 var c=D.counts||{};
+// Phones: the header folds its links (they filled the first screen). Wide screens: open.
+try{if(matchMedia("(min-width:800px)").matches)$("more").open=true;}catch(e){}
+// Retention keeps few snapshots: a link to a pruned one would 404. The site's history.json lists what Pages has.
+(function(){
+  var ls=document.querySelectorAll("a[data-pruned]"),h=document.querySelector("a[data-history]");
+  if(!ls.length||!h||!window.fetch)return;
+  fetch(h.getAttribute("data-history")).then(function(r){return r.ok?r.json():null;}).then(function(j){
+    if(!j||!j.snapshots)return;var have={};j.snapshots.forEach(function(x){have[x.snapshot_id]=1;});
+    [].forEach.call(ls,function(a){if(have[a.dataset.pruned])return;var s=document.createElement("span");s.className="gone";
+      s.textContent=a.textContent+": pruned";s.title=a.dataset.pruned+" is no longer on Pages (git history keeps it)";a.replaceWith(s);});
+  },function(){});
+})();
 $("counts").innerHTML=[["changed","changed"],["unchanged","unchanged"],["added","new"],["removed","gone"],["unstable","3D-canvas (not compared)"]]
   .map(function(k){return "<li><b>"+(c[k[0]]||0)+"</b> "+k[1]+"</li>";}).join("")+"<li><b>"+D.screens_changed+"</b> screens changed</li>";
 $("rule").textContent="Changed = more than "+D.max_pct+"% of pixels differ by more than "+D.threshold+" (max RGB channel), counting a pixel only when "+D.min_neighbors+"+ of its 3×3 block differ (drops anti-alias fringes). Cell = screen × form × profile.";
@@ -80,18 +100,20 @@ rows.forEach(function(r){if(forms.indexOf(r.form)<0)forms.push(r.form);if(profs.
 function chips(kind,vals){vals.forEach(function(v){var b=document.createElement("button");b.type="button";b.className="chipbtn";b.textContent=v==="all"?"All "+kind+"s":v;b.dataset.k=kind;b.dataset.v=v;b.setAttribute("aria-pressed",String(F[kind]===v));b.onclick=function(){F[kind]=v;[].forEach.call($("filters").querySelectorAll('[data-k="'+kind+'"]'),function(x){x.setAttribute("aria-pressed",String(x.dataset.v===v));});draw();};$("filters").appendChild(b);});}
 chips("form",forms);chips("profile",profs);
 function keep(r){return (F.form==="all"||r.form===F.form)&&(F.profile==="all"||r.profile===F.profile);}
-var io="IntersectionObserver" in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){fill(e.target);io.unobserve(e.target);}});},{rootMargin:"600px"}):null;
+var io="IntersectionObserver" in window?new IntersectionObserver(function(es){es.forEach(function(e){if(e.isIntersecting){fill(e.target);io.unobserve(e.target);}});},{rootMargin:"300px 0px"}):null;
 function card(r){
+  var sz=r.size||[16,9];
+  // The stage is sized before its images load, so only cards near the viewport fill (they all did at 0 px tall).
   var el=document.createElement("article");el.className="card";el.id="c-"+r.key.replace(/[^a-z0-9_-]/gi,"_");
   el.innerHTML='<div class="head"><h2>'+esc(r.label)+'</h2><span class="note">'+esc(r.id)+" · "+esc(r.form)+" · "+esc(r.profile)+(r.res==="thumb"?" · thumbnail":"")+(r.resized?" · size changed":"")+'</span><span class="pct">'+fmt(r.pct)+'</span><span class="note">'+(r.boxes||[]).length+' region'+((r.boxes||[]).length===1?"":"s")+'</span></div>'
    +'<div class="tabs" role="group" aria-label="View">'+["wipe","overlay","before","after","heat"].map(function(m){return '<button type="button" data-m="'+m+'" aria-pressed="'+(m==="wipe")+'">'+{wipe:"Wipe",overlay:"Overlay",before:"Before",after:"After",heat:"Heatmap"}[m]+'</button>';}).join("")+'</div>'
-   +'<div class="stage mode-wipe"></div><div class="ctl"><span class="note" data-cl>Drag</span><input type="range" min="0" max="100" value="50" aria-label="Wipe position"><label class="note"><input type="checkbox" data-bx checked> boxes</label></div>';
+   +'<div class="stage mode-wipe'+(sz[1]>sz[0]?" tall":"")+'" style="--ar:'+(sz[0]/sz[1]).toFixed(3)+';aspect-ratio:'+sz[0]+'/'+sz[1]+'"></div><div class="ctl"><span class="note" data-cl>Drag</span><input type="range" min="0" max="100" value="50" aria-label="Wipe position"><label class="note"><input type="checkbox" data-bx checked> boxes</label></div>';
   el._r=r;return el;
 }
 function fill(el){
   var r=el._r,st=el.querySelector(".stage"),size=r.size||[16,9];
   st.style.setProperty("--ar",(size[0]/size[1]).toFixed(3));if(size[1]>size[0])st.classList.add("tall");
-  st.innerHTML='<img alt="before" class="base" src="'+esc(r.before)+'" width="'+size[0]+'" height="'+size[1]+'" decoding="async"><img alt="after" class="top" src="'+esc(r.after)+'" decoding="async"><div class="bar"></div><span class="lbl l">Before</span><span class="lbl r">After</span>'
+  st.innerHTML='<img alt="before" class="base" src="'+esc(r.before)+'" width="'+size[0]+'" height="'+size[1]+'" loading="lazy" decoding="async"><img alt="after" class="top" src="'+esc(r.after)+'" width="'+size[0]+'" height="'+size[1]+'" loading="lazy" decoding="async"><div class="bar"></div><span class="lbl l">Before</span><span class="lbl r">After</span>'
    +(r.boxes||[]).map(function(b){return '<div class="box" style="left:'+(b[0]/size[0]*100)+'%;top:'+(b[1]/size[1]*100)+'%;width:'+(b[2]/size[0]*100)+'%;height:'+(b[3]/size[1]*100)+'%"></div>';}).join("");
   var base=st.querySelector(".base"),top=st.querySelector(".top"),rng=el.querySelector("input[type=range]"),mode="wipe";
   function setMode(m){mode=m;[].forEach.call(el.querySelectorAll(".tabs button"),function(b){b.setAttribute("aria-pressed",String(b.dataset.m===m));});

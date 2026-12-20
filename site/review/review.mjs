@@ -1,13 +1,14 @@
 // Phone review flow for one snapshot. Loaded by site/snapshots/<id>/review/index.html (shell written by
 // scripts/build-archive-index.py). Static only: reads ../meta.json, ../compare/index.html (apex-data),
-// ../../../history.json (previous snapshot = "before"), and an optional snapshot-diff changes file.
+// ../../history.json (previous snapshot = "before"), and the snapshot-diff ../changes/changes.json.
 import * as C from "./review-core.mjs";
 
 const $ = (id) => document.getElementById(id);
 // Page: site/<snapshots|candidates>/<id>/review/ ; ?base=<snapshot id | candidates/id> picks the "before".
 const page = new URL(location.href); page.hash = "";
 const snapDir = new URL("../", page); snapDir.search = "";
-const siteRoot = new URL("../../../", snapDir);
+// snapDir is site/<kind>/<id>/, so the site root is two levels up (not three: that is the domain root on Pages).
+const siteRoot = new URL("../../", snapDir);
 const segs = snapDir.pathname.split("/").filter(Boolean);
 const sid = decodeURIComponent(segs[segs.length - 1] || "");
 const kind = segs[segs.length - 2] === "candidates" ? "candidates" : "snapshots";
@@ -55,6 +56,20 @@ async function load() {
   S.changedOnly = S.source !== "none" && S.all.some((it) => it.changed);
 }
 
+const formsList = () => [...new Set([...C.FORMS, ...C.formsOf(S.all)])];
+
+/** Form chips from the forms this snapshot has (a new form such as iPad needs no page change). */
+function buildFormChips() {
+  const box = document.querySelector(".chips");
+  for (const b of box.querySelectorAll("[data-form]:not([data-form=''])")) b.remove();
+  for (const f of C.formsOf(S.all)) {
+    const b = document.createElement("button");
+    b.type = "button"; b.dataset.form = f; b.setAttribute("aria-pressed", "false"); b.textContent = C.formLabel(f);
+    b.addEventListener("click", () => { const k = cur()?.key; S.form = f; refilter(k); resetZoom(); render(); });
+    box.appendChild(b);
+  }
+}
+
 function refilter(keepKey) {
   S.items = C.applyFilter(S.all, { changedOnly: S.changedOnly, form: S.form });
   const j = keepKey ? S.items.findIndex((it) => it.key === keepKey) : -1;
@@ -64,7 +79,7 @@ function refilter(keepKey) {
 function openFromHash() {
   const { screen, cell } = C.parseHash(location.hash);
   if (!screen) return false;
-  const want = C.parseCell(cell);
+  const want = C.parseCell(cell, formsList());
   let j = C.findItem(S.items, screen, cell, true);
   if (j < 0) { // Not in the current filter: widen to all forms / all screens.
     S.changedOnly = false; S.form = null; refilter();
@@ -99,7 +114,7 @@ function render() {
   $("count").title = `${c.seen} seen · ${c.flagged} flagged`;
   for (const b of document.querySelectorAll("[data-changed]")) b.setAttribute("aria-pressed", String((b.dataset.changed === "1") === S.changedOnly));
   for (const b of document.querySelectorAll("[data-form]")) b.setAttribute("aria-pressed", String((b.dataset.form || null) === S.form));
-  $("mode").textContent = S.mode === "profile" ? "Tap: Default ⇄ Bryce" : "Tap: Before ⇄ After";
+  $("mode").textContent = S.mode === "profile" ? "Default ⇄ Bryce" : "Before ⇄ After";
   $("mode").setAttribute("aria-pressed", String(S.mode === "time"));
   $("mode").disabled = !S.prevId && !S.all.some((x) => x.before && Object.keys(x.before).length);
   if (!it) {
@@ -231,6 +246,7 @@ function wireControls() {
     $("msg").textContent = `Could not load snapshot ${sid}: ${err.message}`;
     return;
   }
+  buildFormChips();
   refilter();
   openFromHash();
   $("src").textContent = S.source === "changes" ? "changes: snapshot diff" : S.source === "previous" ? `changes: vs ${S.prevId}` : "changes: unknown (all shown)";
