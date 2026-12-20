@@ -126,8 +126,6 @@ jobs:
       - name: Output tree shape
         run: |
           # gallery screens x cells, plus (when the pseudo-screen "hudmock" is listed) sets x cams x HUD cells
-          n=$(jq '[.selftest.screens[] | select(. != "hudmock")] | length' config/capture.json)
-          cells=$(jq '.cells | length' config/capture.json)
           hud=$(jq 'if (.selftest.screens | index("hudmock")) then (.hud.sets | length) * (.hud.cams | length) * (.hud.cells | length) else 0 end' config/capture.json)
           # gallery cells: screens x cells, but a lane profile (config profiles, light, #129 W12) shoots only its own screens
           ncells=$(node --input-type=module -e 'import fs from "node:fs"; import { laneWanted } from "./scripts/capture/merge.mjs";
