@@ -320,6 +320,8 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
         "cells": sheets_meta,
         "removed": {"screens": removed_screens, "images": [f"{s}|{c}" for s, c in removed]},
         "cells_not_captured": rl.missing_cells(cur, prev),
+        # f1-game commits / PRs of this range, from changes.json (#129 W10; absent when it has none)
+        **({k: changes[k] for k in ("commit_range", "commits", "prs") if k in changes} if changes else {}),
         **ext,
         "screens": screens,
     }

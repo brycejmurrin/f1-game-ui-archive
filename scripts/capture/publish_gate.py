@@ -35,7 +35,8 @@ Whole-snapshot checks:
     max_screen_drop_fraction, in all and in each form (viewport) PREV has (a form that vanished,
     e.g. the iPad forms' jobs shooting nothing); a form PREV lacks is reported in forms_added.
 
-Exit 0 when it passes, 1 when it fails (2 on bad input). --accept (force_capture with
+Exit 0 when it passes, 1 when it fails (2 on bad input). When it passes (or is accepted) the report is also
+written to <site>/snapshots/NEW/gate.json (#129 W11; --no-publish skips it), linked as index.json gate_url. --accept (force_capture with
 accept_gate=true) reports the same findings but exits 0: Bryce publishes deliberately.
 The JSON report is printed on stdout. evaluate() is pure (tests/publish-gate.test.mjs).
 """
@@ -284,6 +285,8 @@ def main(argv=None):
     ap.add_argument("--json", default=None)
     ap.add_argument("--md", default=None)
     ap.add_argument("--accept", action="store_true", help="accept_gate=true: report but exit 0")
+    ap.add_argument("--no-publish", action="store_true",
+                    help="do not write the report to <site>/snapshots/<NEW>/gate.json (written when the gate passes)")
     a = ap.parse_args(argv)
     try:
         cfg = load_config(a.config, a.aliases)
@@ -304,6 +307,12 @@ def main(argv=None):
     if a.md:
         with open(a.md, "w") as f:
             f.write(markdown(rep, a.snapshot, rep["prev"]))
+    # #129 W11: a snapshot that is published carries its gate report (index.json gate_url). A failed gate
+    # publishes nothing (capture-snapshot.yml stops before the commit), so neither is the report.
+    snap_dir = os.path.join(a.site, "snapshots", a.snapshot)
+    if rep["ok"] and not a.no_publish and os.path.isdir(snap_dir):
+        with open(os.path.join(snap_dir, "gate.json"), "w") as f:
+            f.write(json.dumps({"schema": "apex-ui-gate/1", **rep}, indent=1) + "\n")
     print(text)
     for r in rep["reasons"]:
         print(f"publish_gate: {r}", file=sys.stderr)

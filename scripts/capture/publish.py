@@ -447,8 +447,13 @@ def main():
     if os.path.isfile(times):
         shutil.copyfile(times, os.path.join(os.path.dirname(args.state), "shot-times.json"))
     # What changed since the previous snapshot: heatmaps into site/assets/, snapshots/<sid>/changes/.
+    # --commits: the f1-game commits / PRs since the previous snapshot (#129 W10; read-only GitHub API, never fatal).
+    # Only where a token is set (the capture job's GH_TOKEN) or APEX_COMMITS=1, so offline runs (tests) stay offline;
+    # f1_commits.py still falls back to the anonymous API when the token is refused.
+    want_commits = os.environ.get("APEX_COMMITS", "") != "0" and bool(
+        os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or os.environ.get("APEX_COMMITS") == "1")
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-snapshot-diff.py"), "--site", args.site,
-                    "--snapshot", sid], check=True, stdout=subprocess.DEVNULL)
+                    "--snapshot", sid] + (["--commits"] if want_commits else []), check=True, stdout=subprocess.DEVNULL)
     t = step("what changed (build-snapshot-diff.py)", t)
     # Review digest (digest/: summary, digest.json, contact sheets of what changed). Never blocks publishing.
     r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "review-digest.py"), snap], stdout=subprocess.DEVNULL)
