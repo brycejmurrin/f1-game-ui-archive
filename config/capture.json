@@ -229,6 +229,8 @@
     "max_jobs": 36,
     "_max_jobs": "28 -> 36 with the iPad forms: 10 cells instead of 6. Runs 50555519723 and 50562619819 ran all 28 shoot jobs at once (above GitHub Free's 20 concurrent jobs, so this account allows at least Pro's 40); 36 leaves room for the gate / merge jobs and other workflows (Test capture scripts, Pages). Past the account limit extra jobs queue: slower, never wrong.",
     "target_seconds": 200,
+    "max_timeout_share": 0.5,
+    "_max_timeout_share": "batches.mjs jobCeiling: past max_jobs, a form keeps getting batches while its slowest estimated job is above this share of SHOOT_TIMEOUT (15 min -> 450 s), at most max_jobs more (extra jobs queue, never fail). Run 50592754504 planned every desktop job at ~506 s (56 %) and they ran 294-916+ s: b1 826 s, b7 734 s, b5 cancelled at 900 s. Estimates are medians of the last published captures and only successful runs are recorded, so a slow runner shows up as up to ~1.8x the estimate; at 0.5 such a job still fits. With the 2026-12-20 shot times: 38 jobs instead of 36, slowest est. 504 s -> 447 s.",
     "overhead_seconds": 46,
     "seed_forms": {
       "_doc": "Shot-time seeds for forms with no records yet (shot-times.mjs seedForms, read by batches.mjs): a screen with no state/shot-times.json record on the form costs its `from` form's seconds x scale (concurrent and heavy-lane isolated seconds alike). A measured record always wins, so the first capture that shoots a form replaces its seeds; nothing is written to state/shot-times.json by hand.",
