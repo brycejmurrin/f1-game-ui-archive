@@ -111,20 +111,36 @@ test("review-digest: changed / new / same / gone per screen and cell, sheets, li
   assert.equal(s.settings.lint[0].rule, "overlap");
   assert.equal(d.sources.diff, "diff/diff.json");
   assert.equal(s.settings.diff[0].pct, 4.2);
-  // sheets: changed first, then new; phone-width JPEG
+  // sheets: changed first, then new; phone-width WebP
   const sheets = d.cells["default/landscape"].sheets;
   assert.equal(sheets.length, 1);
   assert.deepEqual(sheets[0].screens, ["settings", "hud", "garage"], "stable changes, then unstable, then new");
   const size = JSON.parse(run(["-c", "import sys,json; from PIL import Image; im=Image.open(sys.argv[1]); print(json.dumps([im.format, *im.size]))",
     path.join(dir, sheets[0].file)]));
-  assert.deepEqual(size.slice(0, 2), ["JPEG", 1179]);
+  assert.deepEqual(size.slice(0, 2), ["WEBP", 1179], "change sheets are WebP (#129 W6)");
+  assert.deepEqual([sheets[0].w, sheets[0].h], size.slice(1), "sheet entries carry their pixel size");
   assert.deepEqual(d.cells["bryce/landscape"].sheets.map((x) => x.screens), [["garage"]]);
   const md = fs.readFileSync(path.join(dir, "digest.md"), "utf8");
   assert.match(md, /1 of 4 screens changed vs 2026-12-18-aaaaaaaaaa \(\+1 unstable, likely 3D noise\); biggest: settings [\d.]+% \(default\/landscape\); 1 new screens; 1 screens gone; new cells bryce\/portrait; not captured this time: default\/desktop, bryce\/desktop\./);
   assert.match(md, /Lint: 1 findings/);
   assert.match(md, /Unstable screens .*: hud/);
   assert.match(md, /settings: button overlaps title/);
-  assert.match(fs.readFileSync(path.join(dir, "index.html"), "utf8"), /sheets\/default-landscape-1\.jpg/);
+  const page = fs.readFileSync(path.join(dir, "index.html"), "utf8");
+  assert.match(page, /sheets\/default-landscape-1\.webp/);
+  // #129 W6: a lazy <img> without intrinsic size is 0x0 at load, inside the lazy margin, and downloads at once.
+  for (const f of ["index.html", "all.html"]) {
+    const imgs = fs.readFileSync(path.join(dir, f), "utf8").match(/<img [^>]*>/g) || [];
+    assert.ok(imgs.length, `${f} has sheets`);
+    for (const t of imgs) assert.match(t, /loading="lazy"[^>]* width="\d+" height="\d+"/, `${f}: ${t}`);
+  }
+  // --pages-only re-renders from digest.json; older entries without w/h take the size from the file.
+  const dj = path.join(dir, "digest.json");
+  const doc = JSON.parse(fs.readFileSync(dj, "utf8"));
+  for (const c of Object.values(doc.cells)) for (const s of c.sheets) { delete s.w; delete s.h; }
+  fs.writeFileSync(dj, JSON.stringify(doc));
+  fs.writeFileSync(path.join(dir, "index.html"), "stale");
+  run([path.join(ROOT, "scripts", "review-digest.py"), path.dirname(dir), "--pages-only"]);
+  assert.match(fs.readFileSync(path.join(dir, "index.html"), "utf8"), new RegExp(`width="${size[1]}" height="${size[2]}"`));
 });
 
 test("review-digest without lint/diff files says so; a re-run replaces digest/", () => {

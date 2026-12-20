@@ -277,3 +277,48 @@ test("flag-screen.py: candidate vs its baseline, crop + note, json/url/title for
   assert.equal(run("2026-12-18-aaaaaaaaaa", "settings", "portrait").status, 2);
   assert.notEqual(run("2026-12-18-aaaaaaaaaa", "settings", "--crop", "1,2").status, 0);
 });
+
+// #129 W1: the review page was broken on Pages (⌂ and history.json at the domain root, changes.json never
+// found, Next off-screen on a 390 px phone).
+test("#129 W1: site root is two levels above the snapshot dir; changes/changes.json is looked up first", () => {
+  const src = fs.readFileSync(path.join(ROOT, "site", "review", "review.mjs"), "utf8");
+  assert.match(src, /const siteRoot = new URL\("\.\.\/\.\.\/", snapDir\);/);
+  const snapDir = new URL("https://x.github.io/f1-game-ui-archive/snapshots/S/");
+  assert.equal(new URL("../../", snapDir).href, "https://x.github.io/f1-game-ui-archive/");
+  assert.equal(C.CHANGES_PATHS[0], "changes/changes.json");
+});
+
+test("#129 W1: build-snapshot-diff rows (one per screen x form x profile) give changed flags and per-profile befores", () => {
+  const base = "https://x.github.io/a/snapshots/S/changes/changes.json";
+  const json = { schema: "x", rows: [
+    { key: "title|landscape|default", screen: "title", form: "landscape", profile: "default", status: "changed", before: "../../../assets/b1.webp" },
+    { key: "title|landscape|bryce", screen: "title", form: "landscape", profile: "bryce", status: "unchanged", before: "../../../assets/b2.webp" },
+    { key: "settings|landscape|default", screen: "settings", form: "landscape", profile: "default", status: "unstable" },
+    { key: "settings|landscape|bryce", screen: "settings", form: "landscape", profile: "bryce", status: "unchanged" },
+    { key: "title|ipad|bryce", screen: "title", form: "ipad", profile: "bryce", status: "added" },
+  ] };
+  const m = C.parseChanges(json, base);
+  assert.equal(m.get("title__landscape").changed, true);
+  assert.deepEqual(m.get("title__landscape").before, {
+    default: "https://x.github.io/a/assets/b1.webp", bryce: "https://x.github.io/a/assets/b2.webp" });
+  assert.equal(m.get("title__ipad").changed, true, "a form the page does not know yet still parses");
+});
+
+test("#129: form chips come from the data, so a new form (iPad) needs no page change", () => {
+  const its = C.buildItems({ pairs: [
+    { screen: "a", viewport: "ipad", order: 0, img: { default: "x.webp" } },
+    { screen: "a", viewport: "desktop", order: 0, img: { default: "y.webp" } },
+    { screen: "a", viewport: "landscape", order: 0, img: { default: "z.webp" } },
+  ] }, BASE);
+  assert.deepEqual(C.formsOf(its), ["landscape", "desktop", "ipad"], "known forms first, then the rest");
+  assert.equal(C.formLabel("ipad-landscape"), "Ipad landscape");
+  assert.deepEqual(C.parseCell("bryce/ipad", C.formsOf(its)), { profile: "bryce", form: "ipad" });
+  assert.equal(C.findItem(its, "a", "default/ipad"), its.findIndex((x) => x.form === "ipad"));
+  const shell = spawnSync("python3", ["-c", "import sys; sys.path.insert(0, 'scripts'); import review_pages; print(review_pages.review_shell('S'))"],
+    { cwd: ROOT, encoding: "utf8" }).stdout;
+  assert.match(shell, /data-form="" aria-pressed="true">Any form/);
+  assert.doesNotMatch(shell, /data-form="(landscape|portrait|desktop)"/, "no hardcoded form chips");
+  assert.match(shell, /id="mode" class="mode"/);
+  const css = fs.readFileSync(path.join(ROOT, "site", "review", "review.css"), "utf8");
+  assert.match(css, /\.bottom \.actions \.mode\{flex:0 1 auto;min-width:0/, "the mode toggle shrinks so Next stays on screen");
+});
