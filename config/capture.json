@@ -234,8 +234,9 @@
     }
   },
   "api_fixtures": {
-    "_doc": "Data Hub APIs served from committed fixtures during capture (scripts/capture/api-fixtures.mjs, hook.mjs 8). Every browser context routes these hosts to <dir>/<host>/<sha256(url)[:20]>.json: no rate limit (OpenF1's 28/min cap and 10-20 s 429 back-offs held datalive/watch 'loading…' past 75 s in run 50581170512) and the same data every run. A URL with no fixture goes to the live API and logs 'archive hook: api fixture miss (live)'. URLs are fixed by determinism.fixed_time; when that instant moves, or the Data Hub asks new URLs, refresh: node scripts/capture/record-api-fixtures.mjs --f1-game ../f1-game (records live, then replays to check every URL is covered). ARCHIVE_API_FIXTURES=record|replay|off overrides mode.",
+    "_doc": "Data Hub APIs served from committed fixtures during capture (scripts/capture/api-fixtures.mjs, hook.mjs 8). Every browser context routes these hosts to <dir>/<host>/<sha256(url)[:20]>.json: no rate limit (OpenF1's 28/min cap and 10-20 s 429 back-offs held datalive/watch 'loading…' past 75 s in run 50581170512) and the same data every run. A URL with no fixture goes to the live API and logs 'archive hook: api fixture miss (live)'. URLs are fixed by determinism.fixed_time; when that instant moves, or the Data Hub asks new URLs, refresh: node scripts/capture/record-api-fixtures.mjs --f1-game ../f1-game (records live, then replays to check every URL is covered). ARCHIVE_API_FIXTURES=record|replay|off overrides mode. roots: routing is on only in a run that shoots a screen with one of these layer roots (data*, datahub, watch): a routed context has Playwright intercept every request and drop the HTTP cache, which the 3D screens of other runs should not pay for.",
     "hosts": ["api.openf1.org", "api.jolpi.ca"],
+    "roots": ["#datahub"],
     "dir": "fixtures/data-api",
     "mode": "replay"
   },

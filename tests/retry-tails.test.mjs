@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { fixtureKey, fixturePath, apiFixturesConfig, fixtureHandler, readFixture, writeFixture } from "../scripts/capture/api-fixtures.mjs";
+import { fixtureKey, fixturePath, apiFixturesConfig, fixtureHandler, readFixture, writeFixture, fixtureScreens, hostPattern } from "../scripts/capture/api-fixtures.mjs";
 import { twoPhaseClick } from "../scripts/capture/hook.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -31,6 +31,17 @@ test("fixturePath: per host, keyed by the full URL; other hosts are not routed",
   assert.notEqual(a, fixturePath("/fx", HOSTS, "https://api.openf1.org/v1/laps?session_key=2"));
   assert.equal(fixturePath("/fx", HOSTS, "https://example.com/x"), null);
   assert.equal(fixturePath("/fx", HOSTS, "not a url"), null);
+});
+
+test("hostPattern matches only the configured hosts; fixtureScreens picks the Data Hub screens of a run", () => {
+  const re = hostPattern(HOSTS);
+  assert.ok(re.test("https://api.openf1.org/v1/laps?session_key=1"));
+  assert.ok(re.test("https://api.jolpi.ca/ergast/f1/2026.json"));
+  assert.ok(!re.test("https://api.openf1.org.evil.example/v1"));
+  assert.ok(!re.test("http://localhost:8080/api.openf1.org/x"));
+  const rootOf = { title: "#overlay", datalive: "#datahub", watch: "#datahub", hudmanual: "#hud" };
+  assert.deepEqual(fixtureScreens(["title", "datalive", "hudmanual", "watch"], rootOf), ["datalive", "watch"]);
+  assert.deepEqual(fixtureScreens(["title", "hudmanual"], rootOf), [], "no Data Hub screen: no routing");
 });
 
 test("apiFixturesConfig: on by config, mode from env, off/invalid", () => {

@@ -39,6 +39,18 @@ export function apiFixturesConfig(cfg, root, env = process.env) {
   return { dir: path.resolve(root, cfg.dir || "fixtures/data-api"), hosts: cfg.hosts, mode };
 }
 
+/** The capture's screens that read the live APIs: those whose layer root is in `roots` (config
+ *  api_fixtures.roots, default ["#datahub"]). `rootOf`: screen id -> root selector. Routing is only
+ *  switched on for a run that shoots one of them: a routed context has Playwright intercept every
+ *  request and drops the HTTP cache, a cost the 3D screens of a run without the Data Hub need not pay. */
+export function fixtureScreens(screens, rootOf, roots = ["#datahub"]) {
+  const want = new Set(roots);
+  return screens.filter((id) => want.has(rootOf[id]));
+}
+
+/** Requests the fixtures answer, as a RegExp: matched in Playwright's server, not per request in this process. */
+export const hostPattern = (hosts) => new RegExp(`^https?://(?:${hosts.map((h) => h.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?::\\d+)?/`);
+
 /** One stored response: { url, status, contentType, body } (body as text; the APIs answer JSON). */
 export function readFixture(file, fsx = fs) {
   try { return JSON.parse(fsx.readFileSync(file, "utf8")); } catch { return null; }
@@ -96,6 +108,6 @@ export async function routeApiFixtures(ctx, o, opts = {}) {
     process.on("exit", () => { if (STATS.hit + STATS.miss + STATS.recorded) console.error(`archive hook: api fixtures (${o.mode}): ${STATS.hit} served, ${STATS.miss} live (no fixture), ${STATS.recorded} recorded`); });
   }
   const handler = fixtureHandler(o, { recordedFiles: RECORDED, stats: STATS, missed: MISSED, ...opts });
-  await ctx.route((u) => o.hosts.includes(u.hostname), handler);
+  await ctx.route(hostPattern(o.hosts), handler);
   return handler;
 }

@@ -44,7 +44,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId, raceHudConfig } from "./hud.mjs";
 import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edges.mjs";
-import { apiFixturesConfig } from "./api-fixtures.mjs";
+import { apiFixturesConfig, fixtureScreens } from "./api-fixtures.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
 import * as extras from "./extra-screens.mjs";
 import { shotClock } from "./shot-times.mjs";
@@ -530,7 +530,18 @@ async function main() {
   hookCfg.raceHud = hookCfg.shotState ? raceHudConfig(cfg.hud?.in_race) : null;   // in-race HUD (hud.mjs); gallery only
   hookCfg.readiness = hookCfg.shotState ? cfg.readiness || null : null;
   hookCfg.dom = o.hook && cfg.dom?.enabled !== false;
-  hookCfg.apiFixtures = o.hook ? apiFixturesConfig(cfg.api_fixtures, ROOT) : null;   // Data Hub APIs from fixtures/ (api-fixtures.mjs)
+  // Data Hub APIs from fixtures/ (api-fixtures.mjs), only for a run that shoots a screen reading them
+  hookCfg.apiFixtures = o.hook ? apiFixturesConfig(cfg.api_fixtures, ROOT) : null;
+  if (hookCfg.apiFixtures) {
+    const rootOf = Object.fromEntries(ex.ok.filter((r) => r.root).map((r) => [r.id, r.root]));
+    try {
+      const { SCREENS } = await import(pathToFileURL(path.join(o.f1Game, "tools/ui/menu-screens.mjs")).href);
+      for (const sc of SCREENS) if (typeof sc.root === "string") rootOf[sc.id] = sc.root;
+    } catch (e) { console.error(`api fixtures: catalog roots unreadable (${e.message.split("\n")[0]}); routing every run`); }
+    const hub = fixtureScreens(screens, rootOf, cfg.api_fixtures.roots);
+    if (!hub.length && Object.keys(rootOf).length > ex.ok.length) hookCfg.apiFixtures = null;
+    else console.error(`api fixtures (${hookCfg.apiFixtures.mode}): ${hub.join(", ") || "all screens"}`);
+  }
   const env = childEnv();   // allow-listed: f1-game code never sees a token (#37)
   if (o.hook) {
     env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraScreens: extraRun });
