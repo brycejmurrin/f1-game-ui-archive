@@ -215,14 +215,37 @@ function copyTree(src, dst) {
   return n;
 }
 
-/** The next state/shot-times.json: the recorded per-screen seconds updated with this run's. */
-export function shotTimesDoc(prev, summary) {
+/** Runs whose recorded parts state/shot-times.json remembers (newest last): enough to cover a run's re-runs. */
+export const RECORDED_RUNS = 8;
+
+/** The parts of `parts` not yet recorded for `runId` in `prev` (state/shot-times.json `runs`). A failed run's parts
+ *  are recorded by the publish job's times-only mode; a later "Re-run failed jobs" that publishes merges those same
+ *  parts again (their artifacts stay), and must not add their seconds to the history a second time. */
+export function unrecordedParts(prev, parts, runId) {
+  const seen = new Set(runId != null ? ((prev && prev.runs) || {})[String(runId)] || [] : []);
+  return parts.filter((p) => !seen.has(p._part));
+}
+
+/** The next `runs` map: `runId`'s recorded parts plus `parts`, the newest RECORDED_RUNS runs kept. */
+export function recordRuns(prevRuns, runId, parts) {
+  if (runId == null) return prevRuns || {};
+  const id = String(runId);
+  const out = Object.entries(prevRuns || {}).filter(([k]) => k !== id);
+  out.push([id, [...new Set([...((prevRuns || {})[id] || []), ...parts])].sort()]);
+  return Object.fromEntries(out.slice(-RECORDED_RUNS));
+}
+
+/** The next state/shot-times.json: the recorded per-screen seconds updated with this run's. `form_seconds` must come
+ *  from parts not yet recorded for `runId` (unrecordedParts); `recorded` names those parts. */
+export function shotTimesDoc(prev, summary, { runId = null, recorded = [] } = {}) {
   return {
     _doc: "Per-screen shoot seconds (slowest viewport) from the latest captures that shot each screen; batches.mjs balances "
       + "each form's shoot jobs on them (LPT). forms.<form>.h: the last measurements on that form, page boot taken out "
       + "(shot-times.mjs BOOT_S); forms.<form>.s: their median; s: the slowest form. A legacy { s, boot } record has no "
-      + "per-form data yet. Written by scripts/capture/merge.mjs, committed by publish.py.",
-    sha: summary.sha ?? null,
+      + "per-form data yet. runs: the parts recorded per capture run (never counted twice). Written by scripts/capture/merge.mjs, "
+      + "committed by publish.py, or alone by the publish job's TIMES_ONLY mode after a failed run.",
+    sha: summary.sha ?? (prev && prev.sha) ?? null,
+    runs: recordRuns(prev && prev.runs, runId, recorded),
     screens: updateState(prev && prev.screens, summary.form_seconds || {}),
   };
 }
@@ -230,22 +253,100 @@ export function shotTimesDoc(prev, summary) {
 /** state/shot-times.json text: one line per screen, so each capture's commit diffs screen by screen. */
 export function formatShotTimes(doc) {
   const screens = Object.entries(doc.screens || {}).map(([id, v]) => `  ${JSON.stringify(id)}: ${JSON.stringify(v)}`);
-  return `{\n "_doc": ${JSON.stringify(doc._doc)},\n "sha": ${JSON.stringify(doc.sha)},\n "screens": {\n${screens.join(",\n")}\n }\n}\n`;
+  const runs = doc.runs && Object.keys(doc.runs).length ? ` "runs": ${JSON.stringify(doc.runs)},\n` : "";
+  return `{\n "_doc": ${JSON.stringify(doc._doc)},\n "sha": ${JSON.stringify(doc.sha)},\n${runs} "screens": {\n${screens.join(",\n")}\n }\n}\n`;
+}
+
+/** Times-only input limits (the parts come from shoot jobs that ran f1-game code: their capture.json is untrusted). */
+export const TIMES_ONLY_LIMITS = Object.freeze({ maxBytes: 2 * 1024 * 1024, maxScreens: 500 });
+const SAFE_ID = /^[a-z0-9][a-z0-9_-]{0,63}$/;
+const SAFE_PART = /^[a-z][a-z0-9]{0,23}-[a-z0-9][a-z0-9-]{0,39}$/;
+
+/**
+ * The shot times of one uploaded part, validated as untrusted input: { part, form, screen_seconds } or { error }.
+ * Only a regular file (no symlink) of at most `maxBytes` is read; the part name must be "<form>-<batch>" with a
+ * configured form (`forms`); a screen must be one `known` already records (state/shot-times.json, the archive's own
+ * state) and match a safe id; its seconds must be a finite number with 0 < s < maxSeconds. Only s, boot and iso
+ * are kept; every other field of capture.json is ignored.
+ */
+export function readPartTimes(dir, { known, forms, maxSeconds, maxBytes = TIMES_ONLY_LIMITS.maxBytes, maxScreens = TIMES_ONLY_LIMITS.maxScreens } = {}) {
+  const { part, form } = partName(dir);
+  if (!SAFE_PART.test(part) || !forms.has(form)) return { part, error: "not a planned part name" };
+  const file = path.join(dir, "capture.json");
+  let st;
+  try { st = fs.lstatSync(file); } catch { return { part, error: "no capture.json" }; }
+  if (!st.isFile()) return { part, error: "capture.json is not a regular file" };
+  if (st.size > maxBytes) return { part, error: `capture.json is ${st.size} bytes (cap ${maxBytes})` };
+  let cap;
+  try { cap = JSON.parse(fs.readFileSync(file, "utf8")); } catch { return { part, error: "capture.json is not JSON" }; }
+  const raw = cap && typeof cap === "object" && cap.screen_seconds;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { part, error: "no screen_seconds" };
+  const entries = Object.entries(raw);
+  if (entries.length > maxScreens) return { part, error: `${entries.length} screens (cap ${maxScreens})` };
+  const out = {}, rejected = [];
+  for (const [id, v] of entries) {
+    const s = v && typeof v === "object" ? v.s : undefined;
+    if (!SAFE_ID.test(id) || !Object.prototype.hasOwnProperty.call(known, id)) { rejected.push(`${String(id).slice(0, 40)}: unknown screen`); continue; }
+    if (typeof s !== "number" || !Number.isFinite(s) || s <= 0 || s >= maxSeconds) { rejected.push(`${id}: seconds out of range`); continue; }
+    out[id] = { s, boot: v.boot === true, ...(v.iso === true ? { iso: true } : {}) };
+  }
+  const sha = typeof cap.sha === "string" && /^[0-9a-f]{7,40}$/.test(cap.sha) ? cap.sha : null;
+  return { part, form, sha, screen_seconds: out, rejected };
+}
+
+/**
+ * Times-only (publish job, shoot failed): the per-screen seconds of whatever parts a failed or partial run uploaded go
+ * into state/shot-times.json (`timesState`, rewritten in place) and nothing else is written. Each part is read as
+ * untrusted input (readPartTimes). The same median of the last HISTORY measurements as a published capture
+ * (shot-times.mjs updateState), so one slow runner moves an estimate at most halfway; a part without a valid
+ * capture.json adds nothing, and a part already recorded for this run (`runs`) is not added again. Returns 0 also
+ * when there is nothing to record.
+ */
+export function recordTimesOnly(dirs, { runId, timesState, forms, maxSeconds, log = console.error, limits = {} } = {}) {
+  if (runId == null || !/^\d{1,20}$/.test(String(runId)) || !dirs.length) { log("usage: merge.mjs --times-only --run-id ID [--shot-times FILE] PART..."); return 2; }
+  if (!(maxSeconds > 0) || !forms || !forms.size) { log("merge: times-only needs --max-seconds and the configured forms"); return 2; }
+  const prev = readJson(timesState);
+  const known = (prev && prev.screens && typeof prev.screens === "object") ? prev.screens : {};
+  const parts = [];
+  for (const d of dirs) {
+    const r = readPartTimes(d, { known, forms, maxSeconds, ...limits });
+    if (r.error) { log(`merge: times-only: ${r.part}: skipped (${r.error})`); continue; }
+    if (r.rejected.length) log(`merge: times-only: ${r.part}: ignored ${r.rejected.length} entr${r.rejected.length === 1 ? "y" : "ies"} (${r.rejected.slice(0, 5).join("; ")})`);
+    if (Object.keys(r.screen_seconds).length) parts.push({ sha: r.sha, screen_seconds: r.screen_seconds, _form: r.form, _part: r.part });
+  }
+  const shas = [...new Set(parts.map((p) => p.sha).filter(Boolean))];
+  if (shas.length > 1) { log(`merge: parts disagree on the SHA: ${shas.join(", ")}; nothing recorded`); return 2; }
+  const fresh = unrecordedParts(prev, parts, runId);
+  if (!fresh.length) { log(`merge: times-only: no new part to record (${parts.length} with valid seconds, all recorded for run ${runId})`); return 0; }
+  const doc = shotTimesDoc(prev, { sha: (prev && prev.sha) ?? null, form_seconds: formParts(fresh) }, { runId, recorded: fresh.map((p) => p._part) });
+  fs.writeFileSync(timesState, formatShotTimes(doc));
+  const n = fresh.reduce((k, p) => k + Object.keys(p.screen_seconds).length, 0);
+  log(`merge: times-only: recorded ${n} screen time(s) from ${fresh.length} part(s) of run ${runId}: ${fresh.map((p) => p._part).join(", ")}`);
+  return 0;
 }
 
 function main(argv) {
-  let out = null, allowPartial = false, timeout = null, expect = null, timesState = path.join(ROOT, "state/shot-times.json"), configPath = path.join(ROOT, "config/capture.json");
+  let out = null, allowPartial = false, timesOnly = false, runId = null, maxSeconds = null, timeout = null, expect = null, timesState = path.join(ROOT, "state/shot-times.json"), configPath = path.join(ROOT, "config/capture.json");
   const dirs = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out") out = argv[++i];
     else if (argv[i] === "--allow-partial") allowPartial = true;
+    else if (argv[i] === "--times-only") timesOnly = true;
+    else if (argv[i] === "--run-id") runId = argv[++i];
+    else if (argv[i] === "--max-seconds") maxSeconds = Number(argv[++i]);
     else if (argv[i] === "--timeout-minutes") timeout = Number(argv[++i]);
     else if (argv[i] === "--shot-times") timesState = argv[++i];
     else if (argv[i] === "--config") configPath = argv[++i];
     else if (argv[i] === "--expect") expect = argv[++i].split(",").filter(Boolean);
     else dirs.push(argv[i]);
   }
-  if (!out || !dirs.length) { console.error("usage: merge.mjs --out DIR [--allow-partial] [--timeout-minutes N] PART..."); return 2; }
+  if (timesOnly) {
+    let forms = new Set();
+    try { forms = new Set(JSON.parse(fs.readFileSync(configPath, "utf8")).cells.map((c) => c.form)); } catch { /* checked below */ }
+    return recordTimesOnly(dirs, { runId, timesState, forms, maxSeconds });
+  }
+  if (!out || !dirs.length) { console.error("usage: merge.mjs --out DIR [--allow-partial] [--timeout-minutes N] [--run-id ID] PART...\n"
+    + "       merge.mjs --times-only --run-id ID --max-seconds N [--shot-times FILE] [--config FILE] PART..."); return 2; }
   const parts = [], flows = [], steps = [], lints = [], missing = [], unlinted = [];
   const have = new Set(dirs.map((d) => partName(d).part));
   for (const p of expect || []) if (!have.has(p)) missing.push(`capture-part-${p}`);
@@ -284,7 +385,10 @@ function main(argv) {
   fs.writeFileSync(path.join(out, "ui-flow-map.json"), JSON.stringify(mergeFlows(flows), null, 1));
   if (!allowPartial && Object.keys(summary.screen_seconds).length) {
     const prev = readJson(timesState);
-    fs.writeFileSync(path.join(out, "shot-times.json"), formatShotTimes(shotTimesDoc(prev, summary)));
+    // parts a times-only pass of this run already recorded (an earlier failed attempt) are not counted twice
+    const fresh = unrecordedParts(prev, parts, runId);
+    fs.writeFileSync(path.join(out, "shot-times.json"), formatShotTimes(shotTimesDoc(prev, { sha: summary.sha, form_seconds: formParts(fresh) },
+      { runId, recorded: fresh.map((p) => p._part) })));
   }
   const lint = mergeLint(lints, unlinted);
   if (lint) fs.writeFileSync(path.join(out, "lint.json"), JSON.stringify(lint));
