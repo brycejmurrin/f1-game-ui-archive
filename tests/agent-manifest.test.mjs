@@ -15,6 +15,8 @@ const SITE = path.join(ROOT, "site");
 const PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/";
 const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
 const CELLS = ["default/portrait", "default/landscape", "default/desktop", "bryce/portrait", "bryce/landscape", "bryce/desktop"];
+// every cell key the real site may have (scripts/screen_meta.py FORMS, iPad forms from #132)
+const ALL_CELLS = ["default", "bryce"].flatMap((p) => ["portrait", "landscape", "desktop", "ipadportrait", "ipadlandscape"].map((f) => `${p}/${f}`));
 import { sha, webp, fixtureSite } from "./fixtures/agent-site.mjs";
 
 function run(script, args) {
@@ -139,7 +141,7 @@ test("real site: every URL resolves to a file in site/, keys are profile/form, h
   }
   for (const [k, u] of Object.entries(m.flow_map)) if (u) assert.ok(fs.existsSync(toFile(u)), `flow_map.${k} ${u}`);
   assert.ok(m.flow_map.json && m.flow_map.png && m.flow_map.html, "flow map json/png/html");
-  // a flow-map edge may point at a screen this snapshot failed to shoot (listed in not_captured, e.g. evening)
+  // a flow-map edge may lead to a screen the capture could not shoot (listed in not_captured, e.g. evening #129 W5)
   const ids = new Set([...m.screens, ...m.hud, ...m.not_captured].map((s) => s.id));
   assert.ok(m.screens.some((s) => s.to.length), "some screen has flow-map edges");
   assert.ok(fs.existsSync(path.join(SITE, "latest", "AGENTS.md")));
@@ -150,7 +152,7 @@ test("real site: every URL resolves to a file in site/, keys are profile/form, h
     assert.ok(Array.isArray(s.from) && Array.isArray(s.to), `${s.id} from/to`);
     for (const x of [...s.from, ...s.to]) assert.ok(ids.has(x), `${s.id} edge to unknown screen ${x}`);
     for (const [key, c] of Object.entries(s.cells)) {
-      assert.ok(m.cell_keys.includes(key), `${s.id} cell key ${key}`);
+      assert.ok(ALL_CELLS.includes(key), `${s.id} cell key ${key}`);
       const f = toFile(c.url);
       assert.ok(fs.existsSync(f), c.url);
       assert.equal(sha(fs.readFileSync(f)), c.sha256, c.url);

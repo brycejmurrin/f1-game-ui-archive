@@ -6,7 +6,8 @@
 Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.{json,mmd,svg,html,png},
 meta.json, dom/index.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store)
 and DOM outlines once in site/assets/<sha256>.json (dom/index.json: screens.<id>.cells["<profile>/<form>"].path),
-updates state/last-capture.json (and state/shot-times.json from merge.mjs) and rebuilds the landing pages. Never deletes anything.
+updates state/last-capture.json (and state/shot-times.json from merge.mjs), folds the snapshot into the per-screen
+history ledger state/screen-ledger.json (scripts/screen_history.py, #129 W7) and rebuilds the landing pages. Never deletes anything.
 Prints the snapshot id on stdout.
 
 Selective captures (capture.mjs --plan, #5 section 5): every screen capture.json lists under
@@ -450,6 +451,16 @@ def main():
     t = step("review digest (review-digest.py, reads changes.json)", t)
     if r.returncode:
         print(f"publish: review-digest.py exited {r.returncode}; snapshot published without a digest", file=sys.stderr)
+    # Screen ledger (#77 finding 6, #129 W7): per screen x cell change events (hashes, SHA, time, lint counts)
+    # in state/screen-ledger.json, committed with the snapshot, so "when did X last change" survives the
+    # keep_snapshots: 1 prune. Idempotent per snapshot id. Never blocks publishing.
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import screen_history
+        led = screen_history.update_ledger(args.site, sid, os.path.join(os.path.dirname(os.path.abspath(args.state)), "screen-ledger.json"))
+        t = step(f"screen ledger ({led['events']} new event(s), {led['bytes']} bytes)", t)
+    except Exception as err:  # noqa: BLE001 - the screenshots matter more than their history
+        print(f"publish: screen ledger not updated: {err!r}", file=sys.stderr)
     subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "build-archive-index.py"), "--site", args.site],
                    check=True, stdout=subprocess.DEVNULL)
     print(sid)

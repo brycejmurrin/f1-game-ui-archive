@@ -14,6 +14,8 @@ Built only from data the snapshot already has (no images are copied):
   changes/changes.json  fallback for changed_since_previous when there is no digest
   flow-map/ui-flow-map.json  flow-map parent of each screen
   dom/index.json      per-cell DOM/a11y outline (#81): dom_url, dom_sha256, dom_nodes (null when absent)
+  state/screen-ledger.json  per-screen change history that survives pruning (#129 W7): screens/<id>.json
+                      `history` (newest first) and index.json `ledger_url`
   config/screen-aliases.json  near-duplicate screens (#74): duplicate_of, alias_kind, alias_note, aliases
   scripts/screen_meta.py      cells a screen is not shot in by design (#74): not_applicable
 Image identity and size are read from the stored webp (sha256 = content-addressed file name).
@@ -354,7 +356,8 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
     }
 
 
-def _write_screens(out, m):
+def _write_screens(out, m, history=None):
+    """history: screen id -> ledger rows (screen_history.ledger_history), or None (candidates: no ledger)."""
     sdir = out / "screens"
     if sdir.is_dir():
         shutil.rmtree(sdir)
@@ -363,8 +366,10 @@ def _write_screens(out, m):
     _write_selectors(out, m, selectors)
     head = {k: m[k] for k in ("schema", "kind", "snapshot", "sha", "captured_at", "live_url", "url_base", "catalog_url", "manifest_url")}
     for e in m["screens"] + m["hud"]:
-        scr = agent_detail.enrich(e, detail.get(e["id"]))
-        (sdir / f"{e['id']}.json").write_text(json.dumps({**head, "screen": scr}, indent=1) + "\n", encoding="utf-8")
+        rec = {**head, "screen": agent_detail.enrich(e, detail.get(e["id"]))}
+        if history is not None:  # per-screen change ledger, newest first; survives the prune (#129 W7)
+            rec["history"] = history(e["id"])
+        (sdir / f"{e['id']}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
     # Compact: the full manifest is about 0.4 MB; one screen's record is screens/<id>.json (#129 W16).
     (out / "index.json").write_text(json.dumps(m, separators=(",", ":")) + "\n", encoding="utf-8")
 
@@ -439,8 +444,10 @@ def write_candidates(site, ensure_index=True):
         idx.parent.mkdir(parents=True, exist_ok=True)
         idx.write_text("[]\n", encoding="utf-8")
     ids = []
+    ledger = screen_history.load_ledger(screen_history.ledger_path(site))
     for meta in load_candidates(site):
         m = build_manifest(site, meta, kind="candidate")
+        m["ledger_url"] = _url("screens/ledger.json") if ledger else None  # the archive's ledger (#129 W7)
         _write_screens(meta["_path"], m)
         ids.append(meta["_dir"])
     return ids
@@ -459,7 +466,10 @@ def write(site, snaps, out=None, latest_pages=None):
         (out / "index.json").write_text(json.dumps({"schema": SCHEMA, "snapshot": None, "screens": [], "hud": []}) + "\n")
         return None
     m = build_manifest(site, snaps[0], snaps[1]["_dir"] if len(snaps) > 1 else None, latest_pages=latest_pages)
-    _write_screens(out, m)
+    # Screen ledger (#129 W7): state/screen-ledger.json, copied to screens/ledger.json by screen_history.build().
+    ledger = screen_history.load_ledger(screen_history.ledger_path(site))
+    m["ledger_url"] = _url("screens/ledger.json") if ledger else None
+    _write_screens(out, m, (lambda sid: screen_history.ledger_history(ledger, sid)) if ledger else None)
     return m
 
 

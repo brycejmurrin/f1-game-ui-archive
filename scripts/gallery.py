@@ -9,6 +9,8 @@ comes from the snapshot's digest/digest.json (review-digest.py), else changes/ch
 Near-duplicate screens (config/screen-aliases.json) get an "alias of X" / "variant of X" badge, and forms a
 screen is not shot in by design (scripts/screen_meta.py: hud-mock has no portrait layout, touch-only or
 mouse-only doors) are explained under the grid (#74). The ▦ button opens the all-screens contact sheets.
+The viewer shows each screen's "last changed <date> at <sha>" from the screen ledger (state/screen-ledger.json,
+scripts/screen_history.py) with its newest changes in the tooltip, linked to screens/<id>/#ledger.
 
 build-archive-index.py calls build() on every run (publish.py, deploy-pages.yml after the prune + pack
 steps, capture-snapshot.yml's prune reindex), so the gallery always shows the newest snapshot.
@@ -21,6 +23,7 @@ import shutil
 from pathlib import Path
 
 import review_lib as rl
+import screen_history
 import screen_meta
 
 APP_DIR = "gallery"                 # site/gallery/: shared app files
@@ -155,6 +158,16 @@ def gallery_data(site, m):
             s["na"] = na
             for f, r in na.items():
                 na_notes.setdefault((f, r), []).append(s["id"])
+    # Screen ledger (#129 W7): "last changed <date> at <sha>" + the newest changes, linked to screens/<id>/#ledger
+    ledger = screen_history.load_ledger(screen_history.ledger_path(site))
+    for s in screens.values():
+        sm = screen_history.ledger_summary(ledger, s["id"]) if ledger else None
+        if sm:
+            s["h"] = {"t": screen_history.last_changed_text(sm),
+                      "r": [f"{screen_history.pt_label(r['at'])} · {r['short']} · "
+                            + "; ".join(x for x in (r["cells"] and "changed: " + ", ".join(r["cells"]),
+                                                    r["new_cells"] and "first seen: " + ", ".join(r["new_cells"])) if x)
+                            for r in sm["rows"][:4]]}
     rank = {g: i for i, g in enumerate(groups)}
     ordered = sorted(screens.values(), key=lambda s: (rank.get(s["group"], 99), s["order"], s["label"].lower(), s["id"]))
     for s in ordered:
@@ -216,7 +229,7 @@ def page(data, head_meta=""):
 <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vTitle" hidden>
 <div class="vbar">
 <button class="ic" id="vClose" type="button" aria-label="Close">&#10005;</button>
-<div class="vt"><b id="vTitle"></b><span id="vSub"></span></div>
+<div class="vt"><b id="vTitle"></b><span id="vSub"></span><a id="vHist" hidden></a></div>
 <a class="lintb" id="vLint" hidden></a>
 <button class="ic" id="vShare" type="button" aria-label="Share link">&#128279;</button>
 </div>
