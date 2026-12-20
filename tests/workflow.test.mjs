@@ -367,7 +367,8 @@ test("publish TIMES_ONLY (a shoot job failed): archive code records state/shot-t
   assert.match(j.publish, /TIMES_ONLY: \$\{\{ needs\.shoot\.result == 'failure' \}\}/);
   const step = j.publish.match(/- name: Record shot times from the failed run[\s\S]*?\n {6}exit 1|- name: Record shot times from the failed run[\s\S]*?exit 1\n/)[0];
   assert.match(step, /if: env\.TIMES_ONLY == 'true'/);
-  assert.match(step, /merge\.mjs --times-only --run-id "\$GITHUB_RUN_ID" --shot-times state\/shot-times\.json/);
+  assert.match(step, /merge\.mjs --times-only --run-id "\$GITHUB_RUN_ID" --max-seconds \$\(\(SHOOT_TIMEOUT \* 60\)\) --shot-times state\/shot-times\.json/,
+    "untrusted parts: seconds capped at the shoot timeout");
   assert.match(step, /git add state\/shot-times\.json\n/, "only the shot times are staged");
   assert.doesNotMatch(step, /git add (site|state)\b(?!\/shot-times)/);
   assert.match(step, /http\.https:\/\/github\.com\/\.extraheader="\$auth" push/, "the token goes to git push alone (#37)");
