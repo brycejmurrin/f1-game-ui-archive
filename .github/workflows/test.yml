@@ -129,7 +129,14 @@ jobs:
           n=$(jq '[.selftest.screens[] | select(. != "hudmock")] | length' config/capture.json)
           cells=$(jq '.cells | length' config/capture.json)
           hud=$(jq 'if (.selftest.screens | index("hudmock")) then (.hud.sets | length) * (.hud.cams | length) * (.hud.cells | length) else 0 end' config/capture.json)
-          want=$((n * cells + hud))
+          # gallery cells: screens x cells, but a lane profile (config profiles, light, #129 W12) shoots only its own screens
+          ncells=$(node --input-type=module -e 'import fs from "node:fs"; import { laneWanted } from "./scripts/capture/merge.mjs";
+            const c = JSON.parse(fs.readFileSync("config/capture.json", "utf8")), w = laneWanted(c), s = c.selftest.screens.filter((x) => x !== "hudmock");
+            console.log(c.cells.reduce((n, cell) => n + s.filter((x) => w(x, cell.profile)).length, 0))')
+          cellsof() { node --input-type=module -e 'import fs from "node:fs"; import { laneWanted } from "./scripts/capture/merge.mjs";
+            const c = JSON.parse(fs.readFileSync("config/capture.json", "utf8")), w = laneWanted(c), [s, f] = process.argv.slice(1);
+            console.log(c.cells.filter((x) => (!f || x.form === f) && w(s, x.profile)).length)' "$@"; }
+          want=$((ncells + hud))
           got=$(find run-a/images -name '*.png' | wc -l)
           echo "expected $want images ($hud HUD), got $got"
           test "$got" -eq "$want"
@@ -139,10 +146,15 @@ jobs:
           jq -e '[.shot_state[] | select(.rotate_gate and (.rotate_gate.passed | not))] | length == 0' run-a/capture.json
           jq -e '[.shot_state[] | select(.not_ready)] | length == 0' run-a/capture.json
           # readiness: every gallery cell has a ready time (capture.json ready)
-          jq -e --argjson n "$((n * cells))" '[.ready[][] | select(.ms != null)] | length == $n' run-a/capture.json
-          jq -e '[.shot_state[] | select(.screen == "standings" and .form == "portrait" and .rotate_gate.passed)] | length == 2' run-a/capture.json
+          jq -e --argjson n "$ncells" '[.ready[][] | select(.ms != null)] | length == $n' run-a/capture.json
+          jq -e --argjson n "$(cellsof standings portrait)" '[.shot_state[] | select(.screen == "standings" and .form == "portrait" and .rotate_gate.passed)] | length == $n' run-a/capture.json
           # #74: the live-race HUD (hudmanual) is posed (sim frozen) over a lit, rendered track frame in every cell.
-          jq -e '(.cells | length) as $n | [.shot_state[] | select(.screen == "hudmanual" and .race_hud.pose.frozen and .race_hud.frame.lit)] | length == $n' run-a/capture.json
+          jq -e --argjson n "$(cellsof hudmanual)" '[.shot_state[] | select(.screen == "hudmanual" and .race_hud.pose.frozen and .race_hud.frame.lit)] | length == $n' run-a/capture.json
+          # light profile (#129 W12): the theme took (a light title is brighter than the default one), same sizes as default
+          if [ -f run-a/images/light/portrait/title.png ]; then
+            python3 -c "from PIL import Image, ImageStat; L = lambda p: Image.open(p).convert('L'); a, b = L('run-a/images/default/portrait/title.png'), L('run-a/images/light/portrait/title.png'); assert a.size == b.size == (1179, 2556), (a.size, b.size); m = (ImageStat.Stat(a).mean[0], ImageStat.Stat(b).mean[0]); print('title mean luminance default/light', m); assert m[1] > m[0] + 20, m"
+            python3 -c "from PIL import Image; im = Image.open('run-a/images/light/desktop/settings.png'); assert im.size == (1280, 800), im.size"
+          fi
           python3 -c "from PIL import Image; im = Image.open('run-a/images/default/landscape/title.png'); assert im.size == (2556, 1179), im.size; im = Image.open('run-a/images/default/desktop/title.png'); assert im.size == (1280, 800), im.size"
           # iPad forms: f1-game's ios-ipad-* (iPad Pro 11) at DPR 1; bryce/ipad* is the same iPad on his settings
           python3 -c "from PIL import Image; im = Image.open('run-a/images/default/ipadportrait/title.png'); assert im.size == (834, 1194), im.size; im = Image.open('run-a/images/bryce/ipadlandscape/title.png'); assert im.size == (1194, 834), im.size"
@@ -181,6 +193,7 @@ jobs:
             run-a/capture.json
             run-a/images/default/landscape/title.png
             run-a/images/bryce/desktop/title.png
+            run-a/images/light/portrait/title.png
             run-a/images/default/landscape/hudmock-shipped-chase.png
             run-a/images/bryce/landscape/hudmock-shipped-chase.png
           if-no-files-found: ignore

@@ -1,6 +1,23 @@
 {
   "_doc": "In-repo screenshot capture (issue #5). Cells map an archive slot (profile x form) to an f1-game layout-audit viewport. extra_viewports are added to f1-game's VIEWPORTS catalog at capture time by scripts/capture/hook.mjs (f1-game has no bryce desktop or bryce iPad cell); `like` copies an f1-game viewport's context and insets (the bryce iPad cells are f1-game's ios-ipad-* on his settings). Forms: portrait / landscape (iPhone 15), desktop (1280x800), ipadportrait / ipadlandscape (f1-game's iPad Pro 11, 834x1194 at DPR 1, as layout-audit shoots it). A form name has no '-' (merge.mjs part names are <form>-<batch>).",
   "f1_game_repo": "brycejmurrin/f1-game",
+  "profiles": {
+    "_doc": "Archive profiles (#129 W12). Every reader takes the profile list from here (scripts/capture/profiles.mjs, scripts/screen_meta.py): default and bryce are the compare PAIR (an image each per screen x form, every screen). A profile with `lane: true` is a variant shot on its own: only its `screens` (exact id or 'prefix*', never a heavy screen or the race HUD) in the forms its cells name, each cell alone in the heavy lane's shape (one viewport, --jobs=1), planned per cell by batches.mjs (a job's `lane` list, 'screen@profile') and stored on the screen's compare entry as extra image keys (img.<profile>, img.<profile>Thumb). `theme`: the cell's context.archiveTheme (hook.mjs): Playwright colorScheme AND the game's own uiTheme setting (localStorage apex26.uiTheme, as f1-game tools/ui/theme-axis.mjs seeds it; layout-audit's --theme axis is geometry-only). `seed`: its cost until a capture measures it (state/shot-times.json '<screen>@<profile>' forms.<form>.iso): the `from` profile's per-form seconds x scale.",
+    "default": { "label": "Apex default settings" },
+    "bryce": { "label": "Bryce's live settings export (f1-game tests/data)" },
+    "light": {
+      "label": "Apex default settings in the LIGHT theme (uiTheme: light; a subset of screens)",
+      "theme": "light",
+      "lane": true,
+      "_screens": "The light theme repaints menus and sheets; 3D scenes (garage, studios, tuners) and the race HUD keep their own palettes, so they are left out. Chosen: the title, every settings sheet, the play and career menus, Data Hub, and the in-race pause and results (#129 section 4: the 1.15-2.6:1 literal colours only show on a light surface). Portrait (phone) + desktop: 34 screens x 2 forms = 68 images.",
+      "screens": ["title", "settings", "settingsa11y", "settingsappearance", "settingscontrols", "settingsdisplay", "settingsdriving", "settingsgraphics",
+        "settingsvisual", "settingsprogress", "settingsfiles", "settingspractice", "settingsstrategy", "settingsreview", "audioset", "advanced", "howtoplay",
+        "select", "racesettings", "season-setup", "daily", "timetrial", "quali", "career", "careerhub", "careeroffers",
+        "datahub", "datastandings", "dataschedule", "dataresults", "learn", "pause", "results", "standings"],
+      "_seed": "One viewport alone (no second page on the runner): about 0.7 of the pair's concurrent seconds on menu screens (heavy.unmeasured_scale is 0.6 for 3D).",
+      "seed": { "from": "default", "scale": 0.7 }
+    }
+  },
   "cells": [
     {
       "profile": "default",
@@ -27,7 +44,9 @@
     { "profile": "default", "form": "ipadportrait", "viewport": "ios-ipad-portrait" },
     { "profile": "bryce", "form": "ipadportrait", "viewport": "archive-bryce-ipad-portrait" },
     { "profile": "default", "form": "ipadlandscape", "viewport": "ios-ipad-landscape" },
-    { "profile": "bryce", "form": "ipadlandscape", "viewport": "archive-bryce-ipad-landscape" }
+    { "profile": "bryce", "form": "ipadlandscape", "viewport": "archive-bryce-ipad-landscape" },
+    { "profile": "light", "form": "portrait", "viewport": "archive-light-portrait" },
+    { "profile": "light", "form": "desktop", "viewport": "archive-light-desktop-1280x800" }
   ],
   "extra_viewports": [
     {
@@ -58,6 +77,18 @@
       "mark": {
         "bryce": "standalone"
       }
+    },
+    {
+      "name": "archive-light-portrait",
+      "like": "ios-iphone-portrait",
+      "context": { "archiveTheme": "light" },
+      "why": "f1-game's iPhone 15 portrait cell on default settings in the LIGHT theme (archive light profile, #129 W12): hook.mjs turns context.archiveTheme into colorScheme light + uiTheme light"
+    },
+    {
+      "name": "archive-light-desktop-1280x800",
+      "like": "desktop-1280x800",
+      "context": { "archiveTheme": "light" },
+      "why": "desktop 1280x800 on default settings in the LIGHT theme (archive light profile, #129 W12)"
     }
   ],
   "screens": "all",

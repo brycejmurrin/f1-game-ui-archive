@@ -36,6 +36,8 @@
 //      (extra-screens.mjs injectScreens), so the gallery shoots them like catalog screens.
 //   8. Data Hub APIs (cfg.apiFixtures): OpenF1 / Jolpica requests answered from committed fixtures
 //      (api-fixtures.mjs), so data* and watch never wait on a rate-limited live feed; a miss goes live.
+//   9. theme (config profiles.light, #129 W12): an extra viewport whose context has archiveTheme gets that
+//      colorScheme and the game's own uiTheme seeded before its first script (wrapContextOptions, seedTheme).
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
@@ -523,11 +525,30 @@ export function wrapContextOptions(c, opts = {}) {
   const o = { ...(c.reducedMotion ? { reducedMotion: "reduce" } : {}), ...opts };
   if (c.timezoneId) o.timezoneId = c.timezoneId;
   if (c.locale) o.locale = c.locale;
+  // 9. theme (archive `light` profile, #129 W12): an archive viewport's context.archiveTheme is not a Playwright
+  //    option. It sets colorScheme over the gallery's hard-coded "dark"; prepContext seeds the game's own setting.
+  const theme = contextTheme(opts);
+  delete o.archiveTheme;
+  if (theme) o.colorScheme = theme === "light" ? "light" : "dark";
   return o;
 }
 
-async function prepContext(c, ctx) {
+/** The game theme an archive viewport asks for (context.archiveTheme), or null. */
+export function contextTheme(opts) {
+  const t = opts && opts.archiveTheme;
+  return typeof t === "string" && /^[a-z]+$/.test(t) ? t : null;
+}
+
+/** Init script: the game's own uiTheme (GameStore key apex26.uiTheme, JSON-encoded; f1-game tools/ui/theme-axis.mjs
+ *  themeInitScript), before any game script reads it. Self-contained. */
+export function seedTheme(arg) {
+  try { localStorage.setItem(arg.key, JSON.stringify(arg.theme)); } catch (_) { /* storage blocked: colorScheme still applies */ }
+}
+export const THEME_KEY = "apex26.uiTheme";
+
+async function prepContext(c, ctx, theme = null) {
   await ctx.addInitScript(pageDeterminism, { t0: c.fixedTimeMs ?? null, seed: c.seed ?? null, freeze: !!c.freezeAnimations });
+  if (theme) await ctx.addInitScript(seedTheme, { key: THEME_KEY, theme });
   if (c.apiFixtures) await routeApiFixtures(ctx, c.apiFixtures);   // 8. Data Hub APIs from fixtures/ (api-fixtures.mjs)
   if (c.shotState && c.readiness && c.readiness.enabled !== false) await ctx.addInitScript(networkTracker);
   if (c.ownerSeed) await ctx.addInitScript(c.ownerSeed.fn, c.ownerSeed.entries);
@@ -619,7 +640,7 @@ function patchBrowser(c, browser) {
   if (browser.__archivePatched) return browser;
   browser.__archivePatched = true;
   const newContext = browser.newContext.bind(browser);
-  browser.newContext = async (opts) => prepContext(c, await newContext(wrapContextOptions(c, opts)));
+  browser.newContext = async (opts) => prepContext(c, await newContext(wrapContextOptions(c, opts)), contextTheme(opts));
   // browser.newPage() makes its own context; route it through newContext.
   browser.newPage = async (opts) => {
     const ctx = await browser.newContext(opts);
@@ -657,7 +678,7 @@ export function patchPlaywright(pw, c = cfg) {
     }
     if (typeof type.launchPersistentContext === "function") {
       const persistent = type.launchPersistentContext.bind(type);
-      type.launchPersistentContext = async (dir, o) => prepContext(c, await persistent(dir, wrapContextOptions(c, o)));
+      type.launchPersistentContext = async (dir, o) => prepContext(c, await persistent(dir, wrapContextOptions(c, o)), contextTheme(o));
     }
   }
 }

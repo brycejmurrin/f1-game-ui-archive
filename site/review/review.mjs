@@ -129,7 +129,7 @@ function render() {
   const pic = C.pickImage(it, S.profile, S.when);
   if ($("img").getAttribute("src") !== pic.url) $("img").src = pic.url;
   $("img").alt = `${it.label} — ${pic.profile} ${it.form}`;
-  const who = pic.profile === "bryce" ? "Bryce" : "Default";
+  const who = { bryce: "Bryce", light: "Light theme" }[pic.profile] || "Default";
   const tag = $("tag"); tag.hidden = false;
   const noBefore = S.mode === "time" && S.when === "before" && pic.when === "after";
   tag.textContent = pic.when === "before" ? `${who} · ${kind === "candidates" || baseParam ? "BASELINE" : "BEFORE"} (${S.prevId || "previous"})`

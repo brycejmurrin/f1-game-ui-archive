@@ -274,7 +274,7 @@ test("iPad forms: index.json lists them in forms and cell_keys; a snapshot with 
   run("build-archive-index.py", ["--site", site]);
   const m = readJSON(path.join(site, "latest", "index.json"));
   for (const k of IPAD) assert.ok(m.cell_keys.includes(k), k);
-  assert.equal(m.cell_keys.length, 10);
+  assert.equal(m.cell_keys.length, 12, "the pair x 5 forms + light x portrait, desktop (config profiles, #129 W12)");
   assert.equal(m.forms.ipadportrait, "iPad portrait 834x1194 @1x");
   assert.equal(m.forms.ipadlandscape, "iPad landscape 1194x834 @1x");
   const title = m.screens.find((s) => s.id === "title");

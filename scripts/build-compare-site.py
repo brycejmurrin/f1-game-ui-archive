@@ -43,7 +43,10 @@ import screen_meta  # noqa: E402
 
 GALLERY = "/workspace/apex-ui-shots/2026-12-18-full-ui-gallery"
 FLOWMAP = "/workspace/apex-ui-shots/2026-12-18-ui-flow-map/ui-flow-map.json"
-PROFILES = ["default", "bryce"]
+PROFILES = ["default", "bryce"]  # the compare pair
+# Lane profiles (config/capture.json profiles, the light theme, #129 W12): not compared; their image rides on the
+# screen's pair (or single) entry as img.<profile> / img.<profile>Thumb, or is a single of its own when neither exists.
+VARIANTS = [p for p in screen_meta.PROFILES if p not in PROFILES]
 def format_pacific(dt):
     """Real Pacific time (America/Los_Angeles, DST-correct) with the zone abbreviation (PST/PDT)."""
     if dt.tzinfo is None:
@@ -80,8 +83,8 @@ def open_stable(path, tries=6):
 
 
 def scan(images_dir):
-    found = {p: {v: {} for v in VPS} for p in PROFILES}
-    for p in PROFILES:
+    found = {p: {v: {} for v in VPS} for p in PROFILES + VARIANTS}
+    for p in PROFILES + VARIANTS:
         for v in VPS:
             d = os.path.join(images_dir, p, v)
             if not os.path.isdir(d):
@@ -155,7 +158,7 @@ def build(args):
     counts = {p: {v: len(found[p][v]) for v in VPS} for p in PROFILES}
 
     screens = [s for s in order]
-    extra = sorted({s for p in PROFILES for v in VPS for s in found[p][v]} - set(order))
+    extra = sorted({s for p in PROFILES + VARIANTS for v in VPS for s in found[p][v]} - set(order))
     screens += extra
 
     tasks = []  # (screen, vp, kind)
@@ -236,15 +239,45 @@ def build(args):
         e["sources"] = {prof: os.path.relpath(found[prof][vp][s], args.gallery)}
         return e
 
+    vtasks = [(s, vp, p) for p in VARIANTS for vp in VPS for s in found[p][vp]]
+
+    def do_variant(t):
+        s, vp, prof = t
+        try:
+            im = open_stable(found[prof][vp][s])
+        except Exception as ex:
+            return {"error": f"{s}__{vp} {prof}: {ex}"}
+        return {"key": f"{s}__{vp}", "prof": prof, "native": list(im.size),
+                "_imgs": {prof: encode_webp(fit(im, args.max_dim), args.quality), prof + "Thumb": encode_webp(thumb(im, args.thumb_dim), args.thumb_quality)},
+                "source": os.path.relpath(found[prof][vp][s], args.gallery)}
+
     with ThreadPoolExecutor(max_workers=args.jobs) as ex:
         pres = list(ex.map(do_pair, tasks))
         sres = list(ex.map(do_single, singles))
+        vres = list(ex.map(do_variant, vtasks))
     pairs = []
     for r in pres:
         (unreadable if "error" in r else pairs).append(r.get("error", r))
     single_entries = []
     for r in sres:
         (unreadable if "error" in r else single_entries).append(r.get("error", r))
+    by_id = {e["id"]: e for e in pairs + single_entries}
+    for r in vres:
+        if "error" in r:
+            unreadable.append(r["error"])
+            continue
+        e = by_id.get(r["key"])
+        if e is None:  # no pair and no single: the variant is the screen's only image here
+            s, vp = r["key"].split("__", 1)
+            e = meta(s, vp)
+            e.update({"single": r["prof"], "size": r["native"], "_imgs": {}, "sources": {}})
+            single_entries.append(e)
+            by_id[e["id"]] = e
+        e["_imgs"].update(r["_imgs"])
+        e.setdefault("sources", {})[r["prof"]] = r["source"]
+        e.setdefault("native", {})[r["prof"]] = r["native"]
+        e.setdefault("variants", []).append(r["prof"])
+        e.setdefault("bytes", {}).update({k: len(b) for k, b in r["_imgs"].items()})
 
     vp_rank = {v: i for i, v in enumerate(VPS)}
     pairs.sort(key=lambda e: (e["order"], vp_rank[e["viewport"]]))
@@ -272,6 +305,7 @@ def build(args):
         "singlesByProfileViewport": {f"{p}/{v}": sum(1 for e in single_entries if e["single"] == p and e["viewport"] == v)
                                      for p in PROFILES for v in VPS},
         "imagesOnDisk": counts,
+        "variantImages": {p: {v: len(found[p][v]) for v in VPS} for p in VARIANTS},
         "alignedPairs": [e["id"] for e in pairs if e["align"]],
         "unreadable": unreadable,
         "sourceOnlyScreens": SOURCE_ONLY,

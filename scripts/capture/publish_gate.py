@@ -47,7 +47,10 @@ ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
 CONFIG = os.path.join(ROOT, "config", "publish-gate.json")
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
 SHA_RE = re.compile(r"([0-9a-f]{64})\.[A-Za-z0-9]+$")
-PROFILES = ("default", "bryce")
+# config/capture.json profiles (default, bryce, light: #129 W12); a lane profile's image rides on the pair's entry.
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import screen_meta  # noqa: E402
+PROFILES = tuple(screen_meta.PROFILES)
 CHECKS = ("uniform", "black", "duplicate", "undeclared", "gate")
 ALIASES = os.path.join(ROOT, "config", "screen-aliases.json")
 CHECK_TEXT = {"uniform": "near-uniform frame", "black": "mostly black frame",
@@ -162,6 +165,22 @@ def cell_problems(cells, cfg):
     return out
 
 
+def cells_by_profile(cells):
+    """{profile: number of cells} (the pair, then the lane profiles such as light, #129 W12)."""
+    out = defaultdict(int)
+    for c in cells.values():
+        out[c["profile"]] += 1
+    return dict(out)
+
+
+def screens_by_profile(cells):
+    """{profile: {screens with a cell in it}}."""
+    out = defaultdict(set)
+    for c in cells.values():
+        out[c["profile"]].add(c["screen"])
+    return dict(out)
+
+
 def screens_by_form(cells):
     """{viewport (form): {screens with a cell in it}}."""
     out = defaultdict(set)
@@ -197,6 +216,7 @@ def evaluate(new, prev, cfg, mode="full", accept=False):
         notes.append(f"{len(bad) - len(fresh)} flagged cell(s) were flagged the same way in the previous snapshot (pre-existing)")
 
     numbers = {"cells": n, "screens": len({c["screen"] for c in new.values()}), "mode": mode,
+               "cells_by_profile": {p: cells_by_profile(new).get(p, 0) for p in sorted(cells_by_profile(new), key=lambda p: (PROFILES.index(p) if p in PROFILES else 9, p))},
                "bad_cells": len(bad), "bad_fraction": round(bad_frac, 4), "new_bad_cells": len(fresh),
                "bad_by_check": by_check, "new_bad_by_check": new_by_check}
     if prev:
@@ -222,6 +242,21 @@ def evaluate(new, prev, cfg, mode="full", accept=False):
                 vgone = sorted(pf[v] - nf.get(v, set()))
                 reasons.append(f"{v}: screen count dropped {len(pf[v])} -> {len(nf.get(v, ()))} (missing: {', '.join(vgone[:12])}"
                                f"{' ...' if len(vgone) > 12 else ''}); limit {lim['max_screen_drop']} or {lim['max_screen_drop_fraction']:.0%} per form")
+        # Per profile: the same limits on cells, so a lane profile (light) whose cells vanish is caught too, though
+        # the pair still has every screen. A profile new in this snapshot is a note.
+        pp, np_ = cells_by_profile(prev), cells_by_profile(new)
+        ps_, ns_ = screens_by_profile(prev), screens_by_profile(new)
+        for p in sorted(ps_):
+            d = len(ps_[p]) - len(ns_.get(p, ()))
+            if d > lim["max_screen_drop"] or d / len(ps_[p]) > lim["max_screen_drop_fraction"]:
+                pgone = sorted(ps_[p] - ns_.get(p, set()))
+                reasons.append(f"profile {p}: screen count dropped {len(ps_[p])} -> {len(ns_.get(p, ()))} (missing: {', '.join(pgone[:12])}"
+                               f"{' ...' if len(pgone) > 12 else ''}); limit {lim['max_screen_drop']} or {lim['max_screen_drop_fraction']:.0%} per profile")
+        padded = sorted(set(np_) - set(pp))
+        if padded:
+            notes.append(f"new profile(s) {', '.join(padded)}: {sum(np_[p] for p in padded)} cells with no previous snapshot to compare with; "
+                         f"their flagged cells count as new")
+        numbers["profiles_added"] = padded
         added = sorted(set(nf) - set(pf))
         if added:
             notes.append(f"new form(s) {', '.join(added)}: their cells have no previous snapshot to compare with "

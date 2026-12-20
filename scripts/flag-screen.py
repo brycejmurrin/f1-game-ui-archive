@@ -35,7 +35,7 @@ ARCHIVE_REPO = "brycejmurrin/f1-game-ui-archive"
 FLAG_LABEL = "review-flag"
 # preference order when a flag names no form (Bryce plays landscape); every form of screen_meta.FORMS
 FORMS = ["landscape", "portrait", "desktop"] + [f for f in screen_meta.FORMS if f not in ("landscape", "portrait", "desktop")]
-PROFILES = ["default", "bryce"]
+PROFILES = list(screen_meta.PROFILES)  # config/capture.json profiles (+ light, #129 W12)
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
 
 
@@ -137,7 +137,7 @@ def resolve_baseline(site, kind, sid, meta, param=None):
 def flag_issue(ctx):
     """Same template as review-core.mjs flagIssue. Keep the two in step (tests/review.test.mjs)."""
     item, cell, sid = ctx["item"], ctx["cell"], ctx["snapshotId"]
-    who = lambda p: "Bryce" if p == "bryce" else "Default"  # noqa: E731
+    who = lambda p: {"bryce": "Bryce", "light": "Light theme"}.get(p, "Default")  # noqa: E731
     kind_word = "Candidate" if ctx.get("kind") == "candidate" else "Snapshot"
     lines = [f"**Screen:** {item['label']} (`{item['screen']}`) · **Cell:** `{cell}` · **{kind_word}:** `{sid}`"]
     if ctx.get("reviewUrl"):

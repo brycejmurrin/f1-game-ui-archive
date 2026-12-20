@@ -19,7 +19,7 @@ import screen_meta  # noqa: E402
 PAGES_BASE = "https://brycejmurrin.github.io/f1-game-ui-archive/"
 REPO = "brycejmurrin/f1-game-ui-archive"
 VIEWPORTS = list(screen_meta.FORMS)
-PROFILES = ["default", "bryce"]
+PROFILES = list(screen_meta.PROFILES)  # config/capture.json profiles: the pair, then light (#129 W12)
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
 THRESHOLD = 30      # per-channel abs diff that counts a pixel as changed (same as build-compare-site.py)
@@ -141,7 +141,8 @@ def images(site, snap):
     out = {}
     for kind in ("pairs", "singles"):
         for e in data.get(kind) or []:
-            profs = [e["single"]] if kind == "singles" else PROFILES
+            # lane profiles (light) ride on the entry as img.<profile> (build-compare-site.py VARIANTS)
+            profs = ([e["single"]] if kind == "singles" else screen_meta.PAIR_PROFILES) + [v for v in e.get("variants") or [] if v != e.get("single")]
             for prof in profs:
                 img = e.get("img") or e.get("src") or {}
                 src, thumb_only = img.get(prof), False

@@ -91,7 +91,7 @@ $("q").addEventListener("input", () => {
 });
 
 // ---- grid -----------------------------------------------------------------------------------------
-function shown() { return C.filterScreens(D.screens, { q: S.q, group: S.group, form: S.form }); }
+function shown() { return C.filterScreens(D.screens, { q: S.q, group: S.group, form: S.form, profile: S.profile }); }
 
 function thumb(src, alt) {
   const im = document.createElement("img");
@@ -119,7 +119,7 @@ function renderGrid() {
     const profs = S.profile === "both" ? ["default", "bryce"] : [S.profile];
     for (const p of profs) {
       const src = im[p + "Thumb"] || im.defaultThumb || im.bryceThumb;
-      t.append(thumb(src, `${s.label} (${p === "bryce" ? "Bryce" : "Default"})`));
+      t.append(thumb(src, `${s.label} (${C.PROFILE_LABEL[p]})`));
     }
     const n = document.createElement("span");
     n.className = "name";
@@ -212,7 +212,7 @@ function renderViewer() {
   $("vSub").title = [s.dup && s.dup.why, ...Object.entries(s.na || {}).map(([f, r]) => `${FORM_LABEL[f] || f}: ${r}`)].filter(Boolean).join("\n");
   // lint badge: findings in this cell, and how many are n/a (the intended HUD layout), for the profile(s) shown
   const lb = $("vLint"), L = (s.f[S.form] || {}).l;
-  const profs0 = S.profile === "both" ? ["d", "b"] : [S.profile[0]];
+  const profs0 = S.profile === "both" ? ["d", "b"] : [{ default: "d", bryce: "b", light: "w" }[S.profile]];
   const [ln, lna] = profs0.reduce((a, p) => { const v = (L && L[p]) || [0, 0]; return [a[0] + v[0], a[1] + v[1]]; }, [0, 0]);
   lb.hidden = !(D.links.lint && (ln || lna));
   if (!lb.hidden) {
@@ -226,8 +226,9 @@ function renderViewer() {
   stage.dataset.both = String(S.profile === "both");
   const profs = S.profile === "both" ? ["default", "bryce"] : [S.profile];
   stage.replaceChildren(...profs.map((p) => {
-    const src = im[p] || (p === "default" ? im.bryce : im.default);
-    return figure(src, p === "bryce" ? "Bryce" : "Default", `${s.label}, ${FORM_LABEL[S.form]}, ${p === "bryce" ? "Bryce's settings" : "default settings"}`);
+    // the light profile is a subset: no stand-in image under its label
+    const src = im[p] || (p === "default" ? im.bryce : p === "bryce" ? im.default : null);
+    return figure(src, src ? C.PROFILE_LABEL[p] : `${C.PROFILE_LABEL[p]}: not shot for this screen`, `${s.label}, ${FORM_LABEL[S.form]}, ${C.PROFILE_DESC[p]}`);
   }));
   // warm the neighbours
   for (const d of [1, -1]) {

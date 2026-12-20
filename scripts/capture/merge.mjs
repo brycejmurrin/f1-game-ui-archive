@@ -20,6 +20,14 @@ import { fileURLToPath } from "node:url";
 import { mergeExtra } from "./extra-screens.mjs";
 import { mergeParts, formParts, updateState } from "./shot-times.mjs";
 import { hudProfiles } from "./batches.mjs";
+import { laneProfiles, profileWants } from "./profiles.mjs";
+import { heavyRule } from "./heavy.mjs";
+
+/** (screen, profile) -> does the profile shoot the screen: a pair profile always; a lane profile its non-heavy `screens`. */
+export function laneWanted(cfg) {
+  const lane = new Set(laneProfiles(cfg)), heavy = heavyRule(cfg);
+  return (s, pr) => !lane.has(pr) || (profileWants(cfg, pr, s) && !heavy(s));
+}
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -96,8 +104,10 @@ export function mergeSelection(sels) {
  *  heavy lane left to another part that never shot it: "<form>/<screen>(<profile>)", judged when every part of
  *  the form records `covered`, capture.mjs).
  *  hudProfiles ({ form: [profile] }, batches.mjs hudProfiles): the HUD is split per profile (#77), so each
- *  of a form's HUD profiles must have run in some part of that form; without it any HUD run in the form counts. */
-export function unshot(parts, hudProfiles = null) {
+ *  of a form's HUD profiles must have run in some part of that form; without it any HUD run in the form counts.
+ *  wanted(screen, profile): does that profile shoot the screen at all (lane profiles, config profiles: light shoots
+ *  its `screens` only, never a heavy one; laneWanted); a cell it does not want is never a gap. */
+export function unshot(parts, hudProfiles = null, wanted = () => true) {
   const sel = mergeSelection(parts.map((p) => p.selection ?? null));
   if (!sel) return [];
   const byForm = new Map();
@@ -116,7 +126,7 @@ export function unshot(parts, hudProfiles = null) {
     for (const s of sel.shot || []) {
       if (!isHud(s)) {
         if (!f.screens.has(s)) out.push(`${form}/${s}`);
-        else if (f.percell) for (const pr of f.profiles) if (!f.cells.has(`${s}\0${pr}`)) out.push(`${form}/${s}(${pr})`);
+        else if (f.percell) for (const pr of f.profiles) if (wanted(s, pr) && !f.cells.has(`${s}\0${pr}`)) out.push(`${form}/${s}(${pr})`);
         continue;
       }
       if (!hudProfiles) { if (!f.hud) out.push(`${form}/${s}`); continue; }
@@ -258,9 +268,9 @@ function main(argv) {
   let summary;
   try { summary = mergeSummaries(parts); } catch (e) { console.error(`merge: ${e.message}`); return 2; }
   if (missing.length) summary.skipped.push(...missing.map((d) => ({ part: path.basename(d), reason: "no capture.json (job failed early)" })));
-  let hudProf = null;
-  try { const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")); if (cfg.hud) hudProf = hudProfiles(cfg); } catch { /* old behaviour */ }
-  const gaps = unshot(parts, hudProf);
+  let hudProf = null, wanted = () => true;
+  try { const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")); if (cfg.hud) hudProf = hudProfiles(cfg); wanted = laneWanted(cfg); } catch { /* old behaviour */ }
+  const gaps = unshot(parts, hudProf, wanted);
   if (gaps.length && !allowPartial) { console.error(`merge: the parts did not shoot ${gaps.join(", ")} (a batch is missing)`); return 2; }
   delete summary._form;
   delete summary._part;

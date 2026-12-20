@@ -50,9 +50,11 @@ import screen_meta  # noqa: E402
 
 SCHEMA = "apex-ui-latest/1"
 PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/"
-PROFILES = ["default", "bryce"]
+PROFILES = list(screen_meta.PROFILES)  # config/capture.json profiles: default, bryce, light (#129 W12)
 FORMS = list(screen_meta.FORMS)
-CELL_KEYS = [f"{p}/{f}" for p in PROFILES for f in FORMS]
+# every cell the archive shoots: the pair in every form, a lane profile (light) in its own forms only
+CELL_KEYS = [f"{p}/{f}" for p in PROFILES for f in FORMS
+             if p in screen_meta.PAIR_PROFILES or f in (screen_meta.PROFILE_FORMS.get(p) or [])]
 HUD_PREFIX = "hudmock-"
 # Stable /latest/<name>/ aliases: (name, path in the snapshot, what it is). The path is resolved per snapshot
 # by build-archive-index.py (compare/ and the flow-map html come from meta.json); a page the snapshot lacks
@@ -247,6 +249,7 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
     # Forms the snapshot has at all: an older meta.json with no capture.cells still must not expect a form
     # (the iPad forms) that did not exist when it was taken.
     present_forms = {k.split("/", 1)[1] for e in screens.values() for k in e["cells"] if "/" in k}
+    present_profiles = {k.split("/", 1)[0] for e in screens.values() for k in e["cells"] if "/" in k}
     not_captured = []
     out_screens, out_hud = [], []
     for s in order:
@@ -258,7 +261,7 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
             # before their first capture) does not count that form's cells as missing
             exp = [c for c in exp if c in shot_cells]
         else:
-            exp = [c for c in exp if c.split("/", 1)[1] in present_forms]
+            exp = [c for c in exp if c.split("/", 1)[1] in present_forms and c.split("/", 1)[0] in present_profiles]
         e["cells"] = {k: e["cells"][k] for k in sorted(e["cells"], key=lambda k: (CELL_KEYS.index(k) if k in CELL_KEYS else 99, k))}
         missing = [c for c in exp if c not in e["cells"] and c not in e["not_applicable"]]
         if missing:

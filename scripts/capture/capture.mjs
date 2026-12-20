@@ -25,6 +25,9 @@
 //   --heavy a@bryce,b (the planner's heavy cells; heavy.mjs): shot one viewport at a time (--jobs=1) after the
 //     parallel gallery; a screen it names is shot only in the cells it names. Screens it does not name are heavy
 //     by config `heavy` (all their cells in the lane) or light.  --no-heavy-lane: everything in the parallel gallery.
+//   --lane a@light,b@light|none (the planner's lane-profile cells, config profiles `lane: true`, #129 W12): which screens
+//     each lane profile (light) shoots in this job, each cell alone after the gallery like a heavy cell. Without --lane:
+//     the job's screens that the profile's `screens` list names.
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
 //   --no-retry (= --retry-skipped 0; a cell still skipped after the retries fails the capture as partial)
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
@@ -53,6 +56,7 @@ import { heavyRule, parseHeavy, splitLane } from "./heavy.mjs";
 import readline from "node:readline";
 import { GALLERY_DOM_DIR, gallerySidecar } from "./dom.mjs";
 import { childEnv } from "./child-env.mjs";
+import { splitCells, laneScreens, formLaneProfiles } from "./profiles.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -76,6 +80,7 @@ export function parseArgs(argv) {
       case "retry-skipped": o.retrySkipped = Number(val()); break;
       case "no-retry": o.retrySkipped = 0; break;
       case "heavy": o.heavy = val(); break;
+      case "lane": o.lane = val(); break;
       case "no-heavy-lane": o.heavyLane = false; break;
       case "forms": o.forms = val().split(","); break;
       case "profiles": o.profiles = val().split(","); break;
@@ -333,7 +338,7 @@ export function pairForms(cells) {
  * snapshot has its pair in every form with all images in the asset store, else it is re-shot.
  * @returns {{mode:"full"|"selective", shoot:string[], reuse:string[], fallback:Record<string,string>}}
  */
-export function selectScreens({ catalog, plan, prev, forms, exists = fs.existsSync }) {
+export function selectScreens({ catalog, plan, prev, forms, variants = {}, heavy = () => false, exists = fs.existsSync }) {
   const full = (why) => ({ mode: "full", shoot: [...catalog], reuse: [], fallback: {}, why });
   if (!plan) return full("no plan");
   if (plan.full || plan.mode === "all") return full("plan is full");
@@ -349,7 +354,9 @@ export function selectScreens({ catalog, plan, prev, forms, exists = fs.existsSy
       const e = entries.get(`${s}__${f}`);
       if (!e) { why = `previous snapshot ${prev.sid} has no ${f} pair`; break; }
       const src = e.src || e.img || {};
-      for (const k of ["default", "bryce", "defaultThumb", "bryceThumb"]) {
+      // lane profiles (config profiles, light): the entry must also carry their images where they shoot the screen
+      const vk = (variants[f] || []).filter((v) => v.wants(s) && !heavy(s)).flatMap((v) => [v.profile, `${v.profile}Thumb`]);
+      for (const k of ["default", "bryce", "defaultThumb", "bryceThumb", ...vk]) {
         if (!ASSET_SRC_RE.test(String(src[k] ?? ""))) { why = `${f} ${k} image is not in the asset store`; break; }
         if (!exists(path.resolve(prev.compareDir, src[k]))) { why = `${f} ${k} asset ${path.basename(src[k])} missing`; break; }
       }
@@ -485,7 +492,7 @@ async function main() {
   const universe = want.filter((s) => catalog.includes(s));
   if (!universe.length && !wantHud) throw new Error("no screens to capture");
   const startedAt = new Date();
-  let selection = null, screens = universe;
+  let selection = null, screens = universe, shootable = universe;
   const hudIds = wantHud ? hudScreenIds(cfg.hud) : [];
   if (o.plan) {
     let planDoc = null;
@@ -494,7 +501,7 @@ async function main() {
     // Reuse is judged over every configured form, not just --forms: publish.py carries a reused
     // screen's pairs in all forms, and the per-form jobs of capture-snapshot.yml (#40) must all
     // reach the same decision so their parts merge into one consistent selection.
-    const sel = selectScreens({ catalog: universe, plan: planDoc, prev, forms: pairForms(cfg.cells) });
+    const sel = selectScreens({ catalog: universe, plan: planDoc, prev, forms: pairForms(cfg.cells), variants: formLaneProfiles(cfg), heavy: heavyRule(cfg) });
     // The race HUD is one hud-mock run for every set x cam: reused as a whole, or shot as a whole.
     const hudSel = wantHud ? selectHud({ hud: cfg.hud, plan: planDoc, prev, forms: pairForms(planHud(cfg.hud, {}).flatMap((r) => r.cells)) }) : null;
     if (hudSel && hudSel.reuse.length) wantHud = false;
@@ -510,8 +517,18 @@ async function main() {
     console.error(`plan: ${mode} (${sel.why || "selective"}); shoot ${sel.shoot.length}${wantHud ? " + race HUD" : ""}, reuse ${reuse.length}` +
       (selection.reuse_from ? ` from ${selection.reuse_from}` : "") + (fb.length ? `; re-shoot for lack of previous images: ${fb.map(([k]) => k).join(", ")}` : ""));
     screens = sel.shoot;
+    shootable = sel.shoot;
     if (batch) { screens = screens.filter((s) => batch.has(s)); if (!batch.has(HUD)) wantHud = false; }
   }
+
+  // Lane profiles (config profiles `lane: true`, the light theme, #129 W12): their cells never join the parallel
+  // gallery; each shoots its screens alone after it, like a heavy cell (profiles.mjs laneScreens).
+  const cellSplit = splitCells(cfg, cells);
+  const laneTok = o.lane === undefined ? null : parseHeavy(o.lane === "none" ? "" : o.lane);
+  const laneRuns = o.hook ? laneScreens(cfg, cellSplit.lane, { screens, tokens: laneTok, heavy: heavyRule(cfg), allowed: new Set(shootable) }) : [];
+  const pairScreens = cellSplit.gallery.length ? screens : [];
+  screens = [...new Set([...screens, ...laneRuns.flatMap((r) => r.screens)])];
+  if (laneRuns.length) console.error(`lane profiles: ${laneRuns.map((r) => `${r.profile}/${r.viewport} [${r.screens.join(",")}]`).join("; ")}`);
 
   const raw = path.join(o.out, "raw");
   fs.mkdirSync(raw, { recursive: true });
@@ -556,28 +573,33 @@ async function main() {
   const t0 = Date.now();
   // Per-screen seconds from the gallery's per-cell lines (shot-times.mjs), for time-balanced batches.
   const clock = shotClock();
-  const gallery = (list, vps, dir, { jobs = o.jobs || cfg.jobs || 2, iso = false, runEnv = env } = {}) => runNode(o.f1Game, [audit, "--gallery", "--force",
-    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, clock.run(Date.now(), { iso }));
+  const gallery = (list, vps, dir, { jobs = o.jobs || cfg.jobs || 2, iso = false, suffix = null, runEnv = env } = {}) => runNode(o.f1Game, [audit, "--gallery", "--force",
+    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, clock.run(Date.now(), { iso, suffix }));
   // Heavy lane (heavy.mjs): the job's heavy cells never share the runner with another page. The light
   // screens go through the parallel gallery (one worker per viewport); then each viewport's heavy
   // screens run alone (--jobs=1), one viewport after the other, with the normal readiness budgets.
-  const lane = o.heavyLane === false ? { light: screens, lane: [], covered: Object.fromEntries(screens.map((s) => [s, cells.map((c) => c.profile)])) }
-    : splitLane(screens, cells, parseHeavy(o.heavy), heavyRule(cfg));
+  const gcells = cellSplit.gallery;
+  const lane = o.heavyLane === false ? { light: pairScreens, lane: [], covered: Object.fromEntries(pairScreens.map((s) => [s, gcells.map((c) => c.profile)])) }
+    : splitLane(pairScreens, gcells, parseHeavy(o.heavy), heavyRule(cfg));
+  for (const r of laneRuns) {
+    lane.lane.push({ viewport: r.viewport, screens: r.screens, profile: r.profile });
+    for (const id of r.screens) (lane.covered[id] ||= []).push(r.profile);
+  }
   if (lane.lane.length) console.error(`heavy lane: ${lane.lane.map((l) => `${l.viewport} [${l.screens.join(",")}]`).join("; ")} alone, after ${lane.light.length} light screen(s)`);
-  let code = !lane.light.length ? 0 : await gallery(lane.light, cells.map((c) => c.viewport), raw);
+  let code = !lane.light.length ? 0 : await gallery(lane.light, gcells.map((c) => c.viewport), raw);
   const mpath = path.join(raw, "manifest.json");
   if (!lane.light.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
   if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
   let manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
   const badManifest = lane.light.length ? checkManifest(manifest, cfg.tool_contract) : [];
   if (badManifest.length) { console.error(`f1-game tool contract changed:\n  - ${badManifest.join("\n  - ")}`); process.exit(3); }
-  let { shots, skipped } = normalise(manifest, cells, lane.light);
+  let { shots, skipped } = normalise(manifest, gcells, lane.light);
   let heavySeconds = 0;
   const tl = Date.now();
   for (const [i, l] of lane.lane.entries()) {
     const hdir = path.join(o.out, `raw-heavy-${i}`);
     fs.mkdirSync(hdir, { recursive: true });
-    const hcode = await gallery(l.screens, [l.viewport], hdir, { jobs: 1, iso: true });
+    const hcode = await gallery(l.screens, [l.viewport], hdir, { jobs: 1, iso: true, suffix: l.profile || null });
     const hpath = path.join(hdir, "manifest.json");
     if (!fs.existsSync(hpath)) { console.error(`heavy lane: layout-audit exited ${hcode} without a manifest (${l.viewport})`); code ||= hcode || 4; }
     const hman = fs.existsSync(hpath) ? JSON.parse(fs.readFileSync(hpath, "utf8")) : { cells: [] };
@@ -605,6 +627,7 @@ async function main() {
   // itself is fine. --retry-skipped N passes (default 1; --no-retry = 0), each over the cells still
   // skipped; retried[] has one record per cell per pass. A cell still skipped fails the capture.
   let retried = [], retrySeconds = 0;
+  const laneOf = new Map(cellSplit.lane.map((c) => [c.viewport, c.profile]));
   for (let pass = 1; pass <= o.retrySkipped && skipped.length; pass++) {
     const plan = retryPlan(skipped, cells);
     if (!plan.length) break;
@@ -616,7 +639,8 @@ async function main() {
       const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
       fs.mkdirSync(rdir, { recursive: true });
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
-        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, { ...hookCfg, extraScreens: extraRun }, cfg.readiness), clock.run());
+        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, { ...hookCfg, extraScreens: extraRun }, cfg.readiness),
+        laneOf.has(p.viewport) ? clock.run(Date.now(), { iso: true, suffix: laneOf.get(p.viewport) }) : clock.run());
       const rcells = cells.filter((c) => c.viewport === p.viewport);
       const rpath = path.join(rdir, "manifest.json");
       const rman = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] };

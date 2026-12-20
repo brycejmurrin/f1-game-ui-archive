@@ -44,13 +44,16 @@ One screen only (small):
 ## 1. Pick a screen and a cell
 
 A cell is "<profile>/<form>":
-  profile  default = Apex default settings, bryce = Bryce's live settings export
+  profile  default = Apex default settings, bryce = Bryce's live settings export,
+           light = default settings in the LIGHT theme (uiTheme: light): a subset only (the title, settings sheets,
+           play/career menus, Data Hub, pause, results; no 3D or HUD screens) in portrait and desktop.
+           A screen it skips lists light/<form> under not_applicable. Bare "light" means light/portrait.
   form     portrait (393x852 @3x), landscape (852x393 @3x), desktop (1280x800 @1x),
            ipadportrait (834x1194 @1x), ipadlandscape (1194x834 @1x)
 Bryce plays on an iPhone 15 in landscape, so "bryce/landscape" matters most. The iPad forms are f1-game's own
 layout-audit iPad cells (ios-ipad-*: iPad Pro 11, touch, iPadOS Safari UA); bryce/ipad* is that iPad on his
 settings. Snapshots taken before the iPad forms existed have no iPad cells (and do not list them as missing).
-index.json forms {form: description} and cell_keys [all 10 cells] list them.
+index.json forms {form: description}, profiles {profile: description} and cell_keys [every profile x form] list them.
 
 index.json (schema "apex-ui-latest/1"):
   snapshot, previous_snapshot      archive snapshot ids

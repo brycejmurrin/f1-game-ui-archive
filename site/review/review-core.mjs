@@ -9,7 +9,7 @@ export const FLAG_LABEL = "review-flag";
 export const FORMS = ["landscape", "portrait", "desktop", "ipadlandscape", "ipadportrait"];
 // Labels for forms whose id is not a plain word (the iPad forms, #77).
 const FORM_LABELS = { ipadlandscape: "iPad landscape", ipadportrait: "iPad portrait" };
-export const PROFILES = ["default", "bryce"];
+export const PROFILES = ["default", "bryce", "light"];  // light: config profiles, a subset of screens (#129 W12)
 // Where a snapshot-diff changes file may live, relative to the snapshot dir. First hit wins.
 // changes/changes.json is what scripts/build-snapshot-diff.py writes; the others are older guesses.
 export const CHANGES_PATHS = ["changes/changes.json", "changes.json", "diff/changes.json", "compare/changes.json"];
@@ -234,7 +234,7 @@ export function pickImage(item, profile, when = "after") {
  */
 export function flagIssue(ctx) {
   const { snapshotId, kind = "snapshot", sha = "", sourceRepo = "brycejmurrin/f1-game", item, cell, reviewUrl = "", prevId = null, note = "", crop = null } = ctx;
-  const who = (p) => (p === "bryce" ? "Bryce" : "Default");
+  const who = (p) => ({ bryce: "Bryce", light: "Light theme" }[p] || "Default");
   const lines = [`**Screen:** ${item.label} (\`${item.screen}\`) · **Cell:** \`${cell}\` · **${kind === "candidate" ? "Candidate" : "Snapshot"}:** \`${snapshotId}\``];
   if (reviewUrl) lines.push(`**Review link:** ${reviewUrl}`);
   if (sha) lines.push(`**f1-game commit:** https://github.com/${sourceRepo}/commit/${sha} (\`${sha}\`)`);

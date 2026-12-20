@@ -28,7 +28,10 @@
 // CELL, one item per profile costed at its isolated seconds (state/shot-times.json forms.<form>.iso; until measured,
 // its concurrent seconds x heavy.unmeasured_scale) plus heavy.setup_seconds per heavy viewport run in a job, so its two
 // cells can go to different jobs; the job lists them as `heavy` ("screen@profile,...") and capture.mjs shoots them
-// alone after its parallel light screens. Matrix entries: { form, batch, screens, heavy? }.
+// alone after its parallel light screens. Lane profiles (config profiles `lane: true`, the light theme, #129 W12): each
+// screen a lane profile shoots is one more per-cell item (its "<id>@<profile>" isolated seconds, else the pair's x the
+// profile's seed scale), listed as the job's `lane` ("screen@profile,..."; "none" when the job has none).
+// Matrix entries: { form, batch, screens, heavy?, lane? }.
 // Each batch runs `capture.mjs --plan plan.json --forms <form> --screens <screens> [--heavy <cells>]`;
 // merge.mjs then checks that each form's parts together shot the whole selection.
 // When nothing is to be shot (everything reused), one "none" batch still runs so the parts carry
@@ -46,6 +49,7 @@ import { selectScreens, selectHud, previousSnapshot, pairForms } from "./capture
 import { PREFIX as HUD, planHud } from "./hud.mjs";
 import { secondsOf, formSecondsOf, isoFormSecondsOf, seedForms, BOOT_S } from "./shot-times.mjs";
 import { heavyRule } from "./heavy.mjs";
+import { formLaneProfiles, laneKey } from "./profiles.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 export const DEFAULT_BATCH = 12;
@@ -125,9 +129,17 @@ export function balance(ids, n, seconds = {}) {
  * one cell alone takes of the pair's slowest, until the heavy lane has measured it), grouped by profile (`g`:
  * one viewport run).
  */
-export function formItems(ids, cost, { heavy = () => false, profiles = [], iso = {}, isoScale = 1 } = {}) {
+export function formItems(ids, cost, { heavy = () => false, profiles = [], iso = {}, isoScale = 1, lanes = [] } = {}) {
   const out = [];
   ids.forEach((id, i) => {
+    // lane profiles (config profiles `lane: true`, light): one cell item per screen they shoot, shot alone like a heavy
+    // cell; its recorded isolated seconds ("<id>@<profile>"), else the pair's seconds x the profile's seed scale
+    for (const l of lanes) {
+      if (heavy(id) || !l.wants(id)) continue;
+      const k = laneKey(id, l.profile);
+      const c = Number.isFinite(iso[k]) ? iso[k] : Math.round(cost[id] * (l.seed?.scale ?? 1) * 10) / 10;
+      out.push({ id, i, p: l.profile, g: l.profile, c, lane: true });
+    }
     if (!heavy(id) || !profiles.length) { out.push({ id, i, c: cost[id] }); return; }
     const c = Number.isFinite(iso[id]) ? iso[id] : Math.round(cost[id] * isoScale * 10) / 10;
     for (const p of profiles) out.push({ id, i, p, g: p, c });
@@ -176,7 +188,7 @@ export function hudProfiles(cfg) {
  * job): a heavy screen is planned per cell (heavy lane) and its cells go out as the job's `heavy` ("id@profile,...").
  */
 export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds = {}, formSeconds = {}, hudProfiles = null,
-  budget = null, target = 0, overhead = 0, heavy = null, profiles = {}, isoSeconds = {}, isoScale = 1, setup = 0 }) {
+  budget = null, target = 0, overhead = 0, heavy = null, profiles = {}, isoSeconds = {}, isoScale = 1, setup = 0, lanes = {} }) {
   if (!(size >= 1)) throw new Error(`batch size must be >= 1, got ${size}`);
   const hudJobs = (form) => (hud && hudProfiles ? (hudProfiles[form] || []).map((p) => ({ form, batch: `hud-${p}`, screens: HUD, profiles: p })) : []);
   const per = Math.ceil(shoot.length / size);
@@ -186,16 +198,23 @@ export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds =
   const jobs = Math.max(forms.length, (budget ?? per * forms.length + nHud) - nHud);
   // Heavy lane (heavy.mjs): with times, a heavy screen's cells are items of their own (planned per cell);
   // without, batches stay screen lists and capture.mjs puts a heavy screen's every cell in its lane.
-  const items = timed ? Object.fromEntries(forms.map((f) => [f, formItems(shoot, cost[f], { heavy: heavy || (() => false), profiles: profiles[f] || [], iso: (isoSeconds || {})[f] || {}, isoScale })])) : null;
+  const items = timed ? Object.fromEntries(forms.map((f) => [f, formItems(shoot, cost[f], { heavy: heavy || (() => false), profiles: profiles[f] || [], iso: (isoSeconds || {})[f] || {}, isoScale, lanes: lanes[f] || [] })])) : null;
+  // without times: a batch's lane cells are its screens the lane profile wants (capture.mjs's own default, made explicit)
+  const countLane = (f, ids) => (lanes[f] || []).flatMap((l) => ids.filter((id) => !(heavy && heavy(id)) && l.wants(id)).map((id) => laneKey(id, l.profile)));
   const count = timed ? allocate({ ids: shoot, forms, items, budget: jobs, target, overhead, setup }) : Object.fromEntries(forms.map((f) => [f, per]));
   const plan = Object.fromEntries(forms.map((f) => {
-    if (!timed) return [f, { ...balance(shoot, per, {}), heavy: [] }];
+    if (!timed) { const b = balance(shoot, per, {}); return [f, { ...b, heavy: [], lane: b.batches.map((ids) => countLane(f, ids)) }]; }
     const r = lpt(items[f], count[f], setup);
-    return [f, { batches: r.bins.map((b) => [...new Set(b.map((x) => x.id))]), heavy: r.bins.map((b) => b.filter((x) => x.p).map((x) => `${x.id}@${x.p}`)), est: r.est }];
+    return [f, { batches: r.bins.map((b) => [...new Set(b.filter((x) => !x.lane).map((x) => x.id))]),
+      heavy: r.bins.map((b) => b.filter((x) => x.p && !x.lane).map((x) => `${x.id}@${x.p}`)),
+      lane: r.bins.map((b) => b.filter((x) => x.lane).map((x) => laneKey(x.id, x.p))), est: r.est }];
   }));
   const include = forms.flatMap((form) => {
-    const batches = plan[form].batches.map((screens, i) => ({ form, batch: `b${i + 1}`, screens: screens.join(","),
-      ...(plan[form].heavy[i]?.length ? { heavy: plan[form].heavy[i].join(",") } : {}) }));
+    // `lane` is always set on a form with lane profiles ("none": this job shoots no lane cell), so capture.mjs never
+    // falls back to its own default; `screens` "none": a job of lane cells only
+    const batches = plan[form].batches.map((screens, i) => ({ form, batch: `b${i + 1}`, screens: screens.join(",") || "none",
+      ...(plan[form].heavy[i]?.length ? { heavy: plan[form].heavy[i].join(",") } : {}),
+      ...((lanes[form] || []).length ? { lane: plan[form].lane[i]?.join(",") || "none" } : {}) }));
     if (hud && !hudProfiles) batches.push({ form, batch: "hud", screens: HUD });
     const out = [...batches, ...hudJobs(form)];
     return out.length ? out : [{ form, batch: "none", screens: "none" }];
@@ -204,15 +223,17 @@ export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds =
   return { matrix: { include }, parts: include.map((j) => `${j.form}-${j.batch}`), shoot, hud,
     batches: forms.reduce((a, f) => a + plan[f].batches.length, 0),
     per_form: Object.fromEntries(forms.map((f) => [f, plan[f].batches.length])),
-    heavy_cells: timed ? Object.fromEntries(forms.map((f) => [f, items[f].filter((x) => x.p).length])) : null,
+    heavy_cells: timed ? Object.fromEntries(forms.map((f) => [f, items[f].filter((x) => x.p && !x.lane).length])) : null,
+    lane_cells: Object.fromEntries(forms.map((f) => [f, plan[f].lane.reduce((n, l) => n + l.length, 0)])),
     balance: timed ? "time" : "count", est_seconds: est,
     est_makespan: est ? Math.round(overhead + Math.max(...Object.values(est).flat())) : null };
 }
 
-/** Profiles per form ({ form: [profile] }) in config cell order: a heavy screen's cells. */
+/** Profiles per form ({ form: [profile] }) in config cell order: a heavy screen's cells (lane profiles never shoot one). */
 export function formProfiles(cfg) {
+  const lane = new Set(Object.values(formLaneProfiles(cfg)).flat().map((l) => l.profile));
   const out = {};
-  for (const c of cfg.cells) (out[c.form] ||= []).includes(c.profile) || out[c.form].push(c.profile);
+  for (const c of cfg.cells) if (!lane.has(c.profile)) (out[c.form] ||= []).includes(c.profile) || out[c.form].push(c.profile);
   return out;
 }
 
@@ -220,7 +241,7 @@ export function formProfiles(cfg) {
 export function selection({ cfg, plan, prev, exists = fs.existsSync }) {
   const catalog = cfg.screens === "all" ? (plan?.catalog || []) : cfg.screens.filter((s) => s !== HUD);
   if (!catalog.length) throw new Error("no catalog: plan.json has no `catalog` (unreadable plan?)");
-  const sel = selectScreens({ catalog, plan, prev, forms: pairForms(cfg.cells), exists });
+  const sel = selectScreens({ catalog, plan, prev, forms: pairForms(cfg.cells), variants: formLaneProfiles(cfg), heavy: heavyRule(cfg), exists });
   const wantHud = !!cfg.hud && (cfg.screens === "all" || cfg.screens.includes(HUD));
   const hudSel = wantHud ? selectHud({ hud: cfg.hud, plan, prev, forms: pairForms(planHud(cfg.hud, {}).flatMap((r) => r.cells)), exists }) : null;
   return { shoot: sel.shoot, hud: !!hudSel && !hudSel.reuse.length };
@@ -287,10 +308,11 @@ function main(argv) {
   const out = { ...buildMatrix({ ...sel, forms: forms(cfg), size: b.screens ?? DEFAULT_BATCH, seconds, formSeconds, hudProfiles: hudProfiles(cfg),
     budget: b.max_jobs ?? null, target: b.target_seconds ?? 0, overhead: b.overhead_seconds ?? 0,
     heavy: heavyRule(cfg), profiles: formProfiles(cfg), isoSeconds, isoScale: cfg.heavy?.unmeasured_scale ?? 1,
-    setup: cfg.heavy?.setup_seconds ?? BOOT_S }), fallback: used.fallback };
+    setup: cfg.heavy?.setup_seconds ?? BOOT_S, lanes: formLaneProfiles(cfg) }), fallback: used.fallback };
   console.error(`batches: ${out.shoot.length} screen(s)${out.hud ? " + race HUD" : ""} -> ` +
     `${Object.entries(out.per_form).map(([f, n]) => `${f} ${n}`).join(", ")} batch(es) = ${out.parts.length} shoot job(s), balanced by ${out.balance}` +
     (out.heavy_cells ? `; heavy lane cells ${Object.entries(out.heavy_cells).map(([f, n]) => `${f} ${n}`).join(", ")}` : "") +
+    (Object.values(out.lane_cells).some(Boolean) ? `; lane-profile cells ${Object.entries(out.lane_cells).filter(([, n]) => n).map(([f, n]) => `${f} ${n}`).join(", ")}` : "") +
     (out.est_seconds ? ` (est. ${Object.entries(out.est_seconds).map(([f, e]) => `${f} ${e.join("/")}`).join("; ")} s; slowest job ~${out.est_makespan} s)` : ""));
   process.stdout.write(JSON.stringify(out) + "\n");
   return 0;
