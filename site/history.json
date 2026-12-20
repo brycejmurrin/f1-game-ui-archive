@@ -1,19 +1,19 @@
 {
   "count": 1,
-  "latest": "2026-12-19-7b7f17641f",
+  "latest": "2026-12-20-07205d41a2",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-19-7b7f17641f",
+      "snapshot_id": "2026-12-20-07205d41a2",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "7b7f17641fcf7c03f89533f3eb95c46a7078d3c0",
-      "short_sha": "7b7f17641f",
-      "commit_subject": "Merge pull request #14031 from brycejmurrin/train/20261220T0324-14015-on14027",
-      "commit_date_utc": "2026-12-20T03:45:03Z",
-      "commit_date_pt": "Sat Dec 19, 2026, 7:45 PM PT",
-      "captured_at_pt": "Sat Dec 19, 2026, 8:46 PM PT",
-      "captured_at_utc": "2026-12-20T04:46:25.045407Z",
-      "date_label": "Dec 19, 2026 PT",
+      "sha": "07205d41a21ed2f32cf8ead3b508f068cb95c7b0",
+      "short_sha": "07205d41a2",
+      "commit_subject": "Merge pull request #14062 from brycejmurrin/train/20261220T0609-14007-14008-14010",
+      "commit_date_utc": "2026-12-20T06:33:30Z",
+      "commit_date_pt": "Sat Dec 19, 2026, 10:33 PM PT",
+      "captured_at_pt": "Sun Dec 20, 2026, 12:43 AM PT",
+      "captured_at_utc": "2026-12-20T08:43:21.821373Z",
+      "date_label": "Dec 20, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
       "profiles": {
@@ -59,18 +59,18 @@
         "reused_pairs": 0,
         "skipped_cells": 0,
         "flow_nodes": 96,
-        "flow_edges": 111,
+        "flow_edges": 162,
         "extra_screens": 22,
         "extra_screen_cells": 210,
         "extra_screens_broken": 0,
         "dom_cells": 920,
-        "lint_total": 1174,
-        "lint_new": 6,
-        "lint_errors": 30
+        "lint_total": 1179,
+        "lint_new": 14,
+        "lint_errors": 33
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 675,
+        "seconds": 771,
         "cells": [
           {
             "profile": "default",
@@ -166,7 +166,8 @@
           "shotState": {
             "rotateGate": true,
             "resetBackdrop": true,
-            "parkPointer": true
+            "parkPointer": true,
+            "clickDispatchMs": 60000
           },
           "raceHud": {
             "roots": [
@@ -406,6 +407,14 @@
             }
           },
           "dom": true,
+          "apiFixtures": {
+            "dir": "/home/runner/work/f1-game-ui-archive/f1-game-ui-archive/fixtures/data-api",
+            "hosts": [
+              "api.openf1.org",
+              "api.jolpi.ca"
+            ],
+            "mode": "replay"
+          },
           "runner_image": {
             "os": "ubuntu26",
             "version": "20261214.36.1"
@@ -417,63 +426,63 @@
         },
         "selection": {
           "mode": "full",
-          "pt_day": "2026-12-19",
+          "pt_day": "2026-12-20",
           "reuse_from": null,
           "shot": 86,
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50581170512",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50601952120",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "pauseinputs",
-            "steerphone",
-            "titlecontinue",
-            "selectcar",
-            "hudlive",
             "practice",
+            "selectclassics",
             "careergarage",
+            "careergo",
             "daily",
+            "learn",
             "pausephoto",
             "pausequit",
-            "careergo",
-            "watch",
-            "phonepad",
-            "pausehowto",
-            "pauserestart",
             "pausemessages",
             "selectseason",
-            "evening",
             "weekly",
             "timetrial",
+            "steerphone",
+            "phonepad",
+            "titlecontinue",
+            "pauseinputs",
+            "evening",
+            "pauserestart",
             "pausecheckpoints",
-            "selectclassics",
-            "learn"
+            "pausehowto",
+            "hudlive",
+            "watch",
+            "selectcar"
           ],
           "shot": [
-            "pauseinputs",
-            "steerphone",
-            "titlecontinue",
-            "hudlive",
-            "selectcar",
             "practice",
+            "selectclassics",
+            "careergo",
             "careergarage",
             "daily",
-            "pausephoto",
-            "careergo",
-            "pausequit",
-            "watch",
+            "learn",
             "selectseason",
-            "pausehowto",
-            "pauserestart",
+            "pausequit",
             "pausemessages",
+            "pausephoto",
             "weekly",
             "timetrial",
-            "selectclassics",
+            "steerphone",
+            "titlecontinue",
+            "pauseinputs",
+            "pauserestart",
             "pausecheckpoints",
-            "learn",
+            "pausehowto",
+            "hudlive",
+            "watch",
+            "selectcar",
             "phonepad"
           ],
           "shot_cells": 210,
@@ -481,24 +490,18 @@
           "not_applicable": [
             {
               "screen": "phonepad",
-              "profile": "bryce",
+              "profile": "default",
               "form": "desktop",
               "reason": "n/a: phonepad needs a touch pointer (not shown in this cell)"
             },
             {
               "screen": "phonepad",
-              "profile": "default",
+              "profile": "bryce",
               "form": "desktop",
               "reason": "n/a: phonepad needs a touch pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "default",
-              "form": "ipadlandscape",
-              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
-            },
-            {
-              "screen": "steerphone",
               "profile": "bryce",
               "form": "ipadlandscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
@@ -506,7 +509,7 @@
             {
               "screen": "steerphone",
               "profile": "default",
-              "form": "ipadportrait",
+              "form": "ipadlandscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
@@ -518,12 +521,18 @@
             {
               "screen": "steerphone",
               "profile": "default",
+              "form": "ipadportrait",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
+              "profile": "bryce",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
+              "profile": "default",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
@@ -543,25 +552,25 @@
           "errors": [
             {
               "screen": "evening",
+              "profile": "default",
+              "form": "desktop",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
               "profile": "bryce",
               "form": "desktop",
               "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
             },
             {
               "screen": "evening",
-              "profile": "default",
-              "form": "desktop",
-              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
-            },
-            {
-              "screen": "evening",
-              "profile": "default",
+              "profile": "bryce",
               "form": "ipadlandscape",
               "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
             },
             {
               "screen": "evening",
-              "profile": "bryce",
+              "profile": "default",
               "form": "ipadlandscape",
               "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
             },
@@ -579,12 +588,6 @@
             },
             {
               "screen": "evening",
-              "profile": "bryce",
-              "form": "landscape",
-              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
-            },
-            {
-              "screen": "evening",
               "profile": "default",
               "form": "landscape",
               "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
@@ -592,12 +595,18 @@
             {
               "screen": "evening",
               "profile": "bryce",
+              "form": "landscape",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "default",
               "form": "portrait",
               "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
             },
             {
               "screen": "evening",
-              "profile": "default",
+              "profile": "bryce",
               "form": "portrait",
               "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
             }
@@ -605,23 +614,23 @@
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-19-7b7f17641f/meta.json",
-        "compare": "snapshots/2026-12-19-7b7f17641f/compare/",
-        "review": "snapshots/2026-12-19-7b7f17641f/review/",
-        "flow_map_html": "snapshots/2026-12-19-7b7f17641f/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-19-7b7f17641f/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-19-7b7f17641f/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-19-7b7f17641f/changes/"
+        "meta": "snapshots/2026-12-20-07205d41a2/meta.json",
+        "compare": "snapshots/2026-12-20-07205d41a2/compare/",
+        "review": "snapshots/2026-12-20-07205d41a2/review/",
+        "flow_map_html": "snapshots/2026-12-20-07205d41a2/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-20-07205d41a2/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-20-07205d41a2/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-20-07205d41a2/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-19-96c29173d3",
-        "screens_changed": 34,
-        "changed": 116,
-        "unchanged": 351,
-        "added": 376,
-        "removed": 6,
-        "unstable": 77
+        "base": "2026-12-19-7b7f17641f",
+        "screens_changed": 27,
+        "changed": 108,
+        "unchanged": 711,
+        "added": 0,
+        "removed": 0,
+        "unstable": 101
       }
     }
   ]
