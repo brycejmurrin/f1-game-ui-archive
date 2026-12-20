@@ -212,3 +212,20 @@ test("capture.mjs job deadline: passed(), the not-started skips, and runNode kil
   assert.ok(Date.now() - t0 < 5000);
   assert.match(logs[0], /still running past the job deadline: killing it/);
 });
+
+test("patchPage: #138's two-phase recipe click (click_dispatch_ms 60 s) is bounded by the cell watchdog", async () => {
+  const calls = [];
+  const { page } = fakePage();
+  page.click = async (sel, o) => { calls.push(o); return o?.trial ? undefined : never(); };   // the handler never returns
+  const orig = console.error; console.error = () => {};
+  try {
+    patchPage({ shotState: { clickDispatchMs: 60000 }, watchdog: { open_ms: 40, margin_ms: 20, grace_ms: 1000, heartbeat_ms: 0 } }, page);
+    const [screen] = tagScreenOpens([{ id: "dispatch", open: (p) => p.click("#mb-garage") }]);
+    await page.evaluate(function resetOverlays() {});
+    const t0 = Date.now();
+    await assert.rejects(screen.open(page), m(/^watchdog: click\(#mb-garage\) \(cell over its 0s budget\)$/));
+    assert.ok(Date.now() - t0 < 2000);
+  } finally { console.error = orig; }
+  assert.equal(calls[0].trial, true);
+  assert.equal(calls[1].timeout, 60000);
+});

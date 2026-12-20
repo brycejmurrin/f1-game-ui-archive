@@ -1,0 +1,6 @@
+{
+ "url": "https://api.openf1.org/v1/intervals?session_key=11436&date%3E=2026-12-06T14%3A32%3A34.638000%2B00%3A00",
+ "status": 200,
+ "contentType": "application/json",
+ "body": "[{\"date\":\"2026-12-06T14:32:34.638000+00:00\",\"session_key\":11436,\"driver_number\":30,\"gap_to_leader\":null,\"interval\":0.542,\"meeting_key\":1302},{\"date\":\"2026-12-06T14:32:34.638000+00:00\",\"session_key\":11436,\"driver_number\":11,\"gap_to_leader\":\"+2 LAPS\",\"interval\":54.089,\"meeting_key\":1302},{\"date\":\"2026-12-06T14:32:34.638000+00:00\",\"session_key\":11436,\"driver_number\":27,\"gap_to_leader\":86.31,\"interval\":0.944,\"meeting_key\":1302}]"
+}

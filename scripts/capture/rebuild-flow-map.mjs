@@ -14,6 +14,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { loadCatalog, flowGraph, loadOverrides, restrictEdges } from "./flow-edges.mjs";
 import { areaFor } from "./capture.mjs";
+import { withBackEdges, recipeRoots } from "./flow-back.mjs";
+import { dropGhosts } from "./extra-screens.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -50,8 +52,14 @@ export async function rebuild({ f1Game, snapshot, out, png = false, config = pat
   const base = {
     ...before,
     nodes: before.nodes.map(({ reach, thumb, compare, ...n }) => ({ ...n, label: names.get(n.id) || n.label, category: areaFor(n.id), ...(g.nodes[n.id] || {}) })),
-    edges: restrictEdges(g.edges, ids), ghosts: g.ghosts, nodeMeta: g.nodes,
+    // recipe screens' edges (config/extra-screens.json) are not in the catalog graph: keep the snapshot's
+    edges: [...restrictEdges(g.edges, ids), ...before.edges.filter((e) => e.derived === "recipe")], nodeMeta: g.nodes,
+    ghosts: dropGhosts(g.ghosts, before.edges.filter((e) => e.derived === "recipe")),
   };
+  const recipes = JSON.parse(fs.readFileSync(path.join(ROOT, "config/extra-screens.json"), "utf8")).screens;
+  const withBack = withBackEdges(base, { f1Game, roots: { ...g.roots, ...recipeRoots(recipes) }, stacks: g.backStacks });
+  base.nodes = withBack.nodes;
+  base.edges = withBack.edges.filter((e) => ids.includes(e.from) && ids.includes(e.to));
   fs.mkdirSync(out, { recursive: true });
   const baseFile = path.join(out, "ui-flow-map.base.json");
   fs.writeFileSync(baseFile, JSON.stringify(base));
