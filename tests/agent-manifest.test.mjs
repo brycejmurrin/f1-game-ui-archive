@@ -33,6 +33,10 @@ function listFiles(dir, base = dir, out = []) {
 }
 
 const readJSON = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+// screens/<id>.json = the index.json entry plus per-cell lint / change / links (#129 W9)
+const W9 = ["lint", "change", "links"];
+const indexPart = (scr) => ({ ...scr, cells: Object.fromEntries(Object.entries(scr.cells).map(([k, c]) =>
+  [k, Object.fromEntries(Object.entries(c).filter(([f]) => !W9.includes(f)))])) });
 
 test("not_captured: a recipe screen whose every cell failed (extra_screens.errors) is listed with its reason (#129: evening)", () => {
   const { site } = fixtureSite();
@@ -95,7 +99,7 @@ test("fixture: build-archive-index.py (the publish/prune/deploy path) writes lat
   // per-screen JSON: small, same cell data
   const one = readJSON(path.join(site, "latest", "screens", "title.json"));
   assert.equal(one.snapshot, m.snapshot);
-  assert.deepEqual(one.screen, title);
+  assert.deepEqual(indexPart(one.screen), title);
   assert.equal(title.json_url, PAGES + "latest/screens/title.json");
   assert.ok(fs.statSync(path.join(site, "latest", "screens", "title.json")).size < 8000);
 });
@@ -135,7 +139,8 @@ test("real site: every URL resolves to a file in site/, keys are profile/form, h
   }
   for (const [k, u] of Object.entries(m.flow_map)) if (u) assert.ok(fs.existsSync(toFile(u)), `flow_map.${k} ${u}`);
   assert.ok(m.flow_map.json && m.flow_map.png && m.flow_map.html, "flow map json/png/html");
-  const ids = new Set([...m.screens, ...m.hud].map((s) => s.id));
+  // a flow-map edge may point at a screen this snapshot failed to shoot (listed in not_captured, e.g. evening)
+  const ids = new Set([...m.screens, ...m.hud, ...m.not_captured].map((s) => s.id));
   assert.ok(m.screens.some((s) => s.to.length), "some screen has flow-map edges");
   assert.ok(fs.existsSync(path.join(SITE, "latest", "AGENTS.md")));
   let n = 0;
@@ -145,7 +150,7 @@ test("real site: every URL resolves to a file in site/, keys are profile/form, h
     assert.ok(Array.isArray(s.from) && Array.isArray(s.to), `${s.id} from/to`);
     for (const x of [...s.from, ...s.to]) assert.ok(ids.has(x), `${s.id} edge to unknown screen ${x}`);
     for (const [key, c] of Object.entries(s.cells)) {
-      assert.ok(CELLS.includes(key), `${s.id} cell key ${key}`);
+      assert.ok(m.cell_keys.includes(key), `${s.id} cell key ${key}`);
       const f = toFile(c.url);
       assert.ok(fs.existsSync(f), c.url);
       assert.equal(sha(fs.readFileSync(f)), c.sha256, c.url);
@@ -256,7 +261,7 @@ test("candidate manifest: candidates/<id>/index.json in the apex-ui-latest/1 sch
   assert.equal(t.json_url, PAGES + `candidates/${id}/screens/title.json`);
   const one = readJSON(path.join(site, "candidates", id, "screens", "title.json"));
   assert.equal(one.kind, "candidate");
-  assert.deepEqual(one.screen, t);
+  assert.deepEqual(indexPart(one.screen), t);
   // the latest manifest is untouched by candidates
   assert.equal(latest.snapshot, "2026-12-19-bbbbbbbbbb");
   // agent_manifest.py on its own writes candidates too

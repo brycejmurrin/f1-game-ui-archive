@@ -85,7 +85,7 @@ print(g.dhash(Image.fromarray(a).convert("L")))`], { encoding: "utf8", env });
   return cfg;
 }
 
-function run(prev, next, { accept = false, noPrev = false, cfg = gateConfig() } = {}) {
+function run(prev, next, { accept = false, noPrev = false, cfg = gateConfig(), extra = [] } = {}) {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "gate-"));
   const site = path.join(d, "site");
   const spec = noPrev ? { [NEW]: next } : { [PREV]: prev, [NEW]: next };
@@ -95,8 +95,10 @@ function run(prev, next, { accept = false, noPrev = false, cfg = gateConfig() } 
   const args = [GATE, "--site", site, "--snapshot", NEW, "--config", path.join(d, "cfg.json"), "--md", path.join(d, "gate.md")];
   if (!noPrev) args.push("--prev", PREV);
   if (accept) args.push("--accept");
+  args.push(...extra);
   const r = spawnSync("python3", args, { encoding: "utf8", env });
-  return { status: r.status, stderr: r.stderr, rep: r.stdout ? JSON.parse(r.stdout) : null, md: fs.readFileSync(path.join(d, "gate.md"), "utf8") };
+  return { status: r.status, stderr: r.stderr, rep: r.stdout ? JSON.parse(r.stdout) : null, md: fs.readFileSync(path.join(d, "gate.md"), "utf8"),
+    published: path.join(site, "snapshots", NEW, "gate.json") };
 }
 
 test("config/publish-gate.json: every limit the gate reads, plus the real rotate-gate reference", () => {
@@ -262,4 +264,21 @@ test("iPad forms: a rotate-gate frame on iPad portrait is not matched by the pho
   const prev = snap({}, { vps: [...VPS, ...IPAD] });
   const { rep } = run(prev, snap({ "title|ipadportrait|bryce": "gate" }, { base: prev, vps: [...VPS, ...IPAD] }));
   assert.deepEqual(rep.bad_cells.filter((b) => b.checks.includes("gate")), [], "gate_references are scoped to phone portrait");
+});
+
+test("#129 W11: a passing (or accepted) gate publishes its report as snapshots/<NEW>/gate.json; a failing one does not", opts, () => {
+  const prev = snap();
+  let r = run(prev, snap({}, { base: prev }));
+  assert.equal(r.status, 0);
+  const doc = JSON.parse(fs.readFileSync(r.published, "utf8"));
+  assert.equal(doc.schema, "apex-ui-gate/1");
+  assert.deepEqual([doc.ok, doc.snapshot, doc.prev, doc.numbers.cells], [true, NEW, PREV, r.rep.numbers.cells]);
+  r = run(prev, snap({ "career|landscape|default": "blank" }, { base: prev }));
+  assert.equal(r.status, 1);
+  assert.ok(!fs.existsSync(r.published), "a failed gate publishes nothing");
+  r = run(prev, snap({ "career|landscape|default": "blank" }, { base: prev }), { accept: true });
+  assert.equal(JSON.parse(fs.readFileSync(r.published, "utf8")).accepted, true);
+  r = run(prev, snap({}, { base: prev }), { extra: ["--no-publish"] });
+  assert.equal(r.status, 0);
+  assert.ok(!fs.existsSync(r.published));
 });

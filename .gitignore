@@ -19,3 +19,5 @@ __pycache__/
 /site/latest/digest/
 /site/candidates/*/index.json
 /site/candidates/*/screens/
+/site/latest/dom/
+/site/candidates/*/dom/selectors.json
