@@ -9,7 +9,7 @@
 Pure Python: the PNG is drawn with Pillow (no browser); without Pillow --png is skipped with a warning.
 """
 import argparse, html, json, re, sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -108,6 +108,43 @@ def reach_of(nodes, edges, root="title"):
     return out
 
 
+def exits_of(nodes, edges, root="title"):
+    """Way back per node (issue #129 W8): {deadEnd, backTo, escape}. A dead end is a screen with no
+    route back to the root over any edge (taps forward, shortcuts, back/close edges). Screens that
+    are states of one layer move together: variant and tab edges count both ways, and screens sharing
+    a layer (`exit.layer`, scripts/capture/flow-back.mjs) share its controls. escape: the layer's
+    Escape/Back-gesture/pad-B behaviour ("door", "swallowed": data-esc="none", "none": not handled)."""
+    ids = {n["id"] for n in nodes}
+    rev = defaultdict(set)  # to -> {from}: walk backwards from the root
+    def link(a, b):
+        if a in ids and b in ids: rev[b].add(a)
+    for e in edges:
+        link(e["from"], e["to"])
+        if e.get("kind") in ("variant", "tab"): link(e["to"], e["from"])
+    by_layer = defaultdict(list)
+    for n in nodes:
+        lay = (n.get("exit") or {}).get("layer")
+        if lay: by_layer[lay].append(n["id"])
+        if (n.get("exit") or {}).get("via"): link(n["id"], n["exit"]["via"]); link(n["exit"]["via"], n["id"])
+    for mates in by_layer.values():
+        for a in mates:
+            for b in mates:
+                if a != b: link(a, b)
+    ok, todo = {root}, [root]
+    while todo:
+        for a in rev[todo.pop()]:
+            if a not in ok: ok.add(a); todo.append(a)
+    back = defaultdict(list)
+    for e in edges:
+        if e.get("kind") == "back": back[e["from"]].append(e["to"])
+    out = {}
+    for n in nodes:
+        x = n.get("exit") or {}
+        out[n["id"]] = {"deadEnd": n["id"] != root and n["id"] not in ok, "backTo": sorted(set(back.get(n["id"], []))) or None,
+                        "escape": x.get("escape")}
+    return out
+
+
 def compare_thumbs(compare_html):
     """screen -> {thumb, pair} from a snapshot's compare/index.html data (the 360px compare thumbs;
     landscape first). Paths are rewritten relative to the sibling flow-map/ directory."""
@@ -175,6 +212,7 @@ def forms_line(data):
 
 
 # (stroke, dash) per edge: kind picks the colour, entry the dash (issue #75 section 5.5)
+DEAD_END = "#ff2d55"  # outline of a screen with no way back to the title
 EDGE_STYLE = {"nav": "#9ca3af", "tab": "#60a5fa", "back": "#f87171", "shortcut": "#c084fc", "variant": "#fbbf24", "ghost": "#6b7280"}
 ENTRY_DASH = {"ui": None, "hook": "6 4", "synthetic": "2 4"}
 LEGEND = [("nav", "ui", "tap (nav)"), ("tab", "ui", "tab"), ("nav", "hook", "test-only route (hook)"), ("nav", "synthetic", "automatic (race start/finish)"),
@@ -200,7 +238,9 @@ def node_text(n):
     vn = len(n.get("variants", []))
     r = n.get("reach")
     sub = f'{n["id"]} · {vc}vp' + (f' +{vn}' if vn else "") + (f' · d{r["depth"]}' if r else "")
-    if len(sub) > 38: sub = sub[:37] + "…"
+    flag = " · DEAD END" if n.get("deadEnd") else (" · Esc swallowed" if (n.get("exit") or {}).get("escape") == "swallowed" else "")
+    if len(sub) + len(flag) > 38: sub = sub[:37 - len(flag)] + "…"
+    sub += flag
     return lbl, sub
 
 
@@ -268,8 +308,8 @@ def render_svg(data):
         x, y = p
         ghost = n.get("kind") == "ghost"
         col = "none" if ghost else CAT_COLOR.get(n.get("category"), "#e3e3e3")
-        stroke = "#e10600" if n.get("bryceShaped") else ("#6b7280" if ghost else "#2a2f3a")
-        sw = "2" if n.get("bryceShaped") else "1"
+        stroke = DEAD_END if n.get("deadEnd") else "#e10600" if n.get("bryceShaped") else ("#6b7280" if ghost else "#2a2f3a")
+        sw = "3" if n.get("deadEnd") else "2" if n.get("bryceShaped") else "1"
         extra = ' stroke-dasharray="4 3"' if ghost or n.get("kind") == "variant" else ""
         lbl, sub = node_text(n)
         fg, fg2 = ("#9ca3af", "#6b7280") if ghost else ("#111827", "#374151")
@@ -370,7 +410,8 @@ def render_png(data, path, scale=1):
         x, y = p
         bry, ghost = n.get("bryceShaped"), n.get("kind") == "ghost"
         d.rounded_rectangle([S(x), S(y), S(x + NW), S(y + NH)], S(7), fill=None if ghost else hexa(CAT_COLOR.get(n.get("category"), "#e3e3e3")),
-                            outline=hexa("#e10600" if bry else ("#6b7280" if ghost else "#2a2f3a")), width=S(2) if bry else max(1, S(1)))
+                            outline=hexa(DEAD_END if n.get("deadEnd") else "#e10600" if bry else ("#6b7280" if ghost else "#2a2f3a")),
+                            width=S(3) if n.get("deadEnd") else S(2) if bry else max(1, S(1)))
         lbl, sub = node_text(n)
         d.text((S(x + 9), S(y + 5)), lbl, fill=hexa("#9ca3af" if ghost else "#111827"), font=f115)
         d.text((S(x + 9), S(y + 21)), sub, fill=hexa("#6b7280" if ghost else "#374151"), font=f95)
@@ -402,6 +443,10 @@ def render_mmd(data):
         lines.append(f'  {a} {arrow}|"{tr}"| {b}' if tr else f"  {a} {arrow} {b}")
     if data.get("ghosts"):
         lines.append("  classDef ghost stroke-dasharray: 4 3,color:#888")
+    dead = [mid(n["id"]) for n in data["nodes"] if n.get("deadEnd")]
+    if dead:
+        lines.append(f"  classDef deadend stroke:{DEAD_END},stroke-width:3px")
+        lines.append(f"  class {','.join(dead)} deadend")
     return "\n".join(lines) + "\n"
 
 
@@ -416,6 +461,13 @@ def render_reach_md(data):
             continue
         flag = " · test-only" if r.get("hookOnly") else ""
         rows.append(f'- **{n.get("label", n["id"])}** (`{n["id"]}`), depth {r["depth"]}, {r["taps"]} taps{flag}: {r["breadcrumb"] or "(root)"}')
+    dead = [n for n in data["nodes"] if n.get("deadEnd")]
+    rows += ["", "## Dead ends (no way back to title)", ""]
+    rows += [f'- **{n.get("label", n["id"])}** (`{n["id"]}`)' for n in dead] or ["- none"]
+    swallow = [n for n in data["nodes"] if (n.get("exit") or {}).get("escape") == "swallowed"]
+    if swallow:
+        rows += ["", "## Escape swallowed (data-esc=\"none\": Escape, the Back gesture and pad B do nothing)", ""]
+        rows += [f'- **{n.get("label", n["id"])}** (`{n["id"]}`)' + (f': tap back to {", ".join(n["backTo"])}' if n.get("backTo") else "") for n in swallow]
     if data.get("ghosts"):
         rows += ["", "## Title doors not captured", ""]
         rows += [f'- {g.get("label")} (`{g.get("door")}`, {g.get("group")})' for g in data["ghosts"]]
@@ -455,7 +507,7 @@ main{padding:14px 16px}.grid{display:grid;grid-template-columns:repeat(auto-fill
 .card .thumb{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:6px;background:#0b0d12;margin:0 0 8px}
 .card h3{margin:0 0 4px;font-size:14px}.cid{font-family:ui-monospace,monospace;font-size:11px;color:#9ca3af;overflow-wrap:anywhere}
 .tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
-.tag{font-size:11px;background:#242936;color:#d1d5db;border-radius:6px;padding:2px 6px}.tag.ok{background:#143625;color:#86efac}.tag.hook{background:#3b2a12;color:#fcd34d}
+.tag{font-size:11px;background:#242936;color:#d1d5db;border-radius:6px;padding:2px 6px}.tag.dead{background:#4a1020;color:#fecdd3;border:1px solid #ff2d55}.tag.ok{background:#143625;color:#86efac}.tag.hook{background:#3b2a12;color:#fcd34d}
 .path{font-size:12.5px;color:#e5e7eb;margin-top:8px;line-height:1.45;overflow-wrap:anywhere}.path strong{color:#9ca3af;font-weight:600}
 .edges{font-size:11.5px;color:#9ca3af;margin-top:6px;line-height:1.5;overflow-wrap:anywhere}
 .edges .back{color:#fca5a5}.edges .shortcut{color:#d8b4fe}
@@ -489,7 +541,7 @@ input#q{min-height:44px}
 :root[data-theme="light"] input#q,:root[data-theme="light"] button.chip:not(.on),:root[data-theme="light"] .tabs button:not(.on),:root[data-theme="light"] .crumbs a{background:#ececf0;color:#141417;border-color:#d6d6dc}
 :root[data-theme="light"] .card{background:#fff;border-color:#d6d6dc}
 :root[data-theme="light"] .card.ghost{background:transparent}
-:root[data-theme="light"] .tag{background:#ececf0;color:#33333a}:root[data-theme="light"] .tag.ok{background:#d9f2e3;color:#14532d}:root[data-theme="light"] .tag.hook{background:#fdf0d5;color:#7c4a03}
+:root[data-theme="light"] .tag{background:#ececf0;color:#33333a}:root[data-theme="light"] .tag.ok{background:#d9f2e3;color:#14532d}:root[data-theme="light"] .tag.hook{background:#fdf0d5;color:#7c4a03}:root[data-theme="light"] .tag.dead{background:#ffe4e8;color:#9f1239}
 :root[data-theme="light"] .card a.cmp{color:#1d4ed8}
 html,body{max-width:100%;overflow-x:hidden}
 header,main{padding-left:max(16px,env(safe-area-inset-left));padding-right:max(16px,env(safe-area-inset-right))}
@@ -509,14 +561,15 @@ h1{font-size:16px}
 <div class="ctl"><input id="q" type="search" placeholder="Search screens, IDs, buttons…" aria-label="Search screens"><div id="cats" role="group" aria-label="Category" style="display:flex;flex-wrap:wrap;gap:6px"></div></div>
 <div class="tabs" role="group" aria-label="View"><button id="tOutline" class="on" type="button" aria-pressed="true">Outline</button><button id="tCards" type="button" aria-pressed="false">Screen Directory</button><button id="tSvg" type="button" aria-pressed="false">Full Flow Diagram (SVG)</button><button id="tFit" type="button" aria-pressed="false" hidden>Fit to width</button></div>
 </header><main>
-<div class="legend" id="legend"><span><i style="border-color:#9ca3af"></i>tap</span><span><i style="border-color:#9ca3af;border-top-style:dashed"></i>test-only route</span><span><i style="border-color:#9ca3af;border-top-style:dotted"></i>automatic</span><span><i style="border-color:#c084fc"></i>shortcut</span><span><i style="border-color:#f87171;border-top-style:dashed"></i>back</span><span><i style="border-color:#fbbf24"></i>variant</span></div>
+<div class="legend" id="legend"><span><i style="border-color:#9ca3af"></i>tap</span><span><i style="border-color:#9ca3af;border-top-style:dashed"></i>test-only route</span><span><i style="border-color:#9ca3af;border-top-style:dotted"></i>automatic</span><span><i style="border-color:#c084fc"></i>shortcut</span><span><i style="border-color:#f87171;border-top-style:dashed"></i>back</span><span><i style="border-color:#fbbf24"></i>variant</span><span><i style="border-color:#ff2d55;border-top-width:3px"></i>dead end (outline)</span></div>
 <div id="outlineView"></div><div id="cardsView" class="grid" style="display:none"></div><div id="svgView" style="display:none"><div id="svgWrap">""" + svg_text + """</div></div></main>
 <script>
 const D = """ + j + r""";
 const ghosts = D.ghosts || [];
 const st = D.stats || {};
 document.getElementById("metaLine").textContent = D.nodes.length + " nodes · " + D.edges.length + " edges · " + D.nodes.filter(n => (n.verifiedLive || []).length).length + " captured"
-  + (ghosts.length ? " · " + ghosts.length + " title doors not captured" : "") + (st.hookOnlyNodes != null ? " · " + st.hookOnlyNodes + " test-only routes" : "") + " · " + (D.backend || "three WebGL2");
+  + (ghosts.length ? " · " + ghosts.length + " title doors not captured" : "") + (st.hookOnlyNodes != null ? " · " + st.hookOnlyNodes + " test-only routes" : "")
+  + (st.deadEnds ? " · " + st.deadEnds.length + " dead ends" + (st.deadEnds.length ? " (" + st.deadEnds.join(", ") + ")" : "") : "") + " · " + (D.backend || "three WebGL2");
 const byId = Object.fromEntries(D.nodes.map(n => [n.id, n]));
 const outBy = {}, inBy = {}, kids = {};
 const TREE = { nav: 1, tab: 1, variant: 1 };
@@ -544,6 +597,8 @@ function card(n) {
     + "<div class=\"tags\"><span class=\"tag" + (vps ? " ok" : "") + "\">" + (vps ? vps + (vps === 1 ? " viewport" : " viewports") + " captured" : "source-only") + "</span>"
     + (r ? "<span class=\"tag\">depth " + r.depth + " · " + r.taps + " taps</span>" : "<span class=\"tag hook\">no route from title</span>")
     + (r && r.hookOnly ? "<span class=\"tag hook\">test-only route</span>" : "")
+    + (n.deadEnd ? "<span class=\"tag dead\">dead end: no way back</span>" : "")
+    + (n.exit && n.exit.escape === "swallowed" ? "<span class=\"tag hook\">Escape swallowed</span>" : n.exit && n.exit.door ? "<span class=\"tag\">Esc → " + esc(n.exit.door) + "</span>" : "")
     + (n.kind === "variant" ? "<span class=\"tag\">variant of " + esc(lbl(n.variantOf)) + "</span>" : "")
     + (vars ? "<span class=\"tag\">+" + vars + " expanded/scrolled</span>" : "") + (n.bryceShaped ? "<span class=\"tag\">Bryce-shaped</span>" : "") + "</div>"
     + (r && r.breadcrumb ? "<div class=\"path\"><strong>Tap path:</strong> Title › " + esc(r.breadcrumb) + "</div>" : "")
@@ -643,6 +698,11 @@ def build(base, gallery=None, forms=None, thumbs=None):
     reach = reach_of(nodes, edges)
     for n in nodes:
         n["reach"] = reach.get(n["id"]) if n["id"] != "title" else {"depth": 0, "taps": 0, "hookOnly": False, "steps": [], "breadcrumb": ""}
+    ways = exits_of(nodes, edges)
+    for n in nodes:
+        w = ways[n["id"]]
+        n["deadEnd"] = w["deadEnd"]
+        n["backTo"] = w["backTo"]
     by_cat, by_kind, by_entry = defaultdict(int), defaultdict(int), defaultdict(int)
     verified_any = verified_all3 = 0
     for n in nodes:
@@ -663,7 +723,10 @@ def build(base, gallery=None, forms=None, thumbs=None):
         "stats": {"nodes": len(nodes), "edges": len(edges), "nodesByCategory": dict(by_cat), "verifiedLiveNodes": verified_any, "verifiedAllThreeViewports": verified_all3, "notVerifiedLive": len(nodes) - verified_any, "totalVariantStates": sum(len(n.get("variants", [])) for n in nodes),
                   "edgesByKind": dict(by_kind), "edgesByEntry": dict(by_entry), "ghosts": len(base.get("ghosts", [])),
                   "hookOnlyNodes": sum(1 for r in reached if r["hookOnly"]), "noRouteNodes": len(nodes) - len(reached),
-                  "maxDepth": max((r["depth"] for r in reached), default=0)},
+                  "maxDepth": max((r["depth"] for r in reached), default=0),
+                  "deadEnds": [n["id"] for n in nodes if n.get("deadEnd")],
+                  "escapeSwallowed": [n["id"] for n in nodes if (n.get("exit") or {}).get("escape") == "swallowed"],
+                  "backEdgesByDerived": dict(Counter(e.get("derived", "?") for e in edges if e.get("kind") == "back"))},
         "nodes": nodes, "edges": edges,
     }
     for k in ("ghosts", "nodeMeta"):
