@@ -27,7 +27,7 @@
 // adds shortcut/back edges and folds variant screens; it is validated against the catalog on
 // every capture. Nothing here is vendored from f1-game; the catalog is imported at capture time.
 import path from "node:path";
-import { pathToFileURL } from "node:url";
+import { readCatalog } from "./f1-catalog.mjs";
 
 /** Drop whole-line comments and p.waitFor*(...) calls (balanced parens), which never navigate. */
 export function stripNoise(src) {
@@ -229,19 +229,16 @@ export function restrictEdges(edges, ids) {
   return out;
 }
 
-/** Import the checkout's catalog and door table; returns [{ id, name, root, steps }] (root: the screen's layer selector, flow-back.mjs). Throws on a contract break. */
+/** Read the checkout's catalog and door table (in a sandboxed child, f1-catalog.mjs: f1-game code never runs in this process, #37); returns [{ id, name, root, steps }] (root: the screen's layer selector, flow-back.mjs). Throws on a contract break. */
 export async function loadCatalog(f1Game, fs) {
   const screensFile = path.join(f1Game, "tools/ui/menu-screens.mjs");
-  const doorsFile = path.join(f1Game, "tools/ui/menu-readiness.mjs");
-  const { SCREENS } = await import(pathToFileURL(screensFile).href);
-  const { menuDoor } = await import(pathToFileURL(doorsFile).href);
-  if (!Array.isArray(SCREENS) || typeof menuDoor !== "function") throw new Error("menu-screens SCREENS / menu-readiness menuDoor changed shape");
+  const { screens: SCREENS, doors } = readCatalog(f1Game, { doors: true });
   const moduleSrc = fs.readFileSync(screensFile, "utf8");
   const helpers = helperNames(moduleSrc), bodies = helperBodies(moduleSrc);
-  const door = (id) => { try { return menuDoor(id)?.firstClick ?? null; } catch { return null; } };
+  const door = (id) => (Object.hasOwn(doors, id) ? doors[id] : null);
   return SCREENS.map((s) => {
-    if (typeof s.open !== "function") throw new Error(`screen ${s.id} has no open() route`);
-    return { id: s.id, name: s.name, root: typeof s.root === "string" ? s.root : null, steps: openSteps(String(s.open), { door, helpers, bodies, view: s.view || null }) };
+    if (s.open == null) throw new Error(`screen ${s.id} has no open() route`);
+    return { id: s.id, name: s.name, root: s.root, steps: openSteps(s.open, { door, helpers, bodies, view: s.view || null }) };
   });
 }
 

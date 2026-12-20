@@ -2,6 +2,7 @@
 """Turn a capture.mjs output dir into an archive snapshot (issue #5, section 6).
 
   python3 scripts/capture/publish.py CAPTURE_DIR --f1-game F1_GAME_DIR [--plan plan.json] [--site site]
+  (or --commit-subject S --commit-time UNIX instead of --f1-game: candidate publish job, no f1-game tree)
 
 Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.{json,mmd,svg,html,png},
 meta.json, dom/index.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store)
@@ -213,7 +214,9 @@ def cas_put(store, data, ext=".json"):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("capture")
-    ap.add_argument("--f1-game", required=True)
+    ap.add_argument("--f1-game", default=None, help="f1-game checkout at the captured SHA (commit subject/date via git)")
+    ap.add_argument("--commit-subject", default=None, help="instead of --f1-game: the commit subject (candidate publish job, #37)")
+    ap.add_argument("--commit-time", type=int, default=None, help="instead of --f1-game: the commit time, Unix seconds")
     ap.add_argument("--plan", default=None)
     ap.add_argument("--site", default=os.path.join(ROOT, "site"))
     ap.add_argument("--state", default=os.path.join(ROOT, "state", "last-capture.json"))
@@ -225,6 +228,8 @@ def main():
     ap.add_argument("--asset-store", default=None, help="default <site>/assets")
     ap.add_argument("--asset-url", default="../../../assets/", help="asset store URL as seen from <out>/compare/")
     args = ap.parse_args()
+    if not args.f1_game and (args.commit_subject is None or args.commit_time is None):
+        ap.error("give --f1-game, or both --commit-subject and --commit-time")
     cand = json.load(open(args.candidate)) if args.candidate else None
 
     cap = json.load(open(os.path.join(args.capture, "capture.json")))
@@ -240,8 +245,12 @@ def main():
         print(f"publish: {short} is already published as {done}; nothing to do", file=sys.stderr)
         print(done)
         return
-    subject = git(args.f1_game, "log", "-1", "--format=%s")
-    commit_utc = datetime.datetime.fromtimestamp(int(git(args.f1_game, "log", "-1", "--format=%ct")), datetime.timezone.utc)
+    if args.f1_game:
+        subject = git(args.f1_game, "log", "-1", "--format=%s")
+        commit_ts = int(git(args.f1_game, "log", "-1", "--format=%ct"))
+    else:  # the candidate publish job has no f1-game tree (#37): the capture job recorded these
+        subject, commit_ts = args.commit_subject, args.commit_time
+    commit_utc = datetime.datetime.fromtimestamp(commit_ts, datetime.timezone.utc)
     now = datetime.datetime.now(datetime.timezone.utc)
     if cand:
         sid = cand["id"]
