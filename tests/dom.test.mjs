@@ -317,3 +317,29 @@ test("workflows: shoot jobs upload dom/; the self-test checks DOM and lint cover
   assert.match(t, /run-a\/dom/);
   assert.match(t, /cells_without_lint/);
 });
+
+test("hudMockStep: names hud-mock's cell-start release and its rAF-held fit passes, nothing else (#139)", async () => {
+  const { hudMockStep } = await import("../scripts/capture/dom.mjs");
+  // Shapes copied from f1-game tools/shot/hud-mock.mjs (b3bb255).
+  assert.equal(hudMockStep(() => { window.__uiMock.release(); const st = document.getElementById("hm-css"); if (st) st.remove(); }), "release");
+  assert.equal(hudMockStep(async (frac) => {
+    const a = window.__apex; a.headless(true); window.__uiMock.hold = true;
+    for (let pass = 0; pass < 3; pass++) { try { GameHud.invalidateFit(); } catch { /* */ } a.freeze(false); a.jump(frac, 60, 0); a.freeze(true); }
+  }), "fit");
+  assert.equal(hudMockStep(function mockWidgets() { GameHud.invalidateFit(); }), null);
+  assert.equal(hudMockStep(function applyCell() {}), null);
+});
+
+test("patchPageForDom: with hudQuietMs, hud-mock's release and fit steps wait for the HUD's deferred work", async () => {
+  const { page, calls } = fakePage();
+  patchPageForDom({ sideDir: tmp("dom-q-"), hudQuietMs: 500 }, page);
+  await page.evaluate(() => { window.__uiMock.release(); });   // hud-mock passes no argument
+  await page.evaluate(function applyCell() {}, { id: "x" });
+  const names = calls.filter((c) => c[0] === "eval").map((c) => c[1]);
+  assert.equal(names.filter((n) => n === "hudQuiet").length, 1, "one wait, after the release only");
+  assert.deepEqual(calls.find((c) => c[1] === "hudQuiet")[2], { ms: 500 });
+  const off = fakePage();
+  patchPageForDom({ sideDir: tmp("dom-q-") }, off.page);
+  await off.page.evaluate(() => { window.__uiMock.release(); });
+  assert.ok(!off.calls.some((c) => c[1] === "hudQuiet"), "off without hudQuietMs");
+});
