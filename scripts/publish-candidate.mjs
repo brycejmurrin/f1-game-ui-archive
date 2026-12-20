@@ -4,15 +4,21 @@
 //
 //   node scripts/publish-candidate.mjs --in incoming --id <candidate id> [--site site]
 //
-// The capture job (contents: read, no token) runs f1-game code and uploads an artifact holding
-//   <id>/        the candidate dir that capture-candidate.mjs --publish wrote under site/candidates/
-//   entry.json   that run's site/candidates/index.json entry
-// That artifact is untrusted (unreviewed f1-game code shared its runner), so this checks its shape
-// before copying it into <site>/candidates/<id>/ and prepending the entry to the index: a safe id,
-// only plain files and directories (no symlinks), a bounded size, and an entry of the known shape.
+// The capture job (contents: read, no token) runs f1-game code (an unreviewed ref, maybe) and uploads
+// DATA only (capture-candidate.mjs --raw-out):
+//   <id>/capture/        capture.mjs's screenshots (PNG) and JSON (candidate-safety.mjs checkRaw)
+//   <id>/candidate.json  the candidate block (ref, sha, baseline, screen selection, commit subject/time)
+//   entry.json           its site/candidates/index.json entry
+// Nothing it built is published: this checks the data's shape, then REBUILDS every page under
+// <site>/candidates/<id>/ with archive templates (capture-candidate.mjs buildCandidate: publish.py
+// --candidate + the review tools) and hardens them (CSP, archive-only scripts), so no HTML or script
+// from the capture job can reach Pages. Then it prepends the entry to the index.
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { checkRaw } from "./candidate-safety.mjs";
+import { buildCandidate, addIndexEntry } from "./capture-candidate.mjs";
 
 export const ID_RE = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,127}$/;
 export const LIMITS = { files: 20000, bytes: 1024 ** 3 };
@@ -65,7 +71,36 @@ export function checkTree(dir, limits = LIMITS) {
   return { files, bytes };
 }
 
-export function publishCandidate({ in: inDir, id, site }) {
+const str = (v, max, what) => {
+  if (typeof v !== "string" || v.length > max) throw new Error(`candidate.json: bad ${what}`);
+  return v;
+};
+
+/** candidate.json, rebuilt from checked fields only (it ends up in meta.json and on the pages). */
+export function checkCandidate(c, entry, site) {
+  if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error("candidate.json: not an object");
+  for (const k of ["id", "ref", "sha", "dirty", "base_snapshot"]) if (c[k] !== entry[k]) throw new Error(`candidate.json: ${k} differs from entry.json`);
+  if (!fs.existsSync(path.join(site, "snapshots", entry.base_snapshot, "meta.json"))) throw new Error(`candidate.json: no baseline snapshot ${entry.base_snapshot}`);
+  if (typeof c.base_sha !== "string" || !/^[0-9a-f]{7,40}$/.test(c.base_sha)) throw new Error("candidate.json: bad base_sha");
+  let changed = null;
+  if (c.changed_files != null) {
+    if (!Array.isArray(c.changed_files) || c.changed_files.length > 20000) throw new Error("candidate.json: bad changed_files");
+    changed = c.changed_files.map((f) => str(f, 1000, "changed_files entry"));
+  }
+  const sel = c.screen_selection;
+  if (!sel || typeof sel !== "object" || Array.isArray(sel) || !Array.isArray(sel.screens)) throw new Error("candidate.json: bad screen_selection");
+  const reasons = {};
+  for (const [k, v] of Object.entries(sel.reasons || {}).slice(0, 5000)) reasons[str(k, 1000, "reason key")] = str(v, 2000, "reason");
+  const screen_selection = { spec: str(sel.spec, 5000, "spec"), mode: str(sel.mode, 20, "mode"),
+    screens: sel.screens.map((x) => { if (typeof x !== "string" || !/^[\w.-]{1,100}$/.test(x)) throw new Error("candidate.json: bad screen id"); return x; }), reasons };
+  const cm = c.commit;
+  if (!cm || typeof cm !== "object" || !Number.isInteger(cm.time) || cm.time <= 0) throw new Error("candidate.json: bad commit");
+  const commit = { subject: str(cm.subject, 2000, "commit subject"), time: cm.time };
+  return { id: entry.id, ref: entry.ref, sha: entry.sha, dirty: entry.dirty, base_snapshot: entry.base_snapshot, base_sha: c.base_sha,
+    changed_files: changed, screen_selection, commit };
+}
+
+export function publishCandidate({ in: inDir, id, site }, build = buildCandidate) {
   if (!ID_RE.test(id)) throw new Error(`bad candidate id ${JSON.stringify(id)}`);
   const names = fs.readdirSync(inDir).sort();
   if (names.join(",") !== [id, "entry.json"].sort().join(",")) throw new Error(`artifact must hold exactly ${id}/ and entry.json (has ${names.join(", ")})`);
@@ -73,18 +108,33 @@ export function publishCandidate({ in: inDir, id, site }) {
   if (!fs.lstatSync(src).isDirectory()) throw new Error(`${id} is not a directory`);
   if (!fs.lstatSync(path.join(inDir, "entry.json")).isFile()) throw new Error("entry.json is not a file");
   const entry = checkEntry(JSON.parse(fs.readFileSync(path.join(inDir, "entry.json"), "utf8")), id);
-  const stats = checkTree(src);
-  if (!fs.existsSync(path.join(src, "meta.json"))) throw new Error(`${id}/meta.json missing`);
+  const inner = fs.readdirSync(src).sort();
+  if (inner.join(",") !== "candidate.json,capture") throw new Error(`${id}/ must hold exactly capture/ and candidate.json (has ${inner.join(", ")})`);
+  if (!fs.lstatSync(path.join(src, "candidate.json")).isFile()) throw new Error("candidate.json is not a file");
+  checkTree(src);
+  const stats = checkRaw(path.join(src, "capture"));
+  const cand = checkCandidate(JSON.parse(fs.readFileSync(path.join(src, "candidate.json"), "utf8")), entry, site);
   const root = path.join(site, "candidates");
   const dst = path.join(root, id);
   if (fs.existsSync(dst)) throw new Error(`${dst} already exists`);
-  fs.mkdirSync(root, { recursive: true });
-  fs.cpSync(src, dst, { recursive: true, errorOnExist: true, force: false });
-  const idx = path.join(root, "index.json");
-  const list = fs.existsSync(idx) ? JSON.parse(fs.readFileSync(idx, "utf8")) : [];
-  if (!Array.isArray(list)) throw new Error(`${idx} is not a list`);
-  list.unshift(entry);
-  fs.writeFileSync(idx, JSON.stringify(list, null, 1) + "\n");
+  // Work on a copy outside site/: publish.py writes scratch files next to the capture data.
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), "candidate-build-"));
+  try {
+    const capDir = path.join(work, "capture");
+    fs.cpSync(path.join(src, "capture"), capDir, { recursive: true });
+    const candFile = path.join(work, "candidate.json");
+    fs.writeFileSync(candFile, JSON.stringify(cand, null, 1));
+    fs.mkdirSync(root, { recursive: true });
+    try {
+      build({ capDir, candFile, out: dst, commit: cand.commit, baseSnapshot: entry.base_snapshot, review: true, harden: true, site });
+    } catch (e) {
+      fs.rmSync(dst, { recursive: true, force: true });   // never leave a half-built, unhardened page behind
+      throw e;
+    }
+  } finally {
+    fs.rmSync(work, { recursive: true, force: true });
+  }
+  addIndexEntry(path.join(root, "index.json"), entry);
   return { dst, ...stats };
 }
 

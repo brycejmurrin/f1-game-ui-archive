@@ -20,11 +20,14 @@
 //
 // Flags: --f1-game DIR | --ref REF   --screens ids|all|changed   --cells profile/form,form,profile,viewport
 //   --base SNAPSHOT_ID (default: state/last-capture.json)   --id ID   --jobs N   --publish   --dry-run
-//   --no-review   --src DIR (clone for --ref; default .candidate-src/f1-game)
+//   --no-review   --src DIR (clone for --ref; default .candidate-src/f1-game)   --raw-out DIR (CI capture job, #37: write
+//   only the capture DATA + candidate.json + entry.json there; scripts/publish-candidate.mjs builds the pages)
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
+import { readCatalog } from "./capture/f1-catalog.mjs";
+import { exportRaw, hardenTree } from "./candidate-safety.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
@@ -47,6 +50,7 @@ export function parseArgs(argv) {
       case "src": o.src = path.resolve(val()); break;
       case "out-root": o.outRoot = path.resolve(val()); break;
       case "publish": o.publish = true; break;
+      case "raw-out": o.rawOut = path.resolve(val()); break;
       case "dry-run": o.dryRun = true; break;
       case "no-review": o.review = false; break;
       case "help": case "h": o.help = true; break;
@@ -56,6 +60,7 @@ export function parseArgs(argv) {
   if (o.help) return o;
   if (!!o.f1Game === !!o.ref) throw new Error("give exactly one of --f1-game DIR or --ref REF");
   if (o.screens === "changed-vs-baseline") o.screens = "changed";
+  if (o.rawOut && o.publish) throw new Error("--raw-out and --publish are exclusive (the publish job builds the pages from --raw-out data)");
   if (o.id && !/^[\w.-]+$/.test(o.id)) throw new Error(`--id: only letters, digits, '.', '_' and '-' (${o.id})`);
   if (o.jobs != null && !(o.jobs > 0)) throw new Error("--jobs needs a positive number");
   return o;
@@ -168,14 +173,48 @@ function changedVsBase(dir, baseSha) {
   return [...new Set([...d.out.split("\n"), ...u.out.split("\n")].filter(Boolean))];
 }
 
-async function tryImport(file) {
-  try { return fs.existsSync(file) ? await import(pathToFileURL(file).href) : null; } catch (e) { log(`cannot load ${path.relative(ROOT, file)}: ${e.message}`); return null; }
+/** An optional ARCHIVE module (string-literal path: never f1-game code, tests/f1-isolation.test.mjs). */
+async function tryImport(load, rel) {
+  try { return fs.existsSync(path.join(ROOT, rel)) ? await load() : null; } catch (e) { log(`cannot load ${rel}: ${e.message}`); return null; }
+}
+
+/** Prepend a candidate's entry to site/candidates/index.json. */
+export function addIndexEntry(idx, entry) {
+  const list = fs.existsSync(idx) ? JSON.parse(fs.readFileSync(idx, "utf8")) : [];
+  if (!Array.isArray(list)) throw new Error(`${idx} is not a list`);
+  list.unshift(entry);
+  fs.mkdirSync(path.dirname(idx), { recursive: true });
+  fs.writeFileSync(idx, JSON.stringify(list, null, 1) + "\n");
+}
+
+/**
+ * Build a candidate's pages from capture data with ARCHIVE code only: publish.py --candidate (compare page,
+ * flow map, lint, DOM), then the review tools present. Commit subject/date come from the f1-game tree
+ * (local runs) or from `commit` {subject, time} (the CI publish job, which has no f1-game tree, #37).
+ * harden: candidate-safety.mjs hardenTree (allowed file types, CSP on every page), for anything going to Pages.
+ */
+export function buildCandidate({ capDir, candFile, out, f1Game = null, commit = null, baseSnapshot, review = true, harden = true, site = path.join(ROOT, "site") }) {
+  const assets = path.join(out, "assets");   // own store: deploy-pages' --pack-site GCs site/assets by snapshot refs
+  const src = f1Game ? ["--f1-game", f1Game] : ["--commit-subject", String(commit.subject), "--commit-time", String(commit.time)];
+  const pub = sh("python3", [path.join(HERE, "capture/publish.py"), capDir, ...src, "--candidate", candFile,
+    "--site", site, "--out", out, "--asset-store", assets, "--asset-url", path.relative(path.join(out, "compare"), assets) + "/"], { stdio: ["ignore", "pipe", "inherit"] });
+  if (pub.code) throw new Error(`publish.py --candidate failed (${pub.code})`);
+  const tools = reviewCommands(ROOT, { baseSnapshot, candidateDir: out });
+  const verdicts = [];
+  for (const t of tools.filter((x) => x.present)) {
+    if (!review) break;
+    log(`$ ${t.cmd.join(" ")}`);
+    const r = spawnSync(t.cmd[0], t.cmd.slice(1), { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"] });
+    verdicts.push({ tool: t.file, exit: r.status });
+  }
+  if (harden) log(`hardened ${hardenTree(out).pages} page(s): Content-Security-Policy, archive scripts only`);
+  return { tools, verdicts };
 }
 
 async function main() {
   const o = parseArgs(process.argv.slice(2));
   if (o.help) {
-    console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1, 26).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
+    console.log(fs.readFileSync(fileURLToPath(import.meta.url), "utf8").split("\n").slice(1).filter((l, i, a) => a.slice(0, i + 1).every((x) => x.startsWith("//"))).map((l) => l.replace(/^\/\/ ?/, "")).join("\n"));
     return;
   }
   const base = readBase(o);
@@ -189,12 +228,14 @@ async function main() {
 
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
   const cells = selectCells(cfg.cells, o.cells);
-  const ms = await tryImport(path.join(tree, "tools/ui/menu-screens.mjs"));
+  // In a sandboxed child (f1-catalog.mjs): the ref may be an unreviewed PR, so its code never runs in this process (#37).
+  let ms = null;
+  try { ms = { SCREENS: readCatalog(tree).screens }; } catch (e) { log(`cannot read the catalog: ${e.message}`); }
   const catalog = (ms?.SCREENS || []).map((s) => s.id);
   if (!catalog.length) throw new Error("cannot read the tree's SCREENS catalog (tools/ui/menu-screens.mjs)");
   const changed = o.screens === "changed" ? changedVsBase(tree, base.sha) : null;
-  const detector = await tryImport(path.join(ROOT, "scripts/detect-ui-changes.mjs"));
-  const planner = await tryImport(path.join(ROOT, "scripts/capture/plan.mjs"));
+  const detector = await tryImport(() => import("./detect-ui-changes.mjs"), "scripts/detect-ui-changes.mjs");
+  const planner = await tryImport(() => import("./capture/plan.mjs"), "scripts/capture/plan.mjs");
   const ownFile = path.join(tree, "tests/data/dom-ownership-baseline.json");
   const sel = selectScreens({
     screens: o.screens, catalog, changed, isUi: detector?.isUiPath, planFn: planner?.plan,
@@ -221,32 +262,30 @@ async function main() {
   if (!fs.existsSync(path.join(capDir, "capture.json"))) throw new Error(`capture.mjs exited ${cap.status} without capture.json`);
   if (cap.status) log(`capture.mjs exited ${cap.status} (partial capture): recorded in meta.json, continuing`);
 
+  const candDoc = { id, ref, sha, dirty, base_snapshot: base.id, base_sha: base.sha,
+    changed_files: changed, screen_selection: { spec: o.screens, mode: sel.mode, screens: sel.screens, reasons: sel.reasons } };
+  const entry = { id, ref, sha, dirty, base_snapshot: base.id, screens: sel.screens.length, path: `${id}/` };
+  if (o.rawOut) {
+    // CI capture job (#37): this job ran unreviewed f1-game code, so it hands over DATA only (screenshots +
+    // JSON, candidate-safety.mjs checkRaw); the publish job rebuilds every page from it with archive code.
+    const dst = path.join(o.rawOut, id);
+    exportRaw(capDir, path.join(dst, "capture"));
+    const commit = { subject: git(tree, "log", "-1", "--format=%s").out, time: Number(git(tree, "log", "-1", "--format=%ct").out) };
+    fs.writeFileSync(path.join(dst, "candidate.json"), JSON.stringify({ ...candDoc, commit }, null, 1));
+    fs.writeFileSync(path.join(o.rawOut, "entry.json"), JSON.stringify(entry, null, 1));
+    log(`candidate ${id} -> raw ${path.relative(ROOT, dst) || dst}/ (capture data only; the publish job builds the pages)`);
+    if (cap.status) process.exitCode = 6;
+    return;
+  }
   const candFile = path.join(local, "candidate.json");
-  fs.writeFileSync(candFile, JSON.stringify({ id, ref, sha, dirty, base_snapshot: base.id, base_sha: base.sha,
-    changed_files: changed, screen_selection: { spec: o.screens, mode: sel.mode, screens: sel.screens, reasons: sel.reasons } }, null, 1));
+  fs.writeFileSync(candFile, JSON.stringify(candDoc, null, 1));
   const out = o.publish ? path.join(ROOT, "site/candidates", id) : local;
-  // Own asset store per candidate: deploy-pages' --pack-site garbage-collects site/assets by snapshot refs.
-  const assets = path.join(out, "assets");
-  const pub = sh("python3", [path.join(HERE, "capture/publish.py"), capDir, "--f1-game", tree, "--candidate", candFile,
-    "--out", out, "--asset-store", assets, "--asset-url", path.relative(path.join(out, "compare"), assets) + "/"], { stdio: ["ignore", "pipe", "inherit"] });
-  if (pub.code) throw new Error(`publish.py --candidate failed (${pub.code})`);
+  const { tools, verdicts } = buildCandidate({ capDir, candFile, out, f1Game: tree, baseSnapshot: base.id, review: o.review, harden: o.publish });
   if (o.publish) {
     fs.copyFileSync(path.join(out, "meta.json"), path.join(local, "meta.json"));
-    const idx = path.join(ROOT, "site/candidates/index.json");
-    const list = fs.existsSync(idx) ? JSON.parse(fs.readFileSync(idx, "utf8")) : [];
-    list.unshift({ id, ref, sha, dirty, base_snapshot: base.id, screens: sel.screens.length, path: `${id}/` });
-    fs.writeFileSync(idx, JSON.stringify(list, null, 1) + "\n");
+    addIndexEntry(path.join(ROOT, "site/candidates/index.json"), entry);
   }
   log(`candidate ${id} -> ${path.relative(ROOT, out)}/ (meta.json, compare/index.html, flow-map/)`);
-
-  const tools = reviewCommands(ROOT, { baseSnapshot: base.id, candidateDir: out });
-  const verdicts = [];
-  for (const t of tools.filter((x) => x.present)) {
-    if (!o.review) break;
-    log(`$ ${t.cmd.join(" ")}`);
-    const r = spawnSync(t.cmd[0], t.cmd.slice(1), { cwd: ROOT, stdio: ["ignore", "inherit", "inherit"] });
-    verdicts.push({ tool: t.file, exit: r.status });
-  }
   console.log(`\ncandidate: ${path.relative(ROOT, out)}/meta.json   baseline: site/snapshots/${base.id}/meta.json`);
   console.log(`open: ${path.relative(ROOT, out)}/compare/index.html`);
   for (const v of verdicts) console.log(`ran ${v.tool}: exit ${v.exit}`);
