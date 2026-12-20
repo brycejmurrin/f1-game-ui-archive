@@ -152,9 +152,12 @@ export function formItems(ids, cost, { heavy = () => false, profiles = [], iso =
  * `items`: { form: formItems() } (the heavy lane's cells). Greedy: every form starts with one batch; each
  * further batch goes to the form whose slowest job (overhead + its LPT makespan) is the longest, while
  * that is above max(target, the floor no form can beat: overhead + its slowest single item) and the
- * budget lasts. Ties: the earlier form. Returns { form: n }.
+ * budget lasts. Ties: the earlier form. `ceiling` (seconds; batch.max_timeout_share x SHOOT_TIMEOUT): past the
+ * budget, a form whose slowest job is still above max(ceiling, floor) keeps getting batches (at most `budget`
+ * more jobs in all): an extra job only queues behind the account's concurrency, an over-long one is cancelled.
+ * Returns { form: n }.
  */
-export function allocate({ ids, forms, cost, items = null, budget, target = 0, overhead = 0, setup = 0 }) {
+export function allocate({ ids, forms, cost, items = null, budget, target = 0, overhead = 0, setup = 0, ceiling = Infinity }) {
   const n = Object.fromEntries(forms.map((f) => [f, 1]));
   const its = items || Object.fromEntries(forms.map((f) => [f, ids.map((id, i) => ({ id, i, c: cost[f][id] }))]));
   if (!forms.some((f) => its[f].length)) return n;
@@ -162,8 +165,10 @@ export function allocate({ ids, forms, cost, items = null, budget, target = 0, o
   const floor = Math.max(...forms.map((f) => overhead + Math.max(0, ...its[f].map((x) => x.c + (x.g ? setup : 0)))));
   const goal = Math.max(target, floor);
   const cur = Object.fromEntries(forms.map((f) => [f, span(f, 1)]));
-  for (let used = forms.length; used < budget; used++) {
-    const open = forms.filter((f) => n[f] < its[f].length && cur[f] > goal + 0.5); // est is rounded to the second
+  const cap = Math.max(ceiling, floor);
+  for (let used = forms.length; used < budget * 2; used++) {
+    // est is rounded to the second; past the budget only a form above the ceiling gets another batch
+    const open = forms.filter((f) => n[f] < its[f].length && cur[f] > (used < budget ? goal : cap) + 0.5);
     if (!open.length) break;
     const f = open.reduce((a, b) => (cur[b] > cur[a] ? b : a));
     n[f] += 1;
@@ -171,6 +176,15 @@ export function allocate({ ids, forms, cost, items = null, budget, target = 0, o
   }
   return n;
 }
+/** The planned job ceiling in seconds: config batch.max_timeout_share (default 0.5) of SHOOT_TIMEOUT minutes
+ *  (default 15). Estimates run low: run 50592754504 planned every desktop job at ~506 s and they took 294-916+ s
+ *  (desktop b5 cancelled at 15 min), so a job planned at half the timeout still fits when it runs ~1.8x its estimate. */
+export function jobCeiling(batch = {}, shootTimeoutMin = null) {
+  const min = Number(shootTimeoutMin) > 0 ? Number(shootTimeoutMin) : 15;
+  const share = batch.max_timeout_share ?? 0.5;
+  return share > 0 ? share * min * 60 : Infinity;
+}
+
 /** HUD profiles per form ({ form: [profile] }): one hud-mock run (and boot) each; a form with no HUD cells gets none. */
 export function hudProfiles(cfg) {
   return Object.fromEntries(forms(cfg).map((f) => [f, cfg.hud ? planHud(cfg.hud, { forms: [f] }).map((r) => r.profile) : []]));
@@ -188,7 +202,7 @@ export function hudProfiles(cfg) {
  * job): a heavy screen is planned per cell (heavy lane) and its cells go out as the job's `heavy` ("id@profile,...").
  */
 export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds = {}, formSeconds = {}, hudProfiles = null,
-  budget = null, target = 0, overhead = 0, heavy = null, profiles = {}, isoSeconds = {}, isoScale = 1, setup = 0, lanes = {} }) {
+  budget = null, target = 0, overhead = 0, heavy = null, profiles = {}, isoSeconds = {}, isoScale = 1, setup = 0, ceiling = Infinity, lanes = {} }) {
   if (!(size >= 1)) throw new Error(`batch size must be >= 1, got ${size}`);
   const hudJobs = (form) => (hud && hudProfiles ? (hudProfiles[form] || []).map((p) => ({ form, batch: `hud-${p}`, screens: HUD, profiles: p })) : []);
   const per = Math.ceil(shoot.length / size);
@@ -201,7 +215,7 @@ export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds =
   const items = timed ? Object.fromEntries(forms.map((f) => [f, formItems(shoot, cost[f], { heavy: heavy || (() => false), profiles: profiles[f] || [], iso: (isoSeconds || {})[f] || {}, isoScale, lanes: lanes[f] || [] })])) : null;
   // without times: a batch's lane cells are its screens the lane profile wants (capture.mjs's own default, made explicit)
   const countLane = (f, ids) => (lanes[f] || []).flatMap((l) => ids.filter((id) => !(heavy && heavy(id)) && l.wants(id)).map((id) => laneKey(id, l.profile)));
-  const count = timed ? allocate({ ids: shoot, forms, items, budget: jobs, target, overhead, setup }) : Object.fromEntries(forms.map((f) => [f, per]));
+  const count = timed ? allocate({ ids: shoot, forms, items, budget: jobs, target, overhead, setup, ceiling }) : Object.fromEntries(forms.map((f) => [f, per]));
   const plan = Object.fromEntries(forms.map((f) => {
     if (!timed) { const b = balance(shoot, per, {}); return [f, { ...b, heavy: [], lane: b.batches.map((ids) => countLane(f, ids)) }]; }
     const r = lpt(items[f], count[f], setup);
@@ -308,12 +322,17 @@ function main(argv) {
   const out = { ...buildMatrix({ ...sel, forms: forms(cfg), size: b.screens ?? DEFAULT_BATCH, seconds, formSeconds, hudProfiles: hudProfiles(cfg),
     budget: b.max_jobs ?? null, target: b.target_seconds ?? 0, overhead: b.overhead_seconds ?? 0,
     heavy: heavyRule(cfg), profiles: formProfiles(cfg), isoSeconds, isoScale: cfg.heavy?.unmeasured_scale ?? 1,
-    setup: cfg.heavy?.setup_seconds ?? BOOT_S, lanes: formLaneProfiles(cfg) }), fallback: used.fallback };
+    setup: cfg.heavy?.setup_seconds ?? BOOT_S, ceiling: jobCeiling(b, process.env.SHOOT_TIMEOUT), lanes: formLaneProfiles(cfg) }), fallback: used.fallback };
   console.error(`batches: ${out.shoot.length} screen(s)${out.hud ? " + race HUD" : ""} -> ` +
     `${Object.entries(out.per_form).map(([f, n]) => `${f} ${n}`).join(", ")} batch(es) = ${out.parts.length} shoot job(s), balanced by ${out.balance}` +
     (out.heavy_cells ? `; heavy lane cells ${Object.entries(out.heavy_cells).map(([f, n]) => `${f} ${n}`).join(", ")}` : "") +
     (Object.values(out.lane_cells).some(Boolean) ? `; lane-profile cells ${Object.entries(out.lane_cells).filter(([, n]) => n).map(([f, n]) => `${f} ${n}`).join(", ")}` : "") +
     (out.est_seconds ? ` (est. ${Object.entries(out.est_seconds).map(([f, e]) => `${f} ${e.join("/")}`).join("; ")} s; slowest job ~${out.est_makespan} s)` : ""));
+  const ceiling = jobCeiling(b, process.env.SHOOT_TIMEOUT);
+  if (out.est_makespan != null && out.est_makespan > ceiling) {
+    console.error(`::warning title=Shoot job over its planned share::slowest job est. ~${out.est_makespan} s > ${Math.round(ceiling)} s `
+      + `(batch.max_timeout_share of SHOOT_TIMEOUT); one item alone fills it, or the job cap was reached`);
+  }
   process.stdout.write(JSON.stringify(out) + "\n");
   return 0;
 }

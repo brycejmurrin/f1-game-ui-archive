@@ -36,12 +36,15 @@
 //      (extra-screens.mjs injectScreens), so the gallery shoots them like catalog screens.
 //   8. Data Hub APIs (cfg.apiFixtures): OpenF1 / Jolpica requests answered from committed fixtures
 //      (api-fixtures.mjs), so data* and watch never wait on a rate-limited live feed; a miss goes live.
-//   9. theme (config profiles.light, #129 W12): an extra viewport whose context has archiveTheme gets that
+//   9. watchdog (cfg.watchdog, cfg.deadlineAt; watchdog.mjs): every cell has a hard budget and every page call
+//      the hook makes or wraps races it, so no cell (and no in-page promise) can hold the job; an expired
+//      cell is skipped as "watchdog: <step> (...)", and no cell starts after the job deadline.
+//  10. theme (config profiles.light, #129 W12): an extra viewport whose context has archiveTheme gets that
 //      colorScheme and the game's own uiTheme seeded before its first script (wrapContextOptions, seedTheme).
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
-//     extraViewports[], ownerWindow?, lint, shotState?, dom?, hudLint?, sideDir?, apiFixtures? }
+//     extraViewports[], ownerWindow?, lint, shotState?, dom?, hudLint?, sideDir?, apiFixtures?, watchdog?, deadlineAt? }
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -51,6 +54,7 @@ import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
 import { applyPreShot, preShotSteps, preShotWhy } from "./pre-shot.mjs";
+import { cellBudgetMs, createWatchdog, isWatchdog, stepLabel, watchdogConfig, withTimeout } from "./watchdog.mjs";
 import { routeApiFixtures } from "./api-fixtures.mjs";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
@@ -239,12 +243,14 @@ export async function prepareShot(evaluate, root, o = {}, ctx = {}) {
   const st = {};
   const msg = (e) => String(e?.message || e).split("\n")[0].slice(0, 160);
   if (o.rotateGate !== false) {
-    try { const g = await evaluate(passRotateGate); if (g) st.rotate_gate = g; } catch (e) { st.error = `rotate gate: ${msg(e)}`; }
+    try { const g = await evaluate(passRotateGate); if (g) st.rotate_gate = g; } catch (e) { if (isWatchdog(e)) throw e; st.error = `rotate gate: ${msg(e)}`; }
   }
   const rc = ctx.readiness;
   if (rc && rc.enabled !== false) {
     const spec = readinessFor(rc, ctx.screen ?? null, ctx.scale ?? 1);
-    const r = await waitReady({ evaluate, shoot: ctx.shoot, root, spec, openAt: ctx.openAt ?? null });
+    // ctx.guard (patchPage): each readiness step named and raced against the cell watchdog, on the raw evaluate
+    const r = await waitReady({ evaluate: ctx.rawEvaluate ?? evaluate, shoot: ctx.shoot, root, spec, openAt: ctx.openAt ?? null,
+      ...(ctx.guard ? { guard: ctx.guard } : {}) });
     st.ready = { ...r, screen: ctx.screen ?? null, max_ms: spec.max_ms, ...(spec.pattern ? { pattern: spec.pattern } : {}) };
     if (!r.ok && rc.enforce !== false) {
       const e = new Error(`not ready after ${Math.round(r.wait_ms / 1000)}s (${r.why})`);
@@ -288,7 +294,7 @@ export function tagScreenOpens(screens) {
     s.open = function (p, ...r) {
       if (!p || typeof p !== "object") return orig.call(this, p, ...r);
       const outer = !p.__archiveOpening;
-      if (outer) { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); }
+      if (outer) { p.__archiveScreen = s.id; p.__archiveOpenAt = Date.now(); p.__archiveWatch?.screen?.(s.id); }
       p.__archiveOpening = (p.__archiveOpening || 0) + 1;
       const done = () => { p.__archiveOpening = Math.max(0, (p.__archiveOpening || 1) - 1); };
       // patchPage's open hooks (readiness hold_clock): around the OUTERMOST open only
@@ -384,9 +390,15 @@ export async function parkPointer(page) {
 export function patchPage(c, page) {
   if (!page || page.__archivePatched) return page;
   page.__archivePatched = true;
-  const evaluate = page.evaluate.bind(page);
+  const rawEvaluate = page.evaluate.bind(page);
   const rawShot = page.screenshot.bind(page);
   const specOf = (id) => (c.readiness && id ? readinessFor(c.readiness, id, c.waitScale ?? 1) : null);
+  // the cell watchdog (header 8, watchdog.mjs): every page call below races the open cell's deadline
+  const wd = watchdogFor(c, page, specOf, rawEvaluate);
+  page.__archiveWatch = wd;
+  const evaluate = (fn, ...a) => wd.run(stepLabel("evaluate", fn), () => rawEvaluate(fn, ...a));
+  // readiness steps (readiness.mjs waitReady guard): named, and bounded by what is left of max_ms plus a slack
+  const guard = (step, fn, ms) => wd.run(step, () => withTimeout(step, ms + wd.cfg.step_slack_ms * (c.waitScale ?? 1), fn()));
   // readiness hold_clock: the page clock stands at t0 while this screen's open() runs (tagScreenOpens calls these)
   if (c.readiness) {
     page.__archiveOnOpen = async (id) => {
@@ -410,6 +422,8 @@ export function patchPage(c, page) {
   const preShotFor = (id) => { try { return preShotSteps(specOf(id)); } catch (e) { console.error(`archive hook: ${id}: ${e.message}`); return []; } };
   page.evaluate = async (fn, ...a) => {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
+    // a cell starts at its screen reset (not one a recipe makes inside its own open())
+    if (typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name) && !page.__archiveOpening) await wd.start();
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
     if (c.raceHud && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(unposeRaceHud).catch(() => {});
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) {
@@ -426,7 +440,8 @@ export function patchPage(c, page) {
       const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, c.raceHud) : null;
       const shoot = (timeout) => rawShot({ scale: "css", animations: "disabled", caret: "hide", ...(timeout ? { timeout } : {}) });
       const st = await prepareShot(evaluate, a[0].root, c.shotState,
-        { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1 });
+        { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1,
+          rawEvaluate, guard });
       if (rh) st.race_hud = rh;
       if (page.__archiveMotion) st.motion_sensor = page.__archiveMotion;
       if (page.__archiveGate && !st.rotate_gate) st.rotate_gate = page.__archiveGate;
@@ -472,7 +487,7 @@ export function patchPage(c, page) {
   // layout-audit keeps only the first line of a cell's error ("page.click: Timeout 12000ms
   // exceeded."). Playwright's call log under it says WHY (not visible, not stable, another element
   // intercepts pointer events): print it so a skipped cell's cause is in the job log.
-  for (const m of ["click", "selectOption", "waitForSelector", "waitForFunction"]) {
+  for (const m of ["click", "selectOption", "waitForSelector", "waitForFunction", "goto"]) {
     const orig = page[m]?.bind(page);
     if (!orig) continue;
     page[m] = async (...a) => {
@@ -482,10 +497,12 @@ export function patchPage(c, page) {
       const spec = c.readiness && page.__archiveScreen ? readinessFor(c.readiness, page.__archiveScreen, c.waitScale ?? 1) : null;
       try {
         // readiness `repick` (photostudiocircuit): while the recipe waits, a pick that f1-game dropped is made again
-        if (m === "waitForFunction" && spec?.repick) return await withRepick(() => orig(...a), evaluate, page, spec.repick);
+        const step = stepLabel(m, a[0]);
+        if (m === "waitForFunction" && spec?.repick) return await wd.run(step, () => withRepick(() => orig(...a), evaluate, page, spec.repick));
         // a recipe's click: actionability on its own deadline, then the page's handler gets the open budget
-        if (m === "click" && page.__archiveOpening && c.shotState?.clickDispatchMs) return await twoPhaseClick(orig, a, c.shotState.clickDispatchMs);
-        return await orig(...a);
+        // (click_dispatch_ms); both phases race the cell watchdog, so the dispatch never outlives the cell
+        if (m === "click" && page.__archiveOpening && c.shotState?.clickDispatchMs) return await wd.run(step, () => twoPhaseClick(orig, a, c.shotState.clickDispatchMs));
+        return await wd.run(step, () => orig(...a));
       } catch (e) {
         if (/Timeout \d+ms exceeded/.test(String(e?.message))) {
           console.error(callLogNote(m, a[0], e));
@@ -514,9 +531,33 @@ export function patchPage(c, page) {
       const dst = path.join(path.dirname(path.dirname(sp)), "state", path.basename(sp).replace(/\.png$/, ".json"));
       try { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.writeFileSync(dst, JSON.stringify(st)); } catch {}
     }
-    return screenshot(c.freezeAnimations ? { animations: "disabled", caret: "hide", ...o } : o);
+    const out = await wd.run("screenshot", () => screenshot(c.freezeAnimations ? { animations: "disabled", caret: "hide", ...o } : o));
+    if (gallery) wd.finish();   // the cell's shot is on disk: nothing left to watch
+    return out;
   };
+  page.on?.("close", () => wd.closed());
   return page;
+}
+
+/** The page's cell watchdog (watchdog.mjs): budgets from the screen's readiness spec, the job deadline from
+ *  capture.mjs, a responsiveness probe after an expiry, and page.close() as the backstop. Disabled
+ *  (cfg.watchdog.enabled false): a pass-through with the same API. */
+export function watchdogFor(c, page, specOf, rawEvaluate) {
+  const wcfg = watchdogConfig(c.watchdog);
+  const scale = c.waitScale ?? 1;
+  if (wcfg.enabled === false) {
+    const run = (step, fn) => fn();
+    return { cfg: wcfg, run, start: async () => {}, screen() {}, finish() {}, closed() {}, deadline: () => Infinity };
+  }
+  const wd = createWatchdog({
+    cfg: wcfg,
+    deadlineAt: typeof c.deadlineAt === "number" ? c.deadlineAt : null,
+    budgetFor: (id) => cellBudgetMs(wcfg, specOf(id), scale),
+    label: () => { try { const v = page.viewportSize?.(); return v ? `${v.width}x${v.height}` : ""; } catch { return ""; } },
+    probe: (ms) => withTimeout("probe", ms, rawEvaluate(() => 1)).then(() => true, () => false),
+    close: () => withTimeout("page close", 15000, page.close({ runBeforeUnload: false })),
+  });
+  return Object.assign(wd, { cfg: wcfg });
 }
 
 /** Context options the archive pins (#36): caller options win, except that timezone and locale
@@ -525,7 +566,7 @@ export function wrapContextOptions(c, opts = {}) {
   const o = { ...(c.reducedMotion ? { reducedMotion: "reduce" } : {}), ...opts };
   if (c.timezoneId) o.timezoneId = c.timezoneId;
   if (c.locale) o.locale = c.locale;
-  // 9. theme (archive `light` profile, #129 W12): an archive viewport's context.archiveTheme is not a Playwright
+  // 10. theme (archive `light` profile, #129 W12): an archive viewport's context.archiveTheme is not a Playwright
   //    option. It sets colorScheme over the gallery's hard-coded "dark"; prepContext seeds the game's own setting.
   const theme = contextTheme(opts);
   delete o.archiveTheme;
