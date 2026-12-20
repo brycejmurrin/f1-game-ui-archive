@@ -265,6 +265,20 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
             out_screens.append(e)
     for e in out_screens + out_hud:
         e["json_url"] = _url(f"{out_rel}screens/{e['id']}.json")
+    # recipe screens whose cells failed (capture.json extra_screens.errors, never fatal): a screen with no image at all
+    # is otherwise absent from not_captured (#129: evening is skipped until the game shows an Evening picker)
+    xerr = {}
+    for x in (((meta.get("capture") or {}).get("extra_screens") or {}).get("errors") or []):
+        if isinstance(x, dict) and x.get("screen"):
+            xerr.setdefault(x["screen"], []).append(x)
+    for s, errs in xerr.items():
+        entry = next((n for n in not_captured if n["id"] == s), None)
+        if entry is None and s not in screens:
+            cells = {f"{x.get('profile')}/{x.get('form')}" for x in errs}
+            entry = {"id": s, "cells": sorted(cells, key=lambda k: (CELL_KEYS.index(k) if k in CELL_KEYS else 99, k))}
+            not_captured.append(entry)
+        if entry is not None:
+            entry["reason"] = errs[0].get("reason")
 
     sha = meta.get("sha", "")
     cmeta = meta.get("candidate") or {}

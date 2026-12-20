@@ -34,6 +34,21 @@ function listFiles(dir, base = dir, out = []) {
 
 const readJSON = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 
+test("not_captured: a recipe screen whose every cell failed (extra_screens.errors) is listed with its reason (#129: evening)", () => {
+  const { site } = fixtureSite();
+  const mp = path.join(site, "snapshots", "2026-12-19-bbbbbbbbbb", "meta.json");
+  const meta = readJSON(mp);
+  const why = "not ready after 30s (ready signal: no EVENING in #select; the daily chip reads ...)";
+  meta.capture.extra_screens = { errors: [
+    { screen: "evening", profile: "bryce", form: "landscape", reason: why },
+    { screen: "evening", profile: "default", form: "landscape", reason: why }] };
+  fs.writeFileSync(mp, JSON.stringify(meta));
+  run("build-archive-index.py", ["--site", site]);
+  const m = readJSON(path.join(site, "latest", "index.json"));
+  assert.deepEqual(m.not_captured.find((n) => n.id === "evening"), { id: "evening", cells: ["default/landscape", "bryce/landscape"], reason: why });
+  assert.deepEqual(m.not_captured.find((n) => n.id === "garage"), { id: "garage", cells: ["default/portrait", "bryce/portrait"] }, "other entries unchanged");
+});
+
 test("fixture: build-archive-index.py (the publish/prune/deploy path) writes latest/index.json with the schema", () => {
   const { site, hashes } = fixtureSite();
   run("build-archive-index.py", ["--site", site]);
