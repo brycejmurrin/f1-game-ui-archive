@@ -276,3 +276,18 @@ test("real costs (run 50506895747): per-form plan within max_jobs, slowest job n
   // 3 forms: < 0.8x the shared split; with the iPad forms each form has fewer jobs, so the gain is smaller
   assert.ok(m.est_makespan < 0.9 * sharedSpan, `${m.est_makespan} vs shared ${Math.round(sharedSpan)}`);
 });
+
+test("allocate: past max_jobs a form above the ceiling (batch.max_timeout_share x SHOOT_TIMEOUT) still gets batches (run 50592754504)", async () => {
+  const { allocate, jobCeiling } = await import("../scripts/capture/batches.mjs");
+  const ids = Array.from({ length: 12 }, (_, i) => `s${i}`);
+  const cost = { desktop: Object.fromEntries(ids.map((id) => [id, 100])), landscape: Object.fromEntries(ids.map((id) => [id, 20])) };
+  // budget 4: desktop gets 3 (est 400 s each), landscape 1 (240 s)
+  assert.deepEqual(allocate({ ids, forms: ["desktop", "landscape"], cost, budget: 4 }), { desktop: 3, landscape: 1 });
+  // a 300 s ceiling: desktop goes on to 4 batches (300 s); landscape stays under it
+  assert.deepEqual(allocate({ ids, forms: ["desktop", "landscape"], cost, budget: 4, ceiling: 300 }), { desktop: 4, landscape: 1 });
+  // never below the floor (one item alone), and at most `budget` extra jobs
+  assert.deepEqual(allocate({ ids, forms: ["desktop"], cost, budget: 2, ceiling: 1 }), { desktop: 4 });
+  assert.equal(jobCeiling({}, "15"), 450);
+  assert.equal(jobCeiling({ max_timeout_share: 0.6 }, null), 540);
+  assert.equal(jobCeiling({ max_timeout_share: 0 }, "15"), Infinity);
+});

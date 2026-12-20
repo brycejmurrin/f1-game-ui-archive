@@ -242,6 +242,9 @@ export async function revealScene({ frames = 3, cap_ms = 6000, freeze = false, p
     ...(freeze || present_ms > 0 ? { frozen, presented, ...(presentWhy ? { present_why: presentWhy } : {}) } : {}) };
 }
 
+/** revealScene's default frame cap (cap_ms): a paint may take this on top of its present wait. */
+export const REVEAL_CAP_MS = 6000;
+
 const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null, ready_why: null, reveal_every_ms: 1000, settle: null, settle_why: null, shot_timeout_ms: 60000,
   freeze_scene: false, present_scene: false, clock_step_ms: 0, present_timeout_ms: 45000, ready_selector: null, open_timeout_ms: 0, open_why: null, repick: null,
   network: true, stable: false, stable_gap_ms: 400, stable_max_pct: 0.1, blank_max_pct: 60,
@@ -384,21 +387,32 @@ export async function checkStable(shoot, spec, sleep = (ms) => new Promise((r) =
  * Wait until the open screen is ready (see header). evaluate: the page's unpatched evaluate;
  * shoot: () => PNG Buffer at CSS scale; openAt: Date.now() when open() started (or null).
  * Returns { ok, ready_ms, wait_ms, first: {cond: ms since open}, stable?, why? }.
+ * guard(step, fn, answerMs): runs each page step (hook.mjs: the cell watchdog, watchdog.mjs) with its name
+ * ("readiness facts", "readiness reveal + present_scene (awaitPresent)", "readiness stability shot") and the
+ * time it may take: what is left of max_ms, at least the step's own cap. A step that throws ends the wait.
  */
-export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Date.now, sleep = (ms) => new Promise((r) => setTimeout(r, ms)), guard = (step, fn) => fn() }) {
   const t0 = now(), base = openAt ?? t0, deadline = t0 + spec.max_ms;
   const first = {};
   const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0, why: spec.ready_why, sel: spec.ready_selector, settle: spec.settle, settleWhy: spec.settle_why })})`;
   let facts = null, conds = null, stable = null, reveal = null, paintedAt = -Infinity, settledAt = null, paints = 0, paintsAtReady = null;
+  const paintStep = `readiness reveal${spec.freeze_scene ? " + freeze_scene (awaitPresent)" : spec.present_scene ? " + present_scene (awaitPresent)" : ""}`;
+  const factsStep = `readiness facts${spec.settle ? " (settle)" : ""}`;
+  const readFacts = () => guard(factsStep, () => evaluate(src), Math.max(0, deadline - now()));
   const paint = async () => {
     paintedAt = now(); paints++;
     const present = spec.freeze_scene || spec.present_scene ? { present_ms: Math.max(1000, Math.min(spec.present_timeout_ms, deadline - now())) } : {};
     const freeze = spec.freeze_scene ? { freeze: true } : {};
-    try { reveal = await evaluate(`(${revealScene})(${JSON.stringify({ frames: spec.reveal_frames, ...freeze, ...present })})`); }
-    catch (e) { reveal = { revealed: false, why: String(e && e.message || e).split("\n")[0].slice(0, 120) }; }
+    const own = (present.present_ms || 0) + REVEAL_CAP_MS;   // revealScene's frame cap + the present wait
+    const src = `(${revealScene})(${JSON.stringify({ frames: spec.reveal_frames, ...freeze, ...present })})`;
+    try { reveal = await guard(paintStep, () => evaluate(src), Math.max(own, deadline - now())); }
+    catch (e) {
+      if (/^watchdog: /.test(String(e?.message))) throw e;
+      reveal = { revealed: false, why: String(e && e.message || e).split("\n")[0].slice(0, 120) };
+    }
   };
   for (;;) {
-    facts = await evaluate(src);
+    facts = await readFacts();
     const t = now();
     conds = conditions(facts, spec, t - base);
     for (const [k, v] of Object.entries(conds)) if (v && first[k] == null) first[k] = t - base;
@@ -419,11 +433,12 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
       // present_scene: the last paint must come after `ready` held (the garage room built for this visit's team)
       const stale = (!!spec.settle && paintedAt < settledAt) || (!!spec.present_scene && paints === paintsAtReady);
       if (spec.reveal_scene && (!reveal || stale || (undrawn && t - paintedAt >= spec.reveal_every_ms))) {
-        await paint(); facts = await evaluate(src);   // scene points with #game shown
+        await paint(); facts = await readFacts();   // scene points with #game shown
       }
       // a frozen scene whose frame f1-game presented holds still by construction: one shot, judged for "drawn"
       const single = !!(spec.freeze_scene && reveal && typeof reveal.presented === "number");
-      stable = await checkStable(shoot, spec.stable ? spec : { ...spec, stable_max_pct: 100, blank_max_pct: 100 }, sleep, spec.scene ? facts.scenePts : null, { single });
+      stable = await guard("readiness stability shot", () => checkStable(shoot, spec.stable ? spec : { ...spec, stable_max_pct: 100, blank_max_pct: 100 }, sleep, spec.scene ? facts.scenePts : null, { single }),
+        (single ? 1 : 2) * spec.shot_timeout_ms + (single ? 0 : spec.stable_gap_ms));
       if (stable.ok) { first.stable ??= now() - base; break; }
     }
     if (now() >= deadline) {
