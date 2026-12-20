@@ -26,6 +26,9 @@
 //     parallel gallery; a screen it names is shot only in the cells it names. Screens it does not name are heavy
 //     by config `heavy` (all their cells in the lane) or light.  --no-heavy-lane: everything in the parallel gallery.
 //   --contract-only (check and exit)  --no-hook (capture without determinism; for noise baselines)
+//   --deadline EPOCH_S (or env CAPTURE_DEADLINE): the job's wall-clock limit (watchdog.mjs). No cell, heavy
+//     viewport, retry pass or HUD retry starts after it, a gallery still running past it is killed, and the
+//     capture ends as partial (exit 6) with capture.json written, instead of the job being cancelled.
 //   --no-retry (= --retry-skipped 0; a cell still skipped after the retries fails the capture as partial)
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
 //     reused from the previous snapshot's site/assets/ images, or re-shot when they are missing)
@@ -53,6 +56,7 @@ import { heavyRule, parseHeavy, splitLane } from "./heavy.mjs";
 import readline from "node:readline";
 import { GALLERY_DOM_DIR, gallerySidecar } from "./dom.mjs";
 import { childEnv } from "./child-env.mjs";
+import { watchdogConfig } from "./watchdog.mjs";
 import { readCatalog } from "./f1-catalog.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -84,11 +88,27 @@ export function parseArgs(argv) {
       case "no-hook": o.hook = false; break;
       case "extra": o.extra = path.resolve(val()); break;
       case "no-extra": o.extra = null; break;
+      case "deadline": o.deadline = Number(val()); break;
       case "help": o.help = true; break;
       default: throw new Error(`unknown flag ${a}`);
     }
   }
+  if (o.deadline == null && process.env.CAPTURE_DEADLINE) o.deadline = Number(process.env.CAPTURE_DEADLINE);
+  if (o.deadline != null && !(o.deadline > 0)) throw Object.assign(new Error(`--deadline must be epoch seconds, got ${o.deadline}`), { exitCode: 2 });
   return o;
+}
+
+/** The job deadline (watchdog.mjs): { at: epoch ms, left(): ms to go, passed(): bool, hit: what it stopped }; without one, never passed. */
+export function jobDeadline(epochS, now = Date.now) {
+  if (!(epochS > 0)) return { at: null, left: () => Infinity, passed: () => false, hit: [] };
+  const at = Math.round(epochS * 1000), hit = [];
+  return { at, hit, left: () => at - now(), passed: () => now() >= at };
+}
+
+/** Cells a phase never started for the job deadline: one skip per screen x cell. */
+export function deadlineSkips(screens, cells, what) {
+  const reason = `watchdog: job deadline (${what} not started)`;
+  return screens.flatMap((screen) => cells.map((c) => ({ screen, profile: c.profile, form: c.form, reason })));
 }
 
 /** Does the checkout still offer what this adapter uses? Returns a list of problems (empty = ok). */
@@ -402,10 +422,22 @@ function git(dir, ...args) {
   return r.status === 0 ? r.stdout.trim() : null;
 }
 
-/** Run node in `cwd`; with `onLine`, its stdout is passed through line by line and each line also goes to onLine. */
-function runNode(cwd, args, env, onLine = null) {
+/** Run node in `cwd`; with `onLine`, its stdout is passed through line by line and each line also goes to onLine.
+ *  killAt (epoch ms): the child gets SIGTERM then, SIGKILL 10 s later (the job deadline's backstop, watchdog.mjs). */
+export function runNode(cwd, args, env, onLine = null, { killAt = null, log = console.error, node = process.execPath } = {}) {
   return new Promise((resolve) => {
-    const p = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", onLine ? "pipe" : "inherit", "inherit"] });
+    const p = spawn(node, args, { cwd, env, stdio: ["ignore", onLine ? "pipe" : "inherit", "inherit"] });
+    let term = null, kill = null;
+    if (killAt != null) {
+      term = setTimeout(() => {
+        log(`watchdog: ${path.basename(args[0] || "node")} still running past the job deadline: killing it`);
+        p.kill("SIGTERM");
+        kill = setTimeout(() => p.kill("SIGKILL"), 10000);
+        kill.unref?.();
+      }, Math.max(0, killAt - Date.now()));
+      term.unref?.();
+    }
+    p.on("exit", () => { clearTimeout(term); clearTimeout(kill); });
     let closed = !onLine, code = null;
     const done = () => { if (closed && code !== null) resolve(code); };
     if (onLine) {
@@ -532,6 +564,12 @@ async function main() {
   hookCfg.raceHud = hookCfg.shotState ? raceHudConfig(cfg.hud?.in_race) : null;   // in-race HUD (hud.mjs); gallery only
   hookCfg.readiness = hookCfg.shotState ? cfg.readiness || null : null;
   hookCfg.dom = o.hook && cfg.dom?.enabled !== false;
+  // the cell watchdog and the job deadline (watchdog.mjs): no cell outlives its budget, none starts after the deadline
+  const wdCfg = watchdogConfig(cfg.watchdog);
+  hookCfg.watchdog = wdCfg;
+  const deadline = jobDeadline(o.deadline);
+  if (deadline.at) console.error(`job deadline ${new Date(deadline.at).toISOString()} (${Math.round(deadline.left() / 1000)}s from now)`);
+  const killAt = deadline.at && wdCfg.enabled !== false ? deadline.at + wdCfg.kill_grace_ms : null;
   // Data Hub APIs from fixtures/ (api-fixtures.mjs), only for a run that shoots a screen reading them
   hookCfg.apiFixtures = o.hook ? apiFixturesConfig(cfg.api_fixtures, ROOT) : null;
   if (hookCfg.apiFixtures) {
@@ -546,7 +584,7 @@ async function main() {
   }
   const env = childEnv();   // allow-listed: f1-game code never sees a token (#37)
   if (o.hook) {
-    env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraScreens: extraRun });
+    env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraScreens: extraRun, deadlineAt: deadline.at });
     env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${pathToFileURL(path.join(HERE, "hook.mjs")).href}`.trim();
   } else {
     // Without the hook, archive-only viewports do not exist in the catalog.
@@ -558,7 +596,7 @@ async function main() {
   // Per-screen seconds from the gallery's per-cell lines (shot-times.mjs), for time-balanced batches.
   const clock = shotClock();
   const gallery = (list, vps, dir, { jobs = o.jobs || cfg.jobs || 2, iso = false, runEnv = env } = {}) => runNode(o.f1Game, [audit, "--gallery", "--force",
-    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, clock.run(Date.now(), { iso }));
+    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, clock.run(Date.now(), { iso }), { killAt });
   // Heavy lane (heavy.mjs): the job's heavy cells never share the runner with another page. The light
   // screens go through the parallel gallery (one worker per viewport); then each viewport's heavy
   // screens run alone (--jobs=1), one viewport after the other, with the normal readiness budgets.
@@ -576,6 +614,12 @@ async function main() {
   let heavySeconds = 0;
   const tl = Date.now();
   for (const [i, l] of lane.lane.entries()) {
+    if (deadline.passed()) {
+      console.error(`watchdog: job deadline passed: heavy lane ${l.viewport} [${l.screens.join(",")}] not started`);
+      skipped.push(...deadlineSkips(l.screens, cells.filter((c) => c.viewport === l.viewport), "heavy lane"));
+      deadline.hit.push(`heavy lane ${l.viewport}`);
+      continue;
+    }
     const hdir = path.join(o.out, `raw-heavy-${i}`);
     fs.mkdirSync(hdir, { recursive: true });
     const hcode = await gallery(l.screens, [l.viewport], hdir, { jobs: 1, iso: true });
@@ -607,6 +651,11 @@ async function main() {
   // skipped; retried[] has one record per cell per pass. A cell still skipped fails the capture.
   let retried = [], retrySeconds = 0;
   for (let pass = 1; pass <= o.retrySkipped && skipped.length; pass++) {
+    if (deadline.passed()) {
+      console.error(`watchdog: job deadline passed: retry ${pass} not started (${skipped.length} cell(s) stay skipped)`);
+      deadline.hit.push(`retry ${pass}`);
+      break;
+    }
     const plan = retryPlan(skipped, cells);
     if (!plan.length) break;
     console.error(`retry ${pass}: re-shooting ${skipped.length} skipped cell(s) alone, one viewport at a time: `
@@ -617,7 +666,7 @@ async function main() {
       const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
       fs.mkdirSync(rdir, { recursive: true });
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
-        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, { ...hookCfg, extraScreens: extraRun }, cfg.readiness), clock.run());
+        `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, { ...hookCfg, extraScreens: extraRun, deadlineAt: deadline.at }, cfg.readiness), clock.run(), { killAt });
       const rcells = cells.filter((c) => c.viewport === p.viewport);
       const rpath = path.join(rdir, "manifest.json");
       const rman = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] };
@@ -648,11 +697,17 @@ async function main() {
   const seconds = Math.round((Date.now() - t0) / 1000) - retrySeconds;
   const hudRetried = [];
   // hud-mock never calls collectDomInfo (the gallery lint's cue): its lint runs at the CDP shot instead (hudLint).
-  const hudHook = o.hook ? { ...hookCfg, lint: false, shotState: null, raceHud: null, hudLint: hookCfg.lint } : null;
-  let hud = wantHud ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: hudHook }) : null;
+  const hudHook = o.hook ? { ...hookCfg, lint: false, shotState: null, raceHud: null, hudLint: hookCfg.lint, deadlineAt: deadline.at } : null;
+  if (wantHud && deadline.passed()) {
+    console.error("watchdog: job deadline passed: race HUD not started");
+    deadline.hit.push("race HUD");
+    skipped.push(...hudRuns.flatMap((r) => r.expect.map((e) => ({ screen: e.screen, profile: e.profile, form: e.form, reason: "watchdog: job deadline (race HUD not started)" }))));
+  }
+  let hud = wantHud && !deadline.passed() ? await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: hudRuns, hookCfg: hudHook }) : null;
   for (let n = 1; hud && n <= o.retrySkipped; n++) {
     const bad = hudRuns.filter((r) => hud.exits[r.profile] !== 0 || hud.skipped.some((s) => s.profile === r.profile));
     if (!bad.length) break;
+    if (deadline.passed()) { console.error(`watchdog: job deadline passed: hud retry ${n} not started`); deadline.hit.push(`hud retry ${n}`); break; }
     console.error(`hud retry ${n}: re-running ${bad.map((r) => r.profile).join(", ")}`);
     const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: hudHook });
     const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
@@ -714,7 +769,10 @@ async function main() {
     heavy_lane: { cells: lane.lane.flatMap((l) => l.screens.map((id) => ({ screen: id, viewport: l.viewport }))), seconds: heavySeconds },
     covered: lane.covered,
     hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
-    determinism: o.hook ? { ...hookCfg, f1Game: undefined, runner_image: runnerImage() } : null,
+    determinism: o.hook ? { ...hookCfg, f1Game: undefined, watchdog: undefined, runner_image: runnerImage() } : null,
+    // watchdog.mjs: the cell budgets in force, the job deadline and what it stopped; cells it cut are skipped "watchdog: ..."
+    watchdog: { ...wdCfg, deadline_at: deadline.at ? new Date(deadline.at).toISOString() : null, deadline_hit: deadline.hit,
+      cells: skipped.filter((s) => /^watchdog: /.test(String(s.reason))).length },
   };
   if (dom) summary.dom = dom;
   if (hookCfg.lint) {

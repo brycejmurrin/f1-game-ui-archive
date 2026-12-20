@@ -35,6 +35,10 @@ function listFiles(dir, base = dir, out = []) {
 }
 
 const readJSON = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+// screens/<id>.json = the index.json entry plus per-cell lint / change / links (#129 W9)
+const W9 = ["lint", "change", "links"];
+const indexPart = (scr) => ({ ...scr, cells: Object.fromEntries(Object.entries(scr.cells).map(([k, c]) =>
+  [k, Object.fromEntries(Object.entries(c).filter(([f]) => !W9.includes(f)))])) });
 
 test("not_captured: a recipe screen whose every cell failed (extra_screens.errors) is listed with its reason (#129: evening)", () => {
   const { site } = fixtureSite();
@@ -97,7 +101,7 @@ test("fixture: build-archive-index.py (the publish/prune/deploy path) writes lat
   // per-screen JSON: small, same cell data
   const one = readJSON(path.join(site, "latest", "screens", "title.json"));
   assert.equal(one.snapshot, m.snapshot);
-  assert.deepEqual(one.screen, title);
+  assert.deepEqual(indexPart(one.screen), title);
   assert.equal(title.json_url, PAGES + "latest/screens/title.json");
   assert.ok(fs.statSync(path.join(site, "latest", "screens", "title.json")).size < 8000);
 });
@@ -259,7 +263,7 @@ test("candidate manifest: candidates/<id>/index.json in the apex-ui-latest/1 sch
   assert.equal(t.json_url, PAGES + `candidates/${id}/screens/title.json`);
   const one = readJSON(path.join(site, "candidates", id, "screens", "title.json"));
   assert.equal(one.kind, "candidate");
-  assert.deepEqual(one.screen, t);
+  assert.deepEqual(indexPart(one.screen), t);
   // the latest manifest is untouched by candidates
   assert.equal(latest.snapshot, "2026-12-19-bbbbbbbbbb");
   // agent_manifest.py on its own writes candidates too

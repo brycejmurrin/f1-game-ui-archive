@@ -45,6 +45,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agent_detail  # noqa: E402
 import screen_history  # noqa: E402
 import screen_meta  # noqa: E402
 
@@ -291,6 +292,17 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
 
     sha = meta.get("sha", "")
     cmeta = meta.get("candidate") or {}
+    # #129 W9: per-cell lint / change / deep links, written to screens/<id>.json only (index.json stays small)
+    if cand:
+        dpages = {n: rel_snap + p for n, p in (("compare", (meta.get("compare") or {}).get("path", "compare/")),
+                                                ("lint", "lint/"), ("changes", "changes/"), ("review", "review/"))
+                  if (sdir / p).is_dir()}
+    else:
+        dpages = {"gallery": "latest/gallery/", **{n: f"latest/{n}/" for n in ("compare", "lint", "changes", "review")
+                                                   if (latest_pages or {}).get(n)}}
+    detail = agent_detail.build(site, sdir, rel_snap, _url, dpages, doms,
+                                [(s, c) for s, e in screens.items() for c in e["cells"]])
+    selectors = agent_detail.selector_map(site, doms, order, CELL_KEYS) if doms else None
     return {
         "schema": SCHEMA,
         "kind": kind,
@@ -313,6 +325,10 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
         "digest_url": _url(rel_snap + "digest/digest.json") if digest else None,
         "changes_url": _url(rel_snap + "changes/changes.json") if changes else None,
         "dom_index_url": _url(rel_snap + "dom/index.json") if (sdir / "dom" / "index.json").is_file() else None,
+        # #129 W13: {"#id": [{screen, cells, hidden_cells, role, name}]} from every DOM outline
+        "selectors_url": _url(f"{out_rel}dom/selectors.json") if selectors is not None else None,
+        # #129 W11: the publish sanity gate's report for this snapshot (publish_gate.py --publish)
+        "gate_url": _url(rel_snap + "gate.json") if (sdir / "gate.json").is_file() else None,
         "status_url": _url("latest/status.json"),
         "helper_url": _url("latest/apex-shot.mjs"),
         "ui_rules_url": _url("latest/ui-rules.json"),
@@ -334,6 +350,9 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
         # Stable aliases of this snapshot's pages (latest only): {name: url or null when the snapshot lacks it}.
         "latest_pages": None if cand else {n: (_url(f"latest/{n}/") if (latest_pages or {}).get(n) else None)
                                            for n, _, _ in LATEST_PAGES},
+        # private (not written to index.json): _write_screens puts these in screens/<id>.json and dom/selectors.json
+        "_detail": detail,
+        "_selectors": selectors,
     }
 
 
@@ -343,14 +362,27 @@ def _write_screens(out, m, history=None):
     if sdir.is_dir():
         shutil.rmtree(sdir)
     sdir.mkdir(parents=True)
+    detail, selectors = m.pop("_detail", None) or {}, m.pop("_selectors", None)
+    _write_selectors(out, m, selectors)
     head = {k: m[k] for k in ("schema", "kind", "snapshot", "sha", "captured_at", "live_url", "url_base", "catalog_url", "manifest_url")}
     for e in m["screens"] + m["hud"]:
-        rec = {**head, "screen": e}
+        rec = {**head, "screen": agent_detail.enrich(e, detail.get(e["id"]))}
         if history is not None:  # per-screen change ledger, newest first; survives the prune (#129 W7)
             rec["history"] = history(e["id"])
         (sdir / f"{e['id']}.json").write_text(json.dumps(rec, indent=1) + "\n", encoding="utf-8")
     # Compact: the full manifest is about 0.4 MB; one screen's record is screens/<id>.json (#129 W16).
     (out / "index.json").write_text(json.dumps(m, separators=(",", ":")) + "\n", encoding="utf-8")
+
+
+def _write_selectors(out, m, selectors):
+    """<out>/dom/selectors.json (#129 W13), or remove a stale one when the snapshot has no DOM outlines."""
+    p = out / "dom" / "selectors.json"
+    if selectors is None:
+        if p.is_file():
+            p.unlink()
+        return
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(agent_detail.selectors_doc(m, selectors, _url), separators=(",", ":")) + "\n", encoding="utf-8")
 
 
 def alias_html(target, name, note=""):
@@ -402,8 +434,15 @@ def load_candidates(site):
     return out
 
 
-def write_candidates(site):
-    """Write site/candidates/<id>/index.json + screens/ for every candidate. Returns [id]."""
+def write_candidates(site, ensure_index=True):
+    """Write site/candidates/<id>/index.json + screens/ for every candidate. Returns [id].
+
+    ensure_index: also write site/candidates/index.json as [] when there is none yet (#129 W11): agents and
+    apex-shot.mjs read that list, and it 404ed until the first candidate capture (publish-candidate.mjs adds to it)."""
+    idx = Path(site) / "candidates" / "index.json"
+    if ensure_index and not idx.is_file():
+        idx.parent.mkdir(parents=True, exist_ok=True)
+        idx.write_text("[]\n", encoding="utf-8")
     ids = []
     ledger = screen_history.load_ledger(screen_history.ledger_path(site))
     for meta in load_candidates(site):
@@ -445,7 +484,7 @@ def main():
     spec.loader.exec_module(bai)
     snaps = bai.load_snapshots(Path(a.site) / "snapshots")
     m = write(a.site, snaps, a.out, bai.latest_page_paths(snaps[0]) if snaps else None)
-    cands = write_candidates(a.site)
+    cands = write_candidates(a.site, ensure_index=not a.out)  # --out: leave <site> as it is
     if cands:
         print(f"candidate manifests: {', '.join(cands)}")
     print(f"agent manifest: {m['snapshot']} {m['counts']}" if m else "agent manifest: no snapshots")

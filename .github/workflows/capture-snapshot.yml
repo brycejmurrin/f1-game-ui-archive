@@ -201,6 +201,11 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
+      # The job clock (watchdog.mjs): capture.mjs's --deadline is measured from here, so a slow batch
+      # ends as a loud partial capture with its part uploaded instead of a silent cancel (run 50592754504).
+      - name: Start the job clock
+        run: echo "JOB_T0=$(date +%s)" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
           ref: main
@@ -242,9 +247,13 @@ jobs:
       # (capture.mjs), so every batch agrees on which screens come from main's previous snapshot.
       # capture.mjs re-shoots skipped cells once with a fresh browser (--retry-skipped, default
       # 1); still skipped fails the job, never a partial publish.
+      # Deadline: the job's SHOOT_TIMEOUT less 150 s for writing capture.json and uploading the part; a
+      # gallery still running 60 s past it is killed (config watchdog.kill_grace_ms). timeout-minutes is
+      # the last resort, under the job's 15 so the steps below still run: keep in step with SHOOT_TIMEOUT.
       - name: Capture
         id: capture
-        run: node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"} ${HEAVY:+--heavy "$HEAVY"}
+        timeout-minutes: 14
+        run: CAPTURE_DEADLINE=$((JOB_T0 + SHOOT_TIMEOUT * 60 - 150)) node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"} ${HEAVY:+--heavy "$HEAVY"}
 
       - name: Record step outcomes for the failure comment
         if: always()

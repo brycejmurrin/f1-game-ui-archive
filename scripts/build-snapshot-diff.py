@@ -17,6 +17,10 @@ site/assets/<sha256>.webp; before/after images are referenced there too (a manua
 compare/web/ image is copied into the store the same way --pack-site would). Existing results whose
 base, algorithm version and unstable-screen list match are kept unless --force. Needs Pillow + numpy.
 
+--commits (publish.py passes it): changes.json also gets the f1-game commits and PRs between the base
+snapshot's SHA and this one's (#129 W10: commit_range, commits[], prs[]; f1_commits.py, public GitHub API,
+GITHUB_TOKEN or GH_TOKEN when set). Fetched once per (base, head); a failed fetch is retried next run.
+
 Noise rule (see README "What changed since the last snapshot"): a pixel differs when its max RGB channel
 difference exceeds THRESHOLD (30, the compare site's and stability.py's rule). It only counts as changed
 when at least MIN_NEIGHBORS of the 9 pixels in its 3x3 block differ, which drops the 1-px
@@ -35,6 +39,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 from snapshot_order import snapshot_sort_key  # noqa: E402
+import f1_commits  # noqa: E402
 import screen_meta  # noqa: E402
 
 SCHEMA = "apex-ui-diff/1"   # changes.json shape; documented in README "For agents"
@@ -348,9 +353,34 @@ def diff_snapshots(site, sid, base, out_dir, unstable=(), log=lambda *a: None):
 
 # ---------- page ----------
 
+def commits_html(res, limit=60):
+    """The f1-game PRs and commits of this range (#129 W10) as a folded block; "" when changes.json has none."""
+    cr = res.get("commit_range")
+    if not cr:
+        return ""
+    e = lambda v: html.escape(str(v), quote=True)
+    prs, commits = res.get("prs") or [], res.get("commits") or []
+    total = cr.get("total") if cr.get("total") is not None else len(commits)
+    rng = f'<code>{e((cr.get("base_sha") or "?")[:10])}..{e((cr.get("head_sha") or "?")[:10])}</code>'
+    if cr.get("compare_url"):
+        rng = f'<a href="{e(cr["compare_url"])}">{rng}</a>'
+    head = f'f1-game since the previous snapshot: {len(prs)} PR{"" if len(prs) == 1 else "s"}, {total} commit{"" if total == 1 else "s"}'
+    body = [f'<p class="note">Range {rng}' + (f' &middot; could not read the commits: {e(cr["error"])}' if cr.get("error") else "")
+            + (f' &middot; first {len(commits)} listed' if cr.get("truncated") else "") + "</p>"]
+    if prs:
+        body.append('<ul class="prs">' + "".join(
+            f'<li><a href="{e(p["url"])}">#{e(p["number"])}</a> {e(p.get("title") or "")}</li>' for p in prs) + "</ul>")
+    if commits:
+        body.append(f'<details class="more"><summary>{len(commits)} commit{"" if len(commits) == 1 else "s"}</summary><ul class="prs">' + "".join(
+            f'<li><a href="{e(c["url"])}"><code>{e(c["short"])}</code></a> {e(c.get("subject") or "")}</li>' for c in commits[:limit])
+            + (f'<li>+{len(commits) - limit} more in changes.json</li>' if len(commits) > limit else "") + "</ul></details>")
+    return f'<details class="more" id="commits"><summary>{head}</summary>{"".join(body)}</details>'
+
+
 def render(res, title, sub, nav):
     data = json.dumps(res, separators=(",", ":"), ensure_ascii=False).replace("</", "<\\/")
     return PAGE.replace("{{TITLE}}", html.escape(title)).replace("{{SUB}}", sub).replace("{{NAV}}", nav) \
+        .replace("{{COMMITS}}", commits_html(res)) \
         .replace("{{H1}}", html.escape(res["snapshot"])).replace("{{DATA}}", data)
 
 
@@ -412,9 +442,28 @@ def write_json(path, res):
         f.write("\n")
 
 
-def build(site, sid, base, out_dir, depth, unstable, force, log, others=(), pages_only=False):
+def add_commits(res, meta, bmeta, fetch=None):
+    """Set res commit_range / commits / prs (#129 W10) for bmeta's sha..meta's sha. True when res changed.
+
+    Kept when already fetched for the same (base, head) without an error; fetch(repo, base, head) is
+    f1_commits.commit_range (tests pass a stub)."""
+    head = meta.get("sha")
+    old = res.get("commit_range") or {}
+    base = bmeta.get("sha") or old.get("base_sha") or f1_commits.sha_from_snapshot_id(res.get("base"))
+    if not (head and base):
+        return False
+    if "commits" in res and not old.get("error") and old.get("head_sha") == head and old.get("base_sha") == base:
+        return False
+    r = (fetch or f1_commits.commit_range)(meta.get("source_repo") or "brycejmurrin/f1-game", base, head)
+    res["commit_range"] = {k: r.get(k) for k in ("base_sha", "head_sha", "compare_url", "source", "total", "truncated", "error")}
+    res["commits"], res["prs"] = r.get("commits") or [], r.get("prs") or []
+    return True
+
+
+def build(site, sid, base, out_dir, depth, unstable, force, log, others=(), pages_only=False, commits=False):
     """Write out_dir/changes.json (reused when base, VERSION and the unstable list match, unless force),
-    contact.webp and index.html. pages_only: only re-render index.html from an existing changes.json."""
+    contact.webp and index.html. pages_only: only re-render index.html from an existing changes.json.
+    commits: add the f1-game commits / PRs of the range (add_commits; kept across reuse)."""
     jp = os.path.join(out_dir, "changes.json")
     res = load_json(jp)
     if pages_only and res:
@@ -422,11 +471,20 @@ def build(site, sid, base, out_dir, depth, unstable, force, log, others=(), page
     elif (force or not res or res.get("base") != base or res.get("version") != VERSION
             or res.get("unstable_screens") != sorted(unstable)):  # config/capture.json "unstable" changed
         os.makedirs(out_dir, exist_ok=True)
+        old = res or {}
         res = diff_snapshots(site, sid, base, out_dir, unstable, log)
         res["contact"] = contact_sheet(res["rows"], out_dir)
+        for k in ("commit_range", "commits", "prs"):   # same base: the range is still right (add_commits checks)
+            if k in old and old.get("base") == base:
+                res[k] = old[k]
         write_json(jp, res)
     meta = load_json(os.path.join(site, "snapshots", sid, "meta.json")) or {}
     bmeta = load_json(os.path.join(site, "snapshots", base, "meta.json")) or {}
+    if commits and not pages_only and add_commits(res, meta, bmeta):
+        cr = res["commit_range"]
+        log(f"{sid}: {len(res['commits'])} f1-game commit(s), {len(res['prs'])} PR(s) since {base}"
+            + (f" (error: {cr['error']})" if cr.get("error") else ""))
+        write_json(jp, res)
     if not bmeta and os.path.isfile(os.path.join(out_dir, "index.html")):
         # The base is pruned already (pages_only): keep the capture time the old page showed.
         with open(os.path.join(out_dir, "index.html"), encoding="utf-8") as f:
@@ -489,6 +547,8 @@ def main():
     ap.add_argument("--manifest", default=os.path.join(ROOT, "config", "snapshot-diff.json"))
     ap.add_argument("--config", default=os.path.join(ROOT, "config", "capture.json"))
     ap.add_argument("--force", action="store_true", help="recompute even when changes.json is current")
+    ap.add_argument("--commits", action="store_true",
+                    help="add the f1-game commits and PRs between the two snapshots' SHAs (GitHub API, read only)")
     ap.add_argument("--pages-only", action="store_true",
                     help="only re-render index.html from each existing changes.json (the base may be pruned already)")
     ag = ap.add_argument_group("agent mode: any two manifests (snapshot dir, candidates/<id>/, compare index.html "
@@ -525,7 +585,8 @@ def main():
             continue
         bases = [p["base"] for p in extra if p.get("snapshot") == sid and p.get("base") in order[:i]]
         if i > 0:
-            r = build(args.site, sid, order[i - 1], os.path.join(snap, "changes"), 1, unstable, args.force, log, bases)
+            r = build(args.site, sid, order[i - 1], os.path.join(snap, "changes"), 1, unstable, args.force, log, bases,
+                      commits=args.commits)
             summary[sid] = {"base": r["base"], **r["counts"]}
             link_compare(args.site, sid)
         for b in bases:
@@ -587,6 +648,9 @@ details.more .nav{margin:4px 0 8px}
 details{background:var(--panel);border:1px solid var(--line);border-radius:12px;margin:10px 0;padding:0 12px}
 summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 details ul{margin:0 0 10px;padding-left:18px;columns:2 260px;font-size:.88rem;color:var(--muted)}
+details ul.prs{columns:1;color:var(--text)}
+ul.prs li{margin:4px 0;overflow-wrap:anywhere}
+ul.prs a{display:inline-block;min-height:24px}
 .empty{padding:20px;text-align:center;color:var(--muted)}
 @media (orientation:landscape) and (max-height:500px){.stage{max-width:calc(82dvh * var(--ar,1.78))}}
 @media (orientation:portrait){.stage.tall{max-width:min(100%,calc(70dvh * var(--ar,.46)))}}
@@ -603,6 +667,7 @@ details ul{margin:0 0 10px;padding-left:18px;columns:2 260px;font-size:.88rem;co
 <nav class="nav">{{NAV}}</nav>
 <p class="note" id="rule"></p>
 </details>
+{{COMMITS}}
 </header>
 <section id="list"></section>
 <section id="rest"></section>
@@ -688,6 +753,10 @@ function draw(){
     rest.appendChild(d);});
 }
 draw();
+// Deep links (screens/<id>.json links.changes: #c-<screen>_<form>_<profile>): the cards are built above, after
+// the browser's own fragment scroll, so scroll to the card here.
+(function(){var h=location.hash.slice(1);if(!h)return;var el=document.getElementById(decodeURIComponent(h));
+  if(el&&el.scrollIntoView){if(el.tagName==="DETAILS")el.open=true;setTimeout(function(){el.scrollIntoView();},0);}})();
 })();
 </script>
 </body>
