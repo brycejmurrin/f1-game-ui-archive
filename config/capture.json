@@ -172,6 +172,11 @@
     "season-setup": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "trackdesigner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection"
   },
+  "unstable_cells": {
+    "_doc": "Like 'unstable', but for one screen on one form only ('<screen>@<form>', every profile): only the self-test gate (scripts/capture/stability.py) reads it, so the screen stays in change detection everywhere else and on every other form. Each entry is a stopgap with a TODO issue.",
+    "hudmock-shipped-cockpit@ipadportrait": "hud-mock on an iPad in portrait: the HUD fit puts the radio card in the top-row slot or the dock lane depending on f1-game's fit timing (hud-fit.js FIT_SETTLE_MS / ResizeObserver, state carried cell to cell), not on the SHA: 0.7-1.0% in main's self-test (runs 50579213790, 50582698467) and locally. STOPGAP, TODO #139: remove once the slot is deterministic",
+    "hudmock-all-on-hood@ipadportrait": "hud-mock on an iPad in portrait: the HUD fit puts the radio card in the top-row slot or the dock lane depending on f1-game's fit timing (hud-fit.js FIT_SETTLE_MS / ResizeObserver, state carried cell to cell), not on the SHA: 0.7-1.0% in main's self-test (runs 50579213790, 50582698467) and locally. STOPGAP, TODO #139: remove once the slot is deterministic"
+  },
   "shot_state": {
     "_doc": "Shoot the real screen, not a gate or a spinner (#74; scripts/capture/hook.mjs header 4). rotate_gate: an in-race screen on a held portrait phone shows f1-game's rotate-to-landscape gate; pass it through its own RACE IN PORTRAIT button (a real player setting, undone after the shot). Readiness before the shot: see 'readiness'. Recorded per cell in capture.json shot_state.",
     "rotate_gate": true
