@@ -600,6 +600,12 @@ export function captureDoneComment({ sid, prevSid, pagesBase, runUrl, prevPairs,
     }
     lines.push("", "_Thumbnails load from GitHub Pages, which redeploys a minute or two after this comment._");
   }
+  // carried forward (carry.mjs): not shot at this SHA, never silent
+  const stale = (newPairs || []).filter((p) => p && p.stale);
+  if (stale.length) {
+    lines.push("", "**" + stale.reduce((n, p) => n + ((p.stale.cells || []).length || 1), 0) + " stale cell(s)**: the watchdog cut them, so they show an earlier snapshot's image (marked stale; re-shot by the next capture): "
+      + stale.map((p) => "`" + p.screen + "` " + p.viewport + " (" + (p.stale.cells || []).join(", ") + ", from `" + p.stale.from + "`)").join(", ") + ".");
+  }
   lines.push("", "Closing; the next UI change opens a new issue.");
   return lines.join("\n");
 }
@@ -619,6 +625,9 @@ export function captureFailureComment({ steps, capture, runUrl, sha }) {
     if (list.length) reason += "\n\n" + list.join("\n");
   } else if (failed) reason = "step `" + failed + "` failed";
   else reason = "the job failed or was cancelled outside a tracked step (timeout?)";
+  const stale = (capture && capture.stale) || [];
+  if (stale.length) reason += "\n\n" + stale.length + " watchdog-cut cell(s) were to be carried forward (stale; capped by config/capture.json carry_forward): "
+    + stale.slice(0, 20).map((c) => "`" + c.screen + " " + c.profile + "/" + c.form + "`").join(", ") + (stale.length > 20 ? ", ..." : "");
   const published = steps && steps.publish && steps.publish.outcome === "success";
   return [
     "Automatic capture of `" + String(sha || "").slice(0, 10) + "` did **not** " + (published ? "finish" : "publish") + ": " + reason,

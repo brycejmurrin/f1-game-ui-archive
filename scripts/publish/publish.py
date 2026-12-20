@@ -17,6 +17,13 @@ point at the same content-addressed site/assets/ images, so the new snapshot sti
 set without re-shooting. state/last-capture.json records the run's plan mode and PT day; only a
 full run moves last_full_pt_day, which plan.mjs's daily safety net reads.
 
+Stale cells (scripts/capture/carry.mjs, config/capture.json carry_forward): capture.json `stale` lists cells a
+shoot job's watchdog cut (a desktop 3D cell stuck in SwiftShader) after its retries. Each such cell's whole compare
+entry (screen x form: the pair and its light variant) is carried from the previous snapshot (state's snapshot_id),
+the fresh images of that screen x form are dropped, and the entry is marked `stale` {from, cells, reasons}; meta.json
+records capture.stale and stats.stale_cells. More stale cells than the cap (min(max_cells, max_pct % of shot + stale
+cells)), carry_forward off, or a cell with no previous image: not published.
+
 Idempotent per SHA (#33): when state/last-capture.json already names this SHA, or a
 site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothing and
 exits 0, so a re-run or a queued duplicate never mints a second snapshot for one SHA.
@@ -70,12 +77,67 @@ def carried_entries(site, sid, screens):
     return data, out
 
 
-def merge_compare(data, carried, order, vps):
-    """Add carried pair entries to a compare data doc; re-rank and recompute the summary."""
+def carry_limit(cfg, shots, stale):
+    """The run-wide stale-cell cap (carry.mjs): min(max_cells, max_pct % of shot + stale cells), at least 1; 0 when off."""
+    c = (cfg or {}).get("carry_forward") or {}
+    if c.get("enabled") is not True:
+        return 0
+    return min(int(c.get("max_cells", 20)), max(1, int(float(c.get("max_pct", 2)) / 100 * (shots + stale))))
+
+
+def stale_entries(site, sid, stale):
+    """The previous snapshot's compare entries (pairs or singles) for the stale cells' screen x form, each image
+    checked in the asset store and marked stale {from, cells, reasons}. `from` is the snapshot that shot the image:
+    an entry that was already stale keeps its own `from`. Exits (not publishing) when one has no previous entry."""
+    if not sid or not re.match(r"^[\w.-]+$", sid):
+        raise SystemExit(f"{len(stale)} stale cell(s) but no previous snapshot to carry them from; not publishing")
+    comp = os.path.join(site, "snapshots", sid, "compare")
+    try:
+        data = read_compare(os.path.join(comp, "index.html"))
+    except (OSError, ValueError) as err:
+        raise SystemExit(f"stale cells: previous snapshot {sid} has no readable compare page ({err}); not publishing")
+    by_id = {e.get("id"): e for e in data.get("pairs", []) + data.get("singles", [])}
+    want = {}
+    for c in stale:
+        want.setdefault(f"{c['screen']}__{c['form']}", []).append(c)
+    out = []
+    for key, cells in sorted(want.items()):
+        e = by_id.get(key)
+        if e is None:
+            raise SystemExit(f"stale cell {key} ({', '.join(c['profile'] for c in cells)}): previous snapshot {sid} has no image; not publishing")
+        for k, src in (e.get("src") or {}).items():
+            if not ASSET_SRC_RE.match(src or "") or not os.path.isfile(os.path.normpath(os.path.join(comp, src))):
+                raise SystemExit(f"stale cell {key}: {k} image {src} is not in {site}/assets; not publishing")
+        e = dict(e)
+        e["stale"] = {"from": (e.get("stale") or {}).get("from") or sid,
+                      "cells": sorted({c["profile"] for c in cells}),
+                      "reasons": {c["profile"]: str(c.get("reason") or "")[:300] for c in cells}}
+        out.append(e)
+    return out
+
+
+def drop_fresh(capture, entries):
+    """Remove this run's images and DOM outlines of the stale entries' screen x form (every profile), so
+    build-compare-site neither builds a pair nor a single of the half that did shoot."""
+    n = 0
+    for e in entries:
+        for sub in ("images", "dom"):
+            for p in glob.glob(os.path.join(capture, sub, "*", e["viewport"], e["screen"] + (".png" if sub == "images" else ".json"))):
+                os.remove(p)
+                n += 1
+    return n
+
+
+def merge_compare(data, carried, order, vps, stale=()):
+    """Add carried pair entries (and stale pair or single entries) to a compare data doc; re-rank and recompute the summary."""
     rank = {s: i for i, s in enumerate(order)}
     vp_rank = {v: i for i, v in enumerate(vps)}
-    pairs = [e for e in data.get("pairs", []) if e["id"] not in {c["id"] for c in carried}] + [dict(c) for c in carried]
-    for e in pairs + data.get("singles", []):
+    over = {c["id"] for c in list(carried) + list(stale)}
+    pairs = [e for e in data.get("pairs", []) if e["id"] not in over] + [dict(c) for c in carried] \
+        + [dict(c) for c in stale if not c.get("single")]
+    singles = [e for e in data.get("singles", []) if e["id"] not in over] + [dict(c) for c in stale if c.get("single")]
+    singles.sort(key=lambda e: (rank.get(e["screen"], len(order)), vp_rank.get(e["viewport"], 99)))
+    for e in pairs + singles:
         e["order"] = rank.get(e["screen"], len(order))
     pairs.sort(key=lambda e: (e["order"], vp_rank.get(e["viewport"], 99)))
     for i, e in enumerate(pairs):
@@ -88,8 +150,11 @@ def merge_compare(data, carried, order, vps):
         "bryceShapedPairs": sum(1 for e in pairs if e.get("bryceShaped")),
         "alignedPairs": [e["id"] for e in pairs if e.get("align")],
         "reusedPairs": len(carried),
+        "singleProfile": len(singles),
+        "stalePairs": sum(1 for e in pairs if e.get("stale")),
+        "staleCells": sum(len((e.get("stale") or {}).get("cells") or []) for e in pairs + singles),
     })
-    data = dict(data, pairs=pairs, summary=s)
+    data = dict(data, pairs=pairs, singles=singles, summary=s)
     return data
 
 
@@ -154,7 +219,7 @@ def existing_snapshot(site, state_path, sha):
 DOM_INDEX = os.path.join("dom", "index.json")
 
 
-def publish_dom(capture, snap, store, site, reused=(), reuse_from=None):
+def publish_dom(capture, snap, store, site, reused=(), reuse_from=None, stale=(), stale_from=None):
     """DOM outlines (capture.mjs <capture>/dom/<profile>/<form>/<screen>.json, dom.mjs) -> <store>/<sha256>.json,
     indexed in <snap>/dom/index.json. A reused screen keeps the previous snapshot's entries when their asset
     is still in the store. Returns the index doc, or None when there is nothing to index."""
@@ -186,6 +251,17 @@ def publish_dom(capture, snap, store, site, reused=(), reuse_from=None):
                     if os.path.isfile(os.path.join(store, e["sha256"] + ".json")):
                         cells.setdefault(screen, {})[cell] = e
                         carried += 1
+    if stale and stale_from:  # stale screen x form (carry.mjs): the previous snapshot's outlines, as for its images
+        try:
+            with open(os.path.join(site, "snapshots", stale_from, DOM_INDEX)) as f:
+                prev = json.load(f).get("screens", {})
+        except (OSError, ValueError):
+            prev = {}
+        for screen, form in stale:
+            for cell, e in (prev.get(screen) or {}).get("cells", {}).items():
+                if cell.split("/", 1)[-1] == form and os.path.isfile(os.path.join(store, e["sha256"] + ".json")):
+                    cells.setdefault(screen, {})[cell] = e
+                    carried += 1
     if not cells:
         return None
     idx = {"version": 1, "format": "scripts/capture/dom.mjs (v1 outline: nodes with box, vis, role, name, text, id, state)",
@@ -237,6 +313,17 @@ def main():
     if not cand and (cap.get("layout_audit_exit", 0) != 0 or cap.get("skipped")):
         sys.exit(f"partial capture (layout-audit exit {cap.get('layout_audit_exit')}, "
                  f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
+    stale = [] if cand else [c for c in (cap.get("stale") or []) if isinstance(c, dict)]
+    if stale:
+        try:
+            with open(os.path.join(ROOT, "config", "capture.json")) as f:
+                ccfg = json.load(f)
+        except (OSError, ValueError):
+            ccfg = {}
+        limit = carry_limit(ccfg, cap.get("shots") or 0, len(stale))
+        if len(stale) > limit:
+            sys.exit(f"{len(stale)} stale (watchdog-cut) cell(s), over the carry-forward cap {limit} "
+                     f"(config/capture.json carry_forward): not publishing, state unchanged")
     sha = cap["sha"]
     short = sha[:10]
     # A candidate is often the archived SHA plus uncommitted edits: never short-circuit it.
@@ -265,14 +352,25 @@ def main():
     sel = {} if cand else (cap.get("selection") or {})
     reused = list(sel.get("reused") or [])
     prev_data, carried = carried_entries(args.site, sel.get("reuse_from") or "", reused) if reused else (None, [])
+    stale_from = None
+    if stale:
+        try:
+            with open(args.state) as f:
+                stale_from = json.load(f).get("snapshot_id")
+        except (OSError, ValueError):
+            stale_from = None
+    staled = stale_entries(args.site, stale_from, stale) if stale else []
+    if staled:
+        print(f"publish: carrying {len(stale)} stale cell(s) in {len(staled)} entr{'y' if len(staled) == 1 else 'ies'} from "
+              f"{stale_from} (dropped {drop_fresh(args.capture, staled)} fresh file(s) of the same screen x form)", file=sys.stderr)
     bfm = load_script("build-flow-map")
-    for e in carried:  # areas follow config/flow-areas.json now, not the previous snapshot's names
+    for e in carried + staled:  # areas follow config/flow-areas.json now, not the previous snapshot's names
         e["area"] = bfm.area_for(e["screen"])
     order = cap.get("catalog") or cap.get("screens") or []
     base_flow = json.load(open(os.path.join(args.capture, "ui-flow-map.json")))
-    if carried:  # reused screens join the flow map with the previous snapshot's label and area
+    if carried or staled:  # reused (and stale) screens join the flow map with the previous snapshot's label and area
         have = {n["id"] for n in base_flow["nodes"]}
-        for e in carried:
+        for e in carried + staled:
             if e["screen"] not in have:
                 base_flow["nodes"].append({"id": e["screen"], "label": e.get("label") or e["screen"],
                                            "category": e.get("area") or bfm.area_for(e["screen"]), "bryceShaped": bool(e.get("bryceShaped"))})
@@ -297,8 +395,8 @@ def main():
         t = step("compare site (build-compare-site.py)", t)
     else:  # every screen reused: the previous page's settings, none of its entries
         data = dict(prev_data, pairs=[], singles=[])
-    if carried:
-        data = merge_compare(data, carried, order, bcs.VPS)
+    if carried or staled:
+        data = merge_compare(data, carried, order, bcs.VPS, staled)
         meta_doc = {k: v for k, v in data.items() if k not in ("pairs", "singles", "linked")}
         meta_doc["build"] = cap.get("f1_game_build") or data.get("build")
         if not cap["shots"]:  # header time is this build's, not the previous page's
@@ -310,8 +408,8 @@ def main():
     # Same flow-map set as the seed snapshot: ui-flow-map.{json,mmd,svg,html,png} (pure Python, no browser).
     # node thumbnails + compare links from this snapshot's compare page (the 360px compare thumbs)
     flow = bfm.build(base_flow, args.capture, thumbs=bfm.compare_thumbs(os.path.join(comp, "index.html")))
-    for n in flow["nodes"]:  # verifiedLive of a reused screen: the forms its reused pairs cover
-        vps = {e["viewport"] for e in carried if e["screen"] == n["id"]}
+    for n in flow["nodes"]:  # verifiedLive of a reused (or stale) screen: the forms its carried pairs cover
+        vps = {e["viewport"] for e in carried + staled if e["screen"] == n["id"]}
         if vps:
             n["verifiedLive"] = [bfm.VP_LABEL[v] for v in bfm.VPS if v in vps or bfm.VP_LABEL[v] in n.get("verifiedLive", [])]
     flow["stats"]["verifiedLiveNodes"] = sum(1 for n in flow["nodes"] if n.get("verifiedLive"))
@@ -348,7 +446,7 @@ def main():
     dom = None
     try:
         dom = publish_dom(args.capture, snap, args.asset_store or os.path.join(args.site, "assets"), args.site,
-                          reused, sel.get("reuse_from"))
+                          reused, sel.get("reuse_from"), stale={(e["screen"], e["viewport"]) for e in staled}, stale_from=stale_from)
     except (OSError, ValueError, KeyError) as err:
         print(f"publish: DOM outlines failed, publishing without them: {err}", file=sys.stderr)
 
@@ -369,6 +467,7 @@ def main():
         "bryce_shaped_pairs": s.get("bryceShapedPairs", 0),
         "total_screenshots": 2 * s.get("pairs", 0) + len(data.get("singles", [])),
         "shot_screenshots": cap["shots"], "reused_pairs": len(carried), "skipped_cells": len(cap["skipped"]),
+        "stale_cells": len(stale),
         "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
     }
     xs = cap.get("extra_screens")
@@ -415,6 +514,10 @@ def main():
         "capture": {
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
             "seconds": cap["seconds"], "cells": cap["cells"], "skipped": cap["skipped"],
+            # watchdog-cut cells carried from a previous snapshot (carry.mjs): the compare entry is marked stale
+            "stale": [{**{k: c.get(k) for k in ("screen", "profile", "form", "reason")},
+                       "from": next((e["stale"]["from"] for e in staled if e["screen"] == c.get("screen") and e["viewport"] == c.get("form")), stale_from)}
+                      for c in stale],
             "determinism": cap.get("determinism"), "plan": plan and {"mode": plan.get("mode"), "screens": len(plan.get("screens") or [])},
             "selection": {"mode": run_mode, "pt_day": run_day, "reuse_from": sel.get("reuse_from"),
                           "shot": len(cap.get("screens") or []), "reused": len(reused), "fallback": sel.get("fallback") or {}},

@@ -742,6 +742,7 @@ main{padding:10px 14px 24px;max-width:1800px;margin:0 auto}
 .pairhead h2{margin:0;font-size:clamp(1rem,2.2vw,1.3rem)}
 .badge{font-size:.75rem;border-radius:6px;padding:2px 7px;border:1px solid var(--line);background:var(--panel)}
 .badge.shaped{background:var(--ember);border-color:var(--ember);color:#fff;font-weight:700}
+.badge.stale{border-style:dashed;font-weight:700}
 .note{width:100%;font-size:.86rem;color:var(--muted);border-left:3px solid var(--ember);padding-left:8px}
 .metrics{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.9rem}
 .stagewrap{display:flex;justify-content:center}
@@ -1069,6 +1070,7 @@ function renderPair(p){
   [$("imgA"),$("imgB"),$("sbsA"),$("sbsB")].forEach(function(im){ if(p.size){im.width=p.size[0];im.height=p.size[1];} });
   var h = '<h2>'+esc(p.label)+'</h2><span class="badge">'+esc(VPL[p.viewport]||p.viewport)+'</span><span class="badge">'+esc(p.area)+'</span>';
   if(p.bryceShaped) h += '<span class="badge shaped">Bryce-shaped</span>';
+  if(p.stale) h += '<span class="badge stale" title="'+esc("Not captured at this build (watchdog cut "+(p.stale.cells||[]).join(", ")+"): image carried from snapshot "+p.stale.from)+'">Stale: from '+esc(p.stale.from)+'</span>';
   h += '<span class="badge mono">'+esc(p.screen)+'</span>';
   h += '<div class="metrics"><span>Changed <b class="metric">'+fmtPct(p.pctChanged)+'</b></span><span>Mean abs diff <b class="metric">'+(p.mad==null?"–":p.mad.toFixed(2))+'</b></span>'
      + (p.identical?'<span class="badge">Identical</span>':'') + '<span class="kbd">'+esc(sz)+'</span></div>';

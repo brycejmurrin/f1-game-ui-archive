@@ -208,6 +208,7 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
 
     screens = {}
     order = []
+    stale_cells = []
     for im in images:
         s = im["screen"]
         if s not in screens:
@@ -236,6 +237,10 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
             # A candidate without a digest has no measured baseline diff: unknown (null), not "all changed".
             "changed_since_previous": changed.get((s, im["cell"]), None if (has_prev or cand) else True),
         }
+        if im.get("stale"):
+            # not shot at this SHA: a watchdog cut it, the image is `from` an earlier snapshot (carry.mjs, publish.py)
+            cell["stale"] = im["stale"]
+            stale_cells.append({"id": s, "cell": im["cell"], **im["stale"]})
         d = doms.get((s, im["cell"])) or {}
         cell["dom_url"] = _url(d.get("path"))
         cell["dom_sha256"] = d.get("sha256")
@@ -343,11 +348,13 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
         "forms": {f: (data.get("viewportDesc") or {}).get(f) or screen_meta.form_desc(f) for f in FORMS},
         "cell_keys": CELL_KEYS,
         "counts": {"screens": len(out_screens), "hud": len(out_hud),
-                   "images": sum(len(e["cells"]) for e in out_screens + out_hud)},
+                   "images": sum(len(e["cells"]) for e in out_screens + out_hud), "stale": len(stale_cells)},
         "screens": out_screens,
         "hud": out_hud,
         "skipped": skipped,
         "not_captured": not_captured,
+        # cells whose image was carried from an earlier snapshot ({id, cell, from, reason}): not shot at this SHA
+        "stale": stale_cells,
         "aliases": {k: {**v, "pct": {c: x.get("pct") for c, x in ((measured.get(k) or {}).get("cells") or {}).items()} or None}
                     for k, v in sorted(al.items())},
         "all_screens_url": _url(rel_snap + "digest/all.html") if (sdir / "digest" / "all.html").is_file() else None,

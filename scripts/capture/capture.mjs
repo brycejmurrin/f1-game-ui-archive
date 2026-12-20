@@ -33,6 +33,9 @@
 //     viewport, retry pass or HUD retry starts after it, a gallery still running past it is killed, and the
 //     capture ends as partial (exit 6) with capture.json written, instead of the job being cancelled.
 //   --no-retry (= --retry-skipped 0; a cell still skipped after the retries fails the capture as partial)
+//   --carry-forward (the capture workflow's shoot jobs; carry.mjs): when every cell still skipped after the retries
+//     is a watchdog cut (config carry_forward), they move to capture.json `stale` and the capture exits 0;
+//     publish.py carries them from the previous snapshot, marked stale, within the run-wide cap.
 //   --plan FILE (plan.mjs output: shoot only its screens unless it is full; every other screen is
 //     reused from the previous snapshot's site/assets/ images, or re-shot when they are missing)
 //     with --screens: shoot only those of the plan's shots (one batch; "hudmock" = the race HUD)
@@ -62,6 +65,7 @@ import { childEnv } from "./child-env.mjs";
 import { splitCells, laneScreens, formLaneProfiles } from "./profiles.mjs";
 import { watchdogConfig } from "./watchdog.mjs";
 import { readCatalog } from "./f1-catalog.mjs";
+import { carryConfig, splitCarry } from "./carry.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -94,6 +98,7 @@ export function parseArgs(argv) {
       case "extra": o.extra = path.resolve(val()); break;
       case "no-extra": o.extra = null; break;
       case "deadline": o.deadline = Number(val()); break;
+      case "carry-forward": o.carryForward = true; break;
       case "help": o.help = true; break;
       default: throw new Error(`unknown flag ${a}`);
     }
@@ -356,7 +361,8 @@ export function pairForms(cells) {
 /**
  * Which screens to shoot. Full (shoot all of `catalog`) without a plan or when the plan is full.
  * Otherwise shoot the plan's screens; every other catalog screen is reused when the previous
- * snapshot has its pair in every form with all images in the asset store, else it is re-shot.
+ * snapshot has its pair in every form with all images in the asset store and none marked stale
+ * (carry.mjs), else it is re-shot.
  * @returns {{mode:"full"|"selective", shoot:string[], reuse:string[], fallback:Record<string,string>}}
  */
 export function selectScreens({ catalog, plan, prev, forms, variants = {}, heavy = () => false, exists = fs.existsSync }) {
@@ -374,6 +380,8 @@ export function selectScreens({ catalog, plan, prev, forms, variants = {}, heavy
       if (why) break;
       const e = entries.get(`${s}__${f}`);
       if (!e) { why = `previous snapshot ${prev.sid} has no ${f} pair`; break; }
+      // a cell the previous run carried forward (carry.mjs) is never reused again: it is re-shot
+      if (e.stale) { why = `previous snapshot ${prev.sid} carried its ${f} pair forward (stale)`; break; }
       const src = e.src || e.img || {};
       // lane profiles (config profiles, light): the entry must also carry their images where they shoot the screen
       const vk = (variants[f] || []).filter((v) => v.wants(s) && !heavy(s)).flatMap((v) => [v.profile, `${v.profile}Thumb`]);
@@ -752,6 +760,15 @@ async function main() {
   const split = extras.splitSkips(skipped, [...extraIds]);
   split.extra.na.push(...na);
   skipped = split.skipped;
+  // Carry-forward (carry.mjs): watchdog cuts only, all or nothing; publish.py carries them from the previous snapshot.
+  const hudExit = hud ? Object.values(hud.exits).find((c) => c !== 0) ?? 0 : 0;
+  const carry = o.carryForward ? splitCarry(skipped, carryConfig(cfg), { hudExit }) : { stale: [], skipped, why: null };
+  const stale = carry.stale;
+  if (stale.length) {
+    skipped = carry.skipped;
+    console.error(`carry-forward: ${stale.length} watchdog-cut cell(s) will be carried from the previous snapshot, marked stale: `
+      + stale.map((s) => `${s.screen} ${s.profile}/${s.form} (${s.reason})`).join(", "));
+  } else if (o.carryForward && carry.why && skipped.length) console.error(`carry-forward: not carrying (${carry.why})`);
   const extraSummary = ex.doc ? extras.summarise({ config: path.relative(ROOT, o.extra), recipes: ex.doc.screens.length, attempted: extraRun.map((r) => r.id), staticBroken: ex.broken, split: split.extra, shots }) : null;
   if (extraSummary) {
     console.error(`extra screens: ${extraSummary.shot.length}/${extraSummary.recipes} shot (${extraSummary.shot_cells} cells); `
@@ -786,9 +803,10 @@ async function main() {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
     extra_screens: extraSummary,
     started_at: startedAt.toISOString(), selection,
-    shots: shots.length, skipped, retried, shot_state: shotState, ready: readyTimes, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
+    shots: shots.length, skipped, stale, retried, shot_state: shotState, ready: readyTimes, retry_seconds: retrySeconds, hud_retried: hudRetried, unstable: cfg.unstable || {},
     // publish.py refuses a non-zero layout_audit_exit: a first pass whose every skip the retry shot counts as 0.
-    layout_audit_exit: auditFailed ? code : 0, layout_audit_first_exit: code, seconds, screen_seconds: clock.screens(),
+    // Stale cells (carry.mjs) are the skips that made layout-audit exit non-zero, as a retry's shots would be.
+    layout_audit_exit: auditFailed && !(firstSkips > 0 && stale.length && !skipped.length) ? code : 0, layout_audit_first_exit: code, seconds, screen_seconds: clock.screens(),
     // the heavy lane (heavy.mjs) and which profiles this part shot each screen in (merge.mjs: per-cell completeness)
     heavy_lane: { cells: lane.lane.flatMap((l) => l.screens.map((id) => ({ screen: id, viewport: l.viewport }))), seconds: heavySeconds },
     covered: lane.covered,
@@ -796,7 +814,7 @@ async function main() {
     determinism: o.hook ? { ...hookCfg, f1Game: undefined, watchdog: undefined, runner_image: runnerImage() } : null,
     // watchdog.mjs: the cell budgets in force, the job deadline and what it stopped; cells it cut are skipped "watchdog: ..."
     watchdog: { ...wdCfg, deadline_at: deadline.at ? new Date(deadline.at).toISOString() : null, deadline_hit: deadline.hit,
-      cells: skipped.filter((s) => /^watchdog: /.test(String(s.reason))).length },
+      cells: [...skipped, ...stale].filter((s) => /^watchdog: /.test(String(s.reason))).length },
   };
   if (dom) summary.dom = dom;
   if (hookCfg.lint) {
@@ -810,15 +828,15 @@ async function main() {
   const slow = readySummary(readyTimes).slice(0, 8);
   if (slow.length) console.error(`ready times (slowest cell per screen): ${slow.map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join(", ")}`);
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
-  console.error(`captured ${shots.length} shots (${skipped.length} skipped) in ${seconds}s -> ${o.out}`);
+  console.error(`captured ${shots.length} shots (${skipped.length} skipped${stale.length ? `, ${stale.length} stale` : ""}) in ${seconds}s -> ${o.out}`);
   if (!shots.length && screens.length) process.exit(5);
   // A partial gallery is not a snapshot: fail so the workflow neither publishes it, advances
   // state/last-capture.json nor closes the issue (the next run retries the whole SHA).
-  const hudExit = hud ? Object.values(hud.exits).find((c) => c !== 0) ?? 0 : 0;
-  if (auditFailed || hudExit !== 0 || skipped.length) {
+  if (summary.layout_audit_exit !== 0 || hudExit !== 0 || skipped.length) {
     console.error(`partial capture (layout-audit exit ${code}, hud-mock exit ${hudExit}, ${skipped.length} cell(s) skipped): not publishing`);
     process.exit(6);
   }
+  if (stale.length) console.log(`::warning title=Cells carried forward (stale)::${stale.length} watchdog-cut cell(s) in this part will show the previous snapshot's image, marked stale: ${stale.map((s) => `${s.screen} ${s.profile}/${s.form}`).join(", ")}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
