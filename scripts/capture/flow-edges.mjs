@@ -229,7 +229,7 @@ export function restrictEdges(edges, ids) {
   return out;
 }
 
-/** Import the checkout's catalog and door table; returns [{ id, name, steps }]. Throws on a contract break. */
+/** Import the checkout's catalog and door table; returns [{ id, name, root, steps }] (root: the screen's layer selector, flow-back.mjs). Throws on a contract break. */
 export async function loadCatalog(f1Game, fs) {
   const screensFile = path.join(f1Game, "tools/ui/menu-screens.mjs");
   const doorsFile = path.join(f1Game, "tools/ui/menu-readiness.mjs");
@@ -241,7 +241,7 @@ export async function loadCatalog(f1Game, fs) {
   const door = (id) => { try { return menuDoor(id)?.firstClick ?? null; } catch { return null; } };
   return SCREENS.map((s) => {
     if (typeof s.open !== "function") throw new Error(`screen ${s.id} has no open() route`);
-    return { id: s.id, name: s.name, steps: openSteps(String(s.open), { door, helpers, bodies, view: s.view || null }) };
+    return { id: s.id, name: s.name, root: typeof s.root === "string" ? s.root : null, steps: openSteps(String(s.open), { door, helpers, bodies, view: s.view || null }) };
   });
 }
 
@@ -310,7 +310,7 @@ export function labelEdges(edges, texts) {
     ...(e.path ? { pathText: e.path.map((t) => stepText(t, texts)) } : {}) }));
 }
 
-const OVERRIDE_KEYS = new Set(["_doc", "parents", "edges", "back", "variants", "labels", "texts", "ghosts"]);
+const OVERRIDE_KEYS = new Set(["_doc", "parents", "edges", "back", "backStacks", "variants", "labels", "texts", "ghosts"]);
 const ENTRIES = new Set(["ui", "hook", "synthetic"]);
 const globIds = (pat, ids) => (pat.includes("*") ? ids.filter((id) => new RegExp(`^${pat.split("*").map((x) => x.replace(/[.+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(id)) : ids.includes(pat) ? [pat] : []);
 
@@ -351,6 +351,9 @@ export function validateOverrides(ov, ids, { selectors = null } = {}) {
     }
   }
   for (const id of Object.keys(ov?.labels || {})) if (!id.startsWith("_")) need(id, where("labels", id));
+  if (ov?.backStacks != null && (!Array.isArray(ov.backStacks) || ov.backStacks.some((l) => !/^#[\w-]+$/.test(l))))
+    errors.push(`flow-overrides backStacks: a list of layer ids ("#pmsettings")`);
+  for (const l of Array.isArray(ov?.backStacks) ? ov.backStacks : []) sel(l, where("backStacks"));
   return { errors, warnings };
 }
 
@@ -440,7 +443,7 @@ const readOr = (fs, file) => { try { return fs.readFileSync(file, "utf8"); } cat
 /**
  * The whole flow graph for one f1-game checkout: derived edges, overrides applied and labelled
  * with button text, ghost title doors. `extraIds` are non-catalog node ids (the HUD mocks).
- * Returns { edges, derived, nodes, ghosts, errors, warnings }: errors fail the capture
+ * Returns { edges, derived, nodes, ghosts, errors, warnings, roots, backStacks }: errors fail the capture
  * (contract changed, overrides name an unknown screen), warnings are printed.
  */
 export function flowGraph({ catalog, f1Game, fs, overrides = null, extraIds = [], rule = {} }) {
@@ -456,5 +459,6 @@ export function flowGraph({ catalog, f1Game, fs, overrides = null, extraIds = []
   const texts = { ...buttonTexts(html), ...Object.fromEntries(Object.entries(overrides?.texts || {}).filter(([k]) => !k.startsWith("_"))) };
   const doors = html ? titleDoors(html, readOr(fs, path.join(f1Game, "js/ui/title-menu.js"))) : [];
   const ghosts = ghostDoors(doors, edges, overrides?.ghosts || {});
-  return { edges: labelEdges(edges, texts), derived, nodes, ghosts, errors, warnings: [...v.warnings, ...edgeWarnings(edges, catalog, rule)] };
+  return { edges: labelEdges(edges, texts), derived, nodes, ghosts, errors, warnings: [...v.warnings, ...edgeWarnings(edges, catalog, rule)],
+    roots: Object.fromEntries(catalog.filter((s) => s.root).map((s) => [s.id, s.root])), backStacks: overrides?.backStacks || [] };
 }
