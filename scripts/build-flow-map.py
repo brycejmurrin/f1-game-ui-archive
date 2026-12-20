@@ -480,7 +480,8 @@ def render_html(data, svg_text, nav=True):
     if any("reach" not in n for n in data.get("nodes", [])):  # an older snapshot's JSON (re-templated on deploy)
         reach = reach_of(data["nodes"], data.get("edges", []))
         data = dict(data, nodes=[n if "reach" in n else dict(n, reach=reach.get(n["id"])) for n in data["nodes"]])
-    j = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    # Data block, not script text (#37): the page's one script stays static (CSP-hashable on candidate pages).
+    j = json.dumps(data, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     links = ('<nav class="crumbs" aria-label="Archive"><a href="../../../">&larr; Archive</a>'
              '<a href="../compare/">Compare</a><a href="../../../latest/">Latest</a></nav>') if nav else ""
     b = html.escape(str(data.get("build", "")))
@@ -563,8 +564,10 @@ h1{font-size:16px}
 </header><main>
 <div class="legend" id="legend"><span><i style="border-color:#9ca3af"></i>tap</span><span><i style="border-color:#9ca3af;border-top-style:dashed"></i>test-only route</span><span><i style="border-color:#9ca3af;border-top-style:dotted"></i>automatic</span><span><i style="border-color:#c084fc"></i>shortcut</span><span><i style="border-color:#f87171;border-top-style:dashed"></i>back</span><span><i style="border-color:#fbbf24"></i>variant</span><span><i style="border-color:#ff2d55;border-top-width:3px"></i>dead end (outline)</span></div>
 <div id="outlineView"></div><div id="cardsView" class="grid" style="display:none"></div><div id="svgView" style="display:none"><div id="svgWrap">""" + svg_text + """</div></div></main>
+<script id="flow-data" type="application/json">""" + j + r"""</script>
+<script id="flow-cats" type="application/json">""" + json.dumps(CATS).replace("<", "\\u003c") + r"""</script>
 <script>
-const D = """ + j + r""";
+const D = JSON.parse(document.getElementById("flow-data").textContent);
 const ghosts = D.ghosts || [];
 const st = D.stats || {};
 document.getElementById("metaLine").textContent = D.nodes.length + " nodes · " + D.edges.length + " edges · " + D.nodes.filter(n => (n.verifiedLive || []).length).length + " captured"
@@ -578,7 +581,7 @@ for (const e of D.edges) {
   if (TREE[e.kind || "nav"] && byId[e.to]) (kids[e.from] = kids[e.from] || []).push(e);
 }
 let activeCat = "All";
-const ORDER = """ + json.dumps(CATS) + r""";
+const ORDER = JSON.parse(document.getElementById("flow-cats").textContent);
 const rank = (c) => { const i = ORDER.indexOf(c); return i < 0 ? ORDER.length : i; };
 const cats = ["All", ...[...new Set(D.nodes.map(n => n.category))].sort((a, b) => rank(a) - rank(b))];
 const catsEl = document.getElementById("cats");

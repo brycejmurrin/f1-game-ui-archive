@@ -327,19 +327,53 @@ test("hudMockStep: names hud-mock's cell-start release and its rAF-held fit pass
     for (let pass = 0; pass < 3; pass++) { try { GameHud.invalidateFit(); } catch { /* */ } a.freeze(false); a.jump(frac, 60, 0); a.freeze(true); }
   }), "fit");
   assert.equal(hudMockStep(function mockWidgets() { GameHud.invalidateFit(); }), null);
-  assert.equal(hudMockStep(function applyCell() {}), null);
+  assert.equal(hudMockStep(function applyCell() {}), "knobs");
+  assert.equal(hudMockStep(function probeHudElements() {}), null);
 });
 
-test("patchPageForDom: with hudQuietMs, hud-mock's release and fit steps wait for the HUD's deferred work", async () => {
+test("patchPageForDom: with hudQuietMs, hud-mock's release, knobs and fit steps wait for the HUD's deferred work", async () => {
   const { page, calls } = fakePage();
   patchPageForDom({ sideDir: tmp("dom-q-"), hudQuietMs: 500 }, page);
   await page.evaluate(() => { window.__uiMock.release(); });   // hud-mock passes no argument
   await page.evaluate(function applyCell() {}, { id: "x" });
+  await page.evaluate(function probeHudElements() {}, { targets: [] });
   const names = calls.filter((c) => c[0] === "eval").map((c) => c[1]);
-  assert.equal(names.filter((n) => n === "hudQuiet").length, 1, "one wait, after the release only");
+  assert.deepEqual(names, ["anon", "hudQuiet", "applyCell", "hudQuiet", "probeHudElements"]);
   assert.deepEqual(calls.find((c) => c[1] === "hudQuiet")[2], { ms: 500 });
   const off = fakePage();
   patchPageForDom({ sideDir: tmp("dom-q-") }, off.page);
   await off.page.evaluate(() => { window.__uiMock.release(); });
   assert.ok(!off.calls.some((c) => c[1] === "hudQuiet"), "off without hudQuietMs");
+});
+
+test("patchPageForDom: with hudCalmRadio, the radio card is calmed right BEFORE hud-mock's fit step only (#139)", async () => {
+  const { page, calls } = fakePage();
+  patchPageForDom({ sideDir: tmp("dom-r-"), hudQuietMs: 500, hudCalmRadio: true }, page);
+  await page.evaluate(() => { window.__uiMock.release(); });
+  await page.evaluate(function applyCell() {}, { id: "x" });
+  await page.evaluate(async function fit() { window.__uiMock.hold = true; GameHud.invalidateFit(); }, 0.18);
+  await page.evaluate(function mockWidgets() { GameHud.invalidateFit(); }, { mock: true });
+  const names = calls.filter((c) => c[0] === "eval").map((c) => c[1]);
+  assert.deepEqual(names, ["anon", "hudQuiet", "applyCell", "hudQuiet", "hudCalmRadio", "fit", "hudQuiet", "mockWidgets"]);
+  const off = fakePage();
+  patchPageForDom({ sideDir: tmp("dom-r-"), hudQuietMs: 500 }, off.page);
+  await off.page.evaluate(async function fit() { window.__uiMock.hold = true; GameHud.invalidateFit(); }, 0.18);
+  assert.ok(!off.calls.some((c) => c[1] === "hudCalmRadio"), "off without hudCalmRadio");
+});
+
+test("hudCalmRadio: leaves #announce as the banner does on expiry and holds rAF", async () => {
+  const { hudCalmRadio } = await import("../scripts/capture/dom.mjs");
+  const ann = { hidden: false, className: "ann-coach", dataset: { kind: "coach" } };
+  const g = globalThis;
+  const saved = { document: g.document, __uiMock: g.__uiMock };
+  g.document = { getElementById: (id) => (id === "announce" ? ann : null) };
+  g.__uiMock = { hold: false };
+  try {
+    assert.deepEqual(hudCalmRadio(), { was: "coach" });
+    assert.deepEqual(ann, { hidden: true, className: "", dataset: {} });
+    assert.equal(g.__uiMock.hold, true);
+    assert.deepEqual(hudCalmRadio(), { was: null }, "idempotent");
+    g.document = { getElementById: () => null };
+    assert.equal(hudCalmRadio(), null, "old tree without the card");
+  } finally { Object.assign(g, saved); }
 });
