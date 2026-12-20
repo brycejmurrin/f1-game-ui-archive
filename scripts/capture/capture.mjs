@@ -45,6 +45,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { PREFIX as HUD, planHud, checkHudContract, runHud, screenId, raceHudConfig } from "./hud.mjs";
 import { loadCatalog, restrictEdges, flowGraph, loadOverrides } from "./flow-edges.mjs";
 import { apiFixturesConfig, fixtureScreens } from "./api-fixtures.mjs";
+import { withBackEdges, recipeRoots } from "./flow-back.mjs";
 import { buildLint, checkLintContract } from "./lint.mjs";
 import * as extras from "./extra-screens.mjs";
 import { shotClock } from "./shot-times.mjs";
@@ -698,7 +699,9 @@ async function main() {
     ghosts: extras.dropGhosts(graph.ghosts, recipeEdges),
     nodeMeta: graph.nodes,
   };
-  fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flow, null, 1));
+  // Back edges from f1-game's close/escape wiring (flow-back.mjs, #129 W8); dead ends: build-flow-map.py.
+  const flowOut = withBackEdges(flow, { f1Game: o.f1Game, roots: { ...graph.roots, ...recipeRoots(ex.ok) }, stacks: graph.backStacks });
+  fs.writeFileSync(path.join(o.out, "ui-flow-map.json"), JSON.stringify(flowOut, null, 1));
   const summary = {
     sha, commit_time_ms: commitTime, f1_game_build: manifest.build ?? null, screens, catalog: [...universe, ...hudIds], cells,
     extra_screens: extraSummary,
