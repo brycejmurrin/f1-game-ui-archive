@@ -57,7 +57,7 @@ site/                         What GitHub Pages serves
                               snapshots' compare/web/ into it on the Pages runner
   snapshots/<YYYY-MM-DD>-<sha>/
     meta.json                 Snapshot metadata
-    digest/                   Review digest: digest.md, digest.json, sheets/*.jpg, index.html (phone page)
+    digest/                   Review digest: digest.md, digest.json, sheets/*.webp, index.html (phone page)
     review/index.html         Phone review page (shell for site/review/)
     compare/                  Interactive compare site: index.html, plus web/*.webp in git for
                               manual snapshots (automated ones point at site/assets/ instead)
@@ -246,7 +246,7 @@ the baseline's image of the same screen and cell. Bryce: **What Changed (Review 
 
 - `digest.md`: a headline ("8 of 63 screens changed vs ... (+3 unstable, likely 3D noise); biggest: ..."), the
   biggest changes, and the sheets per cell.
-- `sheets/<profile>-<viewport>-<n>.jpg`: 1179 px wide (iPhone width at 3x), up to 12 numbered screens per sheet.
+- `sheets/<profile>-<viewport>-<n>.webp`: 1179 px wide (iPhone width at 3x), up to 12 numbered screens per sheet.
   Order: stable changes (biggest % first), then unstable-screen changes (labelled "unstable"), then new
   screens. The changed region is outlined red. At most 3 sheets per cell; the rest are named in `not_on_sheets`.
 - `digest.json` `screens.<id>`: `status` (`new` / `changed` / `same`), `unstable` (reason, when the screen is in

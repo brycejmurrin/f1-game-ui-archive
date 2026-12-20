@@ -121,6 +121,17 @@ test("#27/#28/#29/#32 compare template: strip, touch, lens and hash fixes are in
   assert.match(tpl, /\["imgA","imgB","sbsA","sbsB"\]\.forEach\(function\(k\)\{\$\(k\)\.removeAttribute\("src"\);\}\)/);
 });
 
+test("#129 W14 compare template: Default vs Bryce wording, folded stats/filters, deep link scrolls to the pair", () => {
+  const src = fs.readFileSync(path.join(SCRIPTS, "build-compare-site.py"), "utf8");
+  const tpl = src.slice(src.indexOf('TEMPLATE = r"""'));
+  assert.match(tpl, /\["Default vs Bryce differ", s\.changedPairs\+" pairs"\]/);
+  assert.doesNotMatch(tpl, /\["Changed", s\.changedPairs\]/, "'Changed' read as changed since the last snapshot");
+  assert.match(tpl, /<details class="fold stats" id="statsBox">/);
+  assert.match(tpl, /<details class="fold filt" id="filtBox">/);
+  const apply = tpl.slice(tpl.indexOf("function applyHash(){"), tpl.indexOf('window.addEventListener("hashchange"'));
+  assert.match(apply, /scrollIntoView\(\{block:"start"\}\)/);
+});
+
 test("#32.6 one theme key across landing, compare and flow-map pages", () => {
   for (const f of ["build-archive-index.py", "build-compare-site.py", "build-flow-map.py"]) {
     const s = fs.readFileSync(path.join(SCRIPTS, f), "utf8");

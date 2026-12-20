@@ -132,7 +132,19 @@ heat = changed[0]["heat"].split("/")[-1]
 idx = load("build-archive-index"); snaps = idx.load_snapshots(__import__("pathlib").Path(site) / "snapshots")
 landing = idx.build_index(snaps)
 pack = load("build-compare-site"); pack.pack_site(site, 40, 900)
-print(json.dumps({"status": st, "counts": ch["counts"], "base": ch["base"], "first": changed[0]["key"],
+# #129: the base gets pruned; --pages-only re-renders the page from changes.json and keeps the base's capture time
+shutil.rmtree(os.path.join(site, "snapshots/2026-12-17-aaaaaaaaaa"))
+import subprocess, re
+pg = subprocess.run([sys.executable, os.path.join(os.path.dirname(sd.__file__), "build-snapshot-diff.py"), "--site", site, "--pages-only"],
+                    capture_output=True, text=True)
+html2 = open(os.path.join(site, "snapshots/2026-12-18-bbbbbbbbbb/changes/index.html")).read()
+print(json.dumps({"pages_only_rc": pg.returncode, "pages_only_err": pg.stderr[-400:],
+  "same_sub": re.search(r'<p class="sub">.*?</p>', html).group(0) == re.search(r'<p class="sub">.*?</p>', html2).group(0),
+  "folded_nav": '<details class="more" id="more">' in html2 and html2.index('id="more"') > html2.index('id="filters"'),
+  "pruned_check": 'data-pruned="2026-12-17-aaaaaaaaaa"' in html2 and 'data-history="../../../history.json"' in html2,
+  "sized_stage": "aspect-ratio:'+sz[0]+'/'+sz[1]" in html2 and 'loading="lazy"' in html2,
+  "big_checkbox": ".ctl input[type=checkbox]{width:24px;height:24px" in html2,
+  "status": st, "counts": ch["counts"], "base": ch["base"], "first": changed[0]["key"],
   "before_in_store": os.path.isfile(os.path.join(store, changed[0]["before"].split("/")[-1])),
   "heat_kept_after_pack": os.path.isfile(os.path.join(store, heat)),
   "page_has_data": 'id="diff-data"' in html, "links": comp.count("<!--snapshot-diff-->"),
@@ -155,6 +167,13 @@ print(json.dumps({"status": st, "counts": ch["counts"], "base": ch["base"], "fir
   assert.equal(r.links, 1, "compare page gets exactly one 'what changed' link");
   assert.equal(r.old_has_changes, false, "the oldest snapshot has nothing to compare with");
   assert.ok(r.landing, "landing page links the changes page with its count");
+  // #129 W15: page weight and phone header
+  assert.equal(r.pages_only_rc, 0, r.pages_only_err);
+  assert.ok(r.same_sub, "--pages-only keeps the pruned base's capture time");
+  assert.ok(r.folded_nav, "links fold under the filters");
+  assert.ok(r.pruned_check, "the previous-snapshot link is checked against history.json");
+  assert.ok(r.sized_stage, "cards are sized before their images load, and the images are lazy");
+  assert.ok(r.big_checkbox, "24 px checkbox");
 });
 
 test("agent mode: any two manifests (candidate dir vs baseline dir) -> changes.json + contact sheet + crops + stdout brief", opts, () => {

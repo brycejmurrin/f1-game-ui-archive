@@ -88,3 +88,12 @@ export function naNotes(data, form) {
   return (data.na || []).filter((n) => n.form === form)
     .map((n) => ({ reason: n.reason, screens: n.screens.map((id) => ({ id, label: (byId.get(id) || {}).label || id })) }));
 }
+
+/**
+ * "(+11 not in Portrait by design)": the screens a form leaves out on purpose (the HUD mocks have no portrait
+ * layout), so the gallery's per-form count (85) next to the digest's total (96) reads as by design (#129 W18).
+ */
+export function naCountNote(data, form, formLabel = form) {
+  const n = (data.screens || []).filter((s) => s.na && s.na[form]).length;
+  return n ? ` (+${n} not in ${formLabel} by design)` : "";
+}
