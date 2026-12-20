@@ -125,28 +125,3 @@ for run in "ab":
   assert.deepEqual(rep.unstable_but_stable, ["steady"]);
   assert.equal(rep.screens.wobbly.stable, false);
 });
-
-test("stability.py unstable_cells excuses one screen on one form only (#139)", { skip: spawnSync("python3", ["-c", "import PIL, numpy"]).status !== 0 && "needs Pillow + numpy" }, () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "stab-cell-"));
-  const stab = path.join(ROOT, "scripts/capture/stability.py");
-  const mk = `import os, sys
-from PIL import Image
-for run in "ab":
-    for prof, form, screen, wob in (("default", "ipadportrait", "hm", 1), ("bryce", "ipadportrait", "hm", 1),
-                                    ("default", "desktop", "hm", 1), ("default", "ipadportrait", "other", 1),
-                                    ("default", "ipadportrait", "still", 0)):
-        d = os.path.join(sys.argv[1], run, "images", prof, form); os.makedirs(d, exist_ok=True)
-        px = 255 if (wob and run == "b") else 0
-        Image.new("RGB", (4, 4), (px, px, px)).save(os.path.join(d, screen + ".png"))
-`;
-  assert.equal(spawnSync("python3", ["-c", mk, dir]).status, 0);
-  const cfg = path.join(dir, "cfg.json");
-  fs.writeFileSync(cfg, JSON.stringify({ unstable_cells: { _doc: "x", "hm@ipadportrait": "x", "still@ipadportrait": "x" } }));
-  const r = spawnSync("python3", [stab, path.join(dir, "a"), path.join(dir, "b"), "--config", cfg, "--json", path.join(dir, "r.json")], { encoding: "utf8" });
-  assert.equal(r.status, 1, r.stdout);
-  const rep = JSON.parse(fs.readFileSync(path.join(dir, "r.json"), "utf8"));
-  assert.deepEqual(rep.failing.sort(), ["default/desktop/hm.png", "default/ipadportrait/other.png"], "same screen on another form, and another screen on that form, still fail");
-  assert.deepEqual(rep.unstable_cells_but_stable, ["still@ipadportrait"]);
-  assert.equal(rep.unstable_but_stable.length, 0);
-  assert.match(r.stdout, /bryce\/ipadportrait\/hm\.png {2}\(allowed: unstable_cells\)/);
-});

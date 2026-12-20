@@ -8,8 +8,7 @@ A pixel counts as changed when its max channel diff exceeds --threshold (the com
 site's own rule). An image is NOISY when more than --max-pct percent of its pixels
 changed, or its size differs. Screens listed under "unstable" in config/capture.json are
 reported but do not fail the run; an unstable screen that was stable in every image is listed
-as a candidate to take off the list. "unstable_cells" does the same for one screen on one form
-only ("<screen>@<form>", every profile), so a form-only flake does not excuse that screen elsewhere. Exit 1 when any other image is noisy or missing, or when
+as a candidate to take off the list. Exit 1 when any other image is noisy or missing, or when
 nothing was compared (an empty run proves nothing).
 """
 import argparse, json, os, sys
@@ -37,19 +36,12 @@ def pct_changed(a, b, thr):
     return float((np.abs(A - B).max(axis=2) > thr).mean() * 100)
 
 
-def cell_key(rel):
-    """'<screen>@<form>' of images/<profile>/<form>/<screen>.png (rel to images/)."""
-    parts = rel.replace(os.sep, "/").split("/")
-    return os.path.splitext(parts[-1])[0] + "@" + (parts[-2] if len(parts) > 1 else "")
-
-
-def compare(run_a, run_b, thr=30, max_pct=0.1, unstable=(), unstable_cells=()):
+def compare(run_a, run_b, thr=30, max_pct=0.1, unstable=()):
     a, b = scan(run_a), scan(run_b)
     rows = []
     for rel in sorted(set(a) | set(b)):
         screen = os.path.splitext(os.path.basename(rel))[0]
-        cell = cell_key(rel) in unstable_cells
-        row = {"image": rel, "screen": screen, "allowed": screen in unstable or cell, "allowed_cell": cell}
+        row = {"image": rel, "screen": screen, "allowed": screen in unstable}
         if rel not in a or rel not in b:
             row.update(status="missing", pct=None)
         else:
@@ -62,7 +54,7 @@ def compare(run_a, run_b, thr=30, max_pct=0.1, unstable=(), unstable_cells=()):
     failing = [r for r in rows if r["status"] in ("noisy", "size", "missing") and not r["allowed"]]
     worst = {}
     for r in rows:
-        w = worst.setdefault(r["screen"], {"images": 0, "stable": True, "max_pct": 0.0, "allowed": r["screen"] in unstable})
+        w = worst.setdefault(r["screen"], {"images": 0, "stable": True, "max_pct": 0.0, "allowed": r["allowed"]})
         w["images"] += 1
         w["stable"] = w["stable"] and r["status"] in ("exact", "ok")
         if r["pct"] is not None:
@@ -73,11 +65,7 @@ def compare(run_a, run_b, thr=30, max_pct=0.1, unstable=(), unstable_cells=()):
         "noisy": len(noisy), "missing": sum(r["status"] == "missing" for r in rows),
         "noise_rate_pct": round(100 * len(noisy) / len(both), 2) if both else None,
         "failing": [r["image"] for r in failing], "screens": worst,
-        "unstable_but_stable": sorted(s for s, w in worst.items() if w["allowed"] and w["stable"]),
-        "unstable_cells_but_stable": sorted(k for k in unstable_cells
-                                            if any(cell_key(r["image"]) == k for r in rows)
-                                            and all(r["status"] in ("exact", "ok") for r in rows if cell_key(r["image"]) == k)),
-        "rows": rows,
+        "unstable_but_stable": sorted(s for s, w in worst.items() if w["allowed"] and w["stable"]), "rows": rows,
     }
 
 
@@ -90,21 +78,20 @@ def main():
     ap.add_argument("--config", default=os.path.join(os.path.dirname(__file__), "..", "..", "config", "capture.json"))
     ap.add_argument("--json", default=None)
     args = ap.parse_args()
-    cfg = json.load(open(args.config)) if os.path.isfile(args.config) else {}
-    unstable, cells = cfg.get("unstable", {}), cfg.get("unstable_cells", {})
-    rep = compare(args.run_a, args.run_b, args.threshold, args.max_pct, set(unstable), {k for k in cells if not k.startswith("_")})
+    unstable = {}
+    if os.path.isfile(args.config):
+        unstable = json.load(open(args.config)).get("unstable", {})
+    rep = compare(args.run_a, args.run_b, args.threshold, args.max_pct, set(unstable))
     if args.json:
         with open(args.json, "w") as f:
             json.dump(rep, f, indent=1)
     for r in rep["rows"]:
         if r["status"] not in ("exact", "ok"):
-            print(f"{r['status']:8} {r['pct'] if r['pct'] is not None else '-':>8}  {r['image']}{'  (allowed: unstable_cells)' if r['allowed_cell'] else '  (allowed: unstable)' if r['allowed'] else ''}")
+            print(f"{r['status']:8} {r['pct'] if r['pct'] is not None else '-':>8}  {r['image']}{'  (allowed: unstable)' if r['allowed'] else ''}")
     print(f"{rep['compared']} compared, {rep['exact']} byte-identical in pixels, {rep['noisy']} noisy "
           f"({rep['noise_rate_pct']}%), {rep['missing']} missing; failing: {len(rep['failing'])}")
     if rep["unstable_but_stable"]:
         print("listed unstable but stable in every image here: " + ", ".join(rep["unstable_but_stable"]))
-    if rep["unstable_cells_but_stable"]:
-        print("listed in unstable_cells but stable in every image here: " + ", ".join(rep["unstable_cells_but_stable"]))
     if not rep["compared"]:
         print("nothing compared: an empty run proves nothing")
     sys.exit(1 if rep["failing"] or not rep["compared"] else 0)
