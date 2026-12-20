@@ -1,0 +1,54 @@
+{
+ "schema": "apex-ui-gate/1",
+ "ok": true,
+ "passed": true,
+ "accepted": false,
+ "reasons": [],
+ "notes": [],
+ "numbers": {
+  "cells": 998,
+  "screens": 96,
+  "mode": "selective",
+  "cells_by_profile": {
+   "default": 465,
+   "bryce": 465,
+   "light": 68
+  },
+  "bad_cells": 0,
+  "bad_fraction": 0.0,
+  "new_bad_cells": 0,
+  "bad_by_check": {
+   "uniform": 0,
+   "black": 0,
+   "duplicate": 0,
+   "undeclared": 0,
+   "gate": 0
+  },
+  "new_bad_by_check": {
+   "uniform": 0,
+   "black": 0,
+   "duplicate": 0,
+   "undeclared": 0,
+   "gate": 0
+  },
+  "profiles_added": [],
+  "prev_cells": 996,
+  "prev_screens": 96,
+  "common_cells": 996,
+  "changed_cells": 62,
+  "changed_fraction": 0.0622,
+  "screens_removed": [],
+  "screens_added": [],
+  "forms_added": [],
+  "screens_by_form": {
+   "desktop": 95,
+   "ipadlandscape": 95,
+   "ipadportrait": 95,
+   "landscape": 95,
+   "portrait": 85
+  }
+ },
+ "bad_cells": [],
+ "snapshot": "2026-12-20-0f405222d9",
+ "prev": "2026-12-20-fa2e93c97c"
+}
