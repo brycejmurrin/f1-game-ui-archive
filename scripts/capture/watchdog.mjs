@@ -29,7 +29,7 @@
 /** The `watchdog` block of config/capture.json, with defaults. */
 export const WATCHDOG_DEFAULTS = Object.freeze({
   enabled: true, open_ms: 120000, margin_ms: 120000, grace_ms: 30000, probe_ms: 10000, heartbeat_ms: 60000, kill_grace_ms: 60000,
-  step_slack_ms: 15000,
+  step_slack_ms: 60000,
 });
 
 export function watchdogConfig(c) {
@@ -54,8 +54,10 @@ export const isWatchdog = (e) => e instanceof WatchdogError || /^watchdog: /.tes
 
 /** Short label for a page call: `click(#mb-garage)`, `evaluate(fn resetOverlays)`. */
 export function stepLabel(method, target) {
-  const what = typeof target === "string" ? target.replace(/\s+/g, " ").slice(0, 60)
-    : typeof target === "function" ? `fn ${target.name || "anonymous"}` : "";
+  const head = (src) => String(src).replace(/\s+/g, " ").slice(0, 60);
+  // an anonymous function (a recipe's own `page.evaluate(() => ...)`) is named by its source
+  const what = typeof target === "string" ? head(target)
+    : typeof target === "function" ? (target.name ? `fn ${target.name}` : head(target)) : "";
   return `${method}(${what})`;
 }
 

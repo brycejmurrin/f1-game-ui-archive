@@ -120,6 +120,7 @@ test("withTimeout and stepLabel", async () => {
   await assert.rejects(withTimeout("x", 50, Promise.reject(new Error("boom"))), /boom/);
   assert.equal(stepLabel("click", "#mb-garage"), "click(#mb-garage)");
   assert.equal(stepLabel("evaluate", function resetOverlays() {}), "evaluate(fn resetOverlays)");
+  assert.equal(stepLabel("evaluate", () => window.__apex.headless(true)), "evaluate(() => window.__apex.headless(true))");
 });
 
 test("waitReady: a reveal whose awaitPresent never settles ends the wait as 'watchdog: readiness reveal + present_scene (awaitPresent)'", async () => {
