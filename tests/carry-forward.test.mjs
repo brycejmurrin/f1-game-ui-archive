@@ -25,6 +25,9 @@ const FORMS = [...new Set(CELLS.map((c) => c.form))];
 const RUN_SKIPS = [
   { screen: "garageteam", profile: "bryce", form: "desktop", reason: "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)" },
   { screen: "photocontrols", profile: "bryce", form: "desktop", reason: "watchdog: page closed (page did not answer in 10s after a watchdog expiry)" },
+  // run 50671480179, job 156356785430 (desktop b7): first pass, then the retry cut by the job deadline
+  { screen: "cameratuner", profile: "bryce", form: "desktop", reason: "watchdog: readiness reveal + freeze_scene (awaitPresent) (no answer in 96s)" },
+  { screen: "cameratuner", profile: "bryce", form: "desktop", reason: "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)" },
 ];
 
 test("config: carry_forward is on, capped, and its reasons match the watchdog cuts the failed runs left", () => {
@@ -39,7 +42,7 @@ test("config: carry_forward is on, capped, and its reasons match the watchdog cu
 test("splitCarry: all or nothing; watchdog cuts only, a failed HUD run or too many cells keep the capture partial", () => {
   const r = splitCarry(RUN_SKIPS, CC);
   assert.deepEqual(r.skipped, []);
-  assert.deepEqual(r.stale.map((s) => s.screen), ["garageteam", "photocontrols"]);
+  assert.deepEqual(r.stale.map((s) => s.screen), RUN_SKIPS.map((s) => s.screen));
   assert.deepEqual(Object.keys(r.stale[0]).sort(), ["form", "profile", "reason", "screen"]);
   const hard = [...RUN_SKIPS, { screen: "hudlive", profile: "bryce", form: "desktop", reason: "recipe broken: hudlive ready" }];
   assert.deepEqual(splitCarry(hard, CC).stale, [], "one non-watchdog skip: nothing is carried");
@@ -91,7 +94,7 @@ test("comments: the closing comment names stale cells; a failure lists the cells
   assert.match(c, /`garage` desktop \(default, from `2026-12-20-3ec6091e16-r2`\)/);
   const f = captureFailureComment({ steps: { publish: { outcome: "failure" } }, capture: { stale: RUN_SKIPS, skipped: [] }, runUrl: "R", sha: "abc" });
   assert.match(f, /step `publish` failed/);
-  assert.match(f, /2 watchdog-cut cell\(s\) were to be carried forward/);
+  assert.match(f, new RegExp(`${RUN_SKIPS.length} watchdog-cut cell\\(s\\) were to be carried forward`));
 });
 
 // ---- publish.py end to end ----------------------------------------------------------------------------------------
