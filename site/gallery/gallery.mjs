@@ -201,6 +201,14 @@ function renderViewer() {
   $("vSub").textContent = `${(D.groups.find((g) => g.id === s.group) || {}).label || s.area} · ${FORM_LABEL[S.form]}` +
     (i >= 0 ? ` · ${i + 1}/${list.length}` : "") + (im.changed ? " · changed" : "") +
     (C.aliasBadge(s) ? ` · ${C.aliasBadge(s).text}` : "") + (s.na && s.na.portrait && S.form !== "portrait" ? " · no portrait (by design)" : "");
+  // screen ledger (#129 W7): last change + the newest few rows; the full list is the screen's history page
+  const vh = $("vHist");
+  vh.hidden = !s.h;
+  if (s.h) {
+    vh.textContent = s.h.t;
+    vh.href = `../../screens/${encodeURIComponent(s.id)}/#ledger`;
+    vh.title = (s.h.r || []).join("\n");
+  }
   $("vSub").title = [s.dup && s.dup.why, ...Object.entries(s.na || {}).map(([f, r]) => `${FORM_LABEL[f] || f}: ${r}`)].filter(Boolean).join("\n");
   // lint badge: findings in this cell, and how many are n/a (the intended HUD layout), for the profile(s) shown
   const lb = $("vLint"), L = (s.f[S.form] || {}).l;
