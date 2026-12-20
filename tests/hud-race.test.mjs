@@ -178,3 +178,45 @@ test("hook: the pose runs before the race frame is rendered, the check after it,
   await page.evaluate(function collectDomInfo() {}, { root: "#settings" });
   assert.ok(!seen.includes("poseRaceHud"), "other screens are untouched");
 });
+
+test("renderRaceScene: no soft overlay (TLX on WebGL) samples #game inside the present fence, not after it", async () => {
+  const saved = { d: globalThis.document, a: globalThis.__apex, r: globalThis.requestAnimationFrame, u: globalThis.__archiveHudUndo, x: globalThis.GLX };
+  const game = { id: "game", width: 834, height: 1194, style: { visibility: "hidden" } };
+  let drawn = false, fenceArg = null, apexAwait = 0;
+  globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
+  globalThis.document = {
+    body: { classList: { contains: (c) => c === "in-race" } }, getElementById: (id) => (id === "game" ? game : null),
+    // the buffer holds the frame only while the fence's continuation runs
+    createElement: () => ({ getContext: () => ({ drawImage() {}, getImageData: () => ({ data: new Uint8ClampedArray(32 * 20 * 4).fill(drawn ? 90 : 0) }) }) }),
+  };
+  globalThis.__apex = { info: () => ({ track: "monza", state: "race" }), headless: () => true, awaitPresent: async () => { apexAwait++; return 0; } };
+  globalThis.GLX = { softPresent: () => false, awaitSoftPresent: (ms, kind) => { fenceArg = kind; drawn = true; return Promise.resolve("frame").finally(() => setTimeout(() => { drawn = false; }, 0)); } };
+  delete globalThis.__archiveHudUndo;
+  try {
+    const r = await renderRaceScene({ timeoutMs: 10 });
+    assert.equal(fenceArg, "frame");
+    assert.equal(apexAwait, 0, "the soft-overlay wait is not used");
+    assert.deepEqual(r, { track: "monza", state: "race", presented: "frame", soft: false, frame: { canvas: "game", mean: 90, dark: 0, at: "present" } });
+    globalThis.GLX = { softPresent: () => true, awaitSoftPresent: () => { throw new Error("soft on: __apex.awaitPresent"); } };
+    delete globalThis.__archiveHudUndo;
+    assert.deepEqual(await renderRaceScene({ timeoutMs: 10 }), { track: "monza", state: "race", presented: 0 });
+    assert.equal(apexAwait, 1);
+  } finally {
+    for (const [k, v] of [["document", saved.d], ["__apex", saved.a], ["requestAnimationFrame", saved.r], ["__archiveHudUndo", saved.u], ["GLX", saved.x]]) { if (v === undefined) delete globalThis[k]; else globalThis[k] = v; }
+  }
+});
+
+test("prepareRaceHud: a frame sampled inside the present is used, not a later read-back of a cleared buffer", async () => {
+  const o = { ...raceHudConfig({}), waitMs: 300 };
+  const seen = [];
+  const r = await prepareRaceHud(async (fn) => {
+    seen.push(fn.name);
+    if (fn.name === "raceFrameStats") return { canvas: "game", mean: 0, dark: 1 };
+    if (fn.name === "renderRaceScene") return { track: "monza", state: "race", presented: "frame", soft: false, frame: { canvas: "game", mean: 88, dark: 0.2, at: "present" } };
+    return { frac: 0.2, frozen: true, jumped: true };
+  }, "#hud", o);
+  assert.deepEqual(seen, ["poseRaceHud", "renderRaceScene"]);
+  assert.equal(r.frame.lit, true);
+  assert.equal(r.frame.mean, 88);
+  assert.equal(r.frame.at, undefined);
+});

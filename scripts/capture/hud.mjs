@@ -113,7 +113,9 @@ export function checkHudContract(f1Game, hud, runs, checkContract) {
 //      camera snapped, so the frame and the HUD readouts do not depend on runner speed;
 //   2. renderRaceScene: one real frame of the track behind the HUD (the same steps as f1-game's own
 //      HUD survey, tools/shot/hud-survey.mjs: render on, two frames, the soft-GL present, render off);
-//   3. raceFrameStats: the frame is the track, not black; re-rendered until lit or lit.wait_ms.
+//   3. raceFrameStats: the frame is the track, not black; re-rendered until lit or lit.wait_ms. On a page
+//      with no soft-present overlay (three.js TLX on WebGL: no #game-soft) #game is sampled inside the
+//      present instead (renderRaceScene), since read back later it is a cleared buffer, black.
 // unposeRaceHud puts the sim, render() and #game back at the next screen start.
 
 /** Hook options for the in-race HUD (config hud.in_race), or null when off. */
@@ -157,10 +159,32 @@ export async function renderRaceScene({ timeoutMs = 15000 } = {}) {
   if (soft) soft.style.visibility = "";   // hook.mjs resetBackdrop hid it at the screen start (#129 W3)
   a.headless?.(false);
   for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
-  let presented = null;
-  try { presented = await a.awaitPresent?.(timeoutMs); } catch (e) { presented = `error: ${String(e?.message || e).slice(0, 80)}`; }
+  let presented = null, frame = null;
+  // No soft-present overlay on this page (three.js TLX on its WebGL leg: f1-game turns the 2D blit off there,
+  // so there is no #game-soft): #game composites for real, but its drawing buffer is cleared after the
+  // present, so a later drawImage (raceFrameStats) reads black although the shot shows the track. Sample #game
+  // inside f1-game's own present fence instead: awaitSoftPresent(ms, "frame") resolves from inside present(),
+  // and this continuation runs before the compositor clears it (GLX/TLX SAVE SCREENSHOT contract).
+  const gfx = typeof GLX !== "undefined" ? GLX : null;   // f1-game's bare lexical global; the bound backend's descriptors
+  const softOff = !!gfx && typeof gfx.softPresent === "function" && !gfx.softPresent() && typeof gfx.awaitSoftPresent === "function";
+  try {
+    if (softOff) {
+      presented = await gfx.awaitSoftPresent(timeoutMs, "frame");
+      if (presented === "frame" && g) frame = { ...sampleCanvas(g), at: "present" };
+    } else presented = await a.awaitPresent?.(timeoutMs);
+  } catch (e) { presented = `error: ${String(e?.message || e).slice(0, 80)}`; }
   if (undo.scene.headless) a.headless?.(true);
-  return { track: info.track, state: info.state ?? null, presented: presented ?? null };
+  return { track: info.track, state: info.state ?? null, presented: presented ?? null, ...(softOff ? { soft: false } : {}), ...(frame ? { frame } : {}) };
+  /** 32x20 sample of a canvas: mean of max(r,g,b) and the share of near-black cells (as raceFrameStats). */
+  function sampleCanvas(cv) {
+    const c = document.createElement("canvas"); c.width = 32; c.height = 20;
+    const x = c.getContext("2d");
+    x.drawImage(cv, 0, 0, 32, 20);
+    const d = x.getImageData(0, 0, 32, 20).data;
+    let sum = 0, dark = 0;
+    for (let i = 0; i < d.length; i += 4) { const l = Math.max(d[i], d[i + 1], d[i + 2]); sum += l; if (l < 20) dark++; }
+    return { canvas: cv.id, mean: Math.round(sum / (d.length / 4)), dark: Math.round((dark / (d.length / 4)) * 100) / 100 };
+  }
 }
 
 /** In-page, at the next screen start: the sim runs again (the next recipe reuses the live race),
@@ -221,12 +245,15 @@ export async function prepareRaceHud(evaluate, root, o) {
     try { scene = await evaluate(renderRaceScene, { timeoutMs: ms }); } catch (e) { scene = { error: msg(e) }; }
     renders++;
   };
+  // The frame: sampled inside the present when the page has no soft overlay (renderRaceScene), else read
+  // back afterwards from #game-soft / #game (raceFrameStats).
+  const stats = async () => (scene?.frame ? (({ at, ...f }) => f)(scene.frame) : await evaluate(raceFrameStats).catch(() => null));
   await render(o.presentTimeoutMs);
   const tLit = Date.now();
-  s = await evaluate(raceFrameStats).catch(() => null);
+  s = await stats();
   while (!frameLit(s, o) && Date.now() - tLit < o.waitMs) {
     await render(Math.max(1000, Math.min(o.presentTimeoutMs, o.waitMs - (Date.now() - tLit))));
-    s = await evaluate(raceFrameStats).catch(() => null);
+    s = await stats();
   }
   return { pose, scene, frame: { lit: frameLit(s, o), ...(s || { canvas: null }), render_ms: tLit - t0, waited_ms: Date.now() - tLit, renders } };
 }
