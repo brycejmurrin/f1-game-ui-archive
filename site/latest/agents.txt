@@ -28,6 +28,7 @@ States:
   pending  a capture of that commit is running or queued; retry in a few minutes. The older image is saved.
   missing  no such screen or cell in the archive (the reason lists similar ids / the cells it has)
 Default cell bryce/landscape; "portrait" means bryce/portrait, "default" means default/landscape.
+--form F / --profile P set one half of the cell: --form ipadlandscape = bryce/ipadlandscape.
 
 A candidate capture (an unshipped commit, section 2a) instead of the latest snapshot:
   node apex-shot.mjs <screen> [profile/form] --candidate <id>
@@ -44,8 +45,12 @@ One screen only (small):
 
 A cell is "<profile>/<form>":
   profile  default = Apex default settings, bryce = Bryce's live settings export
-  form     portrait (393x852 @3x), landscape (852x393 @3x), desktop (1280x800 @1x)
-Bryce plays on an iPhone 15 in landscape, so "bryce/landscape" matters most.
+  form     portrait (393x852 @3x), landscape (852x393 @3x), desktop (1280x800 @1x),
+           ipadportrait (834x1194 @1x), ipadlandscape (1194x834 @1x)
+Bryce plays on an iPhone 15 in landscape, so "bryce/landscape" matters most. The iPad forms are f1-game's own
+layout-audit iPad cells (ios-ipad-*: iPad Pro 11, touch, iPadOS Safari UA); bryce/ipad* is that iPad on his
+settings. Snapshots taken before the iPad forms existed have no iPad cells (and do not list them as missing).
+index.json forms {form: description} and cell_keys [all 10 cells] list them.
 
 index.json (schema "apex-ui-latest/1"):
   snapshot, previous_snapshot      archive snapshot ids
@@ -54,7 +59,7 @@ index.json (schema "apex-ui-latest/1"):
   live_url, catalog_url            the live game; the human compare site for this snapshot
   digest_url, changes_url, lint_url   deeper data for this snapshot (may be null)
   flow_map {json, png, html, svg, mmd}  the UI flow map of this snapshot (null for a missing file)
-  screens[]   menus and pages      hud[]   deterministic race HUD (hudmock-<set>-<cam>, landscape + desktop)
+  screens[]   menus and pages      hud[]   deterministic race HUD (hudmock-<set>-<cam>, every form but phone portrait)
     id, title, area, unstable (3D canvas: noisy run to run)
     parent  flow-map parent screen id (first incoming edge) or null
     from[]  screen ids with a flow-map edge INTO this screen (where you navigate from)
@@ -88,10 +93,11 @@ Near-duplicate screens (config/screen-aliases.json). Every capture is kept; one 
   resultsseason = variant of results (season round: ROUND 1 title, RETURN TO CAREER).
 
 Cells that are n/a by design (not_applicable {cell: reason} on each screen; never a capture failure):
-  hudmock-* in portrait     f1-game's hud-mock (tools/shot/hud-mock.mjs) has no portrait layout: the race HUD
-                            is landscape-only on phones, so the mocks are shot in landscape and desktop only.
-  steerphone on phones      the "pair a phone" door is hidden on touch devices: desktop cells only.
-  phonepad on desktop       the phone wheel page (controller.html) only exists on touch: phone cells only.
+  hudmock-* in portrait     f1-game's hud-mock (tools/shot/hud-mock.mjs) has no phone-portrait layout: the race
+                            HUD is landscape-only on phones (an iPad races in portrait, so ipadportrait has mocks).
+  steerphone on touch       the "pair a phone" door is hidden on touch devices: desktop cells only (no iPad).
+  phonepad on desktop       the phone wheel page (controller.html) only exists on touch: phone and iPad cells.
+  The rotate-to-landscape race gate is phone-portrait only: iPad portrait in-race screens show the race itself.
   Any archive recipe screen with "only" in config/extra-screens.json follows the same rule.
 
 Screen ids are f1-game's own gallery ids (tools/ui/menu-screens.mjs SCREENS), e.g. title, settings,

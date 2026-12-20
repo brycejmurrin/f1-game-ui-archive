@@ -25,10 +25,14 @@ import json
 import posixpath
 import re
 import shutil
+import sys
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import screen_meta  # noqa: E402
+
 PROFILES = ["default", "bryce"]
-VIEWPORTS = ["portrait", "landscape", "desktop"]
+VIEWPORTS = list(screen_meta.FORMS)
 CELLS = [f"{p}/{v}" for p in PROFILES for v in VIEWPORTS]
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
 HEX64_RE = re.compile(r"^([0-9a-f]{64})\.[A-Za-z0-9]+$")

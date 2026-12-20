@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Apex UI — Interactive HTML Compare Site generator (Default vs Bryce's Settings).
 
-Inventory images/{default,bryce}/{portrait,landscape,desktop}/, match pairs by
+Inventory images/{default,bryce}/{portrait,landscape,desktop,ipadportrait,ipadlandscape}/, match pairs by
 screen + viewport, Lanczos-align mismatched sizes, measure % pixels changed
 (max channel abs diff > 30) and mean abs diff, join ui-flow-map.json metadata,
 encode WebP frames + thumbnails, and emit the interactive compare site.
@@ -39,6 +39,7 @@ except ImportError:
     Image = np = None
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
+import screen_meta  # noqa: E402
 
 GALLERY = "/workspace/apex-ui-shots/2026-12-18-full-ui-gallery"
 FLOWMAP = "/workspace/apex-ui-shots/2026-12-18-ui-flow-map/ui-flow-map.json"
@@ -50,9 +51,9 @@ def format_pacific(dt):
     return dt.astimezone(ZoneInfo("America/Los_Angeles")).strftime("%a %b %d %Y, %-I:%M %p %Z")
 
 
-VPS = ["portrait", "landscape", "desktop"]
-VP_LABEL = {"portrait": "Portrait", "landscape": "Landscape", "desktop": "Desktop"}
-VP_DESC = {"portrait": "Portrait 393x852 @3x", "landscape": "Landscape 852x393 @3x", "desktop": "Desktop 1280x800 @1x"}
+VPS = list(screen_meta.FORMS)
+VP_LABEL = dict(screen_meta.FORM_LABEL)
+VP_DESC = {v: screen_meta.form_desc(v) for v in VPS}
 # area chip order: config/flow-areas.json (the flow map's columns), then the names older snapshots used
 _AREAS_CFG = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config", "flow-areas.json")))
 AREAS = _AREAS_CFG["order"] + _AREAS_CFG.get("legacy_order", [])
@@ -284,7 +285,7 @@ def build(args):
         "bryceSettings": fmap.get("bryceSettings", {}),
         "draft": bool(args.draft),
         "threshold": args.threshold, "maxDim": args.max_dim, "thumbDim": args.thumb_dim, "quality": args.quality,
-        "areas": AREAS, "viewports": VPS, "viewportDesc": VP_DESC,
+        "areas": AREAS, "viewports": VPS, "viewportLabel": VP_LABEL, "viewportDesc": VP_DESC,
         "summary": summary,
     }
     return meta_doc, pairs, single_entries, missing, t0
@@ -833,8 +834,8 @@ details.other summary{min-height:44px;display:flex;align-items:center;cursor:poi
 var DATA = JSON.parse(document.getElementById("apex-data").textContent);
 var $ = function(id){return document.getElementById(id);};
 var MODES = ["slide","fade","flip","sbs"];
-var VPS = ["portrait","landscape","desktop"];
-var VPL = {portrait:"Portrait",landscape:"Landscape",desktop:"Desktop"};
+var VPS = DATA.viewports || ["portrait","landscape","desktop","ipadportrait","ipadlandscape"];
+var VPL = DATA.viewportLabel || {portrait:"Portrait",landscape:"Landscape",desktop:"Desktop",ipadportrait:"iPad portrait",ipadlandscape:"iPad landscape"};
 var pairs = DATA.pairs || [], singles = DATA.singles || [];
 var byId = {}; pairs.forEach(function(p,i){p._i=i; byId[p.id]=p;});
 var state = {vp:"all", area:"all", sort:"play", mode:"slide", diff:false, cur:null, split:50, fade:50, flipB:false, auto:false};

@@ -83,8 +83,9 @@ jobs:
     # one (gallery incl. lint probe 58-112s; HUD mock 180-508s, mostly its desktop boot;
     # building lint.json <1s). Since #93 (in-race HUD) and the readiness waits, one run took
     # 966s on a busy runner (run 50494317709: hudmanual 50-180s per cell, HUD mock 461s), so
-    # two runs + setup reach ~33 min when slow: 45 leaves headroom.
-    timeout-minutes: 45
+    # two runs + setup reach ~33 min when slow. The iPad forms (#77) take the cells from 6 to 10 and the
+    # HUD cells from 4 to 8 (~1.7x the shooting), so ~55 min when slow: 75 leaves headroom.
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
@@ -143,6 +144,10 @@ jobs:
           # #74: the live-race HUD (hudmanual) is posed (sim frozen) over a lit, rendered track frame in every cell.
           jq -e '(.cells | length) as $n | [.shot_state[] | select(.screen == "hudmanual" and .race_hud.pose.frozen and .race_hud.frame.lit)] | length == $n' run-a/capture.json
           python3 -c "from PIL import Image; im = Image.open('run-a/images/default/landscape/title.png'); assert im.size == (2556, 1179), im.size; im = Image.open('run-a/images/default/desktop/title.png'); assert im.size == (1280, 800), im.size"
+          # iPad forms: f1-game's ios-ipad-* (iPad Pro 11) at DPR 1; bryce/ipad* is the same iPad on his settings
+          python3 -c "from PIL import Image; im = Image.open('run-a/images/default/ipadportrait/title.png'); assert im.size == (834, 1194), im.size; im = Image.open('run-a/images/bryce/ipadlandscape/title.png'); assert im.size == (1194, 834), im.size"
+          # no rotate gate on an iPad in portrait (f1-game gates <= 743x956 only): nothing to pass there
+          jq -e '[.shot_state[] | select(.form == "ipadportrait" and .rotate_gate)] | length == 0' run-a/capture.json
           if [ "$hud" -gt 0 ]; then
             python3 -c "from PIL import Image; im = Image.open('run-a/images/bryce/landscape/hudmock-shipped-chase.png'); assert im.size == (852, 393), im.size; im = Image.open('run-a/images/default/desktop/hudmock-all-on-cockpit.png'); assert im.size == (1280, 800), im.size"
           fi

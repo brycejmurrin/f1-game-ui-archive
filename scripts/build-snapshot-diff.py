@@ -35,6 +35,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, ".."))
 sys.path.insert(0, HERE)
 from snapshot_order import snapshot_sort_key  # noqa: E402
+import screen_meta  # noqa: E402
 
 SCHEMA = "apex-ui-diff/1"   # changes.json shape; documented in README "For agents"
 VERSION = 2
@@ -45,7 +46,7 @@ BLOCK = 16          # px grid for grouping changed pixels into regions
 MAX_BOXES = 12
 DATA_RE = re.compile(r'<script[^>]*id="apex-data"[^>]*>(.*?)</script>', re.S)
 LINK_RE = re.compile(r"<!--snapshot-diff-->.*?<!--/snapshot-diff-->", re.S)
-FORMS = ("portrait", "landscape", "desktop")
+FORMS = tuple(screen_meta.FORMS)
 
 
 # ---------- pure image diff (unit-tested in tests/snapshot-diff.test.mjs) ----------

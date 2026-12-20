@@ -29,7 +29,8 @@ Whole-snapshot checks:
   - new bad cells for a check > max_new_bad_cells[check], or all bad cells > max_bad_fraction of the cells;
   - cells changed vs PREV (image sha differs) > max_changed_fraction[plan mode];
   - distinct screens dropped vs PREV by more than max_screen_drop (count) or
-    max_screen_drop_fraction.
+    max_screen_drop_fraction, in all and in each form (viewport) PREV has (a form that vanished,
+    e.g. the iPad forms' jobs shooting nothing); a form PREV lacks is reported in forms_added.
 
 Exit 0 when it passes, 1 when it fails (2 on bad input). --accept (force_capture with
 accept_gate=true) reports the same findings but exits 0: Bryce publishes deliberately.
@@ -152,6 +153,14 @@ def cell_problems(cells, cfg):
     return out
 
 
+def screens_by_form(cells):
+    """{viewport (form): {screens with a cell in it}}."""
+    out = defaultdict(set)
+    for c in cells.values():
+        out[c["viewport"]].add(c["screen"])
+    return dict(out)
+
+
 def evaluate(new, prev, cfg, mode="full", accept=False):
     """Pure gate: `new`/`prev` are {cell key: cell with sha, std, dark, dhash, screen, viewport,
     profile}; prev may be None (first snapshot: relative checks are skipped). Returns the report."""
@@ -195,9 +204,23 @@ def evaluate(new, prev, cfg, mode="full", accept=False):
         if drop > lim["max_screen_drop"] or (ps and drop / len(ps) > lim["max_screen_drop_fraction"]):
             reasons.append(f"screen count dropped {len(ps)} -> {len(ns)} (missing: {', '.join(gone[:12])}{' ...' if len(gone) > 12 else ''}); "
                            f"limit {lim['max_screen_drop']} or {lim['max_screen_drop_fraction']:.0%}")
+        # Per form (viewport): the same screen-count limits, so one form's cells vanishing (an iPad job
+        # that shot nothing, a viewport renamed in f1-game) is caught though every screen is still in another form.
+        pf, nf = screens_by_form(prev), screens_by_form(new)
+        for v in sorted(pf):
+            vd = len(pf[v]) - len(nf.get(v, ()))
+            if vd > lim["max_screen_drop"] or vd / len(pf[v]) > lim["max_screen_drop_fraction"]:
+                vgone = sorted(pf[v] - nf.get(v, set()))
+                reasons.append(f"{v}: screen count dropped {len(pf[v])} -> {len(nf.get(v, ()))} (missing: {', '.join(vgone[:12])}"
+                               f"{' ...' if len(vgone) > 12 else ''}); limit {lim['max_screen_drop']} or {lim['max_screen_drop_fraction']:.0%} per form")
+        added = sorted(set(nf) - set(pf))
+        if added:
+            notes.append(f"new form(s) {', '.join(added)}: their cells have no previous snapshot to compare with "
+                         f"({sum(len(nf[v]) for v in added)} screens); their flagged cells count as new")
         numbers.update({"prev_cells": len(prev), "prev_screens": len(ps), "common_cells": len(common),
                         "changed_cells": changed, "changed_fraction": round(frac, 4), "screens_removed": gone,
-                        "screens_added": sorted(ns - ps)})
+                        "screens_added": sorted(ns - ps), "forms_added": added,
+                        "screens_by_form": {v: len(x) for v, x in sorted(nf.items())}})
     else:
         notes.append("no previous snapshot: new-cell, change and screen-count checks skipped")
     ok = not reasons

@@ -78,6 +78,18 @@ test("apex-shot: cell spec and args", () => {
   assert.deepEqual([o.screen, o.cell, o.sha, o.dom, o.out], ["settings", "bryce/desktop", "abcdef1", true, "x"]);
 });
 
+test("apex-shot: iPad forms (positional and --form / --profile)", () => {
+  assert.equal(shot.cellKey("ipadportrait"), "bryce/ipadportrait");
+  assert.equal(shot.cellKey("default/ipadlandscape"), "default/ipadlandscape");
+  assert.equal(shot.parseArgs(["garage", "--form", "ipadlandscape"]).cell, "bryce/ipadlandscape");
+  assert.equal(shot.parseArgs(["garage", "--form=ipadportrait", "--profile", "default"]).cell, "default/ipadportrait");
+  assert.equal(shot.parseArgs(["garage", "default/portrait", "--form", "ipadportrait"]).cell, "default/ipadportrait");
+  // a bad form exits 1 with the list of forms (usage), not a confusing 'missing' later
+  const r = spawnSync(process.execPath, [path.join(ROOT, "site/latest/apex-shot.mjs"), "garage", "--form", "tablet", "--no-download"], { encoding: "utf8", env: { ...process.env, APEX_SHOT_LIB: "" } });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /--form must be one of portrait, landscape, desktop, ipadportrait, ipadlandscape/);
+});
+
 test("apex-shot freshness: fresh / pending / stale / fresh-without-UI-change, from index + status + compare", async () => {
   const manifest = { sha: { full: A, short: A.slice(0, 10) } };
   const rules = { include: ["css/**", "js/ui/**"], exclude: [], capture_inputs: ["tools/ui/menu-screens.mjs"], dom_owners: [] };

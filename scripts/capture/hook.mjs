@@ -568,6 +568,19 @@ function patchBrowser(c, browser) {
   return browser;
 }
 
+/**
+ * The VIEWPORTS entry ([name, context, why, insets, mark]) for one config extra_viewports item. `like`: the
+ * name of an f1-game viewport whose context and insets the archive cell copies (the bryce iPad cells take
+ * ios-ipad-* as-is, so they match what the game's own layout-audit tests), with `context` merged on top.
+ * Throws when `like` names no viewport: a renamed f1-game viewport must not silently become a bare one.
+ */
+export function extraViewportEntry(v, viewports = []) {
+  if (!v.like) return [v.name, v.context, v.why, v.insets, v.mark];
+  const base = viewports.find(([n]) => n === v.like);
+  if (!base) throw new Error(`extra viewport ${v.name}: like ${v.like} is not an f1-game viewport`);
+  return [v.name, { ...base[1], ...(v.context || {}) }, v.why, v.insets ?? base[3], v.mark];
+}
+
 // f1-game's harness (tools/lib/harness.mjs launchChromium) does launchServer() + connect(), not
 // launch(): every way to get a Browser is wrapped, so the hook applies whichever path the tool takes.
 export function patchPlaywright(pw, c = cfg) {
@@ -597,7 +610,7 @@ if (cfg) {
   if (cfg.extraViewports?.length) {
     for (const v of cfg.extraViewports) {
       if (ms.VIEWPORTS.some(([n]) => n === v.name)) continue;
-      ms.VIEWPORTS.push([v.name, v.context, v.why, v.insets, v.mark]);
+      ms.VIEWPORTS.push(extraViewportEntry(v, ms.VIEWPORTS));
     }
   }
   // 7. archive recipe screens (config/extra-screens.json, extra-screens.mjs): appended to SCREENS

@@ -56,11 +56,11 @@ for sid, snap in spec.items():
 
 let seed = 0;
 /** Every screen x viewport x profile a distinct healthy frame; `over` replaces cells by "screen|vp|profile". */
-function snap(over = {}, { screens = SCREENS, mode = "full", base = null } = {}) {
+function snap(over = {}, { screens = SCREENS, mode = "full", base = null, vps = VPS } = {}) {
   const cells = {};
   for (const sc of screens) {
     cells[sc] = {};
-    for (const vp of VPS) {
+    for (const vp of vps) {
       cells[sc][vp] = {};
       for (const p of ["default", "bryce"]) {
         const k = `${sc}|${vp}|${p}`;
@@ -217,4 +217,30 @@ test("--accept (accept_gate=true) reports the same failure but exits 0", opts, (
   assert.equal(rep.passed, false);
   assert.equal(rep.accepted, true);
   assert.match(md, /published anyway \(accept_gate=true\)/);
+});
+
+const IPAD = ["ipadportrait", "ipadlandscape"];
+
+test("iPad forms: the first capture with them passes (forms_added), the next one fails if an iPad form vanishes", opts, () => {
+  const before = snap();
+  const first = snap({}, { base: before, vps: [...VPS, ...IPAD] });
+  const r1 = run(before, first);
+  assert.equal(r1.status, 0, JSON.stringify(r1.rep?.reasons));
+  assert.deepEqual(r1.rep.numbers.forms_added, ["ipadlandscape", "ipadportrait"]);
+  assert.equal(r1.rep.numbers.cells, 100);
+  assert.equal(r1.rep.numbers.common_cells, 60, "new-form cells are not 'changed' cells");
+  assert.equal(r1.rep.numbers.screens_by_form.ipadportrait, 10);
+  assert.match(r1.rep.notes.join("\n"), /new form\(s\) ipadlandscape, ipadportrait/);
+  // the iPad portrait jobs shot nothing: every screen is still in other forms, so only the per-form check sees it
+  const lost = snap({}, { base: first, vps: [...VPS, "ipadlandscape"] });
+  const r2 = run(first, lost);
+  assert.equal(r2.status, 1);
+  assert.deepEqual(r2.rep.numbers.screens_removed, []);
+  assert.match(r2.rep.reasons.join("\n"), /ipadportrait: screen count dropped 10 -> 0/);
+});
+
+test("iPad forms: a rotate-gate frame on iPad portrait is not matched by the phone-portrait gate reference", opts, () => {
+  const prev = snap({}, { vps: [...VPS, ...IPAD] });
+  const { rep } = run(prev, snap({ "title|ipadportrait|bryce": "gate" }, { base: prev, vps: [...VPS, ...IPAD] }));
+  assert.deepEqual(rep.bad_cells.filter((b) => b.checks.includes("gate")), [], "gate_references are scoped to phone portrait");
 });

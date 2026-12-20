@@ -50,6 +50,8 @@ def review_shell(sid):
 <button type="button" data-form="landscape" aria-pressed="false">Landscape</button>
 <button type="button" data-form="portrait" aria-pressed="false">Portrait</button>
 <button type="button" data-form="desktop" aria-pressed="false">Desktop</button>
+<button type="button" data-form="ipadlandscape" aria-pressed="false" aria-label="iPad landscape">iPad L</button>
+<button type="button" data-form="ipadportrait" aria-pressed="false" aria-label="iPad portrait">iPad P</button>
 </div>
 <div class="actions">
 <button type="button" id="prev" aria-label="Previous screen">&#8249;</button>

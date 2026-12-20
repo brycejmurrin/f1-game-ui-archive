@@ -49,7 +49,7 @@ def side_by_side(rows, title, per_sheet=6):
         heights = []
         for r in page:
             vp = (r["b"] or r["a"])["viewport"]
-            heights.append(round(cw * {"portrait": 852 / 393, "landscape": 393 / 852, "desktop": 800 / 1280}[vp]))
+            heights.append(round(cw * rl.screen_meta.form_aspect(vp)))
         H = 60 + sum(h + lab + gap for h in heights) + gap
         sheet = Image.new("RGB", (rl.SHEET_W, H), (16, 16, 20))
         dr = ImageDraw.Draw(sheet)

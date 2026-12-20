@@ -109,7 +109,9 @@ test("digest: all-screens WebP sheets, aliases measured, duplicates scan, n/a ce
   assert.match(na["hudmock-shipped-tv"][1], /hud-mock.*no portrait layout/);
   assert.deepEqual(na.phonepad[0], ["default/desktop", "bryce/desktop"]);
   assert.match(na.phonepad[1], /touch/);
-  assert.equal(na.steerphone[0].length, 4);
+  assert.equal(na.steerphone[0].length, 8, "every touch cell: phones and iPads");
+  assert.ok(na.steerphone[0].includes("bryce/ipadlandscape"));
+  assert.ok(!na.phonepad[0].some((c) => c.includes("ipad")), "phonepad exists on iPads (touch)");
   // pages
   const all = fs.readFileSync(path.join(dir, "all.html"), "utf8");
   assert.match(all, /name="viewport"/);
