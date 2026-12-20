@@ -13,7 +13,8 @@ name: Capture snapshot
 #   shoot    one job per form x batch (#40, #57): f1-game code runs here, with a read-only
 #            token that is not persisted in .git/config (#37). capture.mjs --plan --screens
 #            shoots the batch; capture.mjs re-shoots skipped cells once with a fresh
-#            browser. Uploads capture-part-<form>-<batch>. A red batch is fixed with
+#            browser; watchdog-cut cells left after that are carried forward as stale
+#            (carry.mjs, capped). Uploads capture-part-<form>-<batch>. A red batch is fixed with
 #            "Re-run failed jobs": the green batches' parts stay, then publish runs.
 #   publish  the only job with a write token; runs archive code only (f1-game is fetched
 #            for `git log`, never executed). Merges the parts (one selection, merge.mjs),
@@ -248,14 +249,17 @@ jobs:
       # The gate's plan; reuse is judged over every configured form and the whole catalog
       # (capture.mjs), so every batch agrees on which screens come from main's previous snapshot.
       # capture.mjs re-shoots skipped cells once with a fresh browser (--retry-skipped, default
-      # 1); still skipped fails the job, never a partial publish.
+      # 1); still skipped fails the job, never a partial publish. Exception (--carry-forward, carry.mjs): when every
+      # cell still skipped is a watchdog cut (a 3D cell stuck in SwiftShader, or the job deadline), the part lists them
+      # as capture.json `stale` and the job is green; publish.py carries them from the previous snapshot, marked
+      # stale, and refuses when the run's stale cells exceed config/capture.json carry_forward's cap.
       # Deadline: the job's SHOOT_TIMEOUT less 150 s for writing capture.json and uploading the part; a
       # gallery still running 60 s past it is killed (config watchdog.kill_grace_ms). timeout-minutes is
       # the last resort, under the job's 15 so the steps below still run: keep in step with SHOOT_TIMEOUT.
       - name: Capture
         id: capture
         timeout-minutes: 14
-        run: CAPTURE_DEADLINE=$((JOB_T0 + SHOOT_TIMEOUT * 60 - 150)) node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"} ${HEAVY:+--heavy "$HEAVY"} ${LANE:+--lane "$LANE"}
+        run: CAPTURE_DEADLINE=$((JOB_T0 + SHOOT_TIMEOUT * 60 - 150)) node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"} ${HEAVY:+--heavy "$HEAVY"} ${LANE:+--lane "$LANE"} --carry-forward
 
       - name: Record step outcomes for the failure comment
         if: always()

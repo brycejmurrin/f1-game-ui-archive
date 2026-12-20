@@ -18,7 +18,7 @@ which comments the result and closes the issue). Or by hand, one GET:
 [`latest/index.json`](https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json) (schema `apex-ui-latest/1`)
 lists every screen (`screens[]`, race HUD in `hud[]`) of the newest snapshot with, per cell `<profile>/<form>`,
 the full image `url` (content-addressed `assets/<sha256>.webp`), `thumb_url`, `width`, `height`, `sha256` and
-`changed_since_previous`, `dom_url` / `dom_sha256` / `dom_nodes` (the cell's DOM outline, null when absent), flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells.
+`changed_since_previous`, `dom_url` / `dom_sha256` / `dom_nodes` (the cell's DOM outline, null when absent), flow-map `parent` / `from[]` / `to[]`, plus top-level `flow_map` URLs (json, png, html), the f1-game `sha` it shows and `skipped` / `not_captured` cells. A cell with `stale: {from, reason}` was **not shot at this SHA**: the watchdog cut it, and its image is the one snapshot `from` took (top-level `stale[]` and `counts.stale` list them; see CAPTURE.md "Carry-forward"). Do not read a stale cell as evidence about this SHA.
 `latest/screens/<id>.json` is the same for one screen. Each candidate capture gets the same manifest at
 `candidates/<id>/index.json` (`kind: "candidate"`; `apex-shot.mjs --candidate <id>` reads it). Stable page URLs:
 `latest/changes/`, `latest/lint/`, `latest/compare/`, `latest/flow-map/`, `latest/review/`, `latest/digest/`

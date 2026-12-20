@@ -55,6 +55,8 @@ export function mergeSummaries(parts) {
     cells: [...new Map(parts.flatMap((p) => p.cells || []).map((c) => [JSON.stringify(c), c])).values()],
     shots: parts.reduce((n, p) => n + (p.shots || 0), 0),
     skipped: parts.flatMap((p) => p.skipped || []),
+    // watchdog-cut cells a part carried forward (carry.mjs); publish.py checks the run-wide cap
+    stale: parts.flatMap((p) => p.stale || []),
     // Non-zero wins: any failed part makes the whole capture partial.
     layout_audit_exit: exits.find((c) => c !== 0) ?? 0,
     // Parts run in parallel, so the wall time is the slowest part.
@@ -392,7 +394,7 @@ function main(argv) {
   }
   const lint = mergeLint(lints, unlinted);
   if (lint) fs.writeFileSync(path.join(out, "lint.json"), JSON.stringify(lint));
-  console.error(`merged ${parts.length} part(s): ${summary.shots} shots, ${images} images, ${summary.skipped.length} skipped, slowest part ${summary.seconds}s`);
+  console.error(`merged ${parts.length} part(s): ${summary.shots} shots, ${images} images, ${summary.skipped.length} skipped, ${summary.stale.length} stale, slowest part ${summary.seconds}s`);
   if (timeout) for (const w of overBudget(summary, timeout)) console.log(`::warning title=Capture near its timeout::${w} (over 70%; split further or raise the timeout)`);
   return 0;
 }

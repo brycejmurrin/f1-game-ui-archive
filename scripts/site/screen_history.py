@@ -110,8 +110,13 @@ def snapshot_images(site, meta, data, cache=None, base=None):
                 h = "t:" + th if th else None
             if h is None:
                 continue
-            out.append({"screen": screen, "label": e.get("label") or screen, "area": e.get("area") or "",
-                        "cell": f"{prof}/{vp}", "full": full, "thumb": thumb or full, "hash": h, "thumbHash": th})
+            rec = {"screen": screen, "label": e.get("label") or screen, "area": e.get("area") or "",
+                   "cell": f"{prof}/{vp}", "full": full, "thumb": thumb or full, "hash": h, "thumbHash": th}
+            st = e.get("stale")
+            if isinstance(st, dict):  # carried from an earlier snapshot (publish.py, carry.mjs): not shot at this SHA
+                rec["stale"] = {"from": st.get("from"), "reason": (st.get("reasons") or {}).get(prof)
+                                or next(iter((st.get("reasons") or {}).values()), None)}
+            out.append(rec)
     return out
 
 
