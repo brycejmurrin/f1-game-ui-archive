@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2026-12-19-96c29173d3",
+  "latest": "2026-12-19-7b7f17641f",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-19-96c29173d3",
+      "snapshot_id": "2026-12-19-7b7f17641f",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "96c29173d317e84420eac4ff8041c1cfcee57b94",
-      "short_sha": "96c29173d3",
-      "commit_subject": "Merge pull request #14027 from brycejmurrin/train/20261220T0316-13983-14009",
-      "commit_date_utc": "2026-12-20T03:30:44Z",
-      "commit_date_pt": "Sat Dec 19, 2026, 7:30 PM PT",
-      "captured_at_pt": "Sat Dec 19, 2026, 7:45 PM PT",
-      "captured_at_utc": "2026-12-20T03:45:28.939028Z",
+      "sha": "7b7f17641fcf7c03f89533f3eb95c46a7078d3c0",
+      "short_sha": "7b7f17641f",
+      "commit_subject": "Merge pull request #14031 from brycejmurrin/train/20261220T0324-14015-on14027",
+      "commit_date_utc": "2026-12-20T03:45:03Z",
+      "commit_date_pt": "Sat Dec 19, 2026, 7:45 PM PT",
+      "captured_at_pt": "Sat Dec 19, 2026, 8:46 PM PT",
+      "captured_at_utc": "2026-12-20T04:46:25.045407Z",
       "date_label": "Dec 19, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -42,33 +42,35 @@
       },
       "dom": {
         "path": "dom/index.json",
-        "cells": 550
+        "cells": 920
       },
       "stats": {
-        "pairs": 275,
-        "portrait_pairs": 85,
-        "landscape_pairs": 95,
-        "desktop_pairs": 95,
-        "changed_pairs": 275,
+        "pairs": 460,
+        "portrait_pairs": 84,
+        "landscape_pairs": 94,
+        "desktop_pairs": 94,
+        "ipadportrait_pairs": 94,
+        "ipadlandscape_pairs": 94,
+        "changed_pairs": 460,
         "identical_pairs": 0,
         "bryce_shaped_pairs": 0,
-        "total_screenshots": 550,
-        "shot_screenshots": 550,
+        "total_screenshots": 920,
+        "shot_screenshots": 920,
         "reused_pairs": 0,
         "skipped_cells": 0,
         "flow_nodes": 96,
         "flow_edges": 111,
-        "extra_screens": 23,
-        "extra_screen_cells": 132,
+        "extra_screens": 22,
+        "extra_screen_cells": 210,
         "extra_screens_broken": 0,
-        "dom_cells": 550,
-        "lint_total": 414,
-        "lint_new": 8,
-        "lint_errors": 25
+        "dom_cells": 920,
+        "lint_total": 1174,
+        "lint_new": 6,
+        "lint_errors": 30
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 424,
+        "seconds": 675,
         "cells": [
           {
             "profile": "default",
@@ -79,6 +81,26 @@
             "profile": "bryce",
             "form": "desktop",
             "viewport": "archive-bryce-desktop-1280x800"
+          },
+          {
+            "profile": "default",
+            "form": "ipadlandscape",
+            "viewport": "ios-ipad-landscape"
+          },
+          {
+            "profile": "bryce",
+            "form": "ipadlandscape",
+            "viewport": "archive-bryce-ipad-landscape"
+          },
+          {
+            "profile": "default",
+            "form": "ipadportrait",
+            "viewport": "ios-ipad-portrait"
+          },
+          {
+            "profile": "bryce",
+            "form": "ipadportrait",
+            "viewport": "archive-bryce-ipad-portrait"
           },
           {
             "profile": "default",
@@ -122,11 +144,29 @@
               "mark": {
                 "bryce": "standalone"
               }
+            },
+            {
+              "name": "archive-bryce-ipad-portrait",
+              "like": "ios-ipad-portrait",
+              "why": "f1-game's iPad Pro 11 portrait cell (834x1194, touch, iPadOS Safari UA) booted on Bryce's live settings export (archive cell): full-screen geometry like his Home Screen app; Chromium emulation keeps display-mode browser, as on bryce-standalone",
+              "mark": {
+                "bryce": "standalone"
+              }
+            },
+            {
+              "name": "archive-bryce-ipad-landscape",
+              "like": "ios-ipad-landscape",
+              "why": "f1-game's iPad Pro 11 landscape cell (1194x834, touch, iPadOS Safari UA) booted on Bryce's live settings export (archive cell)",
+              "mark": {
+                "bryce": "standalone"
+              }
             }
           ],
           "lint": true,
           "shotState": {
-            "rotateGate": true
+            "rotateGate": true,
+            "resetBackdrop": true,
+            "parkPointer": true
           },
           "raceHud": {
             "roots": [
@@ -153,11 +193,12 @@
             },
             "screens": {
               "garage*": {
-                "_why": "3D car in the garage scene (SwiftShader); f1-game GaragePrebuild stamps firstFrame and drops its cover once the first garage frame is drawn. The gallery boots headless with #game hidden, so no garage frame is ever drawn and firstFrame came only from a boot-time race: 'not ready (ready signal)' in random cells (run 50490410050: bryce/portrait, bryce/desktop, garagewheels default/desktop; locally all four cells). reveal_scene paints the garage (headless off for a few frames, #game shown) while waiting, so the shot is the garage as the game draws it; ready_why names the prebuild state in the skip reason. No scene check: firstFrame is f1-game's own drawn-frame stamp, and on a phone the sheet covers the scene but for the dark bay edges, which the scene grid read as 'not drawn' (garagewheels ios-iphone-portrait: 87% of 136 edge points black on a drawn frame)",
-                "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); return !!(g && g.firstFrame); })()",
-                "ready_why": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); if (!g) return 'no __apex.garagePrebuild()'; const c = document.getElementById('carsetup'); return 'firstFrame null, cover ' + g.cover + ', exterior ' + (g.exterior && g.exterior.status) + ', #carsetup ' + (c ? (c.hidden ? 'hidden' : 'shown') : 'missing') + ', blockers ' + (g.blockers || []).join('/'); })()",
+                "_why": "3D car in the garage scene (SwiftShader); f1-game GaragePrebuild stamps firstFrame and drops its cover once the first garage frame is drawn. The gallery boots headless with #game hidden, so no garage frame is ever drawn and firstFrame came only from a boot-time race: 'not ready (ready signal)' in random cells (run 50490410050: bryce/portrait, bryce/desktop, garagewheels default/desktop; locally all four cells). reveal_scene paints the garage (headless off for a few frames, #game shown) while waiting, so the shot is the garage as the game draws it; ready_why names the prebuild state in the skip reason. No scene check: firstFrame is f1-game's own drawn-frame stamp, and on a phone the sheet covers the scene but for the dark bay edges, which the scene grid read as 'not drawn' (garagewheels ios-iphone-portrait: 87% of 136 edge points black on a drawn frame). present_scene (#129): each reveal waits for f1-game's soft present, and the scene is painted again once `ready` holds: without it the frame on screen was the one the page last PRESENTED (a photostudio* frame, whose freeze_scene reveal awaits the present), so careergarage showed the Red Bull bay or photostudiocircuit's pit straight and garage*/selectcar a 'mid-arrival' pit straight. Local, f1-game ddff927d42 ios-iphone-landscape photostudio -> careergarage: Red Bull bay before, Alpine bay with the present. The ready signal also needs no arrival sequence playing (#carsetup.cs-arriving, js/garage/arrival.js chrome())",
+                "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); return !document.querySelector('#carsetup.cs-arriving') && !!(g && g.firstFrame); })()",
+                "ready_why": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); if (!g) return 'no __apex.garagePrebuild()'; const c = document.getElementById('carsetup'); return (document.querySelector('#carsetup.cs-arriving') ? 'arrival playing, ' : '') + 'firstFrame null, cover ' + g.cover + ', exterior ' + (g.exterior && g.exterior.status) + ', #carsetup ' + (c ? (c.hidden ? 'hidden' : 'shown') : 'missing') + ', blockers ' + (g.blockers || []).join('/'); })()",
                 "stable": true,
                 "reveal_scene": true,
+                "present_scene": true,
                 "max_ms": 60000,
                 "_measured": "ready 1.5-6.6 s from open, wait <= 1.9 s, 8-23 % near-black (before reveal). Revealed, 2026-12-19 f1-game 5567c24: wait <= 21.3 s on 4 cores; <= 29.2 s pinned to one core (CI-slow stand-in), of which the first revealed garage draw (program compile) is one 27 s long task, so 60 s"
               },
@@ -234,20 +275,23 @@
                 "max_ms": 30000
               },
               "selectcar": {
-                "_why": "archive recipe (config/extra-screens.json): CHANGE CAR opens the same 3D garage, so the same rule as garage*",
-                "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); return !!(g && g.firstFrame); })()",
-                "ready_why": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); if (!g) return 'no __apex.garagePrebuild()'; const c = document.getElementById('carsetup'); return 'firstFrame null, cover ' + g.cover + ', exterior ' + (g.exterior && g.exterior.status) + ', #carsetup ' + (c ? (c.hidden ? 'hidden' : 'shown') : 'missing') + ', blockers ' + (g.blockers || []).join('/'); })()",
+                "_why": "archive recipe (config/extra-screens.json): CHANGE CAR opens the same 3D garage, so the same rule as garage*. present_scene (#129): each reveal waits for f1-game's soft present, and the scene is painted again once `ready` holds: without it the frame on screen was the one the page last PRESENTED (a photostudio* frame, whose freeze_scene reveal awaits the present), so careergarage showed the Red Bull bay or photostudiocircuit's pit straight and garage*/selectcar a 'mid-arrival' pit straight. Local, f1-game ddff927d42 ios-iphone-landscape photostudio -> careergarage: Red Bull bay before, Alpine bay with the present. The ready signal also needs no arrival sequence playing (#carsetup.cs-arriving, js/garage/arrival.js chrome())",
+                "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); return !document.querySelector('#carsetup.cs-arriving') && !!(g && g.firstFrame); })()",
+                "ready_why": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); if (!g) return 'no __apex.garagePrebuild()'; const c = document.getElementById('carsetup'); return (document.querySelector('#carsetup.cs-arriving') ? 'arrival playing, ' : '') + 'firstFrame null, cover ' + g.cover + ', exterior ' + (g.exterior && g.exterior.status) + ', #carsetup ' + (c ? (c.hidden ? 'hidden' : 'shown') : 'missing') + ', blockers ' + (g.blockers || []).join('/'); })()",
                 "stable": true,
                 "reveal_scene": true,
+                "present_scene": true,
                 "max_ms": 60000
               },
               "careergarage": {
-                "_why": "archive recipe: the career hub GARAGE opens the same 3D garage, so the same rule as garage*, except that the garage must have drawn THIS visit for the CAREER team: a career-door first frame (GaragePrebuild firstFrame.from 'career'; it keeps the page's previous visit's stamp until this visit draws, js/garage/prebuild.js timed()), and the room built for the career team (GarageScene.debug().key, js/garage/scene.js roomKeyStrings: geom starts with team.id + '|') = __apex.careerState().team. #117 finding 23: the published B/L and B/Dt cells showed the Red Bull bay and car (B/Dt: a frame of the pit straight) under the GARAGE ALPINE sheet, i.e. a frame drawn before the career team's scene. Not reproduced locally (f1-game 966c1a554b, garage then careergarage in one page, the old and the new rule both shoot the Alpine bay), so this closes the race rather than a repro",
-                "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); const cs = window.__apex && __apex.careerState && __apex.careerState(); const room = typeof GarageScene !== 'undefined' && GarageScene.debug ? String(GarageScene.debug().key || '') : ''; return !!(g && g.firstFrame && g.firstFrame.from === 'career' && cs && cs.team && room.startsWith(cs.team + '|')); })()",
-                "ready_why": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); if (!g) return 'no __apex.garagePrebuild()'; const cs = __apex.careerState && __apex.careerState(); const room = typeof GarageScene !== 'undefined' && GarageScene.debug ? String(GarageScene.debug().key || '') : ''; const c = document.getElementById('carsetup'); return 'firstFrame ' + (g.firstFrame ? 'from ' + g.firstFrame.from + ' (visit ' + g.firstFrame.visit + ')' : 'null') + ', room built for ' + (room.split('|')[0] || '-') + ', career team ' + (cs && cs.team) + ', cover ' + g.cover + ', exterior ' + (g.exterior && g.exterior.status) + ', #carsetup ' + (c ? (c.hidden ? 'hidden' : 'shown') : 'missing'); })()",
+                "_why": "archive recipe: the career hub GARAGE opens the same 3D garage, so the same rule as garage*, except that the garage must have drawn THIS visit for the CAREER team: a career-door first frame (GaragePrebuild firstFrame.from 'career'; it keeps the page's previous visit's stamp until this visit draws, js/garage/prebuild.js timed()), and the room built for the career team (GarageScene.debug().key, js/garage/scene.js roomKeyStrings: geom starts with team.id + '|') = __apex.careerState().team. #117 finding 23: the published B/L and B/Dt cells showed the Red Bull bay and car (B/Dt: a frame of the pit straight) under the GARAGE ALPINE sheet, i.e. a frame drawn before the career team's scene. Not reproduced locally (f1-game 966c1a554b, garage then careergarage in one page, the old and the new rule both shoot the Alpine bay), so this closes the race rather than a repro. present_scene (#129): each reveal waits for f1-game's soft present, and the scene is painted again once `ready` holds: without it the frame on screen was the one the page last PRESENTED (a photostudio* frame, whose freeze_scene reveal awaits the present), so careergarage showed the Red Bull bay or photostudiocircuit's pit straight and garage*/selectcar a 'mid-arrival' pit straight. Local, f1-game ddff927d42 ios-iphone-landscape photostudio -> careergarage: Red Bull bay before, Alpine bay with the present. The ready signal also needs no arrival sequence playing (#carsetup.cs-arriving, js/garage/arrival.js chrome()). hold_clock (#129 W4): careerhub starts a NEW career (START CAREER), whose seed is Hash32.fnv1a(team:flavour:Date.now()) (f1-game js/career/career.js), and the round's brief is drawn from that seed (js/career/career-objectives.js), so careerhub B/L read 'Clean race' in one snapshot and 'Out-qualify your team-mate' in the next. Held at t0 while open() runs, the seed is the same in every run; careergarage and careergo open careerhub first, so they hold it too",
+                "ready": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); const cs = window.__apex && __apex.careerState && __apex.careerState(); const room = typeof GarageScene !== 'undefined' && GarageScene.debug ? String(GarageScene.debug().key || '') : ''; return !document.querySelector('#carsetup.cs-arriving') && !!(g && g.firstFrame && g.firstFrame.from === 'career' && cs && cs.team && room.startsWith(cs.team + '|')); })()",
+                "ready_why": "(() => { const g = window.__apex && __apex.garagePrebuild && __apex.garagePrebuild(); if (!g) return 'no __apex.garagePrebuild()'; const cs = __apex.careerState && __apex.careerState(); const room = typeof GarageScene !== 'undefined' && GarageScene.debug ? String(GarageScene.debug().key || '') : ''; const c = document.getElementById('carsetup'); return (document.querySelector('#carsetup.cs-arriving') ? 'arrival playing, ' : '') + 'firstFrame ' + (g.firstFrame ? 'from ' + g.firstFrame.from + ' (visit ' + g.firstFrame.visit + ')' : 'null') + ', room built for ' + (room.split('|')[0] || '-') + ', career team ' + (cs && cs.team) + ', cover ' + g.cover + ', exterior ' + (g.exterior && g.exterior.status) + ', #carsetup ' + (c ? (c.hidden ? 'hidden' : 'shown') : 'missing'); })()",
                 "stable": true,
                 "reveal_scene": true,
-                "max_ms": 60000
+                "present_scene": true,
+                "max_ms": 60000,
+                "hold_clock": true
               },
               "pauserestart": {
                 "_why": "archive recipe: RESTART RACE armed ('TAP AGAIN'). f1-game js/ui/pause-opts.js drops the arm after ARM_MAX_MS = 5000 ms (Dom.armSlot), and the cell is measured and shot ~50 s after the recipe armed it (in-race HUD pose + readiness), so every cell showed the disarmed sheet (#74, #117). pre_shot (scripts/capture/pre-shot.mjs) arms it again right before the measure and again before the shot: el.click() only when it is not .armed, in the same task as the check. pause-opts.js onPauseClick reads an UNTRUSTED click on an unarmed guarded button as a first press (arm(); the expired-arm double-tap path needs isTrusted), but on an ARMED one as the confirming press: hence 'unless'. The guard keeps it to a pause sheet that is up with CONFIRM QUIT on (confirmMode 'off' lets a first press through to the restart)",
@@ -282,13 +326,23 @@
                 ]
               },
               "careergo": {
-                "_why": "archive recipe: Race Settings from the career hub, shot at the top as it opens. Shot alone (f1-game 966c1a554b, bryce-standalone and bryce-portrait) it opens at scrollTop 0, but in the gallery's shared page #rs-body (landscape) and the sheet (portrait) kept the scroll an earlier screen of the page left in the same dialog (racesettings / duelpicker / hudlive open its FIELD fold), so published cells opened ~350 px down with the title above the sheet (#117 finding 6). pre_shot puts both scrollers back at the top before the measure and the shot; pre_shot[].steps[].from records how far down they were",
+                "_why": "archive recipe: Race Settings from the career hub, shot at the top as it opens. Shot alone (f1-game 966c1a554b, bryce-standalone and bryce-portrait) it opens at scrollTop 0, but in the gallery's shared page #rs-body (landscape) and the sheet (portrait) kept the scroll an earlier screen of the page left in the same dialog (racesettings / duelpicker / hudlive open its FIELD fold), so published cells opened ~350 px down with the title above the sheet (#117 finding 6). pre_shot puts both scrollers back at the top before the measure and the shot; pre_shot[].steps[].from records how far down they were. hold_clock (#129 W4): careerhub starts a NEW career (START CAREER), whose seed is Hash32.fnv1a(team:flavour:Date.now()) (f1-game js/career/career.js), and the round's brief is drawn from that seed (js/career/career-objectives.js), so careerhub B/L read 'Clean race' in one snapshot and 'Out-qualify your team-mate' in the next. Held at t0 while open() runs, the seed is the same in every run; careergarage and careergo open careerhub first, so they hold it too",
                 "pre_shot": [
                   {
                     "selector": "#race-settings .sheet, #rs-body",
                     "action": "scroll_top"
                   }
-                ]
+                ],
+                "hold_clock": true
+              },
+              "careerhub": {
+                "_why": "hold_clock (#129 W4): careerhub starts a NEW career (START CAREER), whose seed is Hash32.fnv1a(team:flavour:Date.now()) (f1-game js/career/career.js), and the round's brief is drawn from that seed (js/career/career-objectives.js), so careerhub B/L read 'Clean race' in one snapshot and 'Out-qualify your team-mate' in the next. Held at t0 while open() runs, the seed is the same in every run; careergarage and careergo open careerhub first, so they hold it too",
+                "hold_clock": true
+              },
+              "evening": {
+                "_why": "archive recipe: TIME TRIAL > EVENING RUN (#mb-evening). Ready only once the picker says EVENING (#129 W5, #117 finding 1): f1-game's evening door opened the plain Time Trial picker naming TODAY'S CHALLENGE (js/ui/select-daily.js mounts daily.plan()), byte-identical to daily in some cells (2026-12-19-ddff927d42 bryce landscape + desktop; 966c1a554b the portrait cells), so the archive published the Daily picker as the Evening run. Until the game shows an Evening picker this cell is skipped as 'not ready (ready signal: no EVENING ...)' rather than shot as a copy of daily. Not fatal: a recipe screen's failed cells go to capture.json extra_screens.errors (capture.mjs never counts them as skips), latest/index.json not_captured lists them with this reason, and the snapshot publishes without evening (one screen; the gate allows max_screen_drop 7). publish_gate.py's 'undeclared' check backs it up",
+                "ready": "(() => { const s = document.getElementById('select'); return !!s && /\\bEVENING\\b/i.test(s.innerText || ''); })()",
+                "ready_why": "(() => { const c = document.getElementById('sel-daily'); return 'game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads ' + JSON.stringify(c ? c.textContent.trim().slice(0, 60) : null); })()"
               },
               "settingspractice": {
                 "_why": "SETTINGS > PRACTICE from the live race's pause card: opens at the top when shot alone, but the gallery's shared page reuses #pm-settings-body, whose scroll an earlier settings screen left (published cells ~350 px down). pre_shot: back to the top, as the panel opens for a player",
@@ -332,10 +386,11 @@
                 "max_ms": 75000
               },
               "datalive": {
-                "_why": "Data Hub LIVE: positions/intervals/weather/drivers from OpenF1 after the tab opens. CI ran out of the 30 s data* budget still 'loading\u2026' (run 50497969959 desktop b3: div.dh-loading + the session picker); OpenF1 429s back off 10-20 s per retry in f1-game's paced transport (js/data/api-transport.js), so a busy runner pool needs more. ready_selector is the positive done signal: the hub panel not busy (f1-game #13936 for #13930 sets #dh-panel aria-busy while a tab loads; older deploys have no attribute, so :not([aria-busy=true]) also matches them) AND the LIVE tab's own batch settled (live.js stamps the tab body's data-state, or shows dh-empty with no session). The panel flag alone is not enough for LIVE: it drops to false when the tab is built, while the tab's first data refresh is still running",
+                "_why": "Data Hub LIVE: positions/intervals/weather/drivers from OpenF1 after the tab opens. CI ran out of the 30 s data* budget still 'loading\u2026' (run 50497969959 desktop b3: div.dh-loading + the session picker); OpenF1 429s back off 10-20 s per retry in f1-game's paced transport (js/data/api-transport.js), so a busy runner pool needs more. ready_selector is the positive done signal: the hub panel not busy (f1-game #13936 for #13930 sets #dh-panel aria-busy while a tab loads; older deploys have no attribute, so :not([aria-busy=true]) also matches them) AND the LIVE tab's own batch settled (live.js stamps the tab body's data-state, or shows dh-empty with no session). The panel flag alone is not enough for LIVE: it drops to false when the tab is built, while the tab's first data refresh is still running. clock_step_ms (#129 W4): the LIVE tab stamps 'updated <time>' when its batch lands (js/data/live.js liveState.okAt = Date.now()), a network-paced few seconds after open, so the stamp read 12:00:15 PM in one snapshot and 12:00:33 PM in the next; the page clock runs in whole minutes from t0 on this screen, so a batch that lands in its first minute reads 12:00:00 PM. Not a hold: the OpenF1 pacing (js/data/api-transport.js) waits on Date.now(), and a stood clock never ends a 429 pause; a stepped one ends it at the next minute",
                 "ready_selector": "#dh-panel:not([aria-busy=\"true\"]) .dh-split-R > .dh-tabbody[data-state]:not([aria-busy=\"true\"]), #dh-panel:not([aria-busy=\"true\"]) .dh-split-R > .dh-empty",
                 "max_ms": 75000,
-                "_measured": "local 2026-12-19 f1-game 5567c24: ready 4.8-7.3 s from open"
+                "_measured": "local 2026-12-19 f1-game 5567c24: ready 4.8-7.3 s from open",
+                "clock_step_ms": 60000
               },
               "dataresults": {
                 "_why": "Data Hub RESULTS: the session picker (js/data/session-select.js) reads 'loading\u2026' until OpenF1's meetings/sessions answer, and the tab's results follow. Run 50526332090 archive-bryce-desktop: 'not ready after 30s (loading: select.dh-pick-select \"loading\u2026\")', shot on the retry. Same OpenF1 paced transport as datalive (429 back-off 10-20 s per retry), so the same rule: 75 s, and the hub panel must not be aria-busy (f1-game #13936; older deploys have no attribute). The 'loading\u2026' picker still blocks the shot (busy condition): only the budget grows",
@@ -368,61 +423,60 @@
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50576419244",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50581170512",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "learn",
-            "titlecontinue",
             "pauseinputs",
-            "pausephoto",
-            "pausehowto",
-            "careergarage",
-            "careergo",
-            "pausecheckpoints",
-            "pausequit",
-            "pausemessages",
-            "practice",
-            "selectcar",
-            "evening",
-            "phonepad",
-            "selectclassics",
-            "watch",
-            "hudlive",
-            "timetrial",
             "steerphone",
-            "selectseason",
+            "titlecontinue",
+            "selectcar",
+            "hudlive",
+            "practice",
+            "careergarage",
             "daily",
+            "pausephoto",
+            "pausequit",
+            "careergo",
+            "watch",
+            "phonepad",
+            "pausehowto",
+            "pauserestart",
+            "pausemessages",
+            "selectseason",
+            "evening",
             "weekly",
-            "pauserestart"
+            "timetrial",
+            "pausecheckpoints",
+            "selectclassics",
+            "learn"
           ],
           "shot": [
-            "learn",
-            "titlecontinue",
             "pauseinputs",
-            "careergo",
-            "pausehowto",
-            "careergarage",
-            "pausephoto",
-            "pausecheckpoints",
-            "pausequit",
-            "pausemessages",
-            "practice",
-            "selectcar",
-            "evening",
-            "selectclassics",
-            "watch",
-            "hudlive",
-            "timetrial",
             "steerphone",
-            "selectseason",
+            "titlecontinue",
+            "hudlive",
+            "selectcar",
+            "practice",
+            "careergarage",
             "daily",
-            "weekly",
+            "pausephoto",
+            "careergo",
+            "pausequit",
+            "watch",
+            "selectseason",
+            "pausehowto",
             "pauserestart",
+            "pausemessages",
+            "weekly",
+            "timetrial",
+            "selectclassics",
+            "pausecheckpoints",
+            "learn",
             "phonepad"
           ],
-          "shot_cells": 132,
+          "shot_cells": 210,
           "broken": [],
           "not_applicable": [
             {
@@ -439,13 +493,37 @@
             },
             {
               "screen": "steerphone",
+              "profile": "default",
+              "form": "ipadlandscape",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
               "profile": "bryce",
-              "form": "landscape",
+              "form": "ipadlandscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
               "profile": "default",
+              "form": "ipadportrait",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
+              "profile": "bryce",
+              "form": "ipadportrait",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
+              "profile": "default",
+              "form": "landscape",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
+              "profile": "bryce",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
@@ -462,27 +540,88 @@
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             }
           ],
-          "errors": []
+          "errors": [
+            {
+              "screen": "evening",
+              "profile": "bryce",
+              "form": "desktop",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "default",
+              "form": "desktop",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "default",
+              "form": "ipadlandscape",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "bryce",
+              "form": "ipadlandscape",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "bryce",
+              "form": "ipadportrait",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "default",
+              "form": "ipadportrait",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "bryce",
+              "form": "landscape",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "default",
+              "form": "landscape",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "bryce",
+              "form": "portrait",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            },
+            {
+              "screen": "evening",
+              "profile": "default",
+              "form": "portrait",
+              "reason": "not ready after 30s (ready signal: game shows Daily (archive#117 finding 1): no EVENING in #select, the daily chip reads"
+            }
+          ]
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-19-96c29173d3/meta.json",
-        "compare": "snapshots/2026-12-19-96c29173d3/compare/",
-        "review": "snapshots/2026-12-19-96c29173d3/review/",
-        "flow_map_html": "snapshots/2026-12-19-96c29173d3/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-19-96c29173d3/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-19-96c29173d3/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-19-96c29173d3/changes/"
+        "meta": "snapshots/2026-12-19-7b7f17641f/meta.json",
+        "compare": "snapshots/2026-12-19-7b7f17641f/compare/",
+        "review": "snapshots/2026-12-19-7b7f17641f/review/",
+        "flow_map_html": "snapshots/2026-12-19-7b7f17641f/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-19-7b7f17641f/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-19-7b7f17641f/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-19-7b7f17641f/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-19-23c4d468f1",
-        "screens_changed": 39,
-        "changed": 143,
-        "unchanged": 334,
-        "added": 0,
-        "removed": 0,
-        "unstable": 73
+        "base": "2026-12-19-96c29173d3",
+        "screens_changed": 34,
+        "changed": 116,
+        "unchanged": 351,
+        "added": 376,
+        "removed": 6,
+        "unstable": 77
       }
     }
   ]
