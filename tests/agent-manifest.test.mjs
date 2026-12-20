@@ -15,8 +15,10 @@ const SITE = path.join(ROOT, "site");
 const PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/";
 const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
 const CELLS = ["default/portrait", "default/landscape", "default/desktop", "bryce/portrait", "bryce/landscape", "bryce/desktop"];
-// every cell key the real site may have (scripts/screen_meta.py FORMS, iPad forms from #132)
-const ALL_CELLS = ["default", "bryce"].flatMap((p) => ["portrait", "landscape", "desktop", "ipadportrait", "ipadlandscape"].map((f) => `${p}/${f}`));
+// every cell key the real site may have: config/capture.json cells (profile/form, incl. a lane profile's
+// subset such as light, #129 W12) plus the HUD cells, so a new profile or form needs no edit here
+const CAPTURE_CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config", "capture.json"), "utf8"));
+const ALL_CELLS = [...new Set([...CAPTURE_CFG.cells, ...(CAPTURE_CFG.hud?.cells || [])].map((c) => `${c.profile}/${c.form}`))];
 import { sha, webp, fixtureSite } from "./fixtures/agent-site.mjs";
 
 function run(script, args) {
