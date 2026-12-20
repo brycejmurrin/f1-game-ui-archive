@@ -49,7 +49,7 @@ import screen_meta  # noqa: E402
 SCHEMA = "apex-ui-latest/1"
 PAGES = "https://brycejmurrin.github.io/f1-game-ui-archive/"
 PROFILES = ["default", "bryce"]
-FORMS = ["portrait", "landscape", "desktop"]
+FORMS = list(screen_meta.FORMS)
 CELL_KEYS = [f"{p}/{f}" for p in PROFILES for f in FORMS]
 HUD_PREFIX = "hudmock-"
 # Stable /latest/<name>/ aliases: (name, path in the snapshot, what it is). The path is resolved per snapshot
@@ -242,14 +242,21 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
     if digest:
         for c in digest.get("cells_not_captured") or []:
             skipped.append(c)
+    # Forms the snapshot has at all: an older meta.json with no capture.cells still must not expect a form
+    # (the iPad forms) that did not exist when it was taken.
+    present_forms = {k.split("/", 1)[1] for e in screens.values() for k in e["cells"] if "/" in k}
     not_captured = []
     out_screens, out_hud = [], []
     for s in order:
         e = screens[s]
         hud = s.startswith(HUD_PREFIX)
         exp = expected_cells(cfg, hud)
-        if cand and shot_cells:
-            exp = [c for c in exp if c in shot_cells]  # --cells narrowed the candidate capture
+        if shot_cells:
+            # --cells narrowed the candidate capture; a snapshot taken before a form existed (the iPad forms
+            # before their first capture) does not count that form's cells as missing
+            exp = [c for c in exp if c in shot_cells]
+        else:
+            exp = [c for c in exp if c.split("/", 1)[1] in present_forms]
         e["cells"] = {k: e["cells"][k] for k in sorted(e["cells"], key=lambda k: (CELL_KEYS.index(k) if k in CELL_KEYS else 99, k))}
         missing = [c for c in exp if c not in e["cells"] and c not in e["not_applicable"]]
         if missing:
@@ -311,7 +318,7 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
         "flow_map_url": _url(rel_snap + "flow-map/ui-flow-map.json") if flow else None,
         "flow_map": _flow_urls(sdir, rel_snap, meta),
         "profiles": {p: (meta.get("profiles") or {}).get(p, "") for p in PROFILES},
-        "forms": {f: (data.get("viewportDesc") or {}).get(f, "") for f in FORMS},
+        "forms": {f: (data.get("viewportDesc") or {}).get(f) or screen_meta.form_desc(f) for f in FORMS},
         "cell_keys": CELL_KEYS,
         "counts": {"screens": len(out_screens), "hud": len(out_hud),
                    "images": sum(len(e["cells"]) for e in out_screens + out_hud)},

@@ -264,3 +264,29 @@ test("candidate manifest: candidates/<id>/index.json in the apex-ui-latest/1 sch
   run("agent_manifest.py", ["--site", site]);
   assert.ok(fs.existsSync(path.join(site, "candidates", id, "index.json")));
 });
+
+test("iPad forms: index.json lists them in forms and cell_keys; a snapshot with iPad cells expects them on every screen", () => {
+  const IPAD = ["default/ipadportrait", "default/ipadlandscape", "bryce/ipadportrait", "bryce/ipadlandscape"];
+  const { site } = fixtureSite({ ipad: true });
+  run("build-archive-index.py", ["--site", site]);
+  const m = readJSON(path.join(site, "latest", "index.json"));
+  for (const k of IPAD) assert.ok(m.cell_keys.includes(k), k);
+  assert.equal(m.cell_keys.length, 10);
+  assert.equal(m.forms.ipadportrait, "iPad portrait 834x1194 @1x");
+  assert.equal(m.forms.ipadlandscape, "iPad landscape 1194x834 @1x");
+  const title = m.screens.find((s) => s.id === "title");
+  assert.deepEqual([title.cells["bryce/ipadportrait"].width, title.cells["bryce/ipadportrait"].height], [834, 1194]);
+  // garage has no iPad cells in a snapshot that has the iPad forms: reported, like any other missing cell
+  const garage = m.not_captured.find((x) => x.id === "garage");
+  for (const k of IPAD) assert.ok(garage.cells.includes(k), k);
+  // config/capture.json's HUD cells include the iPad forms too
+  assert.ok(m.not_captured.find((x) => x.id === "hudmock-shipped-cockpit").cells.includes("bryce/ipadlandscape"));
+});
+
+test("iPad forms: a snapshot taken before them does not report their cells as not captured", () => {
+  const { site } = fixtureSite();
+  run("build-archive-index.py", ["--site", site]);
+  const m = readJSON(path.join(site, "latest", "index.json"));
+  assert.ok(!JSON.stringify(m.not_captured).includes("ipad"), JSON.stringify(m.not_captured));
+  assert.ok(m.cell_keys.includes("bryce/ipadlandscape"), "cell_keys is the archive's whole cell set");
+});

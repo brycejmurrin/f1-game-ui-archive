@@ -14,7 +14,8 @@
 // gets a batch too. Each form gets its own batches (#77), balanced by time: LPT bin-packing on that
 // form's per-screen seconds recorded in state/shot-times.json (shot-times.mjs: the median of the last
 // captures, page boot taken out; a screen with no record on the form costs its slowest-form value, else
-// the form's median). The forms differ ~2x on 3D screens (run 50506895747: desktop hudlive 142 s,
+// the form's median; a form with no records yet, e.g. the iPad forms, is seeded from config `batch.seed_forms`: its
+// nearest form's seconds x scale until its first capture measures it). The forms differ ~2x on 3D screens (run 50506895747: desktop hudlive 142 s,
 // landscape 32 s), so one shared split left desktop b5 at 10 min while landscape batches took 2-3.
 // How many batches each form gets: config `batch.max_jobs` shoot jobs in all (HUD jobs included;
 // default: as many as ceil(n / `batch.screens`) per form), handed out one at a time to the form whose
@@ -43,7 +44,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { selectScreens, selectHud, previousSnapshot, pairForms } from "./capture.mjs";
 import { PREFIX as HUD, planHud } from "./hud.mjs";
-import { secondsOf, formSecondsOf, isoFormSecondsOf, BOOT_S } from "./shot-times.mjs";
+import { secondsOf, formSecondsOf, isoFormSecondsOf, seedForms, BOOT_S } from "./shot-times.mjs";
 import { heavyRule } from "./heavy.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -278,8 +279,9 @@ function main(argv) {
   try {
     const doc = JSON.parse(fs.readFileSync(o["shot-times"], "utf8"));
     seconds = secondsOf(doc);
-    formSeconds = formSecondsOf(doc);
-    isoSeconds = isoFormSecondsOf(doc);
+    // config batch.seed_forms: a form not measured yet (the iPad forms) costs its nearest form's seconds x scale
+    formSeconds = seedForms(formSecondsOf(doc), cfg.batch?.seed_forms);
+    isoSeconds = seedForms(isoFormSecondsOf(doc), cfg.batch?.seed_forms);
   } catch (e) { console.error(`batches: no shot times (${e.code || e.message}); balancing by count`); }
   const b = cfg.batch || {};
   const out = { ...buildMatrix({ ...sel, forms: forms(cfg), size: b.screens ?? DEFAULT_BATCH, seconds, formSeconds, hudProfiles: hudProfiles(cfg),

@@ -14,10 +14,11 @@ from concurrent.futures import ThreadPoolExecutor
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from snapshot_order import snapshot_sort_key  # noqa: E402
+import screen_meta  # noqa: E402
 
 PAGES_BASE = "https://brycejmurrin.github.io/f1-game-ui-archive/"
 REPO = "brycejmurrin/f1-game-ui-archive"
-VIEWPORTS = ["portrait", "landscape", "desktop"]
+VIEWPORTS = list(screen_meta.FORMS)
 PROFILES = ["default", "bryce"]
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
 HEX64 = re.compile(r"^[0-9a-f]{64}$")
@@ -319,7 +320,7 @@ def tile_image(rec, w, h, bbox=None):
 
 
 def grid_columns(viewport):
-    return 4 if viewport == "portrait" else 2
+    return {"portrait": 4, "ipadportrait": 3}.get(viewport, 2)
 
 
 def contact_sheets(items, title, per_sheet=12, max_sheets=None, cols=None):
@@ -331,7 +332,7 @@ def contact_sheets(items, title, per_sheet=12, max_sheets=None, cols=None):
     cols = cols or grid_columns(items[0][0]["viewport"])
     gap, label_h, head_h = 8, 58, 64
     tw = (SHEET_W - gap * (cols + 1)) // cols
-    aspect = {"portrait": 852 / 393, "landscape": 393 / 852, "desktop": 800 / 1280}[items[0][0]["viewport"]]
+    aspect = screen_meta.form_aspect(items[0][0]["viewport"])
     th = round(tw * aspect)
     pages = [items[i:i + per_sheet] for i in range(0, len(items), per_sheet)]
     if max_sheets:

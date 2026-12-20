@@ -74,7 +74,8 @@ def e(v):
     return html.escape(str(v), quote=True)
 
 
-VIEWPORT_KEYS = [("portrait_pairs", "portrait"), ("landscape_pairs", "landscape"), ("desktop_pairs", "desktop")]
+VIEWPORT_KEYS = [("portrait_pairs", "portrait"), ("landscape_pairs", "landscape"), ("desktop_pairs", "desktop"),
+                 ("ipadportrait_pairs", "iPad portrait"), ("ipadlandscape_pairs", "iPad landscape")]
 
 
 def stat_chips(stats):

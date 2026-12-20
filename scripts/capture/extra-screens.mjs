@@ -17,12 +17,13 @@
 //     ...", which layout-audit records as that cell's skip reason. capture.mjs moves every extra
 //     screen's skips (after the usual re-shoot pass) out of `skipped` into `extra_screens`, so a
 //     game change shows up as a broken recipe in the manifest instead of a red run or a silently
-//     missing screen. `only: "touch" | "fine" | "landscape" | "portrait"` screens throw "n/a: ..." in other cells.
+//     missing screen. `only: "touch" | "fine" | "landscape" | "portrait" | "rotategate"` screens throw "n/a: ..." in other cells
+//     (rotategate: a held phone in portrait, where f1-game gates the race; an iPad portrait has no gate).
 //
 // Schema (config/extra-screens.json `screens[]`):
 //   { id, title, area, from, steps: [step], ready: { selector?, state?, apexState?, path?, timeout? },
 //     root?, view?, only?, sweep?: "last", door?, note? }
-//   only: touch|fine|landscape|portrait (other cells are n/a); sweep: "last" (shot after every other screen)
+//   only: touch|fine|landscape|portrait|rotategate (ONLY_MEDIA; other cells are n/a); sweep: "last" (shot after every other screen)
 //   step: { click: SEL [, dispatch: true] [, ifVisible: true] (tap only while it shows) } | { open: DETAILS_SEL } (click its summary if closed)
 //         | { select: SEL, value } | { wait: SEL [, state] }
 //         | { pause: MS }     (every step takes an optional timeout, default 15000, and an optional
@@ -45,7 +46,16 @@ export const DEFAULT_TIMEOUT = 15000;
 const ID_RE = /^[a-z][a-z0-9-]*$/;
 const STEP_KINDS = ["click", "open", "select", "wait", "pause"];
 const STATES = ["visible", "attached", "hidden", "detached"];
-const ONLY = ["touch", "fine", "landscape", "portrait"];
+const ONLY = ["touch", "fine", "landscape", "portrait", "rotategate"];
+/**
+ * `only` -> the media query a cell must match. rotategate: the cells where f1-game shows its portrait
+ * rotate-to-landscape race gate (css/overlays.css #rotate-device: portrait, coarse, <= 743 wide, <= 956 tall),
+ * i.e. a held phone, not an iPad portrait (834x1194), which races in portrait with no gate.
+ */
+export const ONLY_MEDIA = {
+  touch: "(pointer: coarse)", fine: "(pointer: fine)", landscape: "(orientation: landscape)", portrait: "(orientation: portrait)",
+  rotategate: "(orientation: portrait) and (pointer: coarse) and (max-width: 743px) and (max-height: 956px)",
+};
 
 export function loadExtras(file = DEFAULT_CONFIG, readFile = fs.readFileSync) {
   return JSON.parse(readFile(file, "utf8"));
@@ -173,8 +183,8 @@ export async function waitReady(page, ready, timeout = DEFAULT_TIMEOUT) {
   if (ready.path) await page.waitForFunction((p) => location.pathname.endsWith(p), ready.path, { polling: 100, timeout: t });
 }
 
-/** In-page: does this cell have the pointer (touch|fine) or orientation (landscape|portrait) the recipe needs? */
-export const pointerIs = (want) => matchMedia({ touch: "(pointer: coarse)", fine: "(pointer: fine)" }[want] || `(orientation: ${want})`).matches;
+/** In-page: does this cell match the recipe's `only` media query (ONLY_MEDIA[want])? Self-contained (page.evaluate). */
+export const pointerIs = (query) => matchMedia(query).matches;
 
 /**
  * The SCREENS entry for one recipe, built on its parent catalog entry. open() runs the parent's
@@ -187,10 +197,10 @@ export function buildScreen(r, parent) {
     id: r.id, name: r.title, root: r.root || parent.root, ...(r.view ? { view: r.view } : {}),
     ...(race ? { race } : {}), archiveRecipe: true,
     open: async (p, circuit) => {
-      if (r.only && !(await p.evaluate(pointerIs, r.only))) throw new Error(`${NA}: ${r.id} needs a ${r.only} ${["touch", "fine"].includes(r.only) ? "pointer" : "viewport"} (not shown in this cell)`);
+      if (r.only && !(await p.evaluate(pointerIs, ONLY_MEDIA[r.only]))) throw new Error(`${NA}: ${r.id} needs a ${r.only} ${["touch", "fine"].includes(r.only) ? "pointer" : "viewport"} (not shown in this cell)`);
       try { await parent.open(p, circuit ?? parent.circuit); } catch (e) { throw new Error(`parent ${parent.id} failed for ${r.id}: ${String(e?.message || e).split("\n")[0]}`); }
       for (const [i, s] of r.steps.entries()) {
-        if (s.only && !(await p.evaluate(pointerIs, s.only))) continue;
+        if (s.only && !(await p.evaluate(pointerIs, ONLY_MEDIA[s.only]))) continue;
         try { await runStep(p, s); } catch (e) { throw recipeError(r.id, stepLabel(s, i), e); }
       }
       try { await waitReady(p, r.ready); } catch (e) { throw recipeError(r.id, "ready", e); }
@@ -320,7 +330,7 @@ export function catalogSuggestion(doc) {
       return `await p.waitForTimeout(${s.pause});`;
     })();
     const gated = s.ifVisible ? `if (await p.isVisible(${q(s.click)})) ${call}` : call;
-    return s.only ? `if (await p.evaluate(() => matchMedia(${q({ touch: "(pointer: coarse)", fine: "(pointer: fine)" }[s.only] || `(orientation: ${s.only})`)}).matches)) ${gated}` : gated;
+    return s.only ? `if (await p.evaluate(() => matchMedia(${q(ONLY_MEDIA[s.only])}).matches)) ${gated}` : gated;
   };
   const out = [
     "// Screens the archive shoots from UI-click recipes (f1-game-ui-archive config/extra-screens.json, #75).",

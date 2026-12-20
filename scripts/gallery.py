@@ -31,7 +31,7 @@ REPO_SITE = Path(__file__).resolve().parent.parent / "site"
 HUD = "HUD"
 # Short chip labels for the compare site's areas (unknown areas keep their own name).
 AREA_LABELS = {"Data, Learn & Extras": "Data/Learn/Extras", "In-Race / Post-Race": "In-Race/Post-Race"}
-FORMS = ["portrait", "landscape", "desktop"]
+FORMS = screen_meta.FORMS
 
 
 def group_of(screen, area):

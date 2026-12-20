@@ -7,8 +7,9 @@
 //   curl -s https://brycejmurrin.github.io/f1-game-ui-archive/latest/apex-shot.mjs | node --input-type=module - settings --dom
 //
 //   <screen>       gallery id (tools/ui/menu-screens.mjs), e.g. title, settings, garage, hudmock-shipped-chase
-//   profile/form   default|bryce / portrait|landscape|desktop. Default bryce/landscape (Bryce's phone).
+//   profile/form   default|bryce / portrait|landscape|desktop|ipadportrait|ipadlandscape. Default bryce/landscape (Bryce's phone).
 //                  A bare form (landscape) means bryce/<form>; a bare profile (default) means <profile>/landscape.
+//   --form F / --profile P   that half of the cell, e.g. --form ipadlandscape (= bryce/ipadlandscape).
 //   --sha SHA      the f1-game commit you care about (7-40 hex). Default: what is live now (apex-sha meta).
 //   --out DIR      where to save files (default artifacts/apex-shot)
 //   --dom          also save the DOM/a11y outline (JSON) when the archive has one for this cell
@@ -32,10 +33,11 @@ import crypto from "node:crypto";
 const DEFAULT_BASE = "https://brycejmurrin.github.io/f1-game-ui-archive/";
 const ARCHIVE_REPO = "brycejmurrin/f1-game-ui-archive";
 const EXIT = { fresh: 0, stale: 3, pending: 4, missing: 5 };
-const FORMS = ["portrait", "landscape", "desktop"];
+const FORMS = ["portrait", "landscape", "desktop", "ipadportrait", "ipadlandscape"];
 const PROFILES = ["default", "bryce"];
 
-const HELP = `apex-shot.mjs <screen> [profile/form] [--sha SHA] [--candidate ID] [--out DIR] [--dom] [--no-download] [--base URL]
+const HELP = `apex-shot.mjs <screen> [profile/form] [--form F] [--profile P] [--sha SHA] [--candidate ID] [--out DIR] [--dom] [--no-download] [--base URL]
+  forms: ${FORMS.join(", ")} (ipadportrait / ipadlandscape: iPad Pro 11, 834x1194 @1x)
   state: fresh | stale | pending | missing (exit 0 | 3 | 4 | 5; 1 = error)
   docs:  ${DEFAULT_BASE}latest/AGENTS.md`;
 
@@ -56,6 +58,8 @@ export function parseArgs(argv) {
     else if (k === "out") o.out = val();
     else if (k === "base") o.base = val();
     else if (k === "candidate") o.candidate = val();
+    else if (k === "form") o.form = val();
+    else if (k === "profile") o.profile = val();
     else if (k === "dom") o.dom = true;
     else if (k === "no-download") o.download = false;
     else if (k === "help" || k === "h") o.help = true;
@@ -66,8 +70,14 @@ export function parseArgs(argv) {
   if (o.sha && !/^[0-9a-f]{7,40}$/.test(o.sha)) usage("--sha must be 7-40 hex characters");
   if (o.candidate && !/^[A-Za-z0-9._-]+$/.test(o.candidate)) usage("--candidate must be a candidate id (candidates/index.json [].id)");
   if (!o.base.endsWith("/")) o.base += "/";
+  if (o.form && !FORMS.includes(o.form)) usage("--form must be one of " + FORMS.join(", "));
+  if (o.profile && !PROFILES.includes(o.profile)) usage("--profile must be one of " + PROFILES.join(", "));
   o.screen = o.pos[0];
   o.cell = cellKey(o.pos[1]);
+  // --form / --profile override that half of the cell (positional or default bryce/landscape)
+  if (o.form || o.profile) { const [p, f] = o.cell.split("/"); o.cell = (o.profile || p) + "/" + (o.form || f); }
+  const f = o.cell.split("/")[1];
+  if (o.cell.includes("/") && !FORMS.includes(f)) usage("unknown form " + f + " (forms: " + FORMS.join(", ") + ")");
   return o;
 }
 

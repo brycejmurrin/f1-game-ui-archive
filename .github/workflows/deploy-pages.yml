@@ -16,6 +16,7 @@ on:
       - "scripts/review_lib.py"
       - "scripts/build-flow-map.py"
       - "scripts/snapshot_order.py"
+      - "scripts/screen_meta.py"
       - "scripts/prune_snapshots.py"
       - "config/retention.json"
       - ".github/workflows/deploy-pages.yml"

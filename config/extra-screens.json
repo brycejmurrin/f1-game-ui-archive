@@ -132,10 +132,10 @@
     {
       "id": "hudlive", "title": "Live race HUD (RACE SETUP > START)", "area": "In-Race / Post-Race", "from": "racesettings",
       "steps": [{ "open": "#rs-fold-field" }, { "select": "#rs-quali-sel", "value": "tier" }, { "click": "#rs-go" },
-        { "wait": "#rotate-race", "only": "portrait", "timeout": 60000 }, { "click": "#rotate-race", "only": "portrait", "ifVisible": true }],
+        { "wait": "#rotate-race", "only": "rotategate", "timeout": 60000 }, { "click": "#rotate-race", "only": "rotategate", "ifVisible": true }],
       "ready": { "apexState": "race", "selector": "#hud:not([hidden])", "timeout": 90000 },
       "root": "#hud", "sweep": "last", "door": "#rs-go",
-      "note": "the HUD a player reaches: GRID set to PACE ORDER (the FIELD fold), START RACE, the loading screen, lights out. A real race on software GL: in capture.json `unstable`. In portrait the race waits behind the rotate-device prompt until RACE IN PORTRAIT (#rotate-race) is tapped, as a player does (the capture hook may already have tapped it: ifVisible)"
+      "note": "the HUD a player reaches: GRID set to PACE ORDER (the FIELD fold), START RACE, the loading screen, lights out. A real race on software GL: in capture.json `unstable`. On a phone in portrait the race waits behind the rotate-device prompt until RACE IN PORTRAIT (#rotate-race) is tapped, as a player does (the capture hook may already have tapped it: ifVisible); an iPad in portrait races with no gate (only: rotategate, f1-game's own gate media query)"
     }
   ],
   "edges": [

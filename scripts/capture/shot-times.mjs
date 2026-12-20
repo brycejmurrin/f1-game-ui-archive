@@ -162,3 +162,23 @@ export function isoFormSecondsOf(doc) {
   }
   return out;
 }
+
+/**
+ * Seeded costs for a form with no (or partial) records, e.g. the iPad forms before their first capture: config
+ * batch.seed_forms { form: { from, scale } }. Each screen the form has no record for costs its `from` form's
+ * value x `scale`; a measured record always wins, so the first capture that shoots the form replaces the seed
+ * (state/shot-times.json is never edited by hand; the planner reads seeds from config). `byForm`: formSecondsOf
+ * or isoFormSecondsOf output. Pure; returns a new map.
+ */
+export function seedForms(byForm, seeds = {}) {
+  const out = { ...(byForm || {}) };
+  for (const [form, sd] of Object.entries(seeds || {})) {
+    if (!sd || !sd.from || form.startsWith("_")) continue;
+    const src = (byForm || {})[sd.from] || {};
+    const scale = Number.isFinite(sd.scale) ? sd.scale : 1;
+    const dst = { ...(out[form] || {}) };
+    for (const [id, s] of Object.entries(src)) if (!Number.isFinite(dst[id])) dst[id] = Math.round(s * scale * 10) / 10;
+    if (Object.keys(dst).length) out[form] = dst;
+  }
+  return out;
+}

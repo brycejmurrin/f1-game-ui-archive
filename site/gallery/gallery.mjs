@@ -4,8 +4,12 @@ import * as C from "./gallery-core.mjs";
 
 const $ = (id) => document.getElementById(id);
 const D = JSON.parse($("gallery-data").textContent);
-const FORM_LABEL = { portrait: "Portrait", landscape: "Landscape", desktop: "Desktop" };
-const ASPECT = { portrait: "393 / 852", landscape: "852 / 393", desktop: "1280 / 800" };
+const FORM_LABEL = { portrait: "Portrait", landscape: "Landscape", desktop: "Desktop", ipadportrait: "iPad portrait", ipadlandscape: "iPad landscape" };
+// The form filter on a phone: five segments in ~360px, so narrow screens show these (gallery.css .seg .s).
+const FORM_SHORT = { portrait: "Port.", landscape: "Land.", desktop: "Desk", ipadportrait: "iPad P", ipadlandscape: "iPad L" };
+// Taller than wide: the two profiles sit side by side (gallery.css [data-tall]).
+const TALL = new Set(["portrait", "ipadportrait"]);
+const ASPECT = { portrait: "393 / 852", landscape: "852 / 393", desktop: "1280 / 800", ipadportrait: "834 / 1194", ipadlandscape: "1194 / 834" };
 const PKEY = "apexGalleryProfile";
 
 const store = {
@@ -45,10 +49,22 @@ function chip(label, pressed, attrs) {
   for (const [k, v] of Object.entries(attrs)) b.dataset[k] = v;
   return b;
 }
+/** A form segment: the full label, and a short one that narrow screens show instead (aria-label keeps the full one). */
+function formChip(f, pressed) {
+  const b = chip("", pressed, { f });
+  const full = FORM_LABEL[f] || f;
+  const l = document.createElement("span"), sh = document.createElement("span");
+  l.className = "l"; l.textContent = full;
+  sh.className = "s"; sh.textContent = FORM_SHORT[f] || full; sh.setAttribute("aria-hidden", "true");
+  b.append(l, sh);
+  b.setAttribute("aria-label", full);
+  b.title = full;
+  return b;
+}
 function renderBar() {
   const areas = $("areas");
   areas.replaceChildren(chip("All", !S.group, { g: "" }), ...D.groups.map((g) => chip(g.label, S.group === g.id, { g: g.id })));
-  $("forms").replaceChildren(...forms.map((f) => chip(FORM_LABEL[f] || f, S.form === f, { f })));
+  $("forms").replaceChildren(...forms.map((f) => formChip(f, S.form === f)));
   for (const seg of [$("profiles"), $("vProfiles")]) {
     for (const b of seg.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.p === S.profile));
   }
@@ -88,6 +104,7 @@ function renderGrid() {
   const grid = $("grid");
   grid.style.setProperty("--ar", ASPECT[S.form] || "16 / 10");
   grid.dataset.form = S.form;
+  grid.dataset.tall = String(TALL.has(S.form));
   grid.dataset.both = String(S.profile === "both");
   const frag = document.createDocumentFragment();
   for (const s of list) {
@@ -197,6 +214,7 @@ function renderViewer() {
   }
   const stage = $("vStage");
   stage.dataset.form = S.form;
+  stage.dataset.tall = String(TALL.has(S.form));
   stage.dataset.both = String(S.profile === "both");
   const profs = S.profile === "both" ? ["default", "bryce"] : [S.profile];
   stage.replaceChildren(...profs.map((p) => {
