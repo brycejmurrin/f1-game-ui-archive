@@ -68,9 +68,28 @@ test("job deadline: no cell starts after it, and a running cell's steps stop at 
   let t = 1000;
   const past = createWatchdog({ cfg: fast(), budgetFor: () => 1e6, deadlineAt: 500, now: () => t, log: (m) => logs.push(m) });
   await assert.rejects(past.start(), (e) => isWatchdog(e) && e.message === "watchdog: cell start (job deadline)" && e.watchdog.job);
-  const wd = createWatchdog({ cfg: fast(), budgetFor: () => 1e6, deadlineAt: Date.now() + 50, log: () => {} });
+  // An injected clock and timers, so the deadline wins without a race: the step's limit fires "early", while now() is
+  // still a millisecond short of its deadline, as setTimeout can against Date.now() (main run 50675208476 read a job
+  // deadline cut as "cell over its 1000s budget"). The label comes from which deadline the limit was armed for.
+  const fake = () => {
+    const f = { clock: 0, timers: [] };
+    f.opts = { now: () => f.clock, setTimer: (fn, ms) => { const t = { fn, ms, at: f.clock + ms }; f.timers.push(t); return t; }, clearTimer: () => {} };
+    f.fireEarly = (ms) => { const t = f.timers.find((x) => x.ms === ms); assert.ok(t, `a timer armed for ${ms} ms`); f.clock = t.at - 1; t.fn(); };
+    return f;
+  };
+  const j = fake();
+  const wd = createWatchdog({ cfg: fast(), budgetFor: () => 1e6, deadlineAt: 50, log: () => {}, ...j.opts });
   await wd.start();
-  await assert.rejects(wd.run("waitForFunction(() => window.__apex.race)", never), m(/^watchdog: waitForFunction\(.*\) \(job deadline\)$/));
+  const jobCut = wd.run("waitForFunction(() => window.__apex.race)", never);
+  j.fireEarly(50);
+  await assert.rejects(jobCut, (e) => isWatchdog(e) && e.message === "watchdog: waitForFunction(() => window.__apex.race) (job deadline)" && e.watchdog.job);
+  // the same early timer on a cell budget that ends before the job deadline is still a budget cut
+  const b = fake();
+  const cellCut = createWatchdog({ cfg: fast(), budgetFor: () => 20, deadlineAt: 1e6, log: () => {}, ...b.opts });
+  await cellCut.start();
+  const budgetCut = cellCut.run("click(#a)", never);
+  b.fireEarly(20);
+  await assert.rejects(budgetCut, (e) => e.message === "watchdog: click(#a) (cell over its 0s budget)" && !e.watchdog.job);
 });
 
 test("after an expiry a page that no longer answers is closed; its later cells skip at once", async () => {

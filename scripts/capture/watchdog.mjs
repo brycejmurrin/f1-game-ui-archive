@@ -112,9 +112,12 @@ export function createWatchdog({ budgetFor, deadlineAt = null, cfg = WATCHDOG_DE
     disarm();
     try { await close(why); } catch (e) { log(`archive hook: watchdog: page close failed: ${String(e?.message || e).split("\n")[0]}`); }
   }
-  const expire = (step) => {
+  // jobBound: the step's limit was the job deadline (run() decides when it arms the limit). Re-deriving it from now()
+  // at expiry raced the timer: setTimeout may fire a millisecond before Date.now() reaches deadlineAt, and a job
+  // deadline cut was then reported as "cell over its budget" (main run 50675208476, tests/watchdog.test.mjs).
+  const jobBound = () => deadlineAt != null && deadlineAt <= cellDeadline();
+  const expire = (step, job = jobBound() && now() >= deadlineAt) => {
     const t = now();
-    const job = deadlineAt != null && t >= deadlineAt && deadlineAt <= cellDeadline();
     if (cell && !cell.expired) cell.expired = { step, at: t };
     if (cell) pendingProbe = true;
     const msg = job ? `watchdog: ${step} (job deadline)`
@@ -173,10 +176,11 @@ export function createWatchdog({ budgetFor, deadlineAt = null, cfg = WATCHDOG_DE
       if (cell && !cell.done) cell.step = step;
       const at = deadline();
       if (!Number.isFinite(at)) return fn();
-      if (now() >= at) throw expire(step);
+      const job = jobBound();   // which deadline `at` is, fixed now: the label must not depend on when the timer fires
+      if (now() >= at) throw expire(step, job);
       let timer = null;
       // not unref'd: someone awaits this step, so its limit must fire even when nothing else keeps the loop alive
-      const limit = new Promise((_, rej) => { timer = setTimer(() => rej(expire(step)), Math.max(0, at - now())); });
+      const limit = new Promise((_, rej) => { timer = setTimer(() => rej(expire(step, job)), Math.max(0, at - now())); });
       const work = Promise.resolve().then(fn);
       work.catch(() => {});   // a step abandoned at expiry may still reject later
       try { return await Promise.race([work, limit]); } finally { clearTimer(timer); }
