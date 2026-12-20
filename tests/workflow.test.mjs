@@ -182,11 +182,13 @@ test("a late re-run never rolls main's state back: publish no-ops when state mov
   assert.match(j.publish, /- name: Close the rolling issue[^\n]*\n\s+id: close\n\s+if: steps\.publish\.outputs\.stale != 'true'/);
 });
 
-test("the gate installs f1-game's node_modules before plan.mjs imports menu-screens.mjs (run 50467779997)", () => {
-  const gate = jobs(read("capture-snapshot.yml")).gate;
+test("the gate installs f1-game's node_modules before plan.mjs reads menu-screens.mjs (run 50467779997)", () => {
+  const { gate, shoot } = jobs(read("capture-snapshot.yml"));
   const install = gate.indexOf("npm ci --ignore-scripts"), plan = gate.indexOf("scripts/capture/plan.mjs");
   assert.ok(install > 0 && plan > install, "npm ci before plan.mjs");
-  assert.match(gate, /path: f1-game\/node_modules\n\s+key: f1-node-\$\{\{ hashFiles\('f1-game\/package-lock\.json'\) \}\}/, "same cache as shoot");
+  const npmCache = /path: ~\/\.npm\n\s+key: f1-npm-\$\{\{ runner\.os \}\}-\$\{\{ hashFiles\('f1-game\/package-lock\.json'\) \}\}/;
+  assert.match(gate, npmCache, "same cache as shoot");
+  assert.match(shoot, npmCache);
   assert.doesNotMatch(gate, /playwright install/, "no browser in the gate");
 });
 
@@ -280,6 +282,10 @@ test("capture-candidate.yml: read-only capture uploads, archive-only publish pus
   assert.match(j.publish, /node scripts\/publish-candidate\.mjs --in incoming --id "\$ID"/);
   assert.doesNotMatch(j.publish, /github\.com\/brycejmurrin\/f1-game|--f1-game|--src|working-directory|npm |npx |capture-candidate\.mjs|capture\.mjs|playwright/, "publish never fetches or runs f1-game code");
   assert.match(j.report, /needs: \[capture, publish\]/);
+  // #37 residual 2: the capture job hands over data only; pages are built in the publish job.
+  assert.match(j.capture, /capture-candidate\.mjs "\$\{args\[@\]\}"[\s\S]*--raw-out candidate-out/);
+  assert.doesNotMatch(j.capture, /--publish\b/, "the capture job builds no pages for Pages");
+  assert.match(j.publish, /pip install --quiet pillow numpy/, "publish.py needs Pillow to rebuild the pages");
 });
 
 // ---- A no-op (already archived) capture run ends green (#77) ---------------------------
@@ -373,4 +379,43 @@ test("publish TIMES_ONLY (a shoot job failed): archive code records state/shot-t
     assert.match(head, /env\.TIMES_ONLY != 'true'/, `${name} must not run in TIMES_ONLY`);
   }
   assert.match(j.publish, /merge\.mjs --out capture [^\n]*--run-id "\$GITHUB_RUN_ID"/, "a publish skips parts a times-only pass of the run recorded");
+});
+
+// ---- caches: what a job running f1-game code can write must not run unverified elsewhere (#37) --
+
+/** The `actions/cache` (and setup-* `cache:`) uses in a job: [{ path, key }]. */
+function caches(body) {
+  return steps(body).filter((st) => /uses: actions\/cache(?:\/restore)?@|uses: actions\/setup-\w+@[\s\S]*?\n {10}cache:/.test(st)).map((st) => ({
+    path: st.match(/^ {10}path:\s*(.*)$/m)?.[1]?.trim() ?? "(setup cache)",
+    key: st.match(/^ {10}key:\s*(.*)$/m)?.[1]?.trim() ?? "",
+  }));
+}
+
+test("caches: no job with a write token restores one; only npm's integrity-checked tarball cache is cached (#37)", () => {
+  // Any job that runs f1-game code (an unreviewed candidate ref included) can reach the run's cache
+  // token and save an entry under ANY key in main's scope, so no key prefix keeps it out. So:
+  //  1. a job holding a write scope never restores a cache, and
+  //  2. nothing executable is cached unverified: no node_modules, no browser builds. ~/.npm is
+  //     safe because npm ci checks every tarball against the trusted lockfile's integrity hashes.
+  const bad = [], seen = [];
+  for (const f of FILES.filter((f) => !EXEMPT(f))) {
+    const text = read(f);
+    for (const [name, body] of Object.entries(jobs(text))) {
+      const cs = caches(body);
+      if (!cs.length) continue;
+      seen.push(`${f}:${name}`);
+      const w = writeScopes(text, body);
+      if (w.length) bad.push(`${f}:${name} restores a cache while holding ${w.join(",")}`);
+      for (const c of cs) {
+        if (c.path !== "~/.npm") bad.push(`${f}:${name} caches ${c.path} (only ~/.npm is integrity-checked on use)`);
+        if (!/^f1-npm-/.test(c.key)) bad.push(`${f}:${name} cache key ${c.key} (use f1-npm-*; f1-node-* held node_modules)`);
+      }
+      const install = body.split("\n").filter((l) => !/^\s*#/.test(l) && /\bnpm ci\b/.test(l));
+      if (!install.length || install.some((l) => !/--ignore-scripts/.test(l))) bad.push(`${f}:${name} caches ~/.npm without npm ci --ignore-scripts`);
+      if (/\[ -d node_modules/.test(body)) bad.push(`${f}:${name} skips npm ci when node_modules exists`);
+    }
+  }
+  assert.deepEqual(bad, []);
+  for (const j of ["capture-snapshot.yml:gate", "capture-snapshot.yml:shoot", "test.yml:capture-selftest"]) assert.ok(seen.includes(j), `${j}: cache not recognised`);
+  assert.equal(caches("      - uses: actions/cache@x # v\n        with:\n          path: f1-game/node_modules\n          key: k\n")[0].path, "f1-game/node_modules");
 });

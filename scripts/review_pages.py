@@ -12,13 +12,21 @@ from pathlib import Path
 REVIEW_DIR = "review/"
 
 
-def review_shell(sid):
+# Candidate pages (unreviewed f1-game data, #37): no inline script at all, only the archive's own module.
+# Same policy as scripts/candidate-safety.mjs CSP_BASE.
+CANDIDATE_CSP = ("default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; font-src 'self'; "
+                 "connect-src 'self'; media-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'; "
+                 "frame-src 'none'; script-src 'self'")
+
+
+def review_shell(sid, csp=False):
     e = lambda v: html.escape(str(v), quote=True)  # noqa: E731
+    meta = f'<meta http-equiv="Content-Security-Policy" content="{CANDIDATE_CSP}">\n' if csp else ""
     return f"""<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+{meta}<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Review {e(sid)} — Apex UI Archive</title>
@@ -77,7 +85,7 @@ def write_review_pages(site, sids, kind="snapshots"):
             continue
         out = d / "review" / "index.html"
         out.parent.mkdir(parents=True, exist_ok=True)
-        body = review_shell(sid)
+        body = review_shell(sid, csp=kind == "candidates")
         if not out.is_file() or out.read_text(encoding="utf-8") != body:
             out.write_text(body, encoding="utf-8")
         done.append(sid)
