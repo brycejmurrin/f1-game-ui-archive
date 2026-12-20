@@ -152,7 +152,14 @@ Each candidate also has a manifest in the same apex-ui-latest/1 schema as latest
 
 ## 3. Examples
 
-curl + jq:
+curl + jq. One screen: its own small JSON (screens/<id>.json), no need for the whole manifest:
+
+  curl -s https://brycejmurrin.github.io/f1-game-ui-archive/latest/screens/settings.json \
+    | jq -r '.screen.cells["bryce/landscape"].url' | xargs curl -s -o settings.webp
+  curl -s https://brycejmurrin.github.io/f1-game-ui-archive/latest/screens/garage.json \
+    | jq -r '.screen.cells["default/ipadportrait"].url'        # an iPad cell (none in pre-iPad snapshots)
+
+Across screens: the manifest (index.json):
 
   M=https://brycejmurrin.github.io/f1-game-ui-archive/latest/index.json
   curl -s $M | jq -r '.sha.full, .captured_at.utc'
@@ -163,9 +170,6 @@ curl + jq:
   curl -s $M | jq -c '.screens[] | select(.id=="garage") | {from, to}'   # walk the navigation
   curl -s $M | jq -r '.flow_map.png' | xargs curl -s -o flow-map.png      # the whole UI flow map
 
-  # one screen without the whole manifest
-  curl -s https://brycejmurrin.github.io/f1-game-ui-archive/latest/screens/settings.json \
-    | jq -r '.screen.cells["bryce/landscape"].url'
 
 node 18+ (an .mjs file; global fetch):
 
