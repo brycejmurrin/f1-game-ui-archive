@@ -274,6 +274,29 @@ test("waitReady: a reveal_scene screen whose ready signal needs a drawn frame is
   assert.ok(r.first.ready >= 1000, "the second paint waited reveal_every_ms (1 s), not every poll");
 });
 
+test("waitReady present_scene: paints until ready, then once more AFTER ready, each paint awaiting the soft present; two-shot settle kept (#129)", async () => {
+  const k = clock();
+  const srcs = [];
+  let paints = 0, shots = 0;
+  const lit = png(20, 10, panel(grad));
+  const spec = readinessFor({ default: { poll_ms: 50, stable_gap_ms: 10, max_ms: 5000 },
+    screens: { careergarage: { ready: "G.firstFrame", stable: true, reveal_scene: true, present_scene: true } } }, "careergarage");
+  assert.equal(spec.present_scene, true); assert.equal(spec.freeze_scene, false);
+  const r = await waitReady({
+    evaluate: async (s) => {
+      srcs.push(s);
+      if (s.includes("revealScene")) { paints++; return { revealed: true, frames: 3, frozen: null, presented: 4 + paints }; }
+      return { ...ready, custom: paints >= 1 };   // the first paint stamps the ready signal
+    },
+    shoot: async () => { shots++; return lit; }, root: "#carsetup", spec, openAt: 1000, now: k.now, sleep: k.sleep });
+  assert.equal(r.ok, true);
+  assert.equal(paints, 2, "the paint that made `ready` true predates it, so the scene is painted (and presented) again");
+  const reveals = srcs.filter((s) => s.includes("revealScene"));
+  for (const s of reveals) { assert.match(s, /"present_ms":5000/); assert.doesNotMatch(s, /"freeze"/); }
+  assert.equal(r.reveal.presented, 6);
+  assert.equal(shots, 2, "not frozen: two shots that must match");
+});
+
 test("waitReady: a ready signal that never comes names the in-page diagnosis (ready_why) and does not paint plain screens", async () => {
   const k = clock();
   const srcs = [];

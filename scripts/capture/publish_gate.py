@@ -19,6 +19,9 @@ Per-cell checks (on each cell's thumbnail; the asset name is the full image's sh
   black      more than cell.black_fraction of pixels darker than cell.black_level
   duplicate  the same image for more than cell.max_same_image distinct screens in one
              viewport x profile (allow_duplicate_groups lists known identical sets)
+  undeclared the same image as another screen in one viewport x profile when the two are not declared
+             in config/screen-aliases.json (alias or variant) nor in allow_duplicate_groups: a recipe that
+             lands on another screen (#129: evening byte-identical to daily), below max_same_image
   gate       perceptual hash (dHash) within cell.gate_max_distance bits of a known-bad
              reference (gate_references: the "rotate to landscape" gate, ...)
 A bad cell that was bad for the same reason in PREV is pre-existing (reported, not counted against
@@ -45,9 +48,11 @@ CONFIG = os.path.join(ROOT, "config", "publish-gate.json")
 DATA_RE = re.compile(r'<script id="apex-data" type="application/json">(.*?)</script>', re.S)
 SHA_RE = re.compile(r"([0-9a-f]{64})\.[A-Za-z0-9]+$")
 PROFILES = ("default", "bryce")
-CHECKS = ("uniform", "black", "duplicate", "gate")
+CHECKS = ("uniform", "black", "duplicate", "undeclared", "gate")
+ALIASES = os.path.join(ROOT, "config", "screen-aliases.json")
 CHECK_TEXT = {"uniform": "near-uniform frame", "black": "mostly black frame",
-              "duplicate": "same image as other screens", "gate": "matches a rotate/loading gate reference"}
+              "duplicate": "same image as other screens", "undeclared": "same image as a screen it is not declared an alias of",
+              "gate": "matches a rotate/loading gate reference"}
 
 
 # ---------- reading a snapshot ----------
@@ -130,6 +135,7 @@ def cell_problems(cells, cfg):
     """{cell key: sorted list of check names that flag it}. Cells must carry sha/std/dark/dhash."""
     cc = cfg["cell"]
     allowed = [set(g) for g in cfg.get("allow_duplicate_groups") or []]
+    declared = {frozenset(p) for p in cfg.get("declared_aliases") or []}
     by_image = defaultdict(set)
     for c in cells.values():
         by_image[(c["viewport"], c["profile"], c["sha"])].add(c["screen"])
@@ -144,6 +150,9 @@ def cell_problems(cells, cfg):
         same = by_image[(c["viewport"], c["profile"], c["sha"])]
         if len(same) > cc["max_same_image"] and not any(same <= g for g in allowed):
             bad.append("duplicate")
+        others = same - {c["screen"]}
+        if others and not any(same <= g for g in allowed) and not all(frozenset((c["screen"], o)) in declared for o in others):
+            bad.append("undeclared")
         for r in refs:
             if (not r.get("viewports") or c["viewport"] in r["viewports"]) and hamming(c["dhash"], r["dhash"]) <= cc["gate_max_distance"]:
                 bad.append("gate")
@@ -251,9 +260,18 @@ def markdown(rep, sid, prev):
     return "\n".join(lines) + "\n"
 
 
-def load_config(path):
+def load_config(path, aliases=ALIASES):
+    """The gate config; its declared_aliases gain the [screen, of] pairs of config/screen-aliases.json (absent file: none)."""
     with open(path) as f:
-        return json.load(f)
+        cfg = json.load(f)
+    pairs = list(cfg.get("declared_aliases") or [])
+    try:
+        with open(aliases) as f:
+            pairs += [[k, v["of"]] for k, v in (json.load(f).get("aliases") or {}).items() if v.get("of")]
+    except OSError:
+        pass
+    cfg["declared_aliases"] = pairs
+    return cfg
 
 
 def main(argv=None):
@@ -262,12 +280,13 @@ def main(argv=None):
     ap.add_argument("--snapshot", required=True)
     ap.add_argument("--prev", default="", help="previous snapshot id ('' = none)")
     ap.add_argument("--config", default=CONFIG)
+    ap.add_argument("--aliases", default=ALIASES, help="config/screen-aliases.json (pairs exempt from 'undeclared')")
     ap.add_argument("--json", default=None)
     ap.add_argument("--md", default=None)
     ap.add_argument("--accept", action="store_true", help="accept_gate=true: report but exit 0")
     a = ap.parse_args(argv)
     try:
-        cfg = load_config(a.config)
+        cfg = load_config(a.config, a.aliases)
         cache = {}
         new = measure(read_cells(a.site, a.snapshot), cfg, cache)
         prev = None

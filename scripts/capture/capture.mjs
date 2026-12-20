@@ -150,7 +150,7 @@ export function hookConfig(det = {}, { f1Game, commitTime } = {}) {
 /** Shot-state options handed to hook.mjs (config "shot_state", #74); null when disabled. */
 export function shotStateConfig(ss) {
   if (!ss || ss.enabled === false) return null;
-  return { rotateGate: ss.rotate_gate !== false };
+  return { rotateGate: ss.rotate_gate !== false, resetBackdrop: ss.reset_backdrop !== false, parkPointer: ss.park_pointer !== false };
 }
 
 /** hook.mjs writes <gallery>/state/<cell>.json next to <gallery>/shots/<cell>.png: what it did to

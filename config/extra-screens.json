@@ -112,13 +112,17 @@
     },
     {
       "id": "selectcar", "title": "Circuit select — CHANGE CAR (garage)", "area": "Garage", "from": "select",
-      "steps": [{ "click": "#sel-car" }],
-      "ready": { "selector": "#carsetup:not([hidden]):not([aria-busy=\"true\"])", "timeout": 60000 }, "root": "#carsetup"
+      "steps": [{ "click": "#sel-car" }, { "wait": "#carsetup:not([hidden]):not([aria-busy=\"true\"])", "timeout": 60000 },
+        { "click": "#cs-tabs [data-cs-cat=\"engine\"]", "dispatch": true }],
+      "ready": { "selector": "#carsetup:not([hidden]):not([aria-busy=\"true\"]) #cs-tabs [data-cs-cat=\"engine\"][aria-selected=\"true\"]", "state": "attached", "timeout": 60000 }, "root": "#carsetup",
+      "note": "ENGINE picked like f1-game's own garage route (menu-screens.mjs openGarageTab 'engine'): the garage keeps the category the page's last garage screen chose (js/garage/setup-sheet.js csActiveCat), so this cell showed LIVERY, TEAM or ENGINE by batch order (#129 W3)"
     },
     {
       "id": "careergarage", "title": "Career hub — GARAGE", "area": "Career", "from": "careerhub",
-      "steps": [{ "click": "#cr-garage" }],
-      "ready": { "selector": "#carsetup:not([hidden]):not([aria-busy=\"true\"])", "timeout": 60000 }, "root": "#carsetup"
+      "steps": [{ "click": "#cr-garage" }, { "wait": "#carsetup:not([hidden]):not([aria-busy=\"true\"])", "timeout": 60000 },
+        { "click": "#cs-tabs [data-cs-cat=\"engine\"]", "dispatch": true }],
+      "ready": { "selector": "#carsetup:not([hidden]):not([aria-busy=\"true\"]) #cs-tabs [data-cs-cat=\"engine\"][aria-selected=\"true\"]", "state": "attached", "timeout": 60000 }, "root": "#carsetup",
+      "note": "ENGINE picked like f1-game's own garage route (menu-screens.mjs openGarageTab 'engine'): the garage keeps the category the page's last garage screen chose (js/garage/setup-sheet.js csActiveCat), so this cell showed LIVERY, TEAM or ENGINE by batch order (#129 W3)"
     },
     {
       "id": "careergo", "title": "Career hub — GO RACING (race settings)", "area": "Career", "from": "careerhub",

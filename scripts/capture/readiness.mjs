@@ -63,6 +63,16 @@
 //              still frame: the check is ONE shot for "drawn, not black" (blank_max_pct and the
 //              scene grid) instead of two shots that must match. When f1-game has no soft present
 //              (headed, or an old tree) the two-shot settle check runs as before.
+//   present_scene: (garage*, selectcar, careergarage: menu garages, no race to freeze) the reveal waits for
+//              f1-game's soft present like freeze_scene, without the freeze and with the two-shot settle
+//              check kept, and the scene is painted again once `ready` holds unless the last paint came
+//              after it. Without it the frame on #game-soft was whatever the page last PRESENTED: a
+//              freeze_scene screen shot before (photostudio*, whose reveal awaits the present) left its
+//              frame there, the garage's own reveal frames were never blitted before headless went back
+//              on, and two shots of that stale frame passed as settled (#129: careergarage showed the
+//              Red Bull bay under GARAGE ALPINE after photostudio; garage / garagelivery / selectcar /
+//              careergarage showed photostudiocircuit's pit straight, read as "mid-arrival"; local repro
+//              f1-game ddff927d42, ios-iphone-landscape photostudio -> careergarage, fixed by the present).
 //   ready_selector: optional CSS selector that must match for the screen to be ready (a positive
 //              "done" signal, e.g. datalive's settled tab body). Kept apart from `ready` so it is
 //              a one-line config change (datalive: #dh-panel not aria-busy, f1-game #13936, plus its settled tab body).
@@ -195,6 +205,9 @@ export async function revealScene({ frames = 3, cap_ms = 6000, freeze = false, p
   const u = (globalThis.__archiveShotUndo ||= {});
   if (!u.scene) u.scene = { vis: g.style.visibility };
   g.style.visibility = "visible";
+  // the soft-GL present overlay too: hook.mjs resetBackdrop hides it at every screen start (#129 W3)
+  const soft = document.getElementById("game-soft");
+  if (soft) { if (!("soft" in u.scene)) u.scene.soft = soft.style.visibility; soft.style.visibility = "visible"; }
   let frozen = null;
   if (freeze && typeof a.freeze === "function") {
     let info = null;
@@ -226,11 +239,11 @@ export async function revealScene({ frames = 3, cap_ms = 6000, freeze = false, p
     }
   } finally { a.headless(true); }
   return { revealed: true, frames: n, ms: Math.round(performance.now() - t0), was: u.scene.vis || "",
-    ...(freeze ? { frozen, presented, ...(presentWhy ? { present_why: presentWhy } : {}) } : {}) };
+    ...(freeze || present_ms > 0 ? { frozen, presented, ...(presentWhy ? { present_why: presentWhy } : {}) } : {}) };
 }
 
 const DEFAULTS = { max_ms: 20000, min_ms: 0, network_idle_ms: 500, poll_ms: 150, ready: null, ready_why: null, reveal_every_ms: 1000, settle: null, settle_why: null, shot_timeout_ms: 60000,
-  freeze_scene: false, present_timeout_ms: 45000, ready_selector: null, open_timeout_ms: 0, open_why: null, repick: null,
+  freeze_scene: false, present_scene: false, clock_step_ms: 0, present_timeout_ms: 45000, ready_selector: null, open_timeout_ms: 0, open_why: null, repick: null,
   network: true, stable: false, stable_gap_ms: 400, stable_max_pct: 0.1, blank_max_pct: 60,
   scene: false, reveal_scene: false, reveal_frames: 3, scene_grid: 24, scene_min_points: 12, scene_black_max_pct: 80, scene_min_luma: 12 };
 
@@ -376,11 +389,12 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
   const t0 = now(), base = openAt ?? t0, deadline = t0 + spec.max_ms;
   const first = {};
   const src = `(${readyFacts})(${JSON.stringify({ root, ready: spec.ready, scene: spec.scene ? spec.scene_grid : 0, why: spec.ready_why, sel: spec.ready_selector, settle: spec.settle, settleWhy: spec.settle_why })})`;
-  let facts = null, conds = null, stable = null, reveal = null, paintedAt = -Infinity, settledAt = null;
+  let facts = null, conds = null, stable = null, reveal = null, paintedAt = -Infinity, settledAt = null, paints = 0, paintsAtReady = null;
   const paint = async () => {
-    paintedAt = now();
-    const freeze = spec.freeze_scene ? { freeze: true, present_ms: Math.max(1000, Math.min(spec.present_timeout_ms, deadline - now())) } : {};
-    try { reveal = await evaluate(`(${revealScene})(${JSON.stringify({ frames: spec.reveal_frames, ...freeze })})`); }
+    paintedAt = now(); paints++;
+    const present = spec.freeze_scene || spec.present_scene ? { present_ms: Math.max(1000, Math.min(spec.present_timeout_ms, deadline - now())) } : {};
+    const freeze = spec.freeze_scene ? { freeze: true } : {};
+    try { reveal = await evaluate(`(${revealScene})(${JSON.stringify({ frames: spec.reveal_frames, ...freeze, ...present })})`); }
     catch (e) { reveal = { revealed: false, why: String(e && e.message || e).split("\n")[0].slice(0, 120) }; }
   };
   for (;;) {
@@ -389,6 +403,7 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
     conds = conditions(facts, spec, t - base);
     for (const [k, v] of Object.entries(conds)) if (v && first[k] == null) first[k] = t - base;
     settledAt = conds.settle === false ? null : settledAt ?? t;
+    paintsAtReady = conds.ready ? paintsAtReady ?? paints : null;   // paints made before `ready` first held
     // a frame-stamped ready signal (the garage's firstFrame) needs a drawn frame: paint, then poll again
     // (only once `settle` holds: painting while it loads starves it; see header)
     if (spec.reveal_scene && spec.ready && !conds.ready && conds.settle !== false && t - paintedAt >= spec.reveal_every_ms && t < deadline) {
@@ -401,7 +416,8 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
       // drawn: a repaint before every check can land mid-check and never settle (see header)
       const undrawn = stable && !stable.ok && !stable.shotError && !/not settled/.test(stable.why);
       // settle: the last paint predates it, so it may not show what `settle` waited for
-      const stale = !!spec.settle && paintedAt < settledAt;
+      // present_scene: the last paint must come after `ready` held (the garage room built for this visit's team)
+      const stale = (!!spec.settle && paintedAt < settledAt) || (!!spec.present_scene && paints === paintsAtReady);
       if (spec.reveal_scene && (!reveal || stale || (undrawn && t - paintedAt >= spec.reveal_every_ms))) {
         await paint(); facts = await evaluate(src);   // scene points with #game shown
       }

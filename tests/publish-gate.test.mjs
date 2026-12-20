@@ -102,7 +102,7 @@ function run(prev, next, { accept = false, noPrev = false, cfg = gateConfig() } 
 test("config/publish-gate.json: every limit the gate reads, plus the real rotate-gate reference", () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/publish-gate.json"), "utf8"));
   for (const k of ["uniform_max_std", "black_level", "black_fraction", "max_same_image", "gate_max_distance"]) assert.equal(typeof cfg.cell[k], "number", k);
-  for (const ch of ["uniform", "black", "duplicate", "gate"]) assert.equal(typeof cfg.limits.max_new_bad_cells[ch], "number", ch);
+  for (const ch of ["uniform", "black", "duplicate", "undeclared", "gate"]) assert.equal(typeof cfg.limits.max_new_bad_cells[ch], "number", ch);
   assert.ok(cfg.limits.max_changed_fraction.selective <= 0.8);
   assert.ok(cfg.gate_references.some((r) => /^[0-9a-f]{64}$/.test(r.dhash)));
 });
@@ -145,12 +145,31 @@ test("duplicate: the wrong route landing 4 screens on one image fails; a known i
   assert.equal(bad.status, 1);
   assert.equal(bad.rep.numbers.new_bad_by_check.duplicate, 8);
   assert.match(bad.rep.reasons.join("\n"), /newly flagged duplicate/);
-  // a pair of identical screens is fine (max_same_image 2)
+  // a pair of identical screens is within max_same_image 2, but undeclared (#129): see the next test
   const pair = run(prev, snap({ "title|landscape|default": "same", "garage|landscape|default": "same" }, { base: prev }));
-  assert.equal(pair.status, 0, JSON.stringify(pair.rep.reasons));
+  assert.equal(pair.rep.numbers.new_bad_by_check.duplicate, 0);
   const cfg = gateConfig();
   cfg.allow_duplicate_groups = [["title", "garage", "settings", "standings"]];
   assert.equal(run(prev, next, { cfg }).status, 0);
+});
+
+test("undeclared: two screens on one image fail unless screen-aliases.json declares them (#129: evening == daily)", opts, () => {
+  const prev = snap();
+  const over = { "replay|landscape|bryce": "same", "lobby|landscape|bryce": "same" };
+  const bad = run(prev, snap(over, { base: prev }));
+  assert.equal(bad.status, 1);
+  assert.equal(bad.rep.numbers.new_bad_by_check.undeclared, 2);
+  assert.equal(bad.rep.numbers.new_bad_by_check.duplicate, 0, "two is within max_same_image");
+  assert.match(bad.rep.reasons.join("\n"), /2 cell\(s\) newly flagged undeclared .*lobby\|landscape\|bryce, replay\|landscape\|bryce/);
+  // declared (alias or variant, either direction) or an allowed group: passes
+  const declared = gateConfig(); declared.declared_aliases = [["lobby", "replay"]];
+  assert.equal(run(prev, snap(over, { base: prev }), { cfg: declared }).status, 0);
+  const group = gateConfig(); group.allow_duplicate_groups = [["replay", "lobby"]];
+  assert.equal(run(prev, snap(over, { base: prev }), { cfg: group }).status, 0);
+  // already identical in the previous snapshot: pre-existing, reported, not counted
+  const pre = run(snap(over, { base: prev }), snap(over, { base: prev }));
+  assert.equal(pre.status, 0, JSON.stringify(pre.rep.reasons));
+  assert.equal(pre.rep.numbers.bad_by_check.undeclared, 2);
 });
 
 test("rotate gate: many new screens showing the rotate-to-landscape gate fail; one new screen is allowed", opts, () => {

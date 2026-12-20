@@ -58,9 +58,12 @@ export function pageDeterminism({ t0, seed, freeze }) {
   const resets = [];
   if (typeof t0 === "number") {
     const RealDate = Date;
-    let off = 0, held = null;
-    const now = () => (held ?? RealDate.now() + off);
-    resets.push(() => { off = t0 - RealDate.now(); held = null; });
+    let off = 0, held = null, step = 0;
+    // step (readiness clock_step_ms, __archiveClockStep): the clock still runs, in whole steps from t0, so a time
+    // the screen stamps a few seconds after open ("updated 12:00:15 PM", datalive) reads the same in every run
+    const run = () => { const t = RealDate.now() + off; return step > 0 ? t0 + Math.floor((t - t0) / step) * step : t; };
+    const now = () => (held ?? run());
+    resets.push(() => { off = t0 - RealDate.now(); held = null; step = 0; });
     class FixedDate extends RealDate {
       constructor(...a) { if (a.length === 0) super(now()); else super(...a); }
       static now() { return now(); }
@@ -74,6 +77,7 @@ export function pageDeterminism({ t0, seed, freeze }) {
       else if (held != null) { off = held - RealDate.now(); held = null; }
       return held != null;
     };
+    globalThis.__archiveClockStep = (ms) => { step = ms > 0 ? ms : 0; return step; };
   }
   if (typeof seed === "number") {
     let s = 0;
@@ -198,10 +202,28 @@ export function undoShotState() {
   if (u.scene) {   // readiness revealScene (reveal_scene screens): hide #game again (headless is already back on)
     const g = document.getElementById("game");
     if (g) g.style.visibility = u.scene.vis;
+    const soft = document.getElementById("game-soft");
+    if (soft && "soft" in u.scene) soft.style.visibility = u.scene.soft;
     // freeze_scene: the sim runs again as before (the next recipe reuses the live race)
     if ("frozen" in u.scene) { try { globalThis.__apex?.freeze?.(!!u.scene.frozen); } catch { /* race gone */ } }
   }
   return true;
+}
+
+/** In-page, at every screen start (after undoShotState / unposeRaceHud): the 3D view back to how the gallery boots
+ *  it, hidden (menu-capture bootPage hideGame), BOTH canvases. f1-game's curtain (js/ui/loading-screen.js) writes
+ *  #game and #game-soft together, and #game-soft (the soft-GL present overlay, an opaque 2D canvas) keeps the last
+ *  frame the page presented: after any 3D screen (a garage, a photo studio, a race) the next 2D sheet was shot over
+ *  that frame, after a 2D-only run over the plain menu gradient, so the backdrop of ~20 screens flipped with the
+ *  batch order (#129 W3: 'menu backdrop toggles'). A screen that shows the 3D view reveals it itself (readiness
+ *  reveal_scene, hud.mjs renderRaceScene). Returns which canvases it hid. */
+export function resetBackdrop() {
+  const hid = [];
+  for (const id of ["game", "game-soft"]) {
+    const el = document.getElementById(id);
+    if (el && el.style.visibility !== "hidden") { el.style.visibility = "hidden"; hid.push(id); }
+  }
+  return hid;
 }
 
 /** Shot state for the open screen (cfg.shotState; see header 4): the rotate gate, then readiness
@@ -245,7 +267,7 @@ export function withTimeoutFloor(method, args, floorMs) {
 }
 
 /** The hook's own in-page functions (no gate check after them). */
-const OWN_FNS = new Set(["passRotateGate", "undoShotState", "startMotionSensor", "settleForShot", "settleAfterReset", "collectDomInfo",
+const OWN_FNS = new Set(["passRotateGate", "undoShotState", "resetBackdrop", "startMotionSensor", "settleForShot", "settleAfterReset", "collectDomInfo",
   "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
 
 /** Wrap each catalog screen's open() so the page knows which screen is opening, and when
@@ -325,6 +347,14 @@ export async function withRepick(wait, evaluate, page, r, { log = console.error,
   try { return await run; } finally { done = true; await watch.catch(() => {}); }
 }
 
+/** The mouse off the page (#129 W3): a desktop cell's pointer stayed wherever the previous screen's recipe last
+ *  clicked, so a row under it took :hover (careeroffers D/Dt: Williams, none, then Haas across three snapshots).
+ *  A move to a point outside the viewport ends every hover; touch cells have no hover to end, so nothing changes
+ *  there. Never throws. */
+export async function parkPointer(page) {
+  try { await page.mouse.move(-1, -1); return true; } catch { return false; }
+}
+
 /** Per-screen reseed + screenshot settle (+ one retry of a cancelled race start), on one Page. Idempotent. */
 export function patchPage(c, page) {
   if (!page || page.__archivePatched) return page;
@@ -338,6 +368,8 @@ export function patchPage(c, page) {
       const spec = specOf(id);
       page.__archiveClockHeld = !!spec?.hold_clock;
       if (page.__archiveClockHeld) await evaluate(() => globalThis.__archiveClockHold?.(true)).catch(() => {});
+      // readiness clock_step_ms: until the next screen start (its reseed clears the step)
+      if (spec?.clock_step_ms > 0) await evaluate((ms) => globalThis.__archiveClockStep?.(ms), spec.clock_step_ms).catch(() => {});
       // readiness motion_sensor: before open(), so the recipe's TILT pick sees readings from its first frame
       page.__archiveMotion = spec?.motion_sensor && c.shotState
         ? await evaluate(startMotionSensor, spec.motion_sensor === true ? {} : spec.motion_sensor).catch((e) => ({ error: String(e?.message || e).split("\n")[0] }))
@@ -355,6 +387,11 @@ export function patchPage(c, page) {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
     if (c.raceHud && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(unposeRaceHud).catch(() => {});
+    if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) {
+      // the previous screen's 3D frame and hover must not show through the next one (#129 W3)
+      if (c.shotState.resetBackdrop) await evaluate(resetBackdrop).catch(() => {});
+      if (c.shotState.parkPointer) await parkPointer(page);
+    }
     if (screenStart) await evaluate(() => globalThis.__archiveReseed?.());
     // layout-audit measures the screen (menu-capture writeMenuCapture) right before its shot.
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) page.__archiveGate = null;
