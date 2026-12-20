@@ -104,14 +104,14 @@ test("detect and the capture gate read state/last-capture.json from main, not th
   assert.match(co, /filter: blob:none/);
   const dirs = co.match(/sparse-checkout: \|\n((?:\s+\S+\n?)+)/)[1].trim().split(/\s+/);
   assert.deepEqual(dirs.sort(), ["config", "scripts", "state"]);
-  const det = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts/detect-ui-changes.mjs"), "utf8");
+  const det = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "../scripts/capture/detect-ui-changes.mjs"), "utf8");
   const reads = [...det.matchAll(/path\.join\(ROOT, "([^"/]+)\//g)].map((m) => m[1]);
   for (const d of reads.filter((d) => d !== "site")) assert.ok(dirs.includes(d), "detector reads " + d + "/ but the checkout leaves it out");
   assert.ok(!/--capture-|--should-capture/.test(detect), "the site/-reading capture modes never run in the sparse detect job");
   const cap = read("capture-snapshot.yml");
   const gate = jobs(cap).gate;
   assert.match(gate, /ref: main/);
-  assert.match(gate, /DETECT_DEPLOYED_SHA: \$\{\{ inputs\.sha \}\}\n[\s\S]*?run: node scripts\/detect-ui-changes\.mjs \|/, "gate re-runs the detector");
+  assert.match(gate, /DETECT_DEPLOYED_SHA: \$\{\{ inputs\.sha \}\}\n[\s\S]*?run: node scripts\/capture\/detect-ui-changes\.mjs \|/, "gate re-runs the detector");
   assert.match(gate, /\[ "\$last" = "\$SHA" \]/, "gate recognises a SHA main already archived");
 });
 
@@ -260,7 +260,7 @@ test("no job that runs f1-game code holds a write token or a token in its env, i
 
 test("the f1-game detector and the scope reader catch what they should (#37)", () => {
   assert.ok(runsF1Game("      - name: x\n        working-directory: f1-game\n        run: npx playwright install\n"));
-  assert.ok(runsF1Game("      - run: node scripts/capture-candidate.mjs --ref 1 --dry-run\n"));
+  assert.ok(runsF1Game("      - run: node scripts/capture/capture-candidate.mjs --ref 1 --dry-run\n"));
   assert.ok(runsF1Game("      - name: y\n        run: |\n          cd f1-game && npm test\n"));
   assert.ok(!runsF1Game("      - name: z\n        run: git -C f1-game log -1\n"));
   assert.ok(!runsF1Game("      - uses: actions/checkout@0000000000000000000000000000000000000000\n        with:\n          path: f1-game\n"));
@@ -279,7 +279,7 @@ test("capture-candidate.yml: read-only capture uploads, archive-only publish pus
   assert.match(j.capture, /upload-artifact@[\s\S]*name: candidate\n\s+path: candidate-out/);
   assert.match(j.publish, /needs: capture\n/);
   assert.match(j.publish, /download-artifact@[\s\S]*name: candidate\n\s+path: incoming/);
-  assert.match(j.publish, /node scripts\/publish-candidate\.mjs --in incoming --id "\$ID"/);
+  assert.match(j.publish, /node scripts\/publish\/publish-candidate\.mjs --in incoming --id "\$ID"/);
   assert.doesNotMatch(j.publish, /github\.com\/brycejmurrin\/f1-game|--f1-game|--src|working-directory|npm |npx |capture-candidate\.mjs|capture\.mjs|playwright/, "publish never fetches or runs f1-game code");
   assert.match(j.report, /needs: \[capture, publish\]/);
   // #37 residual 2: the capture job hands over data only; pages are built in the publish job.

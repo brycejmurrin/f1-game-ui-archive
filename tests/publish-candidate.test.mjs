@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { publishCandidate, checkEntry, checkTree, checkCandidate, parseArgs } from "../scripts/publish-candidate.mjs";
+import { publishCandidate, checkEntry, checkTree, checkCandidate, parseArgs } from "../scripts/publish/publish-candidate.mjs";
 import { childEnv } from "../scripts/capture/child-env.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");

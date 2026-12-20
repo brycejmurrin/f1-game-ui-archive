@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { domOutline, fitBudget, patchPageForDom, gallerySidecar, DOM_MAX_BYTES, GALLERY_DOM_DIR } from "../scripts/capture/dom.mjs";
 import { fileDom } from "../scripts/capture/capture.mjs";
 import { hudSidecars } from "../scripts/capture/hud.mjs";
-import { mergeDom, mergeLint } from "../scripts/capture/merge.mjs";
+import { mergeDom, mergeLint } from "../scripts/publish/merge.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
@@ -224,7 +224,7 @@ test("merge.mjs CLI copies every part's dom/ tree and writes the summed dom bloc
     return p;
   };
   const parts = [part("landscape-b1", "title", "landscape"), part("desktop-b1", "title", "desktop")];
-  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/merge.mjs"), "--out", path.join(dir, "out"), ...parts], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/publish/merge.mjs"), "--out", path.join(dir, "out"), ...parts], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.ok(fs.existsSync(path.join(dir, "out/dom/default/landscape/title.json")));
   assert.ok(fs.existsSync(path.join(dir, "out/dom/default/desktop/title.json")));
@@ -264,7 +264,7 @@ test("publish_dom: outlines stored once by content hash, indexed per screen x ce
     photo: { cells: { "default/landscape": { sha256: "f".repeat(64), path: `assets/${"f".repeat(64)}.json`, bytes: 1, nodes: 0 } } },
     title: { cells: { "default/landscape": { sha256: "e".repeat(64) } } } } }));
   const r = py(`
-m = load(${JSON.stringify(path.join(ROOT, "scripts/capture/publish.py"))}, "publish")
+m = load(${JSON.stringify(path.join(ROOT, "scripts/publish/publish.py"))}, "publish")
 site, cap = sys.argv[1], sys.argv[2]
 snap = os.path.join(site, "snapshots", "new")
 idx = m.publish_dom(cap, snap, os.path.join(site, "assets"), site, ["garage", "photo"], "old")
@@ -294,17 +294,17 @@ test("retention: prune_snapshots and --pack-site keep the DOM assets a kept snap
   };
   snap("2026-12-19-bbbbbbbbbb", "2026-12-19T12:00:00.000000Z", keep);
   snap("2026-12-18-aaaaaaaaaa", "2026-12-18T12:00:00.000000Z", old);
-  const plan = spawnSync("python3", [path.join(ROOT, "scripts/prune_snapshots.py"), "--site", site, "--keep", "1"], { encoding: "utf8" });
+  const plan = spawnSync("python3", [path.join(ROOT, "scripts/ops/prune_snapshots.py"), "--site", site, "--keep", "1"], { encoding: "utf8" });
   assert.equal(plan.status, 0, plan.stderr);
   const p = JSON.parse(plan.stdout);
   assert.deepEqual(p.dropped, ["2026-12-18-aaaaaaaaaa"]);
   assert.equal(p.orphanAssets, 2, "the dropped snapshot's DOM asset and the stray one");
-  const ap = spawnSync("python3", [path.join(ROOT, "scripts/prune_snapshots.py"), "--site", site, "--keep", "1", "--apply"], { encoding: "utf8" });
+  const ap = spawnSync("python3", [path.join(ROOT, "scripts/ops/prune_snapshots.py"), "--site", site, "--keep", "1", "--apply"], { encoding: "utf8" });
   assert.equal(ap.status, 0, ap.stderr);
   assert.deepEqual(fs.readdirSync(path.join(site, "assets")), [keep]);
   // --pack-site's own GC (deploy-pages.yml) must not drop what dom/index.json references.
   asset(`{"v":1,"stray":2}`);
-  const pack = spawnSync("python3", [path.join(ROOT, "scripts/build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
+  const pack = spawnSync("python3", [path.join(ROOT, "scripts/site/build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
   assert.equal(pack.status, 0, pack.stderr);
   assert.deepEqual(fs.readdirSync(path.join(site, "assets")), [keep], "kept snapshot's DOM asset survives; the stray is collected");
   assert.ok(!fs.existsSync(path.join(site, "assets", old)) && !fs.existsSync(path.join(site, "assets", stray)));

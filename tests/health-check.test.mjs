@@ -1,4 +1,4 @@
-// scripts/health_check.mjs + .github/workflows/health.yml (review #77 finding 8).
+// scripts/ops/health_check.mjs + .github/workflows/health.yml (review #77 finding 8).
 // Every check gets a passing and a failing fixture; gather() runs end to end over a fake
 // network (no network in tests/); the rolling-issue plan is pinned (one issue, edits, a
 // comment only on a state change, close on all-pass).
@@ -12,7 +12,7 @@ import {
   LIMITS, FOOTER, MARKER, manifestImageUrls, sample, checkSite, checkFreshness, checkCaptures, checkLand,
   checkStorage, checkRetention, checkFlakes, checkDispatch, checkLint, checkDomOwners, renderSummary, renderIssueBody, failingIdsFromBody, planIssue,
   gather, setIo, applyIssuePlan,
-} from "../scripts/health_check.mjs";
+} from "../scripts/ops/health_check.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const H = 3600e3;
@@ -203,7 +203,7 @@ test("lint: every cell linted passes; lint.off in a part or no lint page fails; 
 
 test("domowners: --check exit 0 passes, out of date fails, a fetch error warns", () => {
   assert.equal(checkDomOwners({ status: 0, output: "dom-owners.json up to date\n" }).status, "pass");
-  const stale = checkDomOwners({ status: 1, output: "dom-owners.json is out of date: run node scripts/sync-dom-owners.mjs\n" });
+  const stale = checkDomOwners({ status: 1, output: "dom-owners.json is out of date: run node scripts/capture/sync-dom-owners.mjs\n" });
   assert.equal(stale.status, "fail");
   assert.match(stale.detail, /sync-dom-owners\.mjs/);
   const net = checkDomOwners({ status: 1, output: "sync-dom-owners failed: HTTP 503 for https://raw..." });
@@ -337,7 +337,7 @@ function fakeNet({ manifest = MANIFEST, failedDetect = false, imageStatus = 200,
     },
     run: () => (domOwners === 0
       ? { status: 0, output: "dom-owners.json up to date\n" }
-      : { status: 1, output: "dom-owners.json is out of date: run node scripts/sync-dom-owners.mjs\n" }),
+      : { status: 1, output: "dom-owners.json is out of date: run node scripts/capture/sync-dom-owners.mjs\n" }),
     gh: async (p) => {
       if (/detect-ui-changes\.yml\/runs\?event=repository_dispatch/.test(p)) {
         return { workflow_runs: dispatchHoursAgo == null ? [] : [{ id: 5, created_at: iso(dispatchHoursAgo) }] };

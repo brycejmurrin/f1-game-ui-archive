@@ -21,9 +21,9 @@ const tmp = (p) => fs.mkdtempSync(path.join(os.tmpdir(), p));
 function py(code, args = []) {
   const prelude = `
 import importlib.util, json, sys
-sys.path.insert(0, ${JSON.stringify(SCRIPTS)})
+sys.path.insert(0, ${JSON.stringify(path.join(SCRIPTS, "site"))})
 def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(SCRIPTS)} + "/" + name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), __import__("glob").glob(${JSON.stringify(SCRIPTS)} + "/*/" + name + ".py")[0])
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 m = load("build-lint-page")
 `;
@@ -97,7 +97,7 @@ print(json.dumps({"n": [n1, n2], "cells": {c["screen"]: [f for f in c["findings"
 test("ui-lint.py on a capture dir: the blank minimap fails --fail-on warn, an n/a hudOverlap never does", { skip: !HAS_PIL }, () => {
   const cap = capture([{ screen: "hud", fixture: "blank", findings: [
     { rule: "hudOverlap", sev: "error", el: "ot+btn-ot", text: "", box: null, detail: "ot+btn-ot" }] }]);
-  const run = (...a) => spawnSync("python3", [path.join(SCRIPTS, "ui-lint.py"), cap, ...a], { encoding: "utf8" });
+  const run = (...a) => spawnSync("python3", [path.join(SCRIPTS, "agent/ui-lint.py"), cap, ...a], { encoding: "utf8" });
   const err = run("--json");
   assert.equal(err.status, 0, "only an n/a error: passes --fail-on error");
   const rep = JSON.parse(err.stdout);
@@ -132,7 +132,7 @@ test("lint page: n/a badge, the not-measured rule table, an off-screen box says 
     { screen: "hudtouch", profile: "bryce", form: "desktop", vw: 1280, vh: 800, findings: [
       { rule: "offscreen", sev: "error", el: "#hud-gap-ahead", text: "", box: [-64, 471, 52, 13], detail: "box -64,471" },
       { rule: "hudOverlap", sev: "error", el: "aero+btn-aero", text: "", box: null, detail: "aero+btn-aero" }] }] }));
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-lint-page.py"), "--lint", path.join(cap, "lint.json"), "--images", cap, "--snapshot", snap, "--site", site], { encoding: "utf8" });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-lint-page.py"), "--lint", path.join(cap, "lint.json"), "--images", cap, "--snapshot", snap, "--site", site], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const summ = JSON.parse(r.stdout);
   assert.equal(summ.na, 1);
@@ -142,6 +142,6 @@ test("lint page: n/a badge, the not-measured rule table, an off-screen box says 
   assert.match(page, /12 px off the left/, "x -64 + w 52 = 12 px past the left edge");
   assert.ok(!/Rules not measured here/.test(page), "hudOverlap has a finding here, so it is not listed as unmeasured");
   fs.writeFileSync(path.join(cap, "lint.json"), JSON.stringify({ sha: "e".repeat(40), rules, cells: [] }));
-  spawnSync("python3", [path.join(SCRIPTS, "build-lint-page.py"), "--lint", path.join(cap, "lint.json"), "--images", cap, "--snapshot", snap, "--site", site], { encoding: "utf8" });
+  spawnSync("python3", [path.join(SCRIPTS, "site/build-lint-page.py"), "--lint", path.join(cap, "lint.json"), "--images", cap, "--snapshot", snap, "--site", site], { encoding: "utf8" });
   assert.match(fs.readFileSync(path.join(snap, "lint", "index.html"), "utf8"), /Rules not measured here \(1\)[\s\S]*not measured in gallery mode/);
 });

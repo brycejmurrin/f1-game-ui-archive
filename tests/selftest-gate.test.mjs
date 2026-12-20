@@ -1,7 +1,7 @@
-// scripts/selftest-gate.mjs: the slow capture self-test runs only when capture code changed (#77).
+// scripts/ops/selftest-gate.mjs: the slow capture self-test runs only when capture code changed (#77).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { decide, touchesCapture, lastSelftested } from "../scripts/selftest-gate.mjs";
+import { decide, touchesCapture, lastSelftested } from "../scripts/ops/selftest-gate.mjs";
 
 const R = "o/r";
 function api(routes) {
@@ -13,9 +13,16 @@ function api(routes) {
 const run = (id, sha, event = "workflow_dispatch") => ({ id, head_sha: sha, event });
 const jobs = (selftest) => ({ jobs: [{ name: "Unit tests (no browser)", conclusion: "success" }, { name: "Capture self-test (real browser, same SHA twice)", conclusion: selftest }] });
 
+test("#77 restructure: the moved files keep their old capture-code status", () => {
+  const moved = ["scripts/publish/publish.py", "scripts/publish/publish_gate.py", "scripts/publish/merge.mjs"];
+  const notCapture = ["scripts/capture/detect-ui-changes.mjs", "scripts/capture/sync-dom-owners.mjs", "scripts/capture/capture-candidate.mjs",
+    "scripts/capture/candidate-safety.mjs", "scripts/capture/capture-request.mjs", "scripts/publish/publish-candidate.mjs"];
+  assert.deepEqual(touchesCapture([...moved, ...notCapture, "scripts/capture/hook.mjs"]), [...moved, "scripts/capture/hook.mjs"]);
+});
+
 test("capture code: scripts/capture, capture + ui-paths config, test.yml; nothing else", () => {
   assert.deepEqual(touchesCapture(["scripts/capture/capture.mjs", "config/capture.json", "config/ui-paths.json", ".github/workflows/test.yml",
-    "scripts/ui-lint.py", "config/other.json", "tests/land.test.mjs", "site/index.html", ".github/workflows/land.yml", "state/shot-times.json"]),
+    "scripts/agent/ui-lint.py", "config/other.json", "tests/land.test.mjs", "site/index.html", ".github/workflows/land.yml", "state/shot-times.json"]),
   ["scripts/capture/capture.mjs", "config/capture.json", "config/ui-paths.json", ".github/workflows/test.yml"]);
 });
 

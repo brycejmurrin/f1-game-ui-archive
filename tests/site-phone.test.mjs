@@ -42,7 +42,7 @@ test("archive pages on a 390 px phone: review works, digest lazy-loads, compare 
   const site = fs.mkdtempSync(path.join(os.tmpdir(), "site-phone-"));
   fs.cpSync(path.join(ROOT, "site"), site, { recursive: true });
   for (const [s, a] of [["build-compare-site.py", ["--pack-site", site]], ["build-archive-index.py", ["--site", site]]]) {
-    const r = spawnSync("python3", [path.join(ROOT, "scripts", s), ...a], { encoding: "utf8" });
+    const r = spawnSync("python3", [path.join(ROOT, "scripts", "site", s), ...a], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
   }
   const srv = await serve(site);

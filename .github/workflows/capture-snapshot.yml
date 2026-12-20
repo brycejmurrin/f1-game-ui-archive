@@ -73,7 +73,7 @@ jobs:
         id: queue
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: node scripts/detect-ui-changes.mjs --should-capture
+        run: node scripts/capture/detect-ui-changes.mjs --should-capture
 
       # The detect job's verdict can be stale: a capture that finished while this run
       # waited in `capture-ui` has moved state/last-capture.json on main (#33).
@@ -84,7 +84,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           DETECT_DEPLOYED_SHA: ${{ inputs.sha }}
         shell: bash
-        run: node scripts/detect-ui-changes.mjs | tee detect-result.json
+        run: node scripts/capture/detect-ui-changes.mjs | tee detect-result.json
 
       - name: Decide
         id: decide
@@ -325,7 +325,7 @@ jobs:
         if: needs.gate.outputs.already != 'true' && env.TIMES_ONLY != 'true'
         env:
           PARTS: ${{ needs.gate.outputs.parts }}
-        run: node scripts/capture/merge.mjs --out capture --timeout-minutes "$SHOOT_TIMEOUT" --run-id "$GITHUB_RUN_ID" --expect "$PARTS" parts/capture-part-*
+        run: node scripts/publish/merge.mjs --out capture --timeout-minutes "$SHOOT_TIMEOUT" --run-id "$GITHUB_RUN_ID" --expect "$PARTS" parts/capture-part-*
 
       # Archive code only: f1-game is fetched for `git log` (publish.py); nothing from it is
       # executed in this job. plan.json is the gate's (downloaded above).
@@ -377,17 +377,17 @@ jobs:
               printf 'stale=true\npushed=false\n' >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            sid=$(python3 scripts/capture/publish.py capture --f1-game f1-game --plan plan.json "${extra[@]}")
+            sid=$(python3 scripts/publish/publish.py capture --f1-game f1-game --plan plan.json "${extra[@]}")
             echo "snapshot_id=$sid" >> "$GITHUB_OUTPUT"
             # The closing comment diffs against the previous snapshot's pages, which the
             # prune below removes from the tree: write it now (the close step reuses it).
-            node scripts/detect-ui-changes.mjs --capture-comment "$sid" --prev "$prev" > comment.md
+            node scripts/capture/detect-ui-changes.mjs --capture-comment "$sid" --prev "$prev" > comment.md
             # Publish sanity gate (#77): blank/black/duplicate/rotate-gate frames, a mass change
             # or a screen-count drop vs $prev (config/publish-gate.json). On failure stop here:
             # nothing is committed, pushed or pruned; the failure step comments gate.md.
             accept=()
             if [ "$ACCEPT_GATE" = true ]; then accept=(--accept); fi
-            if ! python3 scripts/capture/publish_gate.py --site site --snapshot "$sid" --prev "$prev" --json gate.json --md gate.md "${accept[@]}" > /dev/null; then
+            if ! python3 scripts/publish/publish_gate.py --site site --snapshot "$sid" --prev "$prev" --json gate.json --md gate.md "${accept[@]}" > /dev/null; then
               echo "gate_failed=true" >> "$GITHUB_OUTPUT"
               echo "::error title=Publish sanity gate failed::snapshot $sid not published, $prev kept; see the rolling issue (override: force_capture + accept_gate)"
               exit 1
@@ -395,8 +395,8 @@ jobs:
             # Retention (#21): now that $sid is published, keep only the newest
             # config/retention.json keep_snapshots (and $sid), then reindex. Git history
             # keeps what this removes.
-            python3 scripts/prune_snapshots.py --site site --protect "$sid" --apply >&2
-            python3 scripts/build-archive-index.py --site site >&2
+            python3 scripts/ops/prune_snapshots.py --site site --protect "$sid" --apply >&2
+            python3 scripts/site/build-archive-index.py --site site >&2
             git add site state
             if git diff --cached --quiet; then
               echo "main already has snapshot $sid for ${SHA:0:10}; nothing to push"
@@ -433,7 +433,7 @@ jobs:
           echo "::add-mask::$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
           for i in 1 2 3 4; do
             if [ "$i" -gt 1 ]; then sleep $((i * 5)); git fetch -q origin main && git reset -q --hard origin/main; fi
-            node scripts/capture/merge.mjs --times-only --run-id "$GITHUB_RUN_ID" --max-seconds $((SHOOT_TIMEOUT * 60)) --shot-times state/shot-times.json "${parts[@]}"
+            node scripts/publish/merge.mjs --times-only --run-id "$GITHUB_RUN_ID" --max-seconds $((SHOOT_TIMEOUT * 60)) --shot-times state/shot-times.json "${parts[@]}"
             git add state/shot-times.json
             if git diff --cached --quiet; then echo "shot times unchanged"; exit 0; fi
             if git diff --cached --name-only | grep -qv '^state/shot-times.json$'; then echo "::error::times-only staged more than state/shot-times.json"; exit 1; fi
@@ -478,7 +478,7 @@ jobs:
         run: |
           # Written by Publish snapshot before the retention prune; an already-archived SHA
           # (no publish this run) builds it here.
-          [ -s comment.md ] || node scripts/detect-ui-changes.mjs --capture-comment "$SID" --prev "$PREV" > comment.md
+          [ -s comment.md ] || node scripts/capture/detect-ui-changes.mjs --capture-comment "$SID" --prev "$PREV" > comment.md
           for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
             gh api "repos/${{ github.repository }}/issues/$n/comments" -F body=@comment.md >/dev/null
             gh api -X PATCH "repos/${{ github.repository }}/issues/$n" -f state=closed >/dev/null
@@ -491,7 +491,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           STEPS_JSON: ${{ toJSON(steps) }}
         run: |
-          node scripts/detect-ui-changes.mjs --capture-failed --capture-json capture/capture.json > comment.md
+          node scripts/capture/detect-ui-changes.mjs --capture-failed --capture-json capture/capture.json > comment.md
           # The publish sanity gate's reasons (#77); the issue stays open.
           if [ "${{ steps.publish.outputs.gate_failed }}" = true ] && [ -s gate.md ]; then { echo; cat gate.md; } >> comment.md; fi
           for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
@@ -549,8 +549,8 @@ jobs:
         run: |
           mkdir -p parts
           for p in ${PARTS//,/ }; do mkdir -p "parts/capture-part-$p"; done
-          node scripts/capture/merge.mjs --out capture --allow-partial parts/capture-part-*
-          STEPS_JSON=$(cat capture/steps.json) node scripts/detect-ui-changes.mjs --capture-failed --capture-json capture/capture.json > comment.md
+          node scripts/publish/merge.mjs --out capture --allow-partial parts/capture-part-*
+          STEPS_JSON=$(cat capture/steps.json) node scripts/capture/detect-ui-changes.mjs --capture-failed --capture-json capture/capture.json > comment.md
           cat comment.md >> "$GITHUB_STEP_SUMMARY"
           for n in $(gh api "repos/${{ github.repository }}/issues?labels=ui-change-detected&state=open" --jq '.[].number'); do
             gh api "repos/${{ github.repository }}/issues/$n/comments" -F body=@comment.md >/dev/null

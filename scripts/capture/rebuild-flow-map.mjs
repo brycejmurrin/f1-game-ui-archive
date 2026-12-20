@@ -63,7 +63,7 @@ export async function rebuild({ f1Game, snapshot, out, png = false, config = pat
   fs.mkdirSync(out, { recursive: true });
   const baseFile = path.join(out, "ui-flow-map.base.json");
   fs.writeFileSync(baseFile, JSON.stringify(base));
-  const r = spawnSync("python3", [path.join(ROOT, "scripts/build-flow-map.py"), "--base", baseFile, "--out", out,
+  const r = spawnSync("python3", [path.join(ROOT, "scripts/site/build-flow-map.py"), "--base", baseFile, "--out", out,
     "--compare", path.join(snapshot, "compare/index.html"), ...(png ? ["--png"] : [])], { encoding: "utf8" });
   if (r.status !== 0) throw new Error(`build-flow-map.py failed:\n${r.stderr}`);
   fs.rmSync(baseFile);

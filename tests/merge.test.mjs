@@ -1,4 +1,4 @@
-// scripts/capture/merge.mjs: joining the form x batch capture jobs (#40, #57).
+// scripts/publish/merge.mjs: joining the form x batch capture jobs (#40, #57).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { mergeSummaries, mergeSelection, mergeFlows, mergeSteps, overBudget, unshot, partName, mergeLint } from "../scripts/capture/merge.mjs";
+import { mergeSummaries, mergeSelection, mergeFlows, mergeSteps, overBudget, unshot, partName, mergeLint } from "../scripts/publish/merge.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SHA = "a".repeat(40);
@@ -101,7 +101,7 @@ test("CLI: merges three part dirs into one capture dir publish.py can read", () 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "merge-"));
   const parts = ["landscape", "desktop", "portrait"].map((f) => writePart(dir, f));
   const out = path.join(dir, "capture");
-  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/merge.mjs"), "--out", out, ...parts], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/publish/merge.mjs"), "--out", out, ...parts], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const cap = JSON.parse(fs.readFileSync(path.join(out, "capture.json"), "utf8"));
   assert.equal(cap.shots, 12);
@@ -116,7 +116,7 @@ test("CLI: a part with no capture.json fails the merge, or with --allow-partial 
   const dead = path.join(dir, "capture-part-portrait");
   fs.mkdirSync(dead);
   fs.writeFileSync(path.join(dead, "steps.json"), JSON.stringify({ deps: { outcome: "failure" } }));
-  const run = (...a) => spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/merge.mjs"), "--out", path.join(dir, "out" + a.length), ...a, ok, dead], { encoding: "utf8" });
+  const run = (...a) => spawnSync(process.execPath, [path.join(ROOT, "scripts/publish/merge.mjs"), "--out", path.join(dir, "out" + a.length), ...a, ok, dead], { encoding: "utf8" });
   assert.equal(run().status, 2);
   const r = run("--allow-partial");
   assert.equal(r.status, 0, r.stderr);
@@ -177,7 +177,7 @@ test("unshot with the HUD split per profile (#77): every HUD profile of a form m
 test("CLI --expect: a planned part with no artifact fails the merge (re-run failed jobs must bring it back)", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "merge-"));
   const ok = writePart(dir, "landscape");
-  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/merge.mjs"), "--out", path.join(dir, "out"), "--expect", "landscape,desktop", ok], { encoding: "utf8" });
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/publish/merge.mjs"), "--out", path.join(dir, "out"), "--expect", "landscape,desktop", ok], { encoding: "utf8" });
   assert.equal(r.status, 2);
   assert.match(r.stderr, /capture-part-desktop/);
 });

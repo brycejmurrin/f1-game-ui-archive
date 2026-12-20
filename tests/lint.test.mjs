@@ -1,4 +1,4 @@
-// UI lint (scripts/capture/lint.mjs rules, scripts/build-lint-page.py diff/summary/page) on fixtures.
+// UI lint (scripts/capture/lint.mjs rules, scripts/site/build-lint-page.py diff/summary/page) on fixtures.
 // No browser. The page test spawns python3 with Pillow, as the capture job has.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -205,7 +205,7 @@ function py(code, args = []) {
   const prelude = `
 import importlib.util, json, sys
 def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(SCRIPTS)} + "/" + name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), __import__("glob").glob(${JSON.stringify(SCRIPTS)} + "/*/" + name + ".py")[0])
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 `;
   const r = spawnSync("python3", ["-c", prelude + code, ...args], { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
@@ -274,7 +274,7 @@ test("build-lint-page.py: page, summary, thumbnails in the asset store, auto pre
     cells: [cell("settings", [F("clipped", "#a", "error", "x"), F("clipped", "#a2", "error", "y"), F("overlap", "#n", "warn", "<b>"), F("truncated", "s", "info")])] };
   lint.cells[0].findings[0].text = "";
   fs.writeFileSync(path.join(cap, "lint.json"), JSON.stringify(lint));
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-lint-page.py"), "--lint", path.join(cap, "lint.json"), "--images", cap, "--snapshot", snap, "--site", site], { encoding: "utf8" });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-lint-page.py"), "--lint", path.join(cap, "lint.json"), "--images", cap, "--snapshot", snap, "--site", site], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const summary = JSON.parse(r.stdout);
   assert.equal(summary.previous, "2026-12-17-aaaaaaaaaa");
@@ -319,7 +319,7 @@ print(json.dumps({"none": none, "item": item, "hero": hero, "base": idx.history_
 // ---- ui-lint.py (agent CLI) --------------------------------------------------------------------
 
 function cli(args) {
-  const r = spawnSync("python3", [path.join(SCRIPTS, "ui-lint.py"), ...args], { encoding: "utf8" });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "agent/ui-lint.py"), ...args], { encoding: "utf8" });
   return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
@@ -382,7 +382,7 @@ print(json.dumps({"status": [f["status"] for c in doc["cells"] for f in c["findi
 
 test("lint coverage across the pipeline: lintSidecar finds first-pass and retry facts; merge counts unlinted parts (#76)", async () => {
   const { lintSidecar } = await import("../scripts/capture/capture.mjs");
-  const { mergeLint } = await import("../scripts/capture/merge.mjs");
+  const { mergeLint } = await import("../scripts/publish/merge.mjs");
   assert.equal(lintSidecar("/o/raw/shots/settings__ios.png"), "/o/raw/lint/settings__ios.json");
   assert.equal(lintSidecar("/o/raw-retry1-0/shots/customize__x.png"), "/o/raw-retry1-0/lint/customize__x.json", "a retried shot's lint sits in its own raw dir");
   const doc = (n, missing) => ({ version: 2, counts: { error: n, warn: 0, info: 0 }, shots: 3, cells_without_lint: missing, not_linted: [], below_house_floor: 4, cells: [{ screen: "s", findings: [] }] });
@@ -400,7 +400,7 @@ test("--pack-site's GC keeps assets any page of a kept snapshot references (lint
   fs.mkdirSync(path.join(d, "lint"), { recursive: true });
   fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify({ snapshot_id: "2026-12-19-cccccccccc", captured_at_utc: "2026-12-19T12:00:00.000000Z" }));
   fs.writeFileSync(path.join(d, "lint", "index.html"), `<img src="../../../assets/${thumb}">`);
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-compare-site.py"), "--pack-site", site, "--keep", "40"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(fs.readdirSync(path.join(site, "assets")), [thumb]);
 });
@@ -587,7 +587,7 @@ test("build-lint-page.py: suppressed counts are stated in the About note, behind
 sp = importlib.util.spec_from_file_location("b", sys.argv[1]); m = importlib.util.module_from_spec(sp); sp.loader.exec_module(m)
 doc = {"cells": [], "counts": {"error": 0, "warn": 0, "info": 0}, "rules": {}, "suppressed": {"overlap_under_fixed_layer": 3, "contrast_large_text": 0}}
 print(json.dumps({"html": m.render(doc, m.summarize(doc, [], None, "x"), [], "x", "a/", None), "hint": "behindModal" in m.FIX}))`;
-  const r = spawnSync("python3", ["-I", "-c", code, path.join(SCRIPTS, "build-lint-page.py")], { encoding: "utf8" });
+  const r = spawnSync("python3", ["-I", "-c", code, path.join(SCRIPTS, "site/build-lint-page.py")], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const { html, hint } = JSON.parse(r.stdout);
   assert.match(html, /Not listed by design \(counted in lint.json suppressed\): 3 overlaps under a fixed\/sticky layer/);
@@ -665,7 +665,7 @@ cells = [{"screen": "hud", "profile": p, "form": fm, "vw": 852, "vh": 393, "find
 cells.append({"screen": "hud", "profile": "bryce", "form": "desktop", "vw": 1280, "vh": 800, "findings": [f("4.1:1")]})
 doc = {"cells": cells, "counts": {"error": 0, "warn": 5, "info": 0}, "rules": {"contrast": {"label": "Low text contrast", "sev": "warn"}}}
 print(m.render(doc, m.summarize(doc, [], None, "x"), [], "x", "a/", None))`;
-  const r = spawnSync("python3", ["-I", "-c", code, path.join(SCRIPTS, "build-lint-page.py")], { encoding: "utf8" });
+  const r = spawnSync("python3", ["-I", "-c", code, path.join(SCRIPTS, "site/build-lint-page.py")], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const cards = r.stdout.match(/<article class="f /g) || [];
   assert.equal(cards.length, 2, "2.5:1 in four cells -> one card; a different ratio stays its own card");

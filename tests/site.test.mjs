@@ -19,9 +19,9 @@ function py(code, args = []) {
   const prelude = `
 import importlib.util, json, sys
 from pathlib import Path
-sys.path.insert(0, ${JSON.stringify(SCRIPTS)})
+sys.path.insert(0, ${JSON.stringify(path.join(SCRIPTS, "site"))})
 def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(SCRIPTS)} + "/" + name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), __import__("glob").glob(${JSON.stringify(SCRIPTS)} + "/*/" + name + ".py")[0])
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 `;
   const r = spawnSync("python3", ["-c", prelude + code, ...args], { encoding: "utf8", env: PYENV });
@@ -109,7 +109,7 @@ function fakeCapture({ exit = 0, skipped = [] } = {}) {
 }
 
 function publish(c, extra = []) {
-  return spawnSync("python3", [path.join(SCRIPTS, "capture/publish.py"), c.cap, "--f1-game", c.f1, "--site", c.site, "--state", c.state, ...extra],
+  return spawnSync("python3", [path.join(SCRIPTS, "publish/publish.py"), c.cap, "--f1-game", c.f1, "--site", c.site, "--state", c.state, ...extra],
     { encoding: "utf8", env: PYENV });
 }
 
@@ -158,7 +158,7 @@ test("landing page shows flow-map buttons exactly when the rendered files exist 
   // meta names an html/png that is not there: no dead buttons
   writeMeta(site, "2026-12-18-bbbbbbbbbb", { sha: "bb".repeat(20), commit_date_utc: "2026-12-18T02:00:00Z",
     flow_map: { html: "flow-map/ui-flow-map.html", png: "flow-map/ui-flow-map.png" } });
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
   const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
   assert.match(index, /snapshots\/2026-12-19-aaaaaaaaaa\/flow-map\/ui-flow-map\.html/);
@@ -184,7 +184,7 @@ test("build-flow-map renders a capture.mjs flow map: every category gets a colum
     nodes: [{ id: "title", label: "Title <b>", category: "Main Menus", bryceShaped: false },
             { id: "odd", label: "Odd", category: "Brand New Area", bryceShaped: false }], edges: [] }));
   const out = path.join(dir, "out");
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-flow-map.py"), "--base", path.join(cap, "ui-flow-map.json"),
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-flow-map.py"), "--base", path.join(cap, "ui-flow-map.json"),
     "--gallery", cap, "--out", out, "--png"], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
   const data = JSON.parse(fs.readFileSync(path.join(out, "ui-flow-map.json"), "utf8"));
@@ -227,7 +227,7 @@ test("landing page links the flow-map WebP when a snapshot has one, else the PNG
     fs.mkdirSync(fmDir);
     for (const ext of files) fs.writeFileSync(path.join(fmDir, "ui-flow-map." + ext), "x");
   }
-  const r = spawnSync("python3", [path.join(SCRIPTS, "build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
   const index = fs.readFileSync(path.join(site, "index.html"), "utf8");
   assert.match(index, /2026-12-19-cccccccccc\/flow-map\/ui-flow-map\.webp">Flow map image/);

@@ -78,7 +78,7 @@ open(os.path.join(c, "index.html"), "w").write('<script id="apex-data" type="app
 
 test("review-digest: changed / new / same / gone per screen and cell, sheets, lint + diff feature-detect", () => {
   const site = fixture();
-  const out = run([path.join(SCRIPTS, "review-digest.py"), "--all", "--site", site]);
+  const out = run([path.join(SCRIPTS, "site/review-digest.py"), "--all", "--site", site]);
   assert.match(out, /2026-12-18-aaaaaaaaaa: First snapshot/);
   const dir = path.join(site, "snapshots", "2026-12-18-bbbbbbbbbb", "digest");
   const d = JSON.parse(fs.readFileSync(path.join(dir, "digest.json"), "utf8"));
@@ -139,7 +139,7 @@ test("review-digest: changed / new / same / gone per screen and cell, sheets, li
   for (const c of Object.values(doc.cells)) for (const s of c.sheets) { delete s.w; delete s.h; }
   fs.writeFileSync(dj, JSON.stringify(doc));
   fs.writeFileSync(path.join(dir, "index.html"), "stale");
-  run([path.join(ROOT, "scripts", "review-digest.py"), path.dirname(dir), "--pages-only"]);
+  run([path.join(ROOT, "scripts", "site", "review-digest.py"), path.dirname(dir), "--pages-only"]);
   assert.match(fs.readFileSync(path.join(dir, "index.html"), "utf8"), new RegExp(`width="${size[1]}" height="${size[2]}"`));
 });
 
@@ -148,7 +148,7 @@ test("review-digest without lint/diff files says so; a re-run replaces digest/",
   const sid = path.join(site, "snapshots", "2026-12-18-bbbbbbbbbb");
   fs.mkdirSync(path.join(sid, "digest", "sheets"), { recursive: true });
   fs.writeFileSync(path.join(sid, "digest", "sheets", "stale.jpg"), "x");
-  run([path.join(SCRIPTS, "review-digest.py"), sid]);
+  run([path.join(SCRIPTS, "site/review-digest.py"), sid]);
   const d = JSON.parse(fs.readFileSync(path.join(sid, "digest", "digest.json"), "utf8"));
   assert.deepEqual(d.sources, { lint: null, diff: null });
   assert.equal(d.screens.settings.lint, undefined);
@@ -159,12 +159,12 @@ test("review-digest without lint/diff files says so; a re-run replaces digest/",
 test("review-compare lists changes between two arbitrary snapshots and writes a side-by-side sheet", () => {
   const site = fixture();
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "cmp-"));
-  const txt = run([path.join(SCRIPTS, "review-compare.py"), "2026-12-18-aaaaaaaaaa", "2026-12-18-bbbbbbbbbb", "--site", site, "--out", out]);
+  const txt = run([path.join(SCRIPTS, "agent/review-compare.py"), "2026-12-18-aaaaaaaaaa", "2026-12-18-bbbbbbbbbb", "--site", site, "--out", out]);
   assert.match(txt, /2 changed, 3 new, 2 gone/);
   assert.match(txt.split("\n")[1], /changed .*default\/landscape\s+settings$/, "stable change listed first");
   assert.match(txt.split("\n")[2], /changed .*default\/landscape\s+hud  \(unstable\)$/);
   assert.ok(fs.existsSync(path.join(out, "compare-1.jpg")));
-  const js = JSON.parse(run([path.join(SCRIPTS, "review-compare.py"), "2026-12-18-aaaaaaaaaa", "2026-12-18-bbbbbbbbbb",
+  const js = JSON.parse(run([path.join(SCRIPTS, "agent/review-compare.py"), "2026-12-18-aaaaaaaaaa", "2026-12-18-bbbbbbbbbb",
     "--site", site, "--screen", "settings", "--json", "--out", out]));
   assert.deepEqual(js.map((r) => [r.cell, r.status]), [["default/landscape", "changed"], ["bryce/landscape", "same"]]);
   assert.match(js[0].url_a, /assets\/[0-9a-f]{64}\.webp$/);
@@ -173,7 +173,7 @@ test("review-compare lists changes between two arbitrary snapshots and writes a 
 test("review-crop cuts a fractional box at full resolution", () => {
   const site = fixture();
   const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "crop-")), "c.png");
-  const txt = run([path.join(SCRIPTS, "review-crop.py"), "2026-12-18-bbbbbbbbbb", "settings", "default/landscape",
+  const txt = run([path.join(SCRIPTS, "agent/review-crop.py"), "2026-12-18-bbbbbbbbbb", "settings", "default/landscape",
     "--box", "0.5,0.5,1,1", "--out", out, "--site", site]);
   assert.match(txt, /426x197/);
   assert.ok(fs.existsSync(out));
@@ -181,8 +181,8 @@ test("review-crop cuts a fractional box at full resolution", () => {
 
 test("landing page links a snapshot's digest only when it has one", () => {
   const site = fixture();
-  run([path.join(SCRIPTS, "review-digest.py"), "2026-12-18-bbbbbbbbbb", "--site", site]);
-  run([path.join(SCRIPTS, "build-archive-index.py"), "--site", site]);
+  run([path.join(SCRIPTS, "site/review-digest.py"), "2026-12-18-bbbbbbbbbb", "--site", site]);
+  run([path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site]);
   const html = fs.readFileSync(path.join(site, "index.html"), "utf8");
   assert.match(html, /snapshots\/2026-12-18-bbbbbbbbbb\/digest\//);
   assert.doesNotMatch(html, /snapshots\/2026-12-18-aaaaaaaaaa\/digest\//);
@@ -190,12 +190,12 @@ test("landing page links a snapshot's digest only when it has one", () => {
 
 test("review-compare --digest: a candidate vs the newest snapshot gets the same digest files", () => {
   const site = fixture();
-  const txt = run([path.join(SCRIPTS, "review-compare.py"), "2026-12-18-bbbbbbbbbb", "idea-1", "--site", site, "--digest",
+  const txt = run([path.join(SCRIPTS, "agent/review-compare.py"), "2026-12-18-bbbbbbbbbb", "idea-1", "--site", site, "--digest",
     "--out", fs.mkdtempSync(path.join(os.tmpdir(), "cand-"))]);
   assert.match(txt, /2026-12-18-bbbbbbbbbb -> idea-1: 1 changed, 0 new, 6 gone/);
   assert.match(txt, /changed .*default\/landscape\s+settings/);
   // without --out the digest lands in the candidate dir; review-digest.py on a candidate defaults to the newest snapshot
-  const out = run([path.join(SCRIPTS, "review-digest.py"), "idea-1", "--site", site]);
+  const out = run([path.join(SCRIPTS, "site/review-digest.py"), "idea-1", "--site", site]);
   assert.match(out, /^idea-1: 1 of 1 screens changed vs 2026-12-18-bbbbbbbbbb; biggest: settings/);
   const d = JSON.parse(fs.readFileSync(path.join(site, "candidates", "idea-1", "digest", "digest.json"), "utf8"));
   assert.equal(d.kind, "candidate");
@@ -218,7 +218,7 @@ test("review-digest: one diff pass — takes build-snapshot-diff's changes.json 
   ] });
   fs.mkdirSync(path.join(B, "changes"));
   fs.writeFileSync(path.join(B, "changes", "changes.json"), JSON.stringify(changes("2026-12-18-aaaaaaaaaa")));
-  run([path.join(SCRIPTS, "review-digest.py"), B]);
+  run([path.join(SCRIPTS, "site/review-digest.py"), B]);
   const d = JSON.parse(fs.readFileSync(path.join(B, "digest", "digest.json"), "utf8"));
   const c = d.screens.settings.cells["default/landscape"];
   assert.equal(c.status, "changed");
@@ -231,7 +231,7 @@ test("review-digest: one diff pass — takes build-snapshot-diff's changes.json 
   assert.match(d.method.source, /changes\.json/);
   // changes.json against another baseline: ignored, the digest measures itself
   fs.writeFileSync(path.join(B, "changes", "changes.json"), JSON.stringify(changes("2026-12-17-cccccccccc")));
-  run([path.join(SCRIPTS, "review-digest.py"), B]);
+  run([path.join(SCRIPTS, "site/review-digest.py"), B]);
   const m = JSON.parse(fs.readFileSync(path.join(B, "digest", "digest.json"), "utf8"));
   assert.match(m.method.source, /measured here/);
   assert.notEqual(m.screens.settings.cells["default/landscape"].pct, 12.35);

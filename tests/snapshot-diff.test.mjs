@@ -1,4 +1,4 @@
-// node --test tests/*.test.mjs — scripts/build-snapshot-diff.py on fixture images (needs python3 + Pillow + numpy).
+// node --test tests/*.test.mjs — scripts/site/build-snapshot-diff.py on fixture images (needs python3 + Pillow + numpy).
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -18,9 +18,9 @@ function py(code, args = []) {
 import importlib.util, json, os, sys
 import numpy as np
 from PIL import Image
-sys.path.insert(0, ${JSON.stringify(SCRIPTS)})
+sys.path.insert(0, ${JSON.stringify(path.join(SCRIPTS, "site"))})
 def load(name):
-    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(SCRIPTS)} + "/" + name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), ${JSON.stringify(path.join(SCRIPTS, "site"))} + "/" + name + ".py")
     m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); return m
 sd = load("build-snapshot-diff")
 def canvas(w=200, h=120):
@@ -120,7 +120,7 @@ snap("2026-12-17-aaaaaaaaaa", "2026-12-17T00:00:00Z", {"title": (base, base), "s
 snap("2026-12-18-bbbbbbbbbb", "2026-12-18T00:00:00Z", {"title": (moved, base), "settings": (base, base), "hud": (hud2, hud), "fresh": (base, base)})
 out = {}
 for _ in range(2):  # second run reuses changes.json and must not duplicate the compare link
-    r = __import__("subprocess").run([sys.executable, ${JSON.stringify(SCRIPTS)} + "/build-snapshot-diff.py", "--site", site,
+    r = __import__("subprocess").run([sys.executable, ${JSON.stringify(SCRIPTS)} + "/site/build-snapshot-diff.py", "--site", site,
         "--manifest", "/nonexistent", "--config", ${JSON.stringify(path.join(ROOT, "config", "capture.json"))}], capture_output=True, text=True)
     assert r.returncode == 0, r.stderr
 ch = json.load(open(os.path.join(site, "snapshots/2026-12-18-bbbbbbbbbb/changes/changes.json")))
@@ -193,7 +193,7 @@ def man(d, imgs):
 a = canvas(); b = canvas(); b[60:90, 50:90] = (225, 6, 0)
 man(os.path.join(work, "base"), {"title": a, "settings": a})
 man(os.path.join(work, "candidates", "idea-1"), {"title": b, "settings": a})
-p = subprocess.run([sys.executable, ${JSON.stringify(SCRIPTS)} + "/build-snapshot-diff.py", "--baseline", os.path.join(work, "base"),
+p = subprocess.run([sys.executable, ${JSON.stringify(SCRIPTS)} + "/site/build-snapshot-diff.py", "--baseline", os.path.join(work, "base"),
     "--candidate", os.path.join(work, "candidates", "idea-1"), "--fail-on-change"], capture_output=True, text=True)
 out = os.path.join(work, "candidates", "idea-1", "changes")
 brief = json.loads(p.stdout)

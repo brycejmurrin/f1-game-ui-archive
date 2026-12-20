@@ -103,22 +103,22 @@ test("DEPLOY_PATHS covers exactly deploy-pages.yml's push paths, and every local
   const res = eval(src.match(/const DEPLOY_PATHS = (\[[\s\S]*?\]);/)[1]);
   const asRe = (g) => new RegExp("^" + g.replace(/[.]/g, "\\.").replace("/**", "/") + (g.endsWith("/**") ? "" : "$"));
   assert.deepEqual(res.map(String).sort(), globs.map(asRe).map(String).sort());
-  for (const builder of ["scripts/build-compare-site.py", "scripts/build-archive-index.py"]) {
+  for (const builder of ["scripts/site/build-compare-site.py", "scripts/site/build-archive-index.py"]) {
     const py = fs.readFileSync(path.join(ROOT, builder), "utf8");
     for (const [, mod] of py.matchAll(/^\s*(?:from|import) (\w+)/gm)) {
-      if (fs.existsSync(path.join(ROOT, "scripts", `${mod}.py`))) {
-        assert.ok(globs.includes(`scripts/${mod}.py`), `${builder} imports scripts/${mod}.py, which deploy-pages.yml paths miss`);
+      if (fs.existsSync(path.join(ROOT, "scripts", "site", `${mod}.py`))) {
+        assert.ok(globs.includes(`scripts/site/${mod}.py`), `${builder} imports scripts/site/${mod}.py, which deploy-pages.yml paths miss`);
       }
     }
   }
 });
 
 test("a change to a module the site builders import (snapshot_order.py, build-flow-map.py) redeploys", async () => {
-  for (const f of ["scripts/snapshot_order.py", "scripts/build-flow-map.py"]) {
+  for (const f of ["scripts/site/snapshot_order.py", "scripts/site/build-flow-map.py"]) {
     const d = await runLandDeploy([run(GOOD, "success")], [f]);
     assert.equal(d.length, 1, `${f} decides what the live site shows`);
   }
   const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy-pages.yml"), "utf8");
-  assert.match(wf, /- "scripts\/snapshot_order\.py"/, "deploy-pages.yml push paths");
-  assert.match(wf, /- "scripts\/build-flow-map\.py"/);
+  assert.match(wf, /- "scripts\/site\/snapshot_order\.py"/, "deploy-pages.yml push paths");
+  assert.match(wf, /- "scripts\/site\/build-flow-map\.py"/);
 });

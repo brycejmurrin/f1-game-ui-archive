@@ -1,4 +1,4 @@
-// scripts/storage_report.py (#21): storage measurements over a fixture site, and the
+// scripts/ops/storage_report.py (#21): storage measurements over a fixture site, and the
 // size guard deploy-pages.yml runs on the packed site before upload.
 // Fixture tests/fixtures/storage-site: 3 snapshots. The oldest is unpacked (images under
 // compare/web/, one byte-identical to an asset); the middle reuses b and adds c; the newest
@@ -12,7 +12,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SCRIPT = path.join(ROOT, "scripts/storage_report.py");
+const SCRIPT = path.join(ROOT, "scripts/ops/storage_report.py");
 const FIXTURE = path.join(ROOT, "tests/fixtures/storage-site");
 const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
 
@@ -87,7 +87,7 @@ test("read-only: the fixture is unchanged after a run", () => {
 test("deploy-pages.yml runs the guard on the packed site, before upload", () => {
   const wf = fs.readFileSync(path.join(ROOT, ".github/workflows/deploy-pages.yml"), "utf8");
   const pack = wf.indexOf("--pack-site site");
-  const guard = wf.search(/python3 scripts\/storage_report\.py site [^\n]*--warn-mib 700 --fail-mib 950/);
+  const guard = wf.search(/python3 scripts\/ops\/storage_report\.py site [^\n]*--warn-mib 700 --fail-mib 950/);
   const upload = wf.indexOf("actions/upload-pages-artifact@");
   assert.ok(pack > 0 && guard > pack && upload > guard, "pack, then guard, then upload");
   // the guard's exit status must fail the step (no `|| true`, no continue-on-error)

@@ -130,7 +130,7 @@ test("build-flow-map.py: dead ends (no way back), escape swallowed, layer mates 
     { from: "title", to: "phonepad", kind: "nav", trigger: "#mb-phonepad", entry: "ui" },
   ];
   fs.writeFileSync(path.join(dir, "in.json"), JSON.stringify({ build: "b", nodes, edges }));
-  const r = spawnSync("python3", [path.join(ROOT, "scripts/build-flow-map.py"), "--base", path.join(dir, "in.json"), "--out", path.join(dir, "out"), "--forms", "landscape"], { encoding: "utf8" });
+  const r = spawnSync("python3", [path.join(ROOT, "scripts/site/build-flow-map.py"), "--base", path.join(dir, "in.json"), "--out", path.join(dir, "out"), "--forms", "landscape"], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const out = JSON.parse(fs.readFileSync(path.join(dir, "out/ui-flow-map.json"), "utf8"));
   assert.deepEqual(out.stats.deadEnds, ["phonepad"], "hudlive shares #hud with hud, whose pause button leads back");

@@ -40,7 +40,7 @@ test("compare page on iPhone 15: scroll, pinch, wipe, lens, strip, hash, pills, 
   { skip: (!chromium && "needs playwright (preinstalled in Claude Code cloud sessions)") || (!SNAPS.length && "no snapshots in site/"), timeout: 300000 }, async () => {
   const site = fs.mkdtempSync(path.join(os.tmpdir(), "phone-site-"));
   fs.cpSync(path.join(ROOT, "site"), site, { recursive: true });
-  const pk = spawnSync("python3", [path.join(ROOT, "scripts/build-compare-site.py"), "--pack-site", site], { encoding: "utf8" });
+  const pk = spawnSync("python3", [path.join(ROOT, "scripts/site/build-compare-site.py"), "--pack-site", site], { encoding: "utf8" });
   assert.equal(pk.status, 0, pk.stderr);
   const srv = await serve(site);
   const BASE = `http://127.0.0.1:${srv.address().port}`;

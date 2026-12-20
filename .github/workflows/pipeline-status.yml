@@ -1,7 +1,7 @@
 name: Pipeline status
 
 # Keeps latest/status.json (built by deploy-pages.yml, read by latest/apex-shot.mjs) current
-# between deploys. Each run recomputes the status (scripts/pipeline_status.mjs: a handful of
+# between deploys. Each run recomputes the status (scripts/ops/pipeline_status.mjs: a handful of
 # API reads) and dispatches deploy-pages.yml only when it differs from the published one, so
 # a quiet run costs ~20 s and no deploy. Triggers:
 #   - a detect/capture or candidate run starts or ends (workflow_run);
@@ -42,7 +42,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          node scripts/pipeline_status.mjs --out status.json --refresh
+          node scripts/ops/pipeline_status.mjs --out status.json --refresh
           {
             echo "### Pipeline status"
             echo '~~~json'

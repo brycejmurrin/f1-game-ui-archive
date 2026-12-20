@@ -1,4 +1,4 @@
-// lint.mjs — per screen x cell UI lint facts for the archive (lint.json; see README "UI lint").
+// lint.mjs — per screen x cell UI lint facts for the archive (lint.json; see docs/CAPTURE.md "UI lint").
 //
 // Two sources, both measured in the page right before each gallery screenshot (hook.mjs):
 //   1. f1-game's OWN geometry probe at that SHA: the `PROBE` arrow in tools/ui/layout-audit.mjs

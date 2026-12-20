@@ -68,10 +68,10 @@ jobs:
           DETECT_DEPLOYED_SHA: ${{ github.event.client_payload.sha || inputs.sha || '' }}
         # bash -eo pipefail: a detector crash fails the step instead of passing as tee's exit 0.
         shell: bash
-        run: node scripts/detect-ui-changes.mjs | tee detect-result.json
+        run: node scripts/capture/detect-ui-changes.mjs | tee detect-result.json
 
       - name: Self-test rolling-issue logic
-        run: node scripts/detect-ui-changes.mjs --self-test
+        run: node scripts/capture/detect-ui-changes.mjs --self-test
 
       - name: Update the rolling ui-change-detected issue
         if: steps.detect.outputs.ui_changed == 'true'
@@ -79,7 +79,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         # Edits the one open ui-change-detected issue to the newest deployed SHA;
         # opens a new issue only when none is open.
-        run: node scripts/detect-ui-changes.mjs --issue detect-result.json
+        run: node scripts/capture/detect-ui-changes.mjs --issue detect-result.json
 
       # latest/status.json: show agents the capture as queued now, not at the next 15-min sweep.
       - name: Refresh the pipeline status

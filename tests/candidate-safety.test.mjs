@@ -5,8 +5,8 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { checkRaw, exportRaw, hardenHtml, hardenTree, isArchiveScript } from "../scripts/candidate-safety.mjs";
-import { buildCandidate } from "../scripts/capture-candidate.mjs";
+import { checkRaw, exportRaw, hardenHtml, hardenTree, isArchiveScript } from "../scripts/capture/candidate-safety.mjs";
+import { buildCandidate } from "../scripts/capture/capture-candidate.mjs";
 
 const EVIL = `</script><script>alert(1)</script><img src=x onerror=alert(2)>"'<!--`;
 const THEME = `(function(){try{var t=localStorage.getItem("apexArchiveTheme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}})();`;
@@ -94,7 +94,7 @@ test("deploy-time candidate review pages (review_pages.py) carry the CSP and no 
     fs.mkdirSync(path.join(t, k, "x/compare"), { recursive: true });
     fs.writeFileSync(path.join(t, k, "x/compare/index.html"), "");
   }
-  const py = `import sys; sys.path.insert(0, 'scripts'); import review_pages as r; r.write_review_pages(sys.argv[1], ['x'], 'candidates'); r.write_review_pages(sys.argv[1], ['x'])`;
+  const py = `import sys; sys.path.insert(0, 'scripts/site'); import review_pages as r; r.write_review_pages(sys.argv[1], ['x'], 'candidates'); r.write_review_pages(sys.argv[1], ['x'])`;
   const r = spawnSync("python3", ["-c", py, t], { encoding: "utf8", cwd: path.join(path.dirname(new URL(import.meta.url).pathname), "..") });
   assert.equal(r.status, 0, r.stderr);
   const cand = fs.readFileSync(path.join(t, "candidates/x/review/index.html"), "utf8");

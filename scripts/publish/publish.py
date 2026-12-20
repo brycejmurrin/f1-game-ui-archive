@@ -1,0 +1,480 @@
+#!/usr/bin/env python3
+"""Turn a capture.mjs output dir into an archive snapshot (issue #5, section 6).
+
+  python3 scripts/publish/publish.py CAPTURE_DIR --f1-game F1_GAME_DIR [--plan plan.json] [--site site]
+  (or --commit-subject S --commit-time UNIX instead of --f1-game: candidate publish job, no f1-game tree)
+
+Writes site/snapshots/<YYYY-MM-DD PT>-<shortsha>/{compare/index.html, flow-map/ui-flow-map.{json,mmd,svg,html,png},
+meta.json, dom/index.json}, stores images once in site/assets/<sha256>.webp (build-compare-site.py --asset-store)
+and DOM outlines once in site/assets/<sha256>.json (dom/index.json: screens.<id>.cells["<profile>/<form>"].path),
+updates state/last-capture.json (and state/shot-times.json from merge.mjs), folds the snapshot into the per-screen
+history ledger state/screen-ledger.json (scripts/site/screen_history.py, #129 W7) and rebuilds the landing pages. Never deletes anything.
+Prints the snapshot id on stdout.
+
+Selective captures (capture.mjs --plan, #5 section 5): every screen capture.json lists under
+selection.reused is filled from the previous snapshot (selection.reuse_from): its compare entries
+point at the same content-addressed site/assets/ images, so the new snapshot still shows the full
+set without re-shooting. state/last-capture.json records the run's plan mode and PT day; only a
+full run moves last_full_pt_day, which plan.mjs's daily safety net reads.
+
+Idempotent per SHA (#33): when state/last-capture.json already names this SHA, or a
+site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothing and
+exits 0, so a re-run or a queued duplicate never mints a second snapshot for one SHA.
+--recapture (force_capture) skips that check: a deliberate re-capture of an archived SHA
+gets <id>-r2, -r3, ... (#49) instead of being dropped.
+
+Candidate mode (scripts/capture/capture-candidate.mjs): --candidate FILE (JSON {id, ref, sha, dirty, base_snapshot, ...})
+writes the same meta.json shape plus a `candidate` block into --out (default <site>/candidates/<id>), with
+images in --asset-store/--asset-url; it never touches state/last-capture.json or the landing pages, never
+reuses screens from a snapshot, and records a partial capture instead of refusing it (an unshipped design
+idea is still worth looking at).
+"""
+import argparse, datetime, glob, hashlib, importlib.util, json, os, re, shutil, subprocess, sys
+from zoneinfo import ZoneInfo
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))
+PT = ZoneInfo("America/Los_Angeles")
+ASSET_SRC_RE = re.compile(r"^\.\./\.\./\.\./assets/[0-9a-f]{64}\.webp$")  # capture.mjs ASSET_SRC_RE
+DATA_RE = re.compile(r'(<script id="apex-data" type="application/json">)(.*?)(</script>)', re.S)
+DAY_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+
+
+def load_script(name):
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), os.path.join(ROOT, "scripts", "site", name + ".py"))
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def read_compare(path):
+    m = DATA_RE.search(open(path, encoding="utf-8").read())
+    if not m:
+        raise ValueError(f"{path}: no apex-data block")
+    return json.loads(m.group(2))
+
+
+def carried_entries(site, sid, screens):
+    """The previous snapshot's pair entries for `screens`, each image checked in the asset store."""
+    comp = os.path.join(site, "snapshots", sid, "compare")
+    data = read_compare(os.path.join(comp, "index.html"))
+    want = set(screens)
+    out = [e for e in data.get("pairs", []) if e.get("screen") in want]
+    for e in out:
+        for k, src in (e.get("src") or {}).items():
+            if not ASSET_SRC_RE.match(src or "") or not os.path.isfile(os.path.normpath(os.path.join(comp, src))):
+                raise SystemExit(f"reused screen {e['screen']}: {k} image {src} is not in {site}/assets; not publishing")
+    got = {e["screen"] for e in out}
+    if want - got:
+        raise SystemExit(f"previous snapshot {sid} has no entries for reused screen(s) {sorted(want - got)}; not publishing")
+    return data, out
+
+
+def merge_compare(data, carried, order, vps):
+    """Add carried pair entries to a compare data doc; re-rank and recompute the summary."""
+    rank = {s: i for i, s in enumerate(order)}
+    vp_rank = {v: i for i, v in enumerate(vps)}
+    pairs = [e for e in data.get("pairs", []) if e["id"] not in {c["id"] for c in carried}] + [dict(c) for c in carried]
+    for e in pairs + data.get("singles", []):
+        e["order"] = rank.get(e["screen"], len(order))
+    pairs.sort(key=lambda e: (e["order"], vp_rank.get(e["viewport"], 99)))
+    for i, e in enumerate(pairs):
+        e["playIndex"] = i
+    changed = [e for e in pairs if not e.get("identical")]
+    s = dict(data.get("summary", {}))
+    s.update({
+        "pairs": len(pairs), "pairsByViewport": {v: sum(1 for e in pairs if e["viewport"] == v) for v in vps},
+        "changedPairs": len(changed), "identicalPairs": len(pairs) - len(changed),
+        "bryceShapedPairs": sum(1 for e in pairs if e.get("bryceShaped")),
+        "alignedPairs": [e["id"] for e in pairs if e.get("align")],
+        "reusedPairs": len(carried),
+    })
+    data = dict(data, pairs=pairs, summary=s)
+    return data
+
+
+def step(label, since):
+    """Log how long a publish sub-step took (the publish job's log shows where its minutes go, #77)."""
+    now = datetime.datetime.now().timestamp()
+    print(f"publish: {label} {now - since:.1f}s", file=sys.stderr)
+    return now
+
+
+def git(d, *a):
+    return subprocess.run(["git", "-C", d, *a], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def snapshot_id(site, day, short):
+    """<PT day>-<short sha>; a re-capture of the same SHA on the same PT day (force_capture) gets
+    -r2, -r3, ... instead of failing after the whole capture. Never overwrites a snapshot."""
+    base = f"{day}-{short}"
+    sid, n = base, 2
+    while os.path.exists(os.path.join(site, "snapshots", sid)):
+        sid, n = f"{base}-r{n}", n + 1
+    return sid
+
+
+def pt_label(dt):
+    return dt.astimezone(PT).strftime("%a %b %-d, %Y, %-I:%M %p PT")
+
+
+def existing_snapshot(site, state_path, sha):
+    """The snapshot id already published for `sha`, or None.
+
+    When a snapshot dir for `sha` exists but the state names another SHA (it was rolled back,
+    e.g. by a late re-run of an older capture), the state is pointed back at that snapshot, so
+    the detector stops re-capturing an archived SHA on every run (#57)."""
+    state = {}
+    try:
+        with open(state_path) as f:
+            state = json.load(f)
+        if state.get("last_captured_sha") == sha and state.get("snapshot_id"):
+            return state["snapshot_id"]
+    except (OSError, ValueError):
+        pass
+    hits = sorted(os.path.basename(d) for d in glob.glob(os.path.join(site, "snapshots", f"*-{sha[:10]}")) if os.path.isdir(d))
+    if not hits:
+        return None
+    sid = hits[-1]
+    try:
+        with open(os.path.join(site, "snapshots", sid, "meta.json")) as f:
+            stats = json.load(f).get("stats")
+    except (OSError, ValueError):
+        stats = None
+    print(f"publish: state named {str(state.get('last_captured_sha'))[:10]}; repointing it at {sid}", file=sys.stderr)
+    state.update({"last_captured_sha": sha, "short_sha": sha[:10], "snapshot_id": sid})
+    if stats is not None:
+        state["stats"] = stats
+    with open(state_path, "w") as f:
+        json.dump(state, f, indent=2)
+        f.write("\n")
+    return sid
+
+
+DOM_INDEX = os.path.join("dom", "index.json")
+
+
+def publish_dom(capture, snap, store, site, reused=(), reuse_from=None):
+    """DOM outlines (capture.mjs <capture>/dom/<profile>/<form>/<screen>.json, dom.mjs) -> <store>/<sha256>.json,
+    indexed in <snap>/dom/index.json. A reused screen keeps the previous snapshot's entries when their asset
+    is still in the store. Returns the index doc, or None when there is nothing to index."""
+    cells, root = {}, os.path.join(capture, "dom")
+    rel_store = os.path.relpath(store, site).replace(os.sep, "/")
+    for path in sorted(glob.glob(os.path.join(root, "*", "*", "*.json"))):
+        profile, form = os.path.relpath(path, root).split(os.sep)[:2]
+        screen = os.path.basename(path)[:-5]
+        with open(path, "rb") as f:
+            raw = f.read()
+        try:
+            doc = json.loads(raw)
+        except ValueError:
+            continue
+        name = cas_put(store, raw)
+        cells.setdefault(screen, {})[f"{profile}/{form}"] = {
+            "sha256": name[:64], "path": f"{rel_store}/{name}", "bytes": len(raw),
+            "nodes": len(doc.get("nodes") or []), **({"truncated": doc["truncated"]} if doc.get("truncated") else {})}
+    carried = 0
+    if reused and reuse_from:
+        try:
+            with open(os.path.join(site, "snapshots", reuse_from, DOM_INDEX)) as f:
+                prev = json.load(f).get("screens", {})
+        except (OSError, ValueError):
+            prev = {}
+        for screen in reused:
+            for cell, e in (prev.get(screen) or {}).get("cells", {}).items():
+                if screen not in cells or cell not in cells[screen]:
+                    if os.path.isfile(os.path.join(store, e["sha256"] + ".json")):
+                        cells.setdefault(screen, {})[cell] = e
+                        carried += 1
+    if not cells:
+        return None
+    idx = {"version": 1, "format": "scripts/capture/dom.mjs (v1 outline: nodes with box, vis, role, name, text, id, state)",
+           "url_base": "site root (https://brycejmurrin.github.io/f1-game-ui-archive/)",
+           "cells": sum(len(v) for v in cells.values()), "carried": carried,
+           "screens": {k: {"cells": dict(sorted(v.items()))} for k, v in sorted(cells.items())}}
+    os.makedirs(os.path.join(snap, "dom"), exist_ok=True)
+    with open(os.path.join(snap, DOM_INDEX), "w") as f:
+        json.dump(idx, f, indent=1)
+        f.write("\n")
+    return idx
+
+
+def cas_put(store, data, ext=".json"):
+    """build-compare-site.py cas_put: bytes stored once as <store>/<sha256><ext>."""
+    name = hashlib.sha256(data).hexdigest() + ext
+    path = os.path.join(store, name)
+    if not os.path.exists(path):
+        os.makedirs(store, exist_ok=True)
+        with open(path + ".tmp", "wb") as f:
+            f.write(data)
+        os.replace(path + ".tmp", path)
+    return name
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("capture")
+    ap.add_argument("--f1-game", default=None, help="f1-game checkout at the captured SHA (commit subject/date via git)")
+    ap.add_argument("--commit-subject", default=None, help="instead of --f1-game: the commit subject (candidate publish job, #37)")
+    ap.add_argument("--commit-time", type=int, default=None, help="instead of --f1-game: the commit time, Unix seconds")
+    ap.add_argument("--plan", default=None)
+    ap.add_argument("--site", default=os.path.join(ROOT, "site"))
+    ap.add_argument("--state", default=os.path.join(ROOT, "state", "last-capture.json"))
+    ap.add_argument("--deploy-branch", default="claude/f1-game-project-26h3ng")
+    ap.add_argument("--recapture", action="store_true",
+                    help="force_capture: publish even if the SHA is already archived (as <id>-rN)")
+    ap.add_argument("--candidate", default=None, help="candidate JSON (capture-candidate.mjs); see the docstring")
+    ap.add_argument("--out", default=None, help="candidate mode: output dir (default <site>/candidates/<id>)")
+    ap.add_argument("--asset-store", default=None, help="default <site>/assets")
+    ap.add_argument("--asset-url", default="../../../assets/", help="asset store URL as seen from <out>/compare/")
+    args = ap.parse_args()
+    if not args.f1_game and (args.commit_subject is None or args.commit_time is None):
+        ap.error("give --f1-game, or both --commit-subject and --commit-time")
+    cand = json.load(open(args.candidate)) if args.candidate else None
+
+    cap = json.load(open(os.path.join(args.capture, "capture.json")))
+    # capture.mjs already exits non-zero on a partial gallery; never publish one as complete.
+    if not cand and (cap.get("layout_audit_exit", 0) != 0 or cap.get("skipped")):
+        sys.exit(f"partial capture (layout-audit exit {cap.get('layout_audit_exit')}, "
+                 f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
+    sha = cap["sha"]
+    short = sha[:10]
+    # A candidate is often the archived SHA plus uncommitted edits: never short-circuit it.
+    done = None if (cand or args.recapture) else existing_snapshot(args.site, args.state, sha)
+    if done:
+        print(f"publish: {short} is already published as {done}; nothing to do", file=sys.stderr)
+        print(done)
+        return
+    if args.f1_game:
+        subject = git(args.f1_game, "log", "-1", "--format=%s")
+        commit_ts = int(git(args.f1_game, "log", "-1", "--format=%ct"))
+    else:  # the candidate publish job has no f1-game tree (#37): the capture job recorded these
+        subject, commit_ts = args.commit_subject, args.commit_time
+    commit_utc = datetime.datetime.fromtimestamp(commit_ts, datetime.timezone.utc)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    if cand:
+        sid = cand["id"]
+        snap = args.out or os.path.join(args.site, "candidates", sid)
+        if os.path.exists(os.path.join(snap, "meta.json")) or os.path.exists(os.path.join(snap, "compare")):
+            sys.exit(f"candidate {sid} already exists; not overwriting")
+        if not cap["shots"]:
+            sys.exit(f"candidate {sid}: capture produced no shots; nothing to publish")
+    else:
+        sid = snapshot_id(args.site, f"{now.astimezone(PT):%Y-%m-%d}", short)
+        snap = os.path.join(args.site, "snapshots", sid)
+    sel = {} if cand else (cap.get("selection") or {})
+    reused = list(sel.get("reused") or [])
+    prev_data, carried = carried_entries(args.site, sel.get("reuse_from") or "", reused) if reused else (None, [])
+    bfm = load_script("build-flow-map")
+    for e in carried:  # areas follow config/flow-areas.json now, not the previous snapshot's names
+        e["area"] = bfm.area_for(e["screen"])
+    order = cap.get("catalog") or cap.get("screens") or []
+    base_flow = json.load(open(os.path.join(args.capture, "ui-flow-map.json")))
+    if carried:  # reused screens join the flow map with the previous snapshot's label and area
+        have = {n["id"] for n in base_flow["nodes"]}
+        for e in carried:
+            if e["screen"] not in have:
+                base_flow["nodes"].append({"id": e["screen"], "label": e.get("label") or e["screen"],
+                                           "category": e.get("area") or bfm.area_for(e["screen"]), "bryceShaped": bool(e.get("bryceShaped"))})
+                have.add(e["screen"])
+        rank = {sid_: i for i, sid_ in enumerate(order)}
+        base_flow["nodes"].sort(key=lambda n: rank.get(n["id"], len(order)))
+    comp = os.path.join(snap, "compare")
+    os.makedirs(comp)
+    t = datetime.datetime.now().timestamp()
+    bcs = load_script("build-compare-site")
+    if cap["shots"]:
+        manifest = os.path.join(args.capture, "compare-manifest.json")
+        flow_in = os.path.join(args.capture, "ui-flow-map.publish.json")
+        with open(flow_in, "w") as f:
+            json.dump(base_flow, f)
+        subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "build-compare-site.py"),
+                        "--gallery", args.capture, "--flowmap", flow_in,
+                        "--mode", "linked", "--linked-dir", comp, "--manifest", manifest,
+                        "--asset-store", args.asset_store or os.path.join(args.site, "assets"), "--asset-url", args.asset_url],
+                       check=True, stdout=subprocess.DEVNULL)
+        data = read_compare(os.path.join(comp, "index.html"))
+        t = step("compare site (build-compare-site.py)", t)
+    else:  # every screen reused: the previous page's settings, none of its entries
+        data = dict(prev_data, pairs=[], singles=[])
+    if carried:
+        data = merge_compare(data, carried, order, bcs.VPS)
+        meta_doc = {k: v for k, v in data.items() if k not in ("pairs", "singles", "linked")}
+        meta_doc["build"] = cap.get("f1_game_build") or data.get("build")
+        if not cap["shots"]:  # header time is this build's, not the previous page's
+            meta_doc["generatedAt"] = now.isoformat(timespec="seconds")
+            if hasattr(bcs, "format_pacific"):
+                meta_doc["generatedAtPT"] = bcs.format_pacific(now)
+        with open(os.path.join(comp, "index.html"), "w", encoding="utf-8") as f:
+            f.write(bcs.render(meta_doc, data["pairs"], data.get("singles", []), True))
+    # Same flow-map set as the seed snapshot: ui-flow-map.{json,mmd,svg,html,png} (pure Python, no browser).
+    # node thumbnails + compare links from this snapshot's compare page (the 360px compare thumbs)
+    flow = bfm.build(base_flow, args.capture, thumbs=bfm.compare_thumbs(os.path.join(comp, "index.html")))
+    for n in flow["nodes"]:  # verifiedLive of a reused screen: the forms its reused pairs cover
+        vps = {e["viewport"] for e in carried if e["screen"] == n["id"]}
+        if vps:
+            n["verifiedLive"] = [bfm.VP_LABEL[v] for v in bfm.VPS if v in vps or bfm.VP_LABEL[v] in n.get("verifiedLive", [])]
+    flow["stats"]["verifiedLiveNodes"] = sum(1 for n in flow["nodes"] if n.get("verifiedLive"))
+    flow["stats"]["notVerifiedLive"] = len(flow["nodes"]) - flow["stats"]["verifiedLiveNodes"]
+    flow["stats"]["verifiedAllThreeViewports"] = sum(1 for n in flow["nodes"] if len(n.get("verifiedLive", [])) == 3)
+    with open(os.devnull, "w") as devnull:
+        out, sys.stdout = sys.stdout, devnull
+        try:
+            bfm.write_all(flow, os.path.join(snap, "flow-map"), png=True)
+        finally:
+            sys.stdout = out
+    t = step("flow map", t)
+    flow_files = {ext: f"flow-map/ui-flow-map.{ext}" for ext in ("html", "png", "webp", "svg", "json", "mmd")
+                  if os.path.isfile(os.path.join(snap, "flow-map", f"ui-flow-map.{ext}"))}
+    # UI lint (capture.mjs lint.json -> lint/ page, thumbnails, new vs previous snapshot). Best effort:
+    # a lint failure never blocks publishing the screenshots.
+    lint = None
+    if os.path.isfile(os.path.join(args.capture, "lint.json")):
+        lint_args = []
+        if cand:  # thumbnails in the candidate's own store; "new" is measured against its baseline snapshot
+            store = args.asset_store or os.path.join(args.site, "assets")
+            base_lint = os.path.join(args.site, "snapshots", cand.get("base_snapshot") or "", "lint", "lint.json")
+            lint_args = ["--asset-store", store, "--asset-url", os.path.relpath(store, os.path.join(snap, "lint")) + "/",
+                         "--prev", base_lint if cand.get("base_snapshot") and os.path.isfile(base_lint) else ""]
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "build-lint-page.py"), "--lint", os.path.join(args.capture, "lint.json"),
+                            "--images", args.capture, "--snapshot", snap, "--site", args.site, *lint_args], capture_output=True, text=True)
+        t = step("lint page (build-lint-page.py)", t)
+        if r.returncode == 0:
+            lint = json.loads(r.stdout.strip().splitlines()[-1])
+        else:
+            print(f"publish: lint page failed, publishing without it:\n{r.stderr[-2000:]}", file=sys.stderr)
+
+    # DOM / a11y outlines (#76, #77): content-addressed like the images; never blocks publishing.
+    dom = None
+    try:
+        dom = publish_dom(args.capture, snap, args.asset_store or os.path.join(args.site, "assets"), args.site,
+                          reused, sel.get("reuse_from"))
+    except (OSError, ValueError, KeyError) as err:
+        print(f"publish: DOM outlines failed, publishing without them: {err}", file=sys.stderr)
+
+    s = data.get("summary", {})
+    byvp = s.get("pairsByViewport", {})
+    plan = None  # recorded only: a missing or truncated plan.json never blocks publishing
+    if args.plan and os.path.isfile(args.plan):
+        try:
+            with open(args.plan) as f:
+                plan = json.load(f)
+        except ValueError as err:
+            print(f"publish: ignoring unreadable plan {args.plan}: {err}", file=sys.stderr)
+    stats = {
+        "pairs": s.get("pairs", 0),
+        "portrait_pairs": byvp.get("portrait", 0), "landscape_pairs": byvp.get("landscape", 0), "desktop_pairs": byvp.get("desktop", 0),
+        "ipadportrait_pairs": byvp.get("ipadportrait", 0), "ipadlandscape_pairs": byvp.get("ipadlandscape", 0),
+        "changed_pairs": s.get("changedPairs", 0), "identical_pairs": s.get("identicalPairs", 0),
+        "bryce_shaped_pairs": s.get("bryceShapedPairs", 0),
+        "total_screenshots": 2 * s.get("pairs", 0) + len(data.get("singles", [])),
+        "shot_screenshots": cap["shots"], "reused_pairs": len(carried), "skipped_cells": len(cap["skipped"]),
+        "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
+    }
+    xs = cap.get("extra_screens")
+    if xs:  # archive recipe screens (config/extra-screens.json): shot, and the ones whose recipe broke
+        stats.update({"extra_screens": len(xs.get("shot") or []), "extra_screen_cells": xs.get("shot_cells", 0),
+                      "extra_screens_broken": len({b["screen"] for b in xs.get("broken") or []})})
+    if dom:
+        stats["dom_cells"] = dom["cells"]
+    if lint:
+        stats.update({"lint_total": lint["total"], "lint_new": lint["new"], "lint_errors": lint["by_severity"]["error"]["total"]})
+    # Plan mode + PT day for the daily safety net. No selection (no --plan) = everything shot = full.
+    run_mode = "selective" if sel.get("mode") == "selective" else "full"
+    run_day = sel.get("pt_day") if DAY_RE.match(str(sel.get("pt_day") or "")) else None
+    if not run_day:
+        try:
+            run_day = f"{datetime.datetime.fromisoformat(cap['started_at'].replace('Z', '+00:00')).astimezone(PT):%Y-%m-%d}"
+        except (KeyError, TypeError, ValueError):
+            run_day = f"{now.astimezone(PT):%Y-%m-%d}"
+    try:
+        with open(args.state) as f:
+            prev_state = json.load(f)
+    except (OSError, ValueError):
+        prev_state = {}
+    prev_full = prev_state.get("last_full_pt_day")
+    if not prev_full and "plan" not in prev_state:  # states from before this field: every run was full
+        m = re.match(r"(\d{4}-\d{2}-\d{2})\b.*\bPT$", str(prev_state.get("captured_at_pt") or ""))
+        prev_full = m and m.group(1)
+    last_full = run_day if run_mode == "full" else prev_full
+    meta = {
+        "snapshot_id": sid, "source_repo": "brycejmurrin/f1-game", "deploy_branch": args.deploy_branch,
+        "sha": sha, "short_sha": short, "commit_subject": subject,
+        "commit_date_utc": commit_utc.strftime("%Y-%m-%dT%H:%M:%SZ"), "commit_date_pt": pt_label(commit_utc),
+        "captured_at_pt": pt_label(now), "captured_at_utc": now.strftime("%Y-%m-%dT%H:%M:%S.%fZ"), "date_label": f"{now.astimezone(PT):%b %-d, %Y} PT",
+        "backend": "three WebGL2", "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
+        # config/capture.json profiles (#129 W12: + light, a subset of screens and forms)
+        "profiles": dict(load_script("screen_meta").PROFILE_LABEL),
+        "live_url": "https://brycejmurrin.github.io/f1-game/",
+        "compare": {"path": "compare/", "title": "Apex UI — Default vs Bryce's Settings", "image_format": "webp",
+                    "asset_store": "../../assets/"},
+        "flow_map": {"path": "flow-map/", **flow_files},
+        **({"lint": {"path": "lint/", "summary": "lint/summary.json"}} if lint else {}),
+        **({"dom": {"path": "dom/index.json", "cells": dom["cells"]}} if dom else {}),
+        "stats": stats,
+        "capture": {
+            "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
+            "seconds": cap["seconds"], "cells": cap["cells"], "skipped": cap["skipped"],
+            "determinism": cap.get("determinism"), "plan": plan and {"mode": plan.get("mode"), "screens": len(plan.get("screens") or [])},
+            "selection": {"mode": run_mode, "pt_day": run_day, "reuse_from": sel.get("reuse_from"),
+                          "shot": len(cap.get("screens") or []), "reused": len(reused), "fallback": sel.get("fallback") or {}},
+            "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
+            # recipe screens: shot, "recipe broken" (a game change to look at), n/a cells, errors
+            **({"extra_screens": xs} if xs else {}),
+        },
+    }
+    if cand:
+        meta["candidate"] = {k: cand.get(k) for k in ("ref", "sha", "dirty", "base_snapshot", "base_sha", "changed_files", "screen_selection")}
+        meta["compare"]["asset_store"] = os.path.relpath(args.asset_store or os.path.join(args.site, "assets"), snap) + "/"
+    with open(os.path.join(snap, "meta.json"), "w") as f:
+        json.dump(meta, f, indent=2, ensure_ascii=False)
+        f.write("\n")
+    if cand:
+        print(sid)
+        return
+    state = {
+        "last_captured_sha": sha, "short_sha": short, "snapshot_id": sid,
+        "captured_at_pt": now.astimezone(PT).strftime("%Y-%m-%d %I:%M %p PT"),
+        "backend": "three WebGL2", "live_url": "https://brycejmurrin.github.io/f1-game/", "stats": stats,
+        "plan": {"mode": run_mode, "pt_day": run_day},
+    }
+    if last_full:
+        state["last_full_pt_day"] = last_full
+    with open(args.state, "w") as f:
+        json.dump(state, f, indent=2)
+        f.write("\n")
+    # Per-screen shoot seconds (merge.mjs), which batches.mjs balances the next run's shoot jobs on.
+    times = os.path.join(args.capture, "shot-times.json")
+    if os.path.isfile(times):
+        shutil.copyfile(times, os.path.join(os.path.dirname(args.state), "shot-times.json"))
+    # What changed since the previous snapshot: heatmaps into site/assets/, snapshots/<sid>/changes/.
+    # --commits: the f1-game commits / PRs since the previous snapshot (#129 W10; read-only GitHub API, never fatal).
+    # Only where a token is set (the capture job's GH_TOKEN) or APEX_COMMITS=1, so offline runs (tests) stay offline;
+    # f1_commits.py still falls back to the anonymous API when the token is refused.
+    want_commits = os.environ.get("APEX_COMMITS", "") != "0" and bool(
+        os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN") or os.environ.get("APEX_COMMITS") == "1")
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "build-snapshot-diff.py"), "--site", args.site,
+                    "--snapshot", sid] + (["--commits"] if want_commits else []), check=True, stdout=subprocess.DEVNULL)
+    t = step("what changed (build-snapshot-diff.py)", t)
+    # Review digest (digest/: summary, digest.json, contact sheets of what changed). Never blocks publishing.
+    r = subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "review-digest.py"), snap], stdout=subprocess.DEVNULL)
+    t = step("review digest (review-digest.py, reads changes.json)", t)
+    if r.returncode:
+        print(f"publish: review-digest.py exited {r.returncode}; snapshot published without a digest", file=sys.stderr)
+    # Screen ledger (#77 finding 6, #129 W7): per screen x cell change events (hashes, SHA, time, lint counts)
+    # in state/screen-ledger.json, committed with the snapshot, so "when did X last change" survives the
+    # keep_snapshots: 1 prune. Idempotent per snapshot id. Never blocks publishing.
+    try:
+        sys.path.insert(0, os.path.join(ROOT, "scripts", "site"))
+        import screen_history
+        led = screen_history.update_ledger(args.site, sid, os.path.join(os.path.dirname(os.path.abspath(args.state)), "screen-ledger.json"))
+        t = step(f"screen ledger ({led['events']} new event(s), {led['bytes']} bytes)", t)
+    except Exception as err:  # noqa: BLE001 - the screenshots matter more than their history
+        print(f"publish: screen ledger not updated: {err!r}", file=sys.stderr)
+    subprocess.run([sys.executable, os.path.join(ROOT, "scripts", "site", "build-archive-index.py"), "--site", args.site],
+                   check=True, stdout=subprocess.DEVNULL)
+    print(sid)
+
+
+if __name__ == "__main__":
+    main()

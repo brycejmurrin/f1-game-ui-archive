@@ -1,4 +1,4 @@
-// scripts/capture/publish_gate.py + config/publish-gate.json (#77 finding 1: a bad capture must not
+// scripts/publish/publish_gate.py + config/publish-gate.json (#77 finding 1: a bad capture must not
 // replace the only snapshot). Each test builds a tiny site (two snapshots, content-addressed WebP
 // assets) from image specs, then runs the gate CLI on it: healthy, blank, black, duplicate, rotate
 // gate, mass change, screen drop, pre-existing, accept. Needs python3 + Pillow + numpy.
@@ -11,7 +11,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const GATE = path.join(ROOT, "scripts/capture/publish_gate.py");
+const GATE = path.join(ROOT, "scripts/publish/publish_gate.py");
 const env = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
 const HAS_PIL = spawnSync("python3", ["-c", "import PIL, numpy"], { env }).status === 0;
 const opts = { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" };
@@ -75,7 +75,7 @@ function gateConfig() {
   // The real limits, plus a reference hash for the fixture's "gate" frame (computed by the module).
   const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/publish-gate.json"), "utf8"));
   const r = spawnSync("python3", ["-c", `
-import sys; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, "scripts/capture"))})
+import sys; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, "scripts/publish"))})
 import numpy as np; from PIL import Image; import publish_gate as g
 a = np.zeros((120, 80, 3), np.uint8); a[30:40, 35:45] = 255
 for y in (55, 70, 85): a[y:y + 8, 15:65] = 40

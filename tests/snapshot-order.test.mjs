@@ -1,4 +1,4 @@
-// scripts/snapshot_order.py: snapshots are ordered by capture day, then commit time, then capture
+// scripts/site/snapshot_order.py: snapshots are ordered by capture day, then commit time, then capture
 // time (captured_at_utc), and only then by dir name. Two f1-game deploys committed in the same second
 // must be ordered by when they were captured, never by their (random) SHA.
 import test from "node:test";
@@ -16,7 +16,7 @@ const PYENV = { ...process.env, PYTHONDONTWRITEBYTECODE: "1" };
 const HAS_PIL = spawnSync("python3", ["-c", "import PIL, numpy"], { env: PYENV }).status === 0;
 
 function key(dir, meta) {
-  const r = spawnSync("python3", ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(SCRIPTS)})
+  const r = spawnSync("python3", ["-c", `import json, sys; sys.path.insert(0, ${JSON.stringify(path.join(SCRIPTS, "site"))})
 from snapshot_order import snapshot_sort_key
 print(json.dumps(snapshot_sort_key(sys.argv[1], json.loads(sys.argv[2]))))`, dir, JSON.stringify(meta)], { encoding: "utf8", env: PYENV });
   assert.equal(r.status, 0, r.stderr);
@@ -87,7 +87,7 @@ test("publish: two deploys committed in the same second; the later capture is la
     fs.writeFileSync(path.join(cap, "ui-flow-map.json"), JSON.stringify({ nodes: [{ id: "title", label: "Title", category: "Main Menus" }], edges: [] }));
     fs.writeFileSync(path.join(cap, "capture.json"), JSON.stringify({ sha, shots: 2, screens: ["title"], cells: [], skipped: [],
       layout_audit_exit: 0, seconds: 1, determinism: null }));
-    const r = spawnSync("python3", [path.join(SCRIPTS, "capture/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state],
+    const r = spawnSync("python3", [path.join(SCRIPTS, "publish/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state],
       { encoding: "utf8", env: PYENV });
     assert.equal(r.status, 0, r.stderr);
     return r.stdout.trim();

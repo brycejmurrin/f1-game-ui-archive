@@ -42,12 +42,12 @@ jobs:
       # Pillow + numpy: snapshot-diff and publish tests run on real images (they skip without them).
       - run: pip install --quiet pillow numpy
       - run: node --test tests/*.test.mjs
-      - run: python3 -m py_compile scripts/*.py scripts/capture/*.py
+      - run: python3 -m py_compile scripts/*/*.py
       - name: Config parses
         run: node -e "for (const f of ['config/capture.json','config/extra-screens.json']) JSON.parse(require('fs').readFileSync(f,'utf8'))"
 
   # The real-browser self-test is slow (12-15 min) and flaky, so it runs only when capture code
-  # changed (scripts/selftest-gate.mjs): on a PR, when the PR changes it; on main (push, or the
+  # changed (scripts/ops/selftest-gate.mjs): on a PR, when the PR changes it; on main (push, or the
   # dispatches from land-deploy.yml and the capture publish job), when it changed since the last
   # main commit whose self-test passed (#77); plus nightly and on force_selftest. When it doesn't
   # run, the job ends `skipped` (a check run that Land's gate accepts), not missing.
@@ -65,14 +65,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (same pin as f1-game)
         with:
           persist-credentials: false
-          sparse-checkout: scripts/selftest-gate.mjs
+          sparse-checkout: scripts/ops/selftest-gate.mjs
           sparse-checkout-cone-mode: false
       - id: files
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
           FORCE: ${{ inputs.force_selftest && 'true' || 'false' }}
-        run: node scripts/selftest-gate.mjs
+        run: node scripts/ops/selftest-gate.mjs
 
   capture-selftest:
     name: Capture self-test (real browser, same SHA twice)
@@ -129,10 +129,10 @@ jobs:
           # gallery screens x cells, plus (when the pseudo-screen "hudmock" is listed) sets x cams x HUD cells
           hud=$(jq 'if (.selftest.screens | index("hudmock")) then (.hud.sets | length) * (.hud.cams | length) * (.hud.cells | length) else 0 end' config/capture.json)
           # gallery cells: screens x cells, but a lane profile (config profiles, light, #129 W12) shoots only its own screens
-          ncells=$(node --input-type=module -e 'import fs from "node:fs"; import { laneWanted } from "./scripts/capture/merge.mjs";
+          ncells=$(node --input-type=module -e 'import fs from "node:fs"; import { laneWanted } from "./scripts/publish/merge.mjs";
             const c = JSON.parse(fs.readFileSync("config/capture.json", "utf8")), w = laneWanted(c), s = c.selftest.screens.filter((x) => x !== "hudmock");
             console.log(c.cells.reduce((n, cell) => n + s.filter((x) => w(x, cell.profile)).length, 0))')
-          cellsof() { node --input-type=module -e 'import fs from "node:fs"; import { laneWanted } from "./scripts/capture/merge.mjs";
+          cellsof() { node --input-type=module -e 'import fs from "node:fs"; import { laneWanted } from "./scripts/publish/merge.mjs";
             const c = JSON.parse(fs.readFileSync("config/capture.json", "utf8")), w = laneWanted(c), [s, f] = process.argv.slice(1);
             console.log(c.cells.filter((x) => (!f || x.form === f) && w(s, x.profile)).length)' "$@"; }
           want=$((ncells + hud))
@@ -174,13 +174,13 @@ jobs:
       - name: Publish into a scratch copy
         run: |
           cp -r . "$RUNNER_TEMP/archive" && cd "$RUNNER_TEMP/archive"
-          python3 scripts/capture/publish.py run-a --f1-game f1-game
+          python3 scripts/publish/publish.py run-a --f1-game f1-game
           test -f site/snapshots/*-b3bb25537f/compare/index.html
           jq -e '.cells > 0' site/snapshots/*-b3bb25537f/dom/index.json
           # screen ledger (#129 W7): the new snapshot is folded in, and publishing it again changes nothing
           jq -e '.updated.snapshot | endswith("b3bb25537f")' state/screen-ledger.json
           cp state/screen-ledger.json "$RUNNER_TEMP/ledger.json"
-          python3 scripts/screen_history.py --ledger-update "$(jq -r .updated.snapshot state/screen-ledger.json)"
+          python3 scripts/site/screen_history.py --ledger-update "$(jq -r .updated.snapshot state/screen-ledger.json)"
           cmp state/screen-ledger.json "$RUNNER_TEMP/ledger.json"
           git status --short | head
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

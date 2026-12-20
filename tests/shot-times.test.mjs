@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { shotClock, mergeParts, formParts, updateState, secondsOf, formSecondsOf, BOOT_S } from "../scripts/capture/shot-times.mjs";
-import { shotTimesDoc, mergeSummaries } from "../scripts/capture/merge.mjs";
+import { shotTimesDoc, mergeSummaries } from "../scripts/publish/merge.mjs";
 
 const at = (s) => 1_000_000 + s * 1000;
 

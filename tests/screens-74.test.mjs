@@ -1,5 +1,5 @@
 // node --test tests/*.test.mjs — #74 leftovers: near-duplicate screens (config/screen-aliases.json), all-screens
-// contact sheets (review-digest.py all.html), by-design n/a cells (scripts/screen_meta.py) in the digest, the
+// contact sheets (review-digest.py all.html), by-design n/a cells (scripts/site/screen_meta.py) in the digest, the
 // agent manifest and the gallery. Spawns python3 with Pillow + numpy.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -75,7 +75,7 @@ const readJSON = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
 test("digest: all-screens WebP sheets, aliases measured, duplicates scan, n/a cells; --extras-only keeps the rest", () => {
   const site = fixture();
   const snap = path.join(site, "snapshots", SID);
-  run([path.join(SCRIPTS, "review-digest.py"), snap, "--site", site]);
+  run([path.join(SCRIPTS, "site/review-digest.py"), snap, "--site", site]);
   const dir = path.join(snap, "digest");
   const d = readJSON(path.join(dir, "digest.json"));
   // every screen of every cell is on the all-screens sheets
@@ -126,7 +126,7 @@ test("digest: all-screens WebP sheets, aliases measured, duplicates scan, n/a ce
   dg.previous = "2026-12-18-pruned0000"; dg.counts.changed_screens = 7; dg.screens.title.cells["default/portrait"].status = "changed";
   fs.writeFileSync(path.join(dir, "digest.json"), JSON.stringify(dg));
   fs.writeFileSync(path.join(dir, "sheets", "all-stale-9.webp"), "x");
-  run([path.join(SCRIPTS, "review-digest.py"), snap, "--site", site, "--extras-only"]);
+  run([path.join(SCRIPTS, "site/review-digest.py"), snap, "--site", site, "--extras-only"]);
   const d2 = readJSON(path.join(dir, "digest.json"));
   assert.equal(d2.previous, "2026-12-18-pruned0000");
   assert.equal(d2.counts.changed_screens, 7);
@@ -137,8 +137,8 @@ test("digest: all-screens WebP sheets, aliases measured, duplicates scan, n/a ce
 
 test("agent manifest + gallery: duplicate_of / aliases / not_applicable, badges, n/a notes and the sheets link", () => {
   const site = fixture();
-  run([path.join(SCRIPTS, "review-digest.py"), path.join(site, "snapshots", SID), "--site", site]);
-  run([path.join(SCRIPTS, "build-archive-index.py"), "--site", site]);
+  run([path.join(SCRIPTS, "site/review-digest.py"), path.join(site, "snapshots", SID), "--site", site]);
+  run([path.join(SCRIPTS, "site/build-archive-index.py"), "--site", site]);
   const m = readJSON(path.join(site, "latest", "index.json"));
   const by = Object.fromEntries([...m.screens, ...m.hud].map((s) => [s.id, s]));
   assert.equal(by.copycat.duplicate_of, "lighting");

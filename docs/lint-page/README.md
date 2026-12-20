@@ -1,6 +1,6 @@
 # Lint page screenshots (#76 row 11)
 
-The 2026-12-19-78ae42e329 lint page, rebuilt with this branch's `scripts/build-lint-page.py` and shot with Playwright (Chromium, deviceScaleFactor 2):
+The 2026-12-19-78ae42e329 lint page, rebuilt with this branch's `scripts/site/build-lint-page.py` and shot with Playwright (Chromium, deviceScaleFactor 2):
 
 | File | Viewport | Scheme |
 |---|---|---|
