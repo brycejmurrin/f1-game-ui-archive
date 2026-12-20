@@ -569,7 +569,7 @@ async function prepContext(c, ctx, theme = null) {
 
 /** Shot-time DOM outline (+ hud-mock lint): kept apart from the patches above (dom.mjs). */
 function wirePageForDom(c, ctx) {
-  if (!(c.dom || c.hudLint || c.hudQuietMs) || ctx.__archiveDomWired) return;
+  if (!(c.dom || c.hudLint || c.hudQuietMs || c.hudCalmRadio) || ctx.__archiveDomWired) return;
   ctx.__archiveDomWired = true;
   for (const p of ctx.pages?.() || []) patchPageForDom(c, p, { lintPage });
   const newPage = ctx.newPage.bind(ctx);

@@ -193,9 +193,10 @@ export function patchPageForDom(c, page, { lintPage = null } = {}) {
       if (fn.name === "collectDomInfo" && typeof arg.root === "string") root = arg.root;
       if (fn.name === "applyCell" && typeof arg.id === "string") cellId = arg.id;
     }
+    const step = c.sideDir && (c.hudQuietMs > 0 || c.hudCalmRadio) && typeof fn === "function" ? hudMockStep(fn) : null;
+    if (step === "fit" && c.hudCalmRadio) await evaluate(hudCalmRadio).catch(() => {});
     const r = await evaluate(fn, arg, ...rest);
-    const step = c.sideDir && c.hudQuietMs > 0 && typeof fn === "function" ? hudMockStep(fn) : null;
-    if (step) await evaluate(hudQuiet, { ms: c.hudQuietMs }).catch(() => {});
+    if (step && c.hudQuietMs > 0) await evaluate(hudQuiet, { ms: c.hudQuietMs }).catch(() => {});
     return r;
   };
   // layout-audit --gallery (menu-capture writeMenuCapture): collectDomInfo({ root }), then screenshot({ path: <dir>/shots/<cell>.png }).
@@ -229,8 +230,10 @@ export function patchPageForDom(c, page, { lintPage = null } = {}) {
 }
 
 /** Which hud-mock step a page.evaluate is, by its source: "release" (the cell start, where the rAF
- *  callbacks held over from the previous cell run) or "fit" (the three fit passes, rAF held). null otherwise. */
+ *  callbacks held over from the previous cell run), "knobs" (hud-survey's applyCell: the cell's HUD style,
+ *  elements and camera, rAF running) or "fit" (the three fit passes, rAF held). null otherwise. */
 export function hudMockStep(fn) {
+  if (fn.name === "applyCell") return "knobs";
   const src = String(fn);
   if (src.includes("__uiMock.release()")) return "release";
   if (src.includes("__uiMock.hold = true") && src.includes("invalidateFit")) return "fit";
@@ -242,12 +245,35 @@ export function hudMockStep(fn) {
  *  window is 400 ms (js/ui/hud-fit.js FIT_SETTLE_MS). hud-mock moves on after 30-60 ms, so whether a
  *  pack moved the inputs strip before the radio card's slot was chosen depended on runner speed: on
  *  ipadportrait the card flipped between the top-row slot and the lane under the tower (#139). Two
- *  frames (when rAF is not held) and then `ms`, past both timers, so the order is the same every run. */
+ *  frames (when rAF is not held) and then `ms`, past both timers, so the order is the same every run.
+ *  After the knobs too: hud-mock calls the fit right after applyCell, and whether a game frame ran in
+ *  between (its HUD tick re-hides or re-shows the mirror and readouts for the new camera) depended on load;
+ *  on ipadportrait shipped-chase, the first cell after cockpit, the card flipped slots in both profiles. */
 export async function hudQuiet({ ms = 500 } = {}) {
   const held = !!globalThis.__uiMock?.hold;
   if (!held) for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   await new Promise((r) => setTimeout(r, ms));
   return { held, ms };
+}
+
+/** In-page (self-contained), right before hud-mock's fit passes: the radio card in its no-message state.
+ *  f1-game's banner (js/race/announce-banner.js) ticks on every frame, frozen sim or not, so a live line's
+ *  timer runs only while hud-mock's rAF is released (each cell start and its knobs). On the bryce
+ *  ipadportrait run a coach line ("ENERGY FULL ...") shown at the first cell's fit expired a few cells
+ *  later and hid #announce, by then the previous cell's MOCKED card; which cell's fit saw it hidden
+ *  depended on runner speed, and a shown or hidden card moves the inputs strip and so the radio card's
+ *  slot (#139). The card is put in the state the banner leaves on expiry (hidden, no class, no
+ *  kind), and rAF is held from here, so no frame can tick the banner before the fit (the fit step holds it
+ *  itself). hud-mock's mockWidgets then paints its own card, so the shot still has the mocked radio. */
+export function hudCalmRadio() {
+  if (globalThis.__uiMock) globalThis.__uiMock.hold = true;
+  const a = document.getElementById("announce");
+  if (!a) return null;
+  const was = a.hidden ? null : a.dataset.kind || "shown";
+  a.hidden = true;
+  a.className = "";
+  delete a.dataset.kind;
+  return { was };
 }
 
 /** hud-mock cell: outline (c.dom) and lint facts (c.hudLint) under c.sideDir, named by hud-mock's cell id. */
