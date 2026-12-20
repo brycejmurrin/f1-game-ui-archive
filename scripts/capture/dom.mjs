@@ -193,9 +193,10 @@ export function patchPageForDom(c, page, { lintPage = null } = {}) {
       if (fn.name === "collectDomInfo" && typeof arg.root === "string") root = arg.root;
       if (fn.name === "applyCell" && typeof arg.id === "string") cellId = arg.id;
     }
+    const step = c.sideDir && (c.hudQuietMs > 0 || c.hudCalmRadio) && typeof fn === "function" ? hudMockStep(fn) : null;
+    if (step === "fit" && c.hudCalmRadio) await evaluate(hudCalmRadio).catch(() => {});
     const r = await evaluate(fn, arg, ...rest);
-    const step = c.sideDir && c.hudQuietMs > 0 && typeof fn === "function" ? hudMockStep(fn) : null;
-    if (step) await evaluate(hudQuiet, { ms: c.hudQuietMs }).catch(() => {});
+    if (step && c.hudQuietMs > 0) await evaluate(hudQuiet, { ms: c.hudQuietMs }).catch(() => {});
     return r;
   };
   // layout-audit --gallery (menu-capture writeMenuCapture): collectDomInfo({ root }), then screenshot({ path: <dir>/shots/<cell>.png }).
@@ -248,6 +249,26 @@ export async function hudQuiet({ ms = 500 } = {}) {
   if (!held) for (let i = 0; i < 2; i++) await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
   await new Promise((r) => setTimeout(r, ms));
   return { held, ms };
+}
+
+/** In-page (self-contained), right before hud-mock's fit passes: the radio card in its no-message state.
+ *  f1-game's banner (js/race/announce-banner.js) ticks on every frame, frozen sim or not, so a live line's
+ *  timer runs only while hud-mock's rAF is released (each cell start and its knobs). On the bryce
+ *  ipadportrait run a coach line ("ENERGY FULL ...") shown at the first cell's fit expired a few cells
+ *  later and hid #announce, by then the previous cell's MOCKED card; which cell's fit saw it hidden
+ *  depended on runner speed, and a shown or hidden card moves the inputs strip and so the radio card's
+ *  slot (#139). The card is put in the state the banner leaves on expiry (hidden, no class, no
+ *  kind), and rAF is held from here, so no frame can tick the banner before the fit (the fit step holds it
+ *  itself). hud-mock's mockWidgets then paints its own card, so the shot still has the mocked radio. */
+export function hudCalmRadio() {
+  if (globalThis.__uiMock) globalThis.__uiMock.hold = true;
+  const a = document.getElementById("announce");
+  if (!a) return null;
+  const was = a.hidden ? null : a.dataset.kind || "shown";
+  a.hidden = true;
+  a.className = "";
+  delete a.dataset.kind;
+  return { was };
 }
 
 /** hud-mock cell: outline (c.dom) and lint facts (c.hudLint) under c.sideDir, named by hud-mock's cell id. */

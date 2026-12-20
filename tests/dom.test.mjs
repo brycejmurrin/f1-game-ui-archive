@@ -343,3 +343,35 @@ test("patchPageForDom: with hudQuietMs, hud-mock's release and fit steps wait fo
   await off.page.evaluate(() => { window.__uiMock.release(); });
   assert.ok(!off.calls.some((c) => c[1] === "hudQuiet"), "off without hudQuietMs");
 });
+
+test("patchPageForDom: with hudCalmRadio, the radio card is calmed right BEFORE hud-mock's fit step only (#139)", async () => {
+  const { page, calls } = fakePage();
+  patchPageForDom({ sideDir: tmp("dom-r-"), hudQuietMs: 500, hudCalmRadio: true }, page);
+  await page.evaluate(() => { window.__uiMock.release(); });
+  await page.evaluate(function applyCell() {}, { id: "x" });
+  await page.evaluate(async function fit() { window.__uiMock.hold = true; GameHud.invalidateFit(); }, 0.18);
+  await page.evaluate(function mockWidgets() { GameHud.invalidateFit(); }, { mock: true });
+  const names = calls.filter((c) => c[0] === "eval").map((c) => c[1]);
+  assert.deepEqual(names, ["anon", "hudQuiet", "applyCell", "hudCalmRadio", "fit", "hudQuiet", "mockWidgets"]);
+  const off = fakePage();
+  patchPageForDom({ sideDir: tmp("dom-r-"), hudQuietMs: 500 }, off.page);
+  await off.page.evaluate(async function fit() { window.__uiMock.hold = true; GameHud.invalidateFit(); }, 0.18);
+  assert.ok(!off.calls.some((c) => c[1] === "hudCalmRadio"), "off without hudCalmRadio");
+});
+
+test("hudCalmRadio: leaves #announce as the banner does on expiry and holds rAF", async () => {
+  const { hudCalmRadio } = await import("../scripts/capture/dom.mjs");
+  const ann = { hidden: false, className: "ann-coach", dataset: { kind: "coach" } };
+  const g = globalThis;
+  const saved = { document: g.document, __uiMock: g.__uiMock };
+  g.document = { getElementById: (id) => (id === "announce" ? ann : null) };
+  g.__uiMock = { hold: false };
+  try {
+    assert.deepEqual(hudCalmRadio(), { was: "coach" });
+    assert.deepEqual(ann, { hidden: true, className: "", dataset: {} });
+    assert.equal(g.__uiMock.hold, true);
+    assert.deepEqual(hudCalmRadio(), { was: null }, "idempotent");
+    g.document = { getElementById: () => null };
+    assert.equal(hudCalmRadio(), null, "old tree without the card");
+  } finally { Object.assign(g, saved); }
+});
