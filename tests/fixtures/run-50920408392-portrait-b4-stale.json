@@ -1,0 +1,116 @@
+{
+ "_source": "run 50920408392, job 157187976875 (Shoot portrait b4), artifact capture-part-portrait-b4 capture.json: the fields the tests read",
+ "seconds": 307,
+ "started_at": "2026-12-21T23:09:32.868Z",
+ "stale": [
+  {
+   "screen": "title",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "select",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "season-setup",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "settings",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "settingsdisplay",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "settingsprogress",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "settingsfiles",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "settingspractice",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "settingsreview",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "pause",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "quali",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "standings",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "dataschedule",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "datastandings",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "pauseinputs",
+   "profile": "bryce",
+   "form": "portrait",
+   "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)"
+  },
+  {
+   "screen": "daily",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  },
+  {
+   "screen": "timetrial",
+   "profile": "light",
+   "form": "portrait",
+   "reason": "watchdog: job deadline (heavy lane not started)"
+  }
+ ],
+ "watchdog": {
+  "deadline_at": "2026-12-21T23:14:20.000Z",
+  "deadline_hit": [
+   "heavy lane archive-light-portrait",
+   "retry 1"
+  ]
+ }
+}

@@ -1070,7 +1070,10 @@ function renderPair(p){
   [$("imgA"),$("imgB"),$("sbsA"),$("sbsB")].forEach(function(im){ if(p.size){im.width=p.size[0];im.height=p.size[1];} });
   var h = '<h2>'+esc(p.label)+'</h2><span class="badge">'+esc(VPL[p.viewport]||p.viewport)+'</span><span class="badge">'+esc(p.area)+'</span>';
   if(p.bryceShaped) h += '<span class="badge shaped">Bryce-shaped</span>';
-  if(p.stale) h += '<span class="badge stale" title="'+esc("Not captured at this build (watchdog cut "+(p.stale.cells||[]).join(", ")+"): image carried from snapshot "+p.stale.from)+'">Stale: from '+esc(p.stale.from)+'</span>';
+  if(p.stale){ var sp=p.stale.profiles||[], only=sp.length && sp.every(function(x){return x!=="default" && x!=="bryce";});
+    h += '<span class="badge stale" title="'+esc("Not captured at this build (watchdog cut "+(p.stale.cells||[]).join(", ")+"): "
+      +(only? sp.join(", ")+" image carried from snapshot "+p.stale.from+"; the default/bryce pair is fresh" : "image carried from snapshot "+p.stale.from))
+      +'">Stale'+(only? " "+esc(sp.join(", ")) : "")+': from '+esc(p.stale.from)+'</span>'; }
   h += '<span class="badge mono">'+esc(p.screen)+'</span>';
   h += '<div class="metrics"><span>Changed <b class="metric">'+fmtPct(p.pctChanged)+'</b></span><span>Mean abs diff <b class="metric">'+(p.mad==null?"–":p.mad.toFixed(2))+'</b></span>'
      + (p.identical?'<span class="badge">Identical</span>':'') + '<span class="kbd">'+esc(sz)+'</span></div>';
