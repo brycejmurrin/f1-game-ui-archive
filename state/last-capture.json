@@ -1,8 +1,8 @@
 {
-  "last_captured_sha": "f756cf636753a5876b8cc6ad942ef1490ed199a9",
-  "short_sha": "f756cf6367",
-  "snapshot_id": "2026-12-20-f756cf6367",
-  "captured_at_pt": "2026-12-20 03:24 PM PT",
+  "last_captured_sha": "f1e21dc781cf7f6453a9e153db4bf679af48a580",
+  "short_sha": "f1e21dc781",
+  "snapshot_id": "2026-12-20-f1e21dc781",
+  "captured_at_pt": "2026-12-20 07:15 PM PT",
   "backend": "three WebGL2",
   "live_url": "https://brycejmurrin.github.io/f1-game/",
   "stats": {
@@ -16,22 +16,22 @@
     "identical_pairs": 0,
     "bryce_shaped_pairs": 0,
     "total_screenshots": 930,
-    "shot_screenshots": 152,
-    "reused_pairs": 390,
+    "shot_screenshots": 998,
+    "reused_pairs": 0,
     "skipped_cells": 0,
     "stale_cells": 0,
     "flow_nodes": 96,
     "flow_edges": 163,
-    "extra_screens": 4,
-    "extra_screen_cells": 32,
+    "extra_screens": 23,
+    "extra_screen_cells": 226,
     "extra_screens_broken": 0,
     "dom_cells": 998,
-    "lint_total": 228,
-    "lint_new": 4,
-    "lint_errors": 29
+    "lint_total": 1177,
+    "lint_new": 5,
+    "lint_errors": 36
   },
   "plan": {
-    "mode": "selective",
+    "mode": "full",
     "pt_day": "2026-12-20"
   },
   "last_full_pt_day": "2026-12-20"
