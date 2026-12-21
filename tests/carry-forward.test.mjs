@@ -10,9 +10,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { carryConfig, carryable, splitCarry } from "../scripts/capture/carry.mjs";
+import { carryConfig, carryable, splitCarry, splitCarryAll, unaccountedCells } from "../scripts/capture/carry.mjs";
 import { parseArgs, selectScreens } from "../scripts/capture/capture.mjs";
-import { mergeSummaries } from "../scripts/publish/merge.mjs";
+import { mergeSummaries, unaccounted } from "../scripts/publish/merge.mjs";
 import { captureDoneComment, captureFailureComment } from "../scripts/capture/detect-ui-changes.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -186,4 +186,194 @@ test("publish.py carries a watchdog-cut cell's pair from the previous snapshot, 
     const next = selectScreens({ catalog: screens, plan: { mode: "some", screens: [] }, prev, forms: ["landscape"] });
     assert.deepEqual(next.shoot, ["garage"]);
     assert.deepEqual(next.reuse, ["title"]);
+  });
+
+// ---- run 50730289410 (snapshot 2026-12-20-bb6e29bd25): recipe-screen watchdog cuts dropped, not carried ----------
+// Shoot jobs 156542682606 (desktop b11) and 156542682703 (desktop b6). pausephoto and selectcar are archive recipe
+// screens (config/extra-screens.json), whose skips go to extra_screens before carry ran: both jobs went green with
+// stale [], merge printed "0 skipped, 0 stale" and publish dropped pausephoto + selectcar desktop (4 images), none
+// marked stale. Each part held ONE profile of the screen x form (the other was shot in another part, heavy lane).
+const DEADLINE_CUT = {
+  pausephoto: { screen: "pausephoto", profile: "bryce", form: "desktop", reason: "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)" },
+  selectcar: { screen: "selectcar", profile: "default", form: "desktop", reason: "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)" },
+};
+const FIRST_CUT = [ // the first-pass reasons, before the retry was cut by the job deadline
+  "watchdog: readiness reveal + freeze_scene (awaitPresent) (no answer in 96s)",
+  "watchdog: readiness reveal + present_scene (awaitPresent) (no answer in 120s)",
+];
+const DESKTOP_CELLS = [{ profile: "default", form: "desktop", viewport: "desktop-1280x800" },
+  { profile: "bryce", form: "desktop", viewport: "archive-bryce-desktop-1280x800" }, { profile: "light", form: "desktop", viewport: "archive-light-desktop-1280x800" }];
+// capture.json of the two parts as published (covered, extra_screens), trimmed to the screens that matter
+const RUN_PARTS = {
+  "desktop-b11": { covered: { howtoplay: ["default", "bryce"], photocontrols: ["bryce"], pausephoto: ["bryce"], pauseinputs: ["bryce"], audioset: ["light"] },
+    attempted: ["pausephoto", "pauseinputs"], cut: DEADLINE_CUT.pausephoto },
+  "desktop-b6": { covered: { datahub: ["default", "bryce"], selectcar: ["default"], pauseinputs: ["default"], title: ["light"] },
+    attempted: ["pauseinputs", "selectcar"], cut: DEADLINE_CUT.selectcar },
+};
+/** A part's capture.json as capture.mjs wrote it in that run (fixed = false) or with the fix (carry applied). */
+function runPart(name, fixed) {
+  const r = RUN_PARTS[name];
+  const errors = [r.cut];
+  const carry = fixed ? splitCarryAll([], errors, CC) : { stale: [], skipped: [], recipeErrors: errors };
+  return { sha: "bb6e29bd25", screens: Object.keys(r.covered), cells: DESKTOP_CELLS, covered: r.covered, shots: 1, layout_audit_exit: 0,
+    skipped: carry.skipped, stale: carry.stale, _form: "desktop", _part: name,
+    extra_screens: { config: "config/extra-screens.json", recipes: 2, attempted: r.attempted, shot: r.attempted.filter((s) => s !== r.cut.screen),
+      shot_cells: 1, broken: [], not_applicable: [], errors: carry.recipeErrors } };
+}
+const shotIn = (name) => (p, f, s) => (RUN_PARTS[name].covered[s] || []).includes(p) && !(s === RUN_PARTS[name].cut.screen && p === RUN_PARTS[name].cut.profile);
+
+test("run 50730289410: the real skip reasons are watchdog cuts", () => {
+  for (const r of [...Object.values(DEADLINE_CUT).map((c) => c.reason), ...FIRST_CUT]) assert.ok(carryable({ reason: r }, CC), r);
+});
+
+test("splitCarryAll: a recipe screen's watchdog cut is carried as stale (one profile of the screen x form cut)", () => {
+  // desktop b11: photocontrols bryce recovered on the retry (catalog skips []), pausephoto bryce cut twice
+  const r = splitCarryAll([], [DEADLINE_CUT.pausephoto], CC);
+  assert.deepEqual(r.stale, [DEADLINE_CUT.pausephoto]);
+  assert.deepEqual(r.recipeErrors, [], "out of extra_screens.errors");
+  assert.deepEqual(r.skipped, []);
+  assert.equal(r.why, null);
+  // the old path: splitCarry alone never saw it
+  assert.deepEqual(splitCarry([], CC).stale, []);
+});
+
+test("splitCarryAll: all or nothing across catalog skips and recipe cuts; non-watchdog recipe errors stay errors", () => {
+  const hard = { screen: "garage", profile: "default", form: "desktop", reason: "not ready after 60s (scene)" };
+  const r = splitCarryAll([hard], [DEADLINE_CUT.selectcar], CC);
+  assert.deepEqual(r.stale, []);
+  assert.deepEqual(r.skipped, [hard], "the job still fails");
+  assert.deepEqual(r.recipeErrors, [DEADLINE_CUT.selectcar]);
+  assert.match(r.why, /not watchdog cuts.*1 recipe-screen watchdog cut/);
+  const recipeHard = { screen: "selectcar", profile: "bryce", form: "desktop", reason: "selectcar: step 2 click #x: Timeout 10000ms exceeded" };
+  const m = splitCarryAll([RUN_SKIPS[0]], [recipeHard, DEADLINE_CUT.selectcar], CC);
+  assert.deepEqual(m.stale.map((s) => `${s.screen} ${s.profile}`), ["garageteam bryce", "selectcar default"]);
+  assert.deepEqual(m.recipeErrors, [recipeHard], "a recipe error that is not a watchdog cut is reported as before");
+  assert.deepEqual(splitCarryAll([], [DEADLINE_CUT.selectcar], CC, { hudExit: 1 }).stale, [], "a failed HUD run: nothing carried");
+  assert.deepEqual(splitCarryAll([], [DEADLINE_CUT.selectcar], { ...CC, enabled: false }).stale, []);
+  assert.deepEqual(splitCarryAll([], [], CC), { stale: [], skipped: [], why: null, recipeErrors: [] });
+});
+
+test("capture.mjs hands the recipe screens' errors to the carry and writes back what stays", () => {
+  const src = fs.readFileSync(path.join(ROOT, "scripts/capture/capture.mjs"), "utf8");
+  assert.match(src, /splitCarryAll\(skipped, split\.extra\.error, carryConfig\(cfg\)/);
+  assert.match(src, /split\.extra\.error = carry\.recipeErrors/);
+  // extraSummary (capture.json extra_screens.errors) is built from split.extra after the carry
+  assert.ok(src.indexOf("split.extra.error = carry.recipeErrors") < src.indexOf("extras.summarise("));
+});
+
+test("unaccountedCells: the 2 dropped cells of run 50730289410 are caught; with the carry none are", () => {
+  const before = Object.keys(RUN_PARTS).flatMap((n) => unaccountedCells(runPart(n, false), "desktop", shotIn(n)));
+  assert.deepEqual(before, [DEADLINE_CUT.pausephoto, DEADLINE_CUT.selectcar]);
+  for (const n of Object.keys(RUN_PARTS)) assert.deepEqual(unaccountedCells(runPart(n, true), "desktop", shotIn(n)), [], n);
+  // declared cells are accounted for: skipped, n/a, broken (one cell or a whole recipe), stale
+  const part = { covered: { a: ["default"], b: ["default"], c: ["bryce"], d: ["default", "bryce"], e: ["default"] },
+    skipped: [{ screen: "a", profile: "default", form: "desktop" }],
+    extra_screens: { not_applicable: [{ screen: "b", profile: "default", form: "desktop" }], broken: [{ screen: "d", reason: "recipe broken: x", cells: "all" }],
+      errors: [{ screen: "e", profile: "default", form: "desktop", reason: "e: step 1 click: Timeout" }] },
+    stale: [{ screen: "c", profile: "bryce", form: "desktop" }] };
+  assert.deepEqual(unaccountedCells(part, "desktop", () => false), [{ screen: "e", profile: "default", form: "desktop", reason: "e: step 1 click: Timeout" }]);
+  assert.deepEqual(unaccountedCells({ covered: { z: ["light"] } }, "desktop", () => false), [{ screen: "z", profile: "light", form: "desktop", reason: null }], "named by no list");
+});
+
+test("merge.mjs: the 2-cell case is carried (2 stale); the run's real parts make merge fail loudly instead of dropping them", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry-merge-"));
+  const write = (sub, fixed) => Object.keys(RUN_PARTS).map((n) => {
+    const d = path.join(dir, sub, `capture-part-${n}`);
+    const cap = runPart(n, fixed);
+    for (const [s, ps] of Object.entries(cap.covered)) for (const p of ps) if (shotIn(n)(p, "desktop", s)) {
+      fs.mkdirSync(path.join(d, "images", p, "desktop"), { recursive: true });
+      fs.writeFileSync(path.join(d, "images", p, "desktop", `${s}.png`), "png");
+    }
+    const { _form, _part, ...json } = cap;
+    fs.writeFileSync(path.join(d, "capture.json"), JSON.stringify(json));
+    return d;
+  });
+  const merge = (sub, fixed, extra = []) => spawnSync("node", [path.join(ROOT, "scripts/publish/merge.mjs"), "--out", path.join(dir, sub, "out"), ...extra, ...write(sub, fixed)],
+    { encoding: "utf8" });
+  const bad = merge("before", false);
+  assert.equal(bad.status, 2, bad.stderr);
+  assert.match(bad.stderr, /2 watchdog-cut cell\(s\) were neither shot nor carried forward as stale: desktop-b11 pausephoto bryce\/desktop, desktop-b6 selectcar default\/desktop/);
+  assert.match(bad.stdout, /::warning title=Planned cell neither shot, stale nor declared::desktop-b11: pausephoto bryce\/desktop \(watchdog: /);
+  const good = merge("after", true);
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.stderr, /merged 2 part\(s\): 2 shots, \d+ images, 0 skipped, 2 stale/);
+  assert.doesNotMatch(good.stdout, /::warning title=Planned cell/);
+  const m = JSON.parse(fs.readFileSync(path.join(dir, "after", "out", "capture.json"), "utf8"));
+  assert.deepEqual(m.stale, [DEADLINE_CUT.pausephoto, DEADLINE_CUT.selectcar]);
+  assert.deepEqual(m.extra_screens.errors, []);
+  assert.equal(m.unaccounted, undefined);
+  assert.equal(m._dir, undefined);
+  // the failure report (--allow-partial) still writes, with the cells listed
+  const partial = merge("partial", false, ["--allow-partial"]);
+  assert.equal(partial.status, 0, partial.stderr);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "partial", "out", "capture.json"), "utf8")).unaccounted.length, 2);
+  // the helper agrees with the per-part function
+  assert.equal(unaccounted([{ ...runPart("desktop-b6", false) }], (p, pr, f, s) => shotIn("desktop-b6")(pr, f, s)).length, 1);
+});
+
+test("publish.py: carries the 2 recipe-screen cells (one profile cut each) as stale; refuses a capture that dropped them",
+  { skip: !havePillow() && "needs Pillow + numpy" }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry2-"));
+    const f1 = path.join(dir, "f1");
+    fs.mkdirSync(f1);
+    const g = (...a) => spawnSync("git", ["-C", f1, ...a], { encoding: "utf8" });
+    const commit = (m) => { g("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", m); return g("rev-parse", "HEAD").stdout.trim(); };
+    g("init", "-q");
+    const site = path.join(dir, "site"), state = path.join(dir, "state/last-capture.json");
+    fs.mkdirSync(path.dirname(state), { recursive: true });
+    const screens = ["title", "pausephoto", "selectcar"];
+    const capture = (name, sha, shade, { omit = [], extra = {} } = {}) => {
+      const cap = path.join(dir, name);
+      const cells = screens.flatMap((s) => ["default", "bryce"].map((p) => [s, p])).filter(([s, p]) => !omit.includes(`${s}/${p}`));
+      for (const p of ["default", "bryce"]) fs.mkdirSync(path.join(cap, "images", p, "desktop"), { recursive: true });
+      const py = cells.map(([s, p]) => `Image.new("RGB",(160,100),(${shade + (p === "bryce" ? 40 : 0)},${20 + 30 * screens.indexOf(s)},30)).save(${JSON.stringify(path.join(cap, "images", p, "desktop", s + ".png"))})`);
+      spawnSync("python3", ["-c", `from PIL import Image\n${py.join("\n")}`]);
+      fs.writeFileSync(path.join(cap, "ui-flow-map.json"), JSON.stringify({ nodes: screens.map((id) => ({ id, label: id, category: "Main Menus" })), edges: [] }));
+      // shots: the run's real count (996), so 2 stale cells are within the run-wide cap (2 % of ~1000 = 19)
+      fs.writeFileSync(path.join(cap, "capture.json"), JSON.stringify({ sha, shots: 996, cells: CELLS.filter((c) => c.form === "desktop" && c.profile !== "light"), seconds: 1,
+        layout_audit_exit: 0, skipped: [], stale: [], screens, catalog: screens, started_at: new Date().toISOString(), ...extra }));
+      return cap;
+    };
+    const publish = (cap) => py([path.join(ROOT, "scripts/publish/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state]);
+    const r1 = publish(capture("cap1", commit("one"), 10));
+    assert.equal(r1.status, 0, r1.stderr);
+    const sid1 = r1.stdout.trim();
+    const d1 = readData(fs.readFileSync(path.join(site, "snapshots", sid1, "compare/index.html"), "utf8"));
+
+    // the capture as merged in run 50730289410: the cuts in extra_screens.errors, stale [] -> refused, nothing written
+    const sha2 = commit("two");
+    const omit = ["pausephoto/bryce", "selectcar/default"];
+    const xs = (errors) => ({ config: "config/extra-screens.json", recipes: 2, attempted: ["pausephoto", "selectcar"], shot: ["pausephoto", "selectcar"],
+      shot_cells: 2, broken: [], not_applicable: [], errors });
+    const before = fs.readFileSync(state, "utf8");
+    const dropped = publish(capture("cap2", sha2, 120, { omit, extra: { extra_screens: xs([DEADLINE_CUT.pausephoto, DEADLINE_CUT.selectcar]) } }));
+    assert.notEqual(dropped.status, 0);
+    assert.match(dropped.stderr, /2 watchdog-cut cell\(s\) neither shot nor carried forward as stale \(pausephoto bryce\/desktop, selectcar default\/desktop\)/);
+    assert.equal(fs.readFileSync(state, "utf8"), before, "state unchanged");
+    assert.deepEqual(fs.readdirSync(path.join(site, "snapshots")), [sid1], "no snapshot written");
+
+    // with the fix: both carried as stale, each whole pair from sid1, the fresh other halves not published alone
+    const stale = [DEADLINE_CUT.pausephoto, DEADLINE_CUT.selectcar];
+    const r3 = publish(capture("cap3", sha2, 120, { omit, extra: { stale, extra_screens: xs([]) } }));
+    assert.equal(r3.status, 0, r3.stderr);
+    const sid3 = r3.stdout.trim();
+    const d3 = readData(fs.readFileSync(path.join(site, "snapshots", sid3, "compare/index.html"), "utf8"));
+    for (const c of stale) {
+      const e = d3.pairs.find((x) => x.id === `${c.screen}__desktop`);
+      assert.ok(e, `${c.screen} desktop is still a pair`);
+      assert.deepEqual(e.src, d1.pairs.find((x) => x.id === `${c.screen}__desktop`).src, "the previous snapshot's images");
+      assert.deepEqual(e.stale, { from: sid1, cells: [c.profile], reasons: { [c.profile]: c.reason } });
+      assert.ok(!d3.singles.some((x) => x.screen === c.screen), "the fresh half is not published on its own");
+    }
+    assert.equal(d3.summary.staleCells, 2);
+    const meta = JSON.parse(fs.readFileSync(path.join(site, "snapshots", sid3, "meta.json"), "utf8"));
+    assert.equal(meta.stats.stale_cells, 2);
+    assert.deepEqual(meta.capture.stale, stale.map((c) => ({ ...c, from: sid1 })));
+    const idx = JSON.parse(fs.readFileSync(path.join(site, "latest/index.json"), "utf8"));
+    assert.equal(idx.counts.stale, 4, "both cells of both carried pairs");
+    assert.ok(!(idx.not_captured || []).some((x) => ["pausephoto", "selectcar"].includes(x.id || x.screen)), "not 'not captured'");
+    for (const s of ["pausephoto", "selectcar"]) {
+      const scr = JSON.parse(fs.readFileSync(path.join(site, `latest/screens/${s}.json`), "utf8"));
+      for (const p of ["default", "bryce"]) assert.equal(scr.screen.cells[`${p}/desktop`].stale.from, sid1, `${s} ${p}/desktop`);
+    }
   });

@@ -43,3 +43,50 @@ export function splitCarry(skipped, cc, { hudExit = 0 } = {}) {
   if (skipped.length > cc.max_cells) return keep(`${skipped.length} cells over carry_forward.max_cells ${cc.max_cells}`);
   return { stale: skipped.map((s) => ({ screen: s.screen, profile: s.profile, form: s.form, reason: s.reason })), skipped: [], why: null };
 }
+
+/**
+ * splitCarry over the catalog skips AND the recipe screens' watchdog cuts (run 50730289410, snapshot
+ * 2026-12-20-bb6e29bd25). Recipe screens (config/extra-screens.json: pausephoto, selectcar, ...) never fail a
+ * capture: extra-screens.mjs splitSkips moves their skips to extra_screens (broken / n/a / error) before carry
+ * runs. A watchdog cut of a recipe cell therefore landed in extra_screens.errors, splitCarry never saw it, the
+ * job went green with stale [], and publish.py dropped the whole screen x form (both profiles) as not captured:
+ * 4 desktop images lost, none marked stale. Here those cuts join the same all-or-nothing decision as the catalog
+ * skips; when they are carried they leave `recipeErrors` (extra_screens.errors) for `stale`.
+ * @param {object[]} skipped the catalog skips still remaining (they fail the capture unless carried)
+ * @param {object[]} recipeErrors extra_screens error cells (splitSkips extra.error)
+ * @returns {{ stale: object[], skipped: object[], recipeErrors: object[], why: string|null }}
+ */
+export function splitCarryAll(skipped, recipeErrors, cc, opts = {}) {
+  const cuts = (recipeErrors || []).filter((s) => carryable(s, cc));
+  if (!cuts.length) return { ...splitCarry(skipped, cc, opts), recipeErrors: recipeErrors || [] };
+  const r = splitCarry([...skipped, ...cuts], cc, opts);
+  if (r.stale.length) return { stale: r.stale, skipped: [], recipeErrors: recipeErrors.filter((s) => !cuts.includes(s)), why: null };
+  return { stale: [], skipped, recipeErrors, why: `${r.why} (incl. ${cuts.length} recipe-screen watchdog cut(s))` };
+}
+
+/**
+ * Every planned cell of one part, accounted for (merge.mjs; the silent drop of run 50730289410 must not recur).
+ * Planned: `covered` (screen -> profiles this part shot it in) x the part's form. A cell is accounted for when it
+ * has an image (`hasImage(profile, form, screen)`), is `stale`, is `skipped`, or is a recipe cell declared n/a or
+ * broken (extra_screens). Anything else (a recipe `error` cell, or a cell no list names) is returned, with the
+ * reason a list gave it if any.
+ * @returns {{ screen, profile, form, reason: string|null }[]}
+ */
+export function unaccountedCells(part, form, hasImage) {
+  const key = (s) => `${s.screen}\0${s.profile}\0${s.form}`;
+  const xs = part.extra_screens || {};
+  const declared = new Set([...(part.stale || []), ...(part.skipped || []), ...(xs.not_applicable || []), ...(xs.broken || [])]
+    .filter((s) => s && s.screen).map((s) => key({ form, ...s })));
+  // a recipe screen broken as a whole (static check) names no profile or form: all of its cells are declared
+  const wholeBroken = new Set((xs.broken || []).filter((b) => b && !b.profile).map((b) => b.screen));
+  const why = new Map((xs.errors || []).map((s) => [key({ form, ...s }), s.reason]));
+  const out = [];
+  for (const [screen, profiles] of Object.entries(part.covered || {})) {
+    for (const profile of new Set(profiles)) {
+      const c = { screen, profile, form };
+      if (hasImage(profile, form, screen) || declared.has(key(c)) || wholeBroken.has(screen)) continue;
+      out.push({ ...c, reason: why.get(key(c)) ?? null });
+    }
+  }
+  return out;
+}

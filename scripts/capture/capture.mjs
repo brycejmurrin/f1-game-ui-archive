@@ -65,7 +65,7 @@ import { childEnv } from "./child-env.mjs";
 import { splitCells, laneScreens, formLaneProfiles } from "./profiles.mjs";
 import { watchdogConfig } from "./watchdog.mjs";
 import { readCatalog } from "./f1-catalog.mjs";
-import { carryConfig, splitCarry } from "./carry.mjs";
+import { carryConfig, splitCarryAll } from "./carry.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -761,14 +761,16 @@ async function main() {
   split.extra.na.push(...na);
   skipped = split.skipped;
   // Carry-forward (carry.mjs): watchdog cuts only, all or nothing; publish.py carries them from the previous snapshot.
+  // Recipe screens' watchdog cuts (split.extra.error) count too: left there they were dropped silently (run 50730289410).
   const hudExit = hud ? Object.values(hud.exits).find((c) => c !== 0) ?? 0 : 0;
-  const carry = o.carryForward ? splitCarry(skipped, carryConfig(cfg), { hudExit }) : { stale: [], skipped, why: null };
+  const carry = o.carryForward ? splitCarryAll(skipped, split.extra.error, carryConfig(cfg), { hudExit }) : { stale: [], skipped, why: null };
   const stale = carry.stale;
   if (stale.length) {
     skipped = carry.skipped;
+    split.extra.error = carry.recipeErrors;
     console.error(`carry-forward: ${stale.length} watchdog-cut cell(s) will be carried from the previous snapshot, marked stale: `
       + stale.map((s) => `${s.screen} ${s.profile}/${s.form} (${s.reason})`).join(", "));
-  } else if (o.carryForward && carry.why && skipped.length) console.error(`carry-forward: not carrying (${carry.why})`);
+  } else if (o.carryForward && carry.why && (skipped.length || carry.recipeErrors?.length)) console.error(`carry-forward: not carrying (${carry.why})`);
   const extraSummary = ex.doc ? extras.summarise({ config: path.relative(ROOT, o.extra), recipes: ex.doc.screens.length, attempted: extraRun.map((r) => r.id), staticBroken: ex.broken, split: split.extra, shots }) : null;
   if (extraSummary) {
     console.error(`extra screens: ${extraSummary.shot.length}/${extraSummary.recipes} shot (${extraSummary.shot_cells} cells); `
@@ -787,7 +789,7 @@ async function main() {
     backend: "three WebGL2 (headless Chromium, software GL)",
     settingsSource: "f1-game tools/lib/bryce-phone.mjs (newest tests/data/settings-live-export-*.json)",
     nodes: screens.map((id) => (recipeOf.has(id)
-      ? { ...extras.nodeFor(recipeOf.get(id)), ...(shotSet.has(id) ? {} : { recipeBroken: split.extra.broken.find((b) => b.screen === id)?.reason || "no cell shot" }) }
+      ? { ...extras.nodeFor(recipeOf.get(id)), ...(shotSet.has(id) || stale.some((c) => c.screen === id) ? {} : { recipeBroken: split.extra.broken.find((b) => b.screen === id)?.reason || "no cell shot" }) }
       : { id, label: names.get(id) || id, category: areaFor(id), bryceShaped: false })).concat(hud?.nodes || [])
       .map((n) => ({ ...n, ...(graph.nodes[n.id] || {}) })),
     // Every catalog screen of this snapshot: publish.py adds the reused ones back as nodes.

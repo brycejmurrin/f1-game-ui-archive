@@ -77,6 +77,23 @@ def carried_entries(site, sid, screens):
     return data, out
 
 
+def unaccounted_cuts(cap, cfg):
+    """Watchdog-cut cells (carry_forward.reasons) the capture neither shot nor listed as stale: merge.mjs `unaccounted`
+    and recipe-screen errors (extra_screens.errors). Run 50730289410 published without 4 desktop images this way,
+    none marked stale; the carry (carry.mjs splitCarryAll) must take them, so publish refuses instead of dropping them."""
+    reasons = [re.compile(r) for r in ((cfg.get("carry_forward") or {}).get("reasons") or ["^watchdog: "])]
+    xs = cap.get("extra_screens") or {}
+    out, seen = [], set()
+    for c in list(cap.get("unaccounted") or []) + list(xs.get("errors") or []):
+        if not isinstance(c, dict) or not any(r.search(str(c.get("reason") or "")) for r in reasons):
+            continue
+        k = (c.get("screen"), c.get("profile"), c.get("form"))
+        if k not in seen:
+            seen.add(k)
+            out.append(c)
+    return out
+
+
 def carry_limit(cfg, shots, stale):
     """The run-wide stale-cell cap (carry.mjs): min(max_cells, max_pct % of shot + stale cells), at least 1; 0 when off."""
     c = (cfg or {}).get("carry_forward") or {}
@@ -314,12 +331,22 @@ def main():
         sys.exit(f"partial capture (layout-audit exit {cap.get('layout_audit_exit')}, "
                  f"{len(cap.get('skipped') or [])} cell(s) skipped): not publishing, state unchanged")
     stale = [] if cand else [c for c in (cap.get("stale") or []) if isinstance(c, dict)]
+    try:
+        with open(os.path.join(ROOT, "config", "capture.json")) as f:
+            ccfg = json.load(f)
+    except (OSError, ValueError):
+        ccfg = {}
+    if not cand:
+        lost = unaccounted_cuts(cap, ccfg)
+        if lost:
+            sys.exit(f"{len(lost)} watchdog-cut cell(s) neither shot nor carried forward as stale ("
+                     + ", ".join(f"{c.get('screen')} {c.get('profile')}/{c.get('form')}" for c in lost)
+                     + "): publishing would drop them silently; not publishing, state unchanged")
+        for c in (cap.get("unaccounted") or []):
+            if isinstance(c, dict):
+                print(f"::warning title=Planned cell neither shot, stale nor declared::{c.get('screen')} {c.get('profile')}/{c.get('form')}"
+                      f" ({c.get('reason') or 'no image, named by no list'})", file=sys.stderr)
     if stale:
-        try:
-            with open(os.path.join(ROOT, "config", "capture.json")) as f:
-                ccfg = json.load(f)
-        except (OSError, ValueError):
-            ccfg = {}
         limit = carry_limit(ccfg, cap.get("shots") or 0, len(stale))
         if len(stale) > limit:
             sys.exit(f"{len(stale)} stale (watchdog-cut) cell(s), over the carry-forward cap {limit} "
@@ -524,6 +551,8 @@ def main():
             "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
             # recipe screens: shot, "recipe broken" (a game change to look at), n/a cells, errors
             **({"extra_screens": xs} if xs else {}),
+            # planned cells neither shot, stale nor declared (merge.mjs; warned, never silent)
+            **({"unaccounted": cap["unaccounted"]} if cap.get("unaccounted") else {}),
         },
     }
     if cand:
