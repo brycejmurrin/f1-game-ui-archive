@@ -22,6 +22,7 @@ import { mergeParts, formParts, updateState } from "../capture/shot-times.mjs";
 import { hudProfiles } from "../capture/batches.mjs";
 import { laneProfiles, profileWants } from "../capture/profiles.mjs";
 import { heavyRule } from "../capture/heavy.mjs";
+import { carryConfig, carryable, unaccountedCells } from "../capture/carry.mjs";
 
 /** (screen, profile) -> does the profile shoot the screen: a pair profile always; a lane profile its non-heavy `screens`. */
 export function laneWanted(cfg) {
@@ -136,6 +137,14 @@ export function unshot(parts, hudProfiles = null, wanted = () => true) {
     }
   }
   return out;
+}
+
+/**
+ * Planned cells no part accounts for (carry.mjs unaccountedCells: no image, not stale, not skipped, not a recipe
+ * cell declared n/a or broken), each with its part. Run 50730289410 dropped 4 desktop images this way, silently.
+ */
+export function unaccounted(parts, hasImage = (p, pr, f, s) => fs.existsSync(path.join(p._dir, "images", pr, f, `${s}.png`))) {
+  return parts.flatMap((p) => unaccountedCells(p, p._form, (pr, f, s) => hasImage(p, pr, f, s)).map((c) => ({ part: p._part, ...c })));
 }
 
 // hud.exits is keyed by profile; two forms both run profile `default`, so key by form too.
@@ -357,7 +366,7 @@ function main(argv) {
     steps.push(readJson(path.join(d, "steps.json")));
     const cap = readJson(path.join(d, "capture.json"));
     if (!cap) { missing.push(d); continue; }
-    parts.push({ ...cap, _form: form, _part: part, hud: cap.hud && { ...cap.hud, _form: form } });
+    parts.push({ ...cap, _form: form, _part: part, _dir: d, hud: cap.hud && { ...cap.hud, _form: form } });
     const lint = readJson(path.join(d, "lint.json"));
     lints.push(lint);
     if (!lint && cap.shots) unlinted.push({ part, shots: cap.shots, reason: cap.lint?.off ? `lint off: ${[].concat(cap.lint.off).join("; ")}` : "no lint.json" });
@@ -371,12 +380,22 @@ function main(argv) {
   let summary;
   try { summary = mergeSummaries(parts); } catch (e) { console.error(`merge: ${e.message}`); return 2; }
   if (missing.length) summary.skipped.push(...missing.map((d) => ({ part: path.basename(d), reason: "no capture.json (job failed early)" })));
-  let hudProf = null, wanted = () => true;
-  try { const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")); if (cfg.hud) hudProf = hudProfiles(cfg); wanted = laneWanted(cfg); } catch { /* old behaviour */ }
+  let hudProf = null, wanted = () => true, cc = carryConfig({});
+  try { const cfg = JSON.parse(fs.readFileSync(configPath, "utf8")); if (cfg.hud) hudProf = hudProfiles(cfg); wanted = laneWanted(cfg); cc = carryConfig(cfg); } catch { /* old behaviour */ }
   const gaps = unshot(parts, hudProf, wanted);
   if (gaps.length && !allowPartial) { console.error(`merge: the parts did not shoot ${gaps.join(", ")} (a batch is missing)`); return 2; }
+  const lost = unaccounted(parts);
+  if (lost.length) summary.unaccounted = lost;
+  for (const c of lost) console.log(`::warning title=Planned cell neither shot, stale nor declared::${c.part}: ${c.screen} ${c.profile}/${c.form}${c.reason ? ` (${c.reason})` : " (no image, named by no list)"}`);
+  const cuts = lost.filter((c) => carryable(c, cc));
+  if (cuts.length && !allowPartial) {
+    console.error(`merge: ${cuts.length} watchdog-cut cell(s) were neither shot nor carried forward as stale: `
+      + `${cuts.map((c) => `${c.part} ${c.screen} ${c.profile}/${c.form}`).join(", ")}; publishing would drop them silently (carry.mjs splitCarryAll)`);
+    return 2;
+  }
   delete summary._form;
   delete summary._part;
+  delete summary._dir;
   let images = 0;
   for (const d of dirs) images += copyTree(path.join(d, "images"), path.join(out, "images"));
   // DOM outlines (dom/<profile>/<form>/<screen>.json): same tree shape as images, one writer per file.
