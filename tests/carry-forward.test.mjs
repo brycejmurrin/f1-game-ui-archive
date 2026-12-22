@@ -10,7 +10,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { carryConfig, carryable, splitCarry, splitCarryAll, unaccountedCells } from "../scripts/capture/carry.mjs";
+import { bootSkipReason, bootWatch, carryConfig, carryable, splitCarry, splitCarryAll, unaccountedCells } from "../scripts/capture/carry.mjs";
+import { normalise } from "../scripts/capture/capture.mjs";
 import { parseArgs, selectScreens } from "../scripts/capture/capture.mjs";
 import { mergeSummaries, unaccounted } from "../scripts/publish/merge.mjs";
 import { captureDoneComment, captureFailureComment } from "../scripts/capture/detect-ui-changes.mjs";
@@ -486,4 +487,57 @@ test("run 50920408392: the part's real stale list is the shape the e2e test publ
   assert.deepEqual(cap.stale, B4_STALE);
   assert.ok(cap.stale.length <= Math.min(CFG.carry_forward.max_cells, Math.floor(CFG.carry_forward.max_pct / 100 * (981 + 17))), "17 cells: within the cap, by 2");
   assert.deepEqual(cap.watchdog.deadline_hit, ["heavy lane archive-light-portrait", "retry 1"]);
+});
+
+// Run 50951616936, job 157294027608 (Shoot desktop b8): the light lane's boot was cut by the job deadline, its cells
+// were skipped as plain "boot failed", and "carry-forward: not carrying (2 skip(s) are not watchdog cuts)" failed the
+// whole snapshot. The lines below are that job's log.
+const B8_LOG = [
+  "garagelivery-wings archive-bryce-desktop-1280x800 SKIPPED: watchdog: readiness reveal + present_scene|freeze_scene (awaitPresent) (no answer in 120s)",
+  "archive hook: watchdog: waitForFunction(() => window.__apex && window.__apex.race) (job deadline): (opening) 1280x800 after 0s",
+  "archive-light-desktop-1280x800: BOOT FAILED — watchdog: waitForFunction(() => window.__apex && window.__apex.race) (job deadline)",
+  "settingsprogress archive-light-desktop-1280x800 SKIPPED: boot failed",
+  "results          archive-light-desktop-1280x800 SKIPPED: boot failed",
+];
+
+test("run 50951616936: a light-lane boot cut by the job deadline is a watchdog cut, so b8 carries instead of failing", () => {
+  const vp = "archive-light-desktop-1280x800";
+  const boots = bootWatch();
+  for (const l of B8_LOG) boots.line(l);
+  const man = boots.label({ cells: ["settingsprogress", "results"].map((screen) => ({ screen, viewport: vp, skipped: "boot failed" })) });
+  const want = "watchdog: waitForFunction(() => window.__apex && window.__apex.race) (job deadline) (boot failed)";
+  const cells = CELLS.filter((c) => c.viewport === vp);
+  const { skipped } = normalise(man, cells, ["settingsprogress", "results"]);
+  assert.deepEqual(skipped.map((s) => [s.screen, s.profile, s.form, s.reason]),
+    [["settingsprogress", "light", "desktop", want], ["results", "light", "desktop", want]]);
+  // the same job's bryce cuts plus the two relabelled boot skips: all carried (before: "2 skip(s) are not watchdog cuts")
+  const bryce = ["garagelivery-wings", "garagelivery-helmet", "lightingtuner"].map((screen) => ({ screen, profile: "bryce", form: "desktop",
+    reason: "watchdog: readiness reveal + present_scene|freeze_scene (awaitPresent) (no answer in 120s)" }));
+  const r = splitCarry([...bryce, ...skipped], CC);
+  assert.equal(r.why, null);
+  assert.equal(r.stale.length, 5);
+  assert.deepEqual(r.skipped, []);
+  // unlabelled, the old behaviour: the job fails
+  assert.equal(splitCarry([...bryce, { screen: "results", profile: "light", form: "desktop", reason: "boot failed" }], CC).why, "1 skip(s) are not watchdog cuts");
+});
+
+test("a boot that failed for any other reason keeps \"boot failed\" and still fails the job", () => {
+  for (const err of ["page.waitForFunction: Timeout 60000ms exceeded.", "page.goto: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:5173/",
+    "TypeError: Cannot read properties of undefined (reading 'race')", ""]) assert.equal(bootSkipReason(err), null, err);
+  const boots = bootWatch();
+  boots.line("desktop-1280x800: BOOT FAILED — page.waitForFunction: Timeout 60000ms exceeded.");
+  const man = boots.label({ cells: [{ screen: "title", viewport: "desktop-1280x800", skipped: "boot failed" },
+    { screen: "title", viewport: "ios-iphone-portrait", skipped: "boot failed" }] });
+  assert.deepEqual(man.cells.map((c) => c.skipped), ["boot failed", "boot failed"]);
+  const { skipped } = normalise(man, CELLS, ["title"]);
+  assert.ok(skipped.some((s) => s.reason === "boot failed"));
+  assert.match(splitCarry(skipped.filter((s) => s.reason === "boot failed"), CC).why, /not watchdog cuts/);
+  // a watchdog boot cut on one viewport relabels only that viewport's cells, and only "boot failed" ones
+  const w = bootWatch();
+  w.line("archive-bryce-desktop-1280x800: BOOT FAILED — watchdog: page closed (page did not answer in 10s after a watchdog expiry)");
+  const m2 = w.label({ cells: [{ screen: "title", viewport: "archive-bryce-desktop-1280x800", skipped: "boot failed" },
+    { screen: "settings", viewport: "archive-bryce-desktop-1280x800", skipped: "not ready after 15s (fonts)" },
+    { screen: "title", viewport: "desktop-1280x800", skipped: "boot failed" }] });
+  assert.deepEqual(m2.cells.map((c) => c.skipped), ["watchdog: page closed (page did not answer in 10s after a watchdog expiry) (boot failed)",
+    "not ready after 15s (fonts)", "boot failed"]);
 });

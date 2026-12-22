@@ -90,3 +90,42 @@ export function unaccountedCells(part, form, hasImage) {
   }
   return out;
 }
+
+/**
+ * Boot failures cut by the watchdog (run 50951616936, job 157294027608, desktop b8). When a viewport's page does not
+ * boot, f1-game's layout-audit logs "<viewport>: BOOT FAILED — <error>" and records each of that viewport's cells as
+ * plain "boot failed": the manifest keeps no cause. When the cause was the archive watchdog (the hook's cell budget or
+ * the job deadline cut the boot's waitForFunction), those cells are watchdog cuts like any other, but "boot failed"
+ * does not match carry_forward.reasons, so one desktop batch failed the whole snapshot. `bootWatch()` reads each
+ * gallery run's stdout and `label(manifest)` gives such cells "watchdog: <step> (...) (boot failed)", so carry treats
+ * them as it treats every other watchdog cut. A boot that failed for any other reason (a page error, no __apex within
+ * f1-game's own timeout) keeps "boot failed" and still fails the job.
+ */
+const BOOT_FAILED_RE = /^(\S+?)(?:~\S+)?: BOOT FAILED — (.*)$/;
+
+/** The skip reason for a viewport's cells whose boot failed with `error`, or null when it was not a watchdog cut. */
+export function bootSkipReason(error) {
+  const e = String(error || "").trim();
+  return /^watchdog: /.test(e) ? `${e} (boot failed)` : null;
+}
+
+/** One gallery run's boot failures: feed it the run's stdout lines, then label its manifest. */
+export function bootWatch() {
+  const why = new Map();   // viewport -> its boot error (first line, as layout-audit logs it)
+  return {
+    why,
+    line(l) {
+      const m = BOOT_FAILED_RE.exec(String(l).trim());
+      if (m) why.set(m[1], m[2]);
+    },
+    /** The manifest with each "boot failed" cell of a watchdog-cut viewport relabelled (in place; returned). */
+    label(manifest) {
+      for (const c of (manifest && manifest.cells) || []) {
+        if (c.skipped !== "boot failed" || !why.has(c.viewport)) continue;
+        const r = bootSkipReason(why.get(c.viewport));
+        if (r) c.skipped = r;
+      }
+      return manifest;
+    },
+  };
+}
