@@ -167,3 +167,22 @@ test("capture.mjs flags: --heavy and --no-heavy-lane", () => {
   assert.equal(parseArgs(["--heavy", "garage@bryce"]).heavy, "garage@bryce");
   assert.equal(parseArgs(["--no-heavy-lane"]).heavyLane, false);
 });
+
+// Deploy run 50961051229 (f1-game fe6365296b, #14310's race-HUD moments): racehud-wet timed out in every form
+// ("page.waitForFunction: Timeout 120000ms exceeded.": the recipe waits for 60 live SwiftShader race ticks), and
+// racehud-yellow / racehud-night bryce/desktop hit the recipe's 30 s waits next to the runner's other rendering page.
+test("run 50961051229: the race-HUD moments are heavy (shot alone) and their recipe waits get a floor", async () => {
+  const { readinessFor } = await import("../scripts/capture/readiness.mjs");
+  const { withTimeoutFloor } = await import("../scripts/capture/hook.mjs");
+  const heavy = heavyRule(CFG);
+  for (const id of ["racehud-wet", "racehud-night", "racehud-yellow", "racehud-redflag", "racehud-pit-near"]) assert.ok(heavy(id), id);
+  for (const id of ["hudmanual", "hudpause", "title", "results"]) assert.ok(!heavy(id), id);
+  const wet = readinessFor(CFG.readiness, "racehud-wet");
+  // the recipe's own 120 s wait for 60 ticks, measured ~75 s alone on 4 cores: well under the floor
+  assert.deepEqual(withTimeoutFloor("waitForFunction", ["fn", null, { polling: 100, timeout: 120000 }], wet.open_timeout_ms)[2].timeout, 240000);
+  const flag = readinessFor(CFG.readiness, "racehud-yellow");
+  assert.equal(flag.pattern, "racehud*");
+  assert.deepEqual(withTimeoutFloor("waitForFunction", ["fn", null, { polling: 50, timeout: 30000 }], flag.open_timeout_ms)[2].timeout, 90000);
+  // the retry pass doubles it (retry_scale), and the cell watchdog's budget covers it
+  assert.equal(readinessFor(CFG.readiness, "racehud-wet", CFG.readiness.retry_scale).open_timeout_ms, 480000);
+});
