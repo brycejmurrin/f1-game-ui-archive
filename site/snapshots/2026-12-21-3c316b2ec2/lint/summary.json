@@ -1,0 +1,28 @@
+{
+ "snapshot_id": "2026-12-21-3c316b2ec2",
+ "sha": "3c316b2ec20bdec68f83fd7fa1989703305d23ab",
+ "baseline": false,
+ "previous": "2026-12-21-03c4599ab7-r2",
+ "new": 20,
+ "total": 1372,
+ "fixed": 21,
+ "not_compared": 2,
+ "na": 0,
+ "by_severity": {
+  "error": {
+   "total": 179,
+   "new": 15
+  },
+  "warn": {
+   "total": 1193,
+   "new": 5
+  },
+  "info": {
+   "total": 373,
+   "new": 0
+  }
+ },
+ "cells": 998,
+ "cells_without_lint": 0,
+ "page": "lint/"
+}
