@@ -276,9 +276,34 @@ export function hudCalmRadio() {
   return { was };
 }
 
-/** hud-mock cell: outline (c.dom) and lint facts (c.hudLint) under c.sideDir, named by hud-mock's cell id. */
+/** In-page (self-contained), at a hud-mock cell's screenshot: the rear-view mirror and the HUD fit as the shot sees
+ *  them. Diagnostic only (capture.json shot_state[].hud_mock): the self-test of PR #178 failed twice on
+ *  bryce/ipadportrait/hudmock-shipped-cockpit (0.71 %), the mirror centred top in run-a and beside the tower in run-b
+ *  (hud-mock "tower+mirror 4.4px"), as on main 2026-12-20 13:19Z; locally (f1-game b3bb255, 4 runs) it was always
+ *  centred. The next occurrence names the state that differed: __apex.mirror(), the #hud-mirror box, the fit. */
+export function hudMirrorState() {
+  const a = window.__apex, round = (r) => r && [r.x, r.y, r.width, r.height].map((v) => Math.round(v * 10) / 10);
+  let m = null, fit = null;
+  try { m = a && a.mirror ? a.mirror() : null; } catch { m = null; }
+  try { fit = a && a.hudFitSettled ? a.hudFitSettled() : null; } catch { fit = null; }
+  const e = document.getElementById("hud-mirror"), hud = document.getElementById("hud");
+  const cs = e ? getComputedStyle(e) : null;
+  return {
+    mirror: m && { mode: m.mode, shown: m.shown, collapsed: m.collapsed, cam: m.cam, rect: m.rect || null },
+    el: e ? { hidden: e.hidden, display: cs.display, box: round(e.getBoundingClientRect()), placed: e.getAttribute("data-hl-set") || null,
+      edge: e.getAttribute("data-hl-edge") || null } : null,
+    body_mirror_on: document.body.classList.contains("hud-mirror-on"), body_mirror_side: document.body.classList.contains("hud-mirror-side"),
+    fit, fit_stamp: hud ? getComputedStyle(hud).getPropertyValue("--hud-fit-stamp").trim() || null : null,
+    raf_held: !!(globalThis.__uiMock && globalThis.__uiMock.hold),
+  };
+}
+
+/** hud-mock cell: outline (c.dom), lint facts (c.hudLint) and the mirror / fit state (hudMirrorState) under c.sideDir,
+ *  named by hud-mock's cell id. */
 export async function hudSidecars(c, page, id, lintPage) {
   if (!/^[\w.-]+$/.test(id)) return;
+  const st = await page.evaluate(hudMirrorState).catch((e) => ({ error: String(e?.message || e).slice(0, 200) }));
+  writeJson(path.join(c.sideDir, "state", `${id}.json`), JSON.stringify(st));
   if (c.dom) writeJson(path.join(c.sideDir, "dom", `${id}.json`), fitBudget(await takeOutline(page, "#hud")));
   if (c.hudLint && lintPage) {
     const raw = await lintPage(c, page, "#hud").catch((e) => ({ root: "#hud", error: String(e?.message || e).slice(0, 200) }));

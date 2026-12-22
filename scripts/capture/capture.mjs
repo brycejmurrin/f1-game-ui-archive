@@ -758,7 +758,15 @@ async function main() {
     s.lint = hookCfg.lint ? lintSidecar(png) : null;
     s.dom = hookCfg.dom ? gallerySidecar(png, GALLERY_DOM_DIR) : null;
   }
-  if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
+  if (hud) {
+    shots.push(...hud.shots); skipped.push(...hud.skipped);
+    // hud-mock cells: the mirror / HUD fit at the shot (dom.mjs hudMirrorState; diagnostic, never fails a shot)
+    for (const s of hud.shots) {
+      let st = null;
+      try { st = s.state ? JSON.parse(fs.readFileSync(s.state, "utf8")) : null; } catch { st = null; }
+      if (st) shotState.push({ screen: s.screen, profile: s.profile, form: s.form, hud_mock: st });
+    }
+  }
   const vpOf = new Map(cells.map((c) => [`${c.profile}\0${c.form}`, c.viewport]));
   for (const s of shots) s.viewport ??= vpOf.get(`${s.profile}\0${s.form}`) ?? null;
   // Recipe screens never fail the capture: their remaining skips go to extra_screens.

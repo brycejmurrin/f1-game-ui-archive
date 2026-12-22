@@ -77,7 +77,9 @@ export function normaliseHud(report, run) {
 /** Sidecar files of one hud-mock shot (dom.mjs hudSidecars writes them): null where that sidecar is off. */
 export function hudSidecars(side, cell, hookCfg = {}) {
   return { dom: hookCfg.dom ? path.join(side, "dom", `${cell}.json`) : null,
-    lint: hookCfg.hudLint ? path.join(side, "lint", `${cell}.json`) : null };
+    lint: hookCfg.hudLint ? path.join(side, "lint", `${cell}.json`) : null,
+    // dom.mjs hudMirrorState at the shot (diagnostic; capture.json shot_state[].hud_mock)
+    state: path.join(side, "state", `${cell}.json`) };
 }
 
 /** Does `hud-mock --list` still plan exactly the cells the archive expects? Problems, empty = ok. */
