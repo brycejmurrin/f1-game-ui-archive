@@ -25,7 +25,11 @@ builds. A cut lane variant (the light theme) whose pair was shot carries only th
 50920408392: 16 light cells cut cost 32 fresh pair images and 34 stale entries). Either way the entry is marked
 `stale` {from, cells, reasons, profiles} (`profiles`: the images carried, `cells`: the cells cut); meta.json records
 capture.stale and stats.stale_cells. More stale cells than the cap (min(max_cells, max_pct % of shot + stale cells),
-counted in cells cut), carry_forward off, or a cell with no previous image: not published.
+counted in cells cut), or carry_forward off: not published. A cut cell the previous snapshot has no image for (a
+screen or variant new at this SHA; run 50955881798: garagelivery-body bryce/desktop) cannot be carried: it is published
+as `not_captured` instead (a ::warning, meta.json capture.not_captured and stats.not_captured_cells, latest/index.json
+not_captured with its reason, the closing comment), still counted against the cap, and re-shot by the next capture
+(selectScreens finds no previous pair). A previous image missing from the asset store still refuses the publish.
 
 Idempotent per SHA (#33): when state/last-capture.json already names this SHA, or a
 site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothing and
@@ -124,8 +128,10 @@ def stale_entries(site, sid, stale, capture=None):
     checked in the asset store and marked stale {from, cells, reasons, profiles}. `from` is the snapshot that shot
     the image: an entry that was already stale keeps its own `from`. `profiles` are the images carried: every image
     of the entry when a pair half (PAIR) was cut, or no fresh pair half was shot in `capture`; only the cut lane
-    variants (light) when the fresh pair was shot, so splice_cells keeps it. Exits (not publishing) when one has no
-    previous entry or image."""
+    variants (light) when the fresh pair was shot, so splice_cells keeps it. Returns (entries, not_captured): the cut
+    cells the previous snapshot has no image for (a new screen or variant) are not carried; they are returned so the
+    caller publishes them as declared not-captured cells. Exits (not publishing) when there is no previous snapshot,
+    or a previous image is not in the asset store."""
     if not sid or not re.match(r"^[\w.-]+$", sid):
         raise SystemExit(f"{len(stale)} stale cell(s) but no previous snapshot to carry them from; not publishing")
     comp = os.path.join(site, "snapshots", sid, "compare")
@@ -137,19 +143,21 @@ def stale_entries(site, sid, stale, capture=None):
     want = {}
     for c in stale:
         want.setdefault(f"{c['screen']}__{c['form']}", []).append(c)
-    out = []
+    out, uncaptured = [], []
     for key, cells in sorted(want.items()):
         e = by_id.get(key)
-        if e is None:
-            raise SystemExit(f"stale cell {key} ({', '.join(c['profile'] for c in cells)}): previous snapshot {sid} has no image; not publishing")
+        have = image_profiles(e) if e is not None else []
+        new = [c for c in cells if c["profile"] not in have]
+        if new:  # nothing to carry: a cell new at this SHA (run 50955881798), declared not captured
+            uncaptured.extend({**{k: c.get(k) for k in ("screen", "profile", "form", "reason")},
+                               "why": f"cut by the watchdog; previous snapshot {sid} has no image to carry"} for c in new)
+            cells = [c for c in cells if c["profile"] in have]
+            if not cells:
+                continue
         for k, src in (e.get("src") or {}).items():
             if not ASSET_SRC_RE.match(src or "") or not os.path.isfile(os.path.normpath(os.path.join(comp, src))):
                 raise SystemExit(f"stale cell {key}: {k} image {src} is not in {site}/assets; not publishing")
         cut = sorted({c["profile"] for c in cells})
-        have = image_profiles(e)
-        missing = [p for p in cut if p not in have]
-        if missing:
-            raise SystemExit(f"stale cell {key} ({', '.join(missing)}): previous snapshot {sid} has no image; not publishing")
         pair = [p for p in PAIR if p in have]
         screen, form = key.split("__", 1)
         splice = capture is not None and pair and not any(p in PAIR for p in cut) and all(
@@ -162,7 +170,7 @@ def stale_entries(site, sid, stale, capture=None):
                       "reasons": {c["profile"]: str(c.get("reason") or "")[:300] for c in cells},
                       "profiles": carry}
         out.append(e)
-    return out
+    return out, uncaptured
 
 
 def splice_cells(data, entries):
@@ -441,7 +449,13 @@ def main():
                 stale_from = json.load(f).get("snapshot_id")
         except (OSError, ValueError):
             stale_from = None
-    staled = stale_entries(args.site, stale_from, stale, args.capture) if stale else []
+    staled, uncaptured = stale_entries(args.site, stale_from, stale, args.capture) if stale else ([], [])
+    for c in uncaptured:  # never silent: the snapshot lacks these cells, and says so everywhere
+        print(f"::warning title=Watchdog-cut cell not captured (no previous image)::{c['screen']} {c['profile']}/{c['form']}"
+              f" ({c.get('reason') or ''}): {c['why']}; publishing without it (counted against the carry-forward cap)", file=sys.stderr)
+    if uncaptured:
+        gone = {(c["screen"], c["profile"], c["form"]) for c in uncaptured}
+        stale = [c for c in stale if (c.get("screen"), c.get("profile"), c.get("form")) not in gone]
     whole = [e for e in staled if whole_carry(e)]
     spliced = [e for e in staled if not whole_carry(e)]
     if staled:
@@ -556,6 +570,7 @@ def main():
         "total_screenshots": 2 * s.get("pairs", 0) + len(data.get("singles", [])),
         "shot_screenshots": cap["shots"], "reused_pairs": len(carried), "skipped_cells": len(cap["skipped"]),
         "stale_cells": len(stale),
+        "not_captured_cells": len(uncaptured),
         "flow_nodes": len(flow["nodes"]), "flow_edges": len(flow["edges"]),
     }
     xs = cap.get("extra_screens")
@@ -612,6 +627,8 @@ def main():
             "run_url": os.environ.get("CAPTURE_RUN_URL", ""),
             # recipe screens: shot, "recipe broken" (a game change to look at), n/a cells, errors
             **({"extra_screens": xs} if xs else {}),
+            # watchdog-cut cells with no previous image to carry (a new screen or variant): published without them
+            **({"not_captured": uncaptured} if uncaptured else {}),
             # planned cells neither shot, stale nor declared (merge.mjs; warned, never silent)
             **({"unaccounted": cap["unaccounted"]} if cap.get("unaccounted") else {}),
         },

@@ -10,8 +10,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { bootSkipReason, bootWatch, carryConfig, carryable, splitCarry, splitCarryAll, unaccountedCells } from "../scripts/capture/carry.mjs";
-import { normalise } from "../scripts/capture/capture.mjs";
+import { KILLED_REASON, bootSkipReason, bootWatch, carryConfig, carryable, splitCarry, splitCarryAll, unaccountedCells } from "../scripts/capture/carry.mjs";
+import { mergeRetry, normalise, runNode } from "../scripts/capture/capture.mjs";
 import { parseArgs, selectScreens } from "../scripts/capture/capture.mjs";
 import { mergeSummaries, unaccounted } from "../scripts/publish/merge.mjs";
 import { captureDoneComment, captureFailureComment } from "../scripts/capture/detect-ui-changes.mjs";
@@ -541,3 +541,128 @@ test("a boot that failed for any other reason keeps \"boot failed\" and still fa
   assert.deepEqual(m2.cells.map((c) => c.skipped), ["watchdog: page closed (page did not answer in 10s after a watchdog expiry) (boot failed)",
     "not ready after 15s (fonts)", "boot failed"]);
 });
+
+// ---- run 50954606673, job 157304517790 (Shoot desktop b1): the retry's layout-audit killed at the job deadline ------
+// Its log: the first pass skipped three heavy cells (watchdog, no answer in 120s); the retry shot garage, then the job
+// deadline cut garagelivery-quick and closed the page on garagelivery-marks, and the watchdog killed layout-audit
+// before it wrote manifest.json. Every retried cell became "not in manifest" and "carry-forward: not carrying
+// (3 skip(s) are not watchdog cuts)" failed the batch.
+const B1_FIRST = "watchdog: readiness reveal + present_scene (awaitPresent) (no answer in 120s)";
+const B1_RETRY_LOG = [
+  "archive hook: watchdog: garage 1280x800 still in readiness reveal + present_scene (awaitPresent) (60s of 600s)",
+  "garage        desktop-1280x800             shot shots/garage__desktop-1280x800.png  dom dom/garage__desktop-1280x800.dom.json",
+  "archive hook: watchdog: readiness reveal + present_scene (awaitPresent) (job deadline): garagelivery-quick 1280x800 after 72s",
+  "garagelivery-quick desktop-1280x800             SKIPPED: watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
+  "archive hook: watchdog: page did not answer in 10s after a watchdog expiry: closing it",
+  "garagelivery-marks desktop-1280x800             SKIPPED: watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
+];
+const B1_SCREENS = ["garage", "garagelivery-quick", "garagelivery-marks"];
+
+test("run 50954606673: a retry killed at the job deadline before its manifest leaves watchdog cuts, not 'not in manifest'", () => {
+  const cells = CELLS.filter((c) => c.viewport === "desktop-1280x800");
+  const first = { shots: [], skipped: B1_SCREENS.map((screen) => ({ screen, profile: "default", form: "desktop", reason: B1_FIRST })) };
+  const retry = (killed) => {
+    const w = bootWatch();
+    for (const l of B1_RETRY_LOG) w.line(l);
+    if (killed) w.kill();
+    return mergeRetry(first, normalise({ cells: [] }, cells, B1_SCREENS, w.missing));
+  };
+  const fixed = retry(true);
+  assert.deepEqual(fixed.skipped.map((s) => [s.screen, s.reason]), [
+    ["garage", KILLED_REASON],
+    ["garagelivery-quick", "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)"],
+    ["garagelivery-marks", "watchdog: page closed (page did not answer in 10s after a watchdog expiry)"],
+  ]);
+  const r = splitCarry(fixed.skipped, CC);
+  assert.equal(r.why, null);
+  assert.equal(r.stale.length, 3);
+  // as the run had it (no kill recorded): "not in manifest", not carried
+  const old = retry(false);
+  assert.deepEqual(old.skipped.map((s) => s.reason), ["not in manifest", "not in manifest", "not in manifest"]);
+  assert.equal(splitCarry(old.skipped, CC).why, "3 skip(s) are not watchdog cuts");
+  // a killed run's boot cut by the watchdog relabels too; a non-watchdog boot error falls back to the kill reason
+  const w = bootWatch();
+  w.line("desktop-1280x800: BOOT FAILED — watchdog: waitForFunction(() => window.__apex && window.__apex.race) (job deadline)");
+  w.line("title         desktop-1280x800             SKIPPED: boot failed");
+  w.kill();
+  assert.match(w.missing("title", "desktop-1280x800"), /^watchdog: waitForFunction.*\(boot failed\)$/);
+  assert.equal(w.missing("settings", "desktop-1280x800"), KILLED_REASON);
+});
+
+test("runNode: onKill fires only when the job-deadline backstop kills the child", async () => {
+  let killed = 0;
+  const code = await runNode(process.cwd(), ["-e", "setTimeout(() => {}, 30000)"], process.env, () => {}, { killAt: Date.now() + 200, onKill: () => killed++, log: () => {} });
+  assert.notEqual(code, 0);
+  assert.equal(killed, 1);
+  let quiet = 0;
+  assert.equal(await runNode(process.cwd(), ["-e", "0"], process.env, () => {}, { killAt: Date.now() + 5000, onKill: () => quiet++, log: () => {} }), 0);
+  assert.equal(quiet, 0);
+});
+
+// ---- run 50955881798, job 157323050954 (Publish snapshot): a cut cell of a screen new at this SHA ------------------
+// "merged 46 part(s): 1225 shots, 1225 images, 0 skipped, 13 stale", then "stale cell garagelivery-body__desktop
+// (bryce): previous snapshot 2026-12-21-7180b78159 has no image; not publishing": one new screen's cut cell blocked
+// the whole snapshot. Now it is published as declared not_captured (loud, counted against the cap).
+test("publish.py: a watchdog-cut cell with no previous image is published as not_captured, not a blocked snapshot",
+  { skip: !havePillow() && "needs Pillow + numpy" }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry-new-"));
+    const f1 = path.join(dir, "f1");
+    fs.mkdirSync(f1);
+    const g = (...a) => spawnSync("git", ["-C", f1, ...a], { encoding: "utf8" });
+    const commit = (m) => { g("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", m); return g("rev-parse", "HEAD").stdout.trim(); };
+    g("init", "-q");
+    const site = path.join(dir, "site"), state = path.join(dir, "state/last-capture.json");
+    fs.mkdirSync(path.dirname(state), { recursive: true });
+    const capture = (name, sha, screens, { omit = [], stale = [] } = {}) => {
+      const cap = path.join(dir, name);
+      for (const s of screens) for (const p of ["default", "bryce"]) {
+        if (omit.includes(`${s}/${p}`)) continue;
+        const d = path.join(cap, "images", p, "landscape");
+        fs.mkdirSync(d, { recursive: true });
+        const col = `(${60 + (p === "bryce" ? 40 : 0)},${20 + screens.indexOf(s) * 50},30)`;
+        spawnSync("python3", ["-c", `from PIL import Image; Image.new("RGB",(120,60),${col}).save("${path.join(d, s + ".png")}")`]);
+      }
+      fs.writeFileSync(path.join(cap, "ui-flow-map.json"), JSON.stringify({ nodes: screens.map((id) => ({ id, label: id, category: "Main Menus" })), edges: [] }));
+      fs.writeFileSync(path.join(cap, "capture.json"), JSON.stringify({ sha, shots: screens.length * 2 - omit.length, cells: CELLS.filter((c) => c.form === "landscape"),
+        seconds: 1, layout_audit_exit: 0, skipped: [], stale, screens, catalog: screens, started_at: new Date().toISOString() }));
+      return cap;
+    };
+    const publish = (cap) => py([path.join(ROOT, "scripts/publish/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state]);
+    const many = Array.from({ length: 50 }, (_, i) => `s${i}`);   // 2 % of ~100 cells: a cap of 2
+    const r1 = publish(capture("cap1", commit("one"), many));
+    assert.equal(r1.status, 0, r1.stderr);
+    const sid1 = r1.stdout.trim();
+
+    const cut = { screen: "garagelivery-body", profile: "bryce", form: "landscape", reason: "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)" };
+    const staleCut = { screen: "s1", profile: "bryce", form: "landscape", reason: "watchdog: readiness reveal + present_scene (awaitPresent) (no answer in 120s)" };
+    const screens2 = [...many, "garagelivery-body"];
+    // over the cap, the new cell counts: 3 cut cells > cap 2, refused
+    const sha2 = commit("two");
+    const over = publish(capture("cap2", sha2, screens2, { omit: ["garagelivery-body/bryce", "s1/bryce", "s2/bryce"],
+      stale: [cut, staleCut, { ...staleCut, screen: "s2" }] }));
+    assert.notEqual(over.status, 0);
+    assert.match(over.stderr, /3 stale \(watchdog-cut\) cell\(s\), over the carry-forward cap 2/);
+
+    const r2 = publish(capture("cap3", sha2, screens2, { omit: ["garagelivery-body/bryce", "s1/bryce"], stale: [cut, staleCut] }));
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.doesNotMatch(r2.stderr, /has no image; not publishing/);
+    assert.match(r2.stderr, /::warning title=Watchdog-cut cell not captured \(no previous image\)::garagelivery-body bryce\/landscape/);
+    const sid2 = r2.stdout.trim();
+    const meta = JSON.parse(fs.readFileSync(path.join(site, "snapshots", sid2, "meta.json"), "utf8"));
+    assert.deepEqual(meta.capture.not_captured, [{ ...cut, why: `cut by the watchdog; previous snapshot ${sid1} has no image to carry` }]);
+    assert.equal(meta.stats.not_captured_cells, 1);
+    assert.equal(meta.stats.stale_cells, 1, "s1 is still carried as stale");
+    assert.deepEqual(meta.capture.stale.map((c) => c.screen), ["s1"]);
+    const idx = JSON.parse(fs.readFileSync(path.join(site, "latest/index.json"), "utf8"));
+    const nc = idx.not_captured.find((x) => x.id === "garagelivery-body");
+    assert.ok(nc && nc.cells.includes("bryce/landscape"), JSON.stringify(idx.not_captured));
+    assert.equal(nc.reason, cut.reason);
+    assert.ok(!idx.stale.some((x) => x.id === "garagelivery-body"), "not stale: nothing was carried");
+    // the closing comment says so
+    const d2 = readData(fs.readFileSync(path.join(site, "snapshots", sid2, "compare/index.html"), "utf8"));
+    const comment = captureDoneComment({ sid: sid2, prevSid: sid1, pagesBase: "https://x/", runUrl: "", prevPairs: null, newPairs: d2.pairs, notCaptured: meta.capture.not_captured });
+    assert.match(comment, /1 cell\(s\) not captured\*\*.*`garagelivery-body` bryce\/landscape/);
+    // the next capture re-shoots it (no previous pair)
+    const next = selectScreens({ catalog: screens2, plan: { mode: "some", screens: [] }, prev: { sid: sid2, compareDir: path.join(site, "snapshots", sid2, "compare"), data: d2 }, forms: ["landscape"] });
+    assert.ok(next.shoot.includes("garagelivery-body") && next.shoot.includes("s1"), JSON.stringify(next.shoot));
+  });

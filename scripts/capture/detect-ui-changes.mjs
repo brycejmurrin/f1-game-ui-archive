@@ -579,7 +579,7 @@ export function pagesBaseFor(repo) {
 }
 
 // Pure: markdown for the rolling issue when a capture publishes.
-export function captureDoneComment({ sid, prevSid, pagesBase, runUrl, prevPairs, newPairs, max = 4 }) {
+export function captureDoneComment({ sid, prevSid, pagesBase, runUrl, prevPairs, newPairs, notCaptured = [], max = 4 }) {
   const compare = pagesBase + "snapshots/" + sid + "/compare/";
   const flow = pagesBase + "snapshots/" + sid + "/flow-map/ui-flow-map.html";
   const { cells, screens } = changedScreens(prevPairs, newPairs);
@@ -605,6 +605,11 @@ export function captureDoneComment({ sid, prevSid, pagesBase, runUrl, prevPairs,
   if (stale.length) {
     lines.push("", "**" + stale.reduce((n, p) => n + ((p.stale.cells || []).length || 1), 0) + " stale cell(s)**: the watchdog cut them, so they show an earlier snapshot's image (marked stale; re-shot by the next capture): "
       + stale.map((p) => "`" + p.screen + "` " + p.viewport + " (" + (p.stale.cells || []).join(", ") + ", from `" + p.stale.from + "`)").join(", ") + ".");
+  }
+  // cut with no previous image to carry (publish.py, run 50955881798): published without them, never silent
+  if (notCaptured.length) {
+    lines.push("", "**" + notCaptured.length + " cell(s) not captured**: the watchdog cut them and no earlier snapshot has their image (new screens), so this snapshot lacks them (the next capture re-shoots them): "
+      + notCaptured.map((c) => "`" + c.screen + "` " + c.profile + "/" + c.form).join(", ") + ".");
   }
   lines.push("", "Closing; the next UI change opens a new issue.");
   return lines.join("\n");
@@ -661,7 +666,9 @@ async function captureCli(argv) {
     const read = (id) => { try { return extractPairs(fs.readFileSync(path.join(ROOT, "site/snapshots", id, "compare/index.html"), "utf8")); } catch { return null; } };
     const newPairs = read(sid) || [];
     const prevPairs = prevSid && prevSid !== sid ? read(prevSid) : null;
-    process.stdout.write(captureDoneComment({ sid, prevSid, pagesBase: pagesBaseFor(repo), runUrl: process.env.CAPTURE_RUN_URL || "", prevPairs, newPairs }) + "\n");
+    let notCaptured = [];
+    try { notCaptured = JSON.parse(fs.readFileSync(path.join(ROOT, "site/snapshots", sid, "meta.json"), "utf8")).capture?.not_captured || []; } catch {}
+    process.stdout.write(captureDoneComment({ sid, prevSid, pagesBase: pagesBaseFor(repo), runUrl: process.env.CAPTURE_RUN_URL || "", prevPairs, newPairs, notCaptured }) + "\n");
     return;
   }
   // --capture-failed [--capture-json capture/capture.json]
