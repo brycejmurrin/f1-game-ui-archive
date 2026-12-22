@@ -65,7 +65,7 @@ import { childEnv } from "./child-env.mjs";
 import { splitCells, laneScreens, formLaneProfiles } from "./profiles.mjs";
 import { watchdogConfig } from "./watchdog.mjs";
 import { readCatalog } from "./f1-catalog.mjs";
-import { carryConfig, splitCarryAll } from "./carry.mjs";
+import { bootWatch, carryConfig, splitCarryAll } from "./carry.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../..");
@@ -620,8 +620,10 @@ async function main() {
   const t0 = Date.now();
   // Per-screen seconds from the gallery's per-cell lines (shot-times.mjs), for time-balanced batches.
   const clock = shotClock();
-  const gallery = (list, vps, dir, { jobs = o.jobs || cfg.jobs || 2, iso = false, suffix = null, runEnv = env } = {}) => runNode(o.f1Game, [audit, "--gallery", "--force",
-    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, clock.run(Date.now(), { iso, suffix }), { killAt });
+  // boots (carry.mjs bootWatch): a viewport whose boot the watchdog cut gets its "boot failed" cells labelled as watchdog cuts
+  const watchLines = (onClock, boots) => (l) => { boots.line(l); return onClock(l); };
+  const gallery = (list, vps, dir, { jobs = o.jobs || cfg.jobs || 2, iso = false, suffix = null, runEnv = env, boots = bootWatch() } = {}) => runNode(o.f1Game, [audit, "--gallery", "--force",
+    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, watchLines(clock.run(Date.now(), { iso, suffix }), boots), { killAt });
   // Heavy lane (heavy.mjs): the job's heavy cells never share the runner with another page. The light
   // screens go through the parallel gallery (one worker per viewport); then each viewport's heavy
   // screens run alone (--jobs=1), one viewport after the other, with the normal readiness budgets.
@@ -633,11 +635,12 @@ async function main() {
     for (const id of r.screens) (lane.covered[id] ||= []).push(r.profile);
   }
   if (lane.lane.length) console.error(`heavy lane: ${lane.lane.map((l) => `${l.viewport} [${l.screens.join(",")}]`).join("; ")} alone, after ${lane.light.length} light screen(s)`);
-  let code = !lane.light.length ? 0 : await gallery(lane.light, gcells.map((c) => c.viewport), raw);
+  const lightBoots = bootWatch();
+  let code = !lane.light.length ? 0 : await gallery(lane.light, gcells.map((c) => c.viewport), raw, { boots: lightBoots });
   const mpath = path.join(raw, "manifest.json");
   if (!lane.light.length) fs.writeFileSync(mpath, JSON.stringify({ cells: [] }));
   if (!fs.existsSync(mpath)) { console.error(`layout-audit exited ${code} without a manifest`); process.exit(4); }
-  let manifest = JSON.parse(fs.readFileSync(mpath, "utf8"));
+  let manifest = lightBoots.label(JSON.parse(fs.readFileSync(mpath, "utf8")));
   const badManifest = lane.light.length ? checkManifest(manifest, cfg.tool_contract) : [];
   if (badManifest.length) { console.error(`f1-game tool contract changed:\n  - ${badManifest.join("\n  - ")}`); process.exit(3); }
   let { shots, skipped } = normalise(manifest, gcells, lane.light);
@@ -652,10 +655,11 @@ async function main() {
     }
     const hdir = path.join(o.out, `raw-heavy-${i}`);
     fs.mkdirSync(hdir, { recursive: true });
-    const hcode = await gallery(l.screens, [l.viewport], hdir, { jobs: 1, iso: true, suffix: l.profile || null });
+    const hboots = bootWatch();
+    const hcode = await gallery(l.screens, [l.viewport], hdir, { jobs: 1, iso: true, suffix: l.profile || null, boots: hboots });
     const hpath = path.join(hdir, "manifest.json");
     if (!fs.existsSync(hpath)) { console.error(`heavy lane: layout-audit exited ${hcode} without a manifest (${l.viewport})`); code ||= hcode || 4; }
-    const hman = fs.existsSync(hpath) ? JSON.parse(fs.readFileSync(hpath, "utf8")) : { cells: [] };
+    const hman = hboots.label(fs.existsSync(hpath) ? JSON.parse(fs.readFileSync(hpath, "utf8")) : { cells: [] });
     const hbad = hman.cells?.length ? checkManifest(hman, cfg.tool_contract) : [];
     if (hbad.length) { console.error(`f1-game tool contract changed:\n  - ${hbad.join("\n  - ")}`); process.exit(3); }
     // the build and screen names come from whichever run had them (a heavy-only job has no light manifest)
@@ -696,12 +700,13 @@ async function main() {
     for (const [i, p] of plan.entries()) {
       const rdir = path.join(o.out, `raw-retry${pass}-${i}`);
       fs.mkdirSync(rdir, { recursive: true });
+      const rboots = bootWatch();
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
         `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, { ...hookCfg, extraScreens: extraRun, deadlineAt: deadline.at }, cfg.readiness),
-        laneOf.has(p.viewport) ? clock.run(Date.now(), { iso: true, suffix: laneOf.get(p.viewport) }) : clock.run(), { killAt });
+        watchLines(laneOf.has(p.viewport) ? clock.run(Date.now(), { iso: true, suffix: laneOf.get(p.viewport) }) : clock.run(), rboots), { killAt });
       const rcells = cells.filter((c) => c.viewport === p.viewport);
       const rpath = path.join(rdir, "manifest.json");
-      const rman = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] };
+      const rman = rboots.label(fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] });
       const r = normalise(rman, rcells, p.screens);
       if (rcode !== 0 && !r.skipped.length && !r.shots.length) console.error(`retry layout-audit exited ${rcode} without cells`);
       rshots.push(...r.shots.map((x) => ({ ...x, src: path.join(rdir, x.src) })));
