@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2026-12-21-3c316b2ec2",
+  "latest": "2026-12-21-7180b78159",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-21-3c316b2ec2",
+      "snapshot_id": "2026-12-21-7180b78159",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "3c316b2ec20bdec68f83fd7fa1989703305d23ab",
-      "short_sha": "3c316b2ec2",
-      "commit_subject": "Merge pull request #14359 from brycejmurrin/train/20261222T0038-14289-14293-14302-14303-14304-14324-14326-14331",
-      "commit_date_utc": "2026-12-22T00:59:42Z",
-      "commit_date_pt": "Mon Dec 21, 2026, 4:59 PM PT",
-      "captured_at_pt": "Mon Dec 21, 2026, 5:27 PM PT",
-      "captured_at_utc": "2026-12-22T01:27:07.743512Z",
+      "sha": "7180b78159f571c2479ff022f5afa69d78275143",
+      "short_sha": "7180b78159",
+      "commit_subject": "Merge pull request #14363 from brycejmurrin/train/20261222T0053-14288-14307-14327-14328-14329-14332-14333-14336-on14359",
+      "commit_date_utc": "2026-12-22T01:20:15Z",
+      "commit_date_pt": "Mon Dec 21, 2026, 5:20 PM PT",
+      "captured_at_pt": "Mon Dec 21, 2026, 5:47 PM PT",
+      "captured_at_utc": "2026-12-22T01:47:25.868255Z",
       "date_label": "Dec 21, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -66,13 +66,13 @@
         "extra_screen_cells": 226,
         "extra_screens_broken": 0,
         "dom_cells": 998,
-        "lint_total": 1372,
-        "lint_new": 20,
+        "lint_total": 1386,
+        "lint_new": 31,
         "lint_errors": 179
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 562,
+        "seconds": 597,
         "cells": [
           {
             "profile": "default",
@@ -436,7 +436,14 @@
             }
           },
           "dom": true,
-          "apiFixtures": null,
+          "apiFixtures": {
+            "dir": "/home/runner/work/f1-game-ui-archive/f1-game-ui-archive/fixtures/data-api",
+            "hosts": [
+              "api.openf1.org",
+              "api.jolpi.ca"
+            ],
+            "mode": "replay"
+          },
           "runner_image": {
             "os": "ubuntu26",
             "version": "20261214.36.1"
@@ -454,58 +461,58 @@
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50941835962",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50944916803",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "pauseinputs",
             "daily",
             "titlecontinue",
-            "pausequit",
+            "pauserestart",
+            "timetrial",
+            "watch",
+            "pausehowto",
+            "pausecheckpoints",
+            "careergarage",
+            "careergo",
+            "pausemessages",
             "learn",
             "steerphone",
-            "practice",
+            "selectclassics",
+            "pausequit",
+            "evening",
+            "selectseason",
+            "pauseinputs",
             "selectcar",
             "weekly",
-            "watch",
-            "phonepad",
-            "pausehowto",
-            "selectseason",
             "hudlive",
-            "evening",
-            "pausemessages",
-            "careergarage",
-            "timetrial",
-            "pausephoto",
-            "pauserestart",
-            "careergo",
-            "pausecheckpoints",
-            "selectclassics"
+            "practice",
+            "phonepad",
+            "pausephoto"
           ],
           "shot": [
-            "pauseinputs",
             "daily",
             "titlecontinue",
-            "pausequit",
-            "learn",
-            "steerphone",
-            "practice",
-            "selectcar",
-            "weekly",
+            "pauserestart",
             "watch",
-            "selectseason",
+            "careergo",
             "pausehowto",
-            "hudlive",
-            "evening",
-            "pausemessages",
+            "pausecheckpoints",
             "careergarage",
             "timetrial",
-            "careergo",
-            "pauserestart",
-            "pausephoto",
-            "pausecheckpoints",
+            "pausemessages",
+            "learn",
+            "steerphone",
             "selectclassics",
+            "pausequit",
+            "evening",
+            "selectseason",
+            "pauseinputs",
+            "selectcar",
+            "weekly",
+            "hudlive",
+            "practice",
+            "pausephoto",
             "phonepad"
           ],
           "shot_cells": 226,
@@ -513,13 +520,13 @@
           "not_applicable": [
             {
               "screen": "phonepad",
-              "profile": "default",
+              "profile": "bryce",
               "form": "desktop",
               "reason": "n/a: phonepad needs a touch pointer (not shown in this cell)"
             },
             {
               "screen": "phonepad",
-              "profile": "bryce",
+              "profile": "default",
               "form": "desktop",
               "reason": "n/a: phonepad needs a touch pointer (not shown in this cell)"
             },
@@ -537,13 +544,13 @@
             },
             {
               "screen": "steerphone",
-              "profile": "default",
+              "profile": "bryce",
               "form": "ipadportrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
+              "profile": "default",
               "form": "ipadportrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
@@ -561,13 +568,13 @@
             },
             {
               "screen": "steerphone",
-              "profile": "default",
+              "profile": "bryce",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
+              "profile": "default",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             }
@@ -576,23 +583,23 @@
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-21-3c316b2ec2/meta.json",
-        "compare": "snapshots/2026-12-21-3c316b2ec2/compare/",
-        "review": "snapshots/2026-12-21-3c316b2ec2/review/",
-        "flow_map_html": "snapshots/2026-12-21-3c316b2ec2/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-21-3c316b2ec2/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-21-3c316b2ec2/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-21-3c316b2ec2/changes/"
+        "meta": "snapshots/2026-12-21-7180b78159/meta.json",
+        "compare": "snapshots/2026-12-21-7180b78159/compare/",
+        "review": "snapshots/2026-12-21-7180b78159/review/",
+        "flow_map_html": "snapshots/2026-12-21-7180b78159/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-21-7180b78159/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-21-7180b78159/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-21-7180b78159/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-21-03c4599ab7-r2",
-        "screens_changed": 19,
-        "changed": 99,
-        "unchanged": 735,
+        "base": "2026-12-21-3c316b2ec2",
+        "screens_changed": 17,
+        "changed": 89,
+        "unchanged": 737,
         "added": 0,
         "removed": 0,
-        "unstable": 96
+        "unstable": 104
       }
     }
   ]
