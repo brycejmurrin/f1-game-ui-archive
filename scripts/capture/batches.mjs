@@ -26,7 +26,8 @@
 // (`hud-default`, `hud-bryce`: each is its own hud-mock boot; a form with no HUD cells gets none).
 // Heavy lane (heavy.mjs, config `heavy`): a heavy screen (3D reveal / freeze, garage, photo studio) is planned per
 // CELL, one item per profile costed at its isolated seconds (state/shot-times.json forms.<form>.iso; until measured,
-// its concurrent seconds x heavy.unmeasured_scale) plus heavy.setup_seconds per heavy viewport run in a job, so its two
+// its concurrent seconds x heavy.unmeasured_scale; never measured on the form at all: config heavy.unseen, seedUnseen)
+// plus heavy.setup_seconds per heavy viewport run in a job, so its two
 // cells can go to different jobs; the job lists them as `heavy` ("screen@profile,...") and capture.mjs shoots them
 // alone after its parallel light screens. Lane profiles (config profiles `lane: true`, the light theme, #129 W12): each
 // screen a lane profile shoots is one more per-cell item (its "<id>@<profile>" isolated seconds, else the pair's x the
@@ -153,11 +154,12 @@ export function formItems(ids, cost, { heavy = () => false, profiles = [], iso =
  * further batch goes to the form whose slowest job (overhead + its LPT makespan) is the longest, while
  * that is above max(target, the floor no form can beat: overhead + its slowest single item) and the
  * budget lasts. Ties: the earlier form. `ceiling` (seconds; batch.max_timeout_share x SHOOT_TIMEOUT): past the
- * budget, a form whose slowest job is still above max(ceiling, floor) keeps getting batches (at most `budget`
- * more jobs in all): an extra job only queues behind the account's concurrency, an over-long one is cancelled.
+ * budget, a form whose slowest job is still above max(ceiling, floor) keeps getting batches (at most `extra` more
+ * jobs in all, config batch.max_extra_jobs; default `budget`): an extra job only queues behind the account's
+ * concurrency, an over-long one is cancelled.
  * Returns { form: n }.
  */
-export function allocate({ ids, forms, cost, items = null, budget, target = 0, overhead = 0, setup = 0, ceiling = Infinity }) {
+export function allocate({ ids, forms, cost, items = null, budget, target = 0, overhead = 0, setup = 0, ceiling = Infinity, extra = null }) {
   const n = Object.fromEntries(forms.map((f) => [f, 1]));
   const its = items || Object.fromEntries(forms.map((f) => [f, ids.map((id, i) => ({ id, i, c: cost[f][id] }))]));
   if (!forms.some((f) => its[f].length)) return n;
@@ -166,7 +168,8 @@ export function allocate({ ids, forms, cost, items = null, budget, target = 0, o
   const goal = Math.max(target, floor);
   const cur = Object.fromEntries(forms.map((f) => [f, span(f, 1)]));
   const cap = Math.max(ceiling, floor);
-  for (let used = forms.length; used < budget * 2; used++) {
+  const most = budget + (Number.isFinite(extra) && extra >= 0 ? extra : budget);
+  for (let used = forms.length; used < most; used++) {
     // est is rounded to the second; past the budget only a form above the ceiling gets another batch
     const open = forms.filter((f) => n[f] < its[f].length && cur[f] > (used < budget ? goal : cap) + 0.5);
     if (!open.length) break;
@@ -176,6 +179,38 @@ export function allocate({ ids, forms, cost, items = null, budget, target = 0, o
   }
   return n;
 }
+const globMatch = (pattern, id) => (pattern.endsWith("*") ? id.startsWith(pattern.slice(0, -1)) : pattern === id);
+
+/**
+ * Isolated-cost seeds for heavy screens no capture has measured on a form (config heavy.unseen, a list of
+ * { match: "id" | "prefix*", seconds: N } or { match, from: "screen" }; the first rule that prices the screen wins).
+ * Without it such a cell costs the form's MEDIAN screen x heavy.unmeasured_scale (~3.6 s), while the new race-HUD
+ * moments, garagelivery-* and lightingtuner-* take 20-270 s alone (run 50975506966): 31 unseen heavy screens were
+ * planned at ~4 s a cell and 6 jobs ran out of time. And a failed run cannot measure them: merge.mjs --times-only
+ * records only screens state/shot-times.json already knows. Only a screen with NO record on the form (no isolated
+ * and no concurrent seconds) is seeded; a measurement always wins. `from`: that screen's isolated seconds on the
+ * form, else its concurrent seconds x `isoScale` (a family member costs what its parent costs). Pure.
+ * Returns a new { form: { id: seconds } } isolated map.
+ */
+export function seedUnseen({ ids, forms, heavy = () => false, isoSeconds = {}, formSeconds = {}, rules = [], isoScale = 1 }) {
+  const out = Object.fromEntries(Object.entries(isoSeconds || {}).map(([f, m]) => [f, { ...m }]));
+  if (!Array.isArray(rules) || !rules.length) return out;
+  for (const f of forms) {
+    const iso = (isoSeconds || {})[f] || {}, conc = (formSeconds || {})[f] || {};
+    for (const id of ids) {
+      if (!heavy(id) || Number.isFinite(iso[id]) || Number.isFinite(conc[id])) continue;
+      for (const r of rules) {
+        if (!r || typeof r.match !== "string" || !globMatch(r.match, id)) continue;
+        const s = Number.isFinite(r.seconds) ? r.seconds
+          : typeof r.from === "string" ? (Number.isFinite(iso[r.from]) ? iso[r.from] : Number.isFinite(conc[r.from]) ? Math.round(conc[r.from] * isoScale * 10) / 10 : NaN)
+          : NaN;
+        if (Number.isFinite(s) && s >= 0) { (out[f] ||= {})[id] = s; break; }
+      }
+    }
+  }
+  return out;
+}
+
 /** The planned job ceiling in seconds: config batch.max_timeout_share (default 0.5) of SHOOT_TIMEOUT minutes
  *  (default 15). Estimates run low: run 50592754504 planned every desktop job at ~506 s and they took 294-916+ s
  *  (desktop b5 cancelled at 15 min), so a job planned at half the timeout still fits when it runs ~1.8x its estimate. */
@@ -202,7 +237,7 @@ export function hudProfiles(cfg) {
  * job): a heavy screen is planned per cell (heavy lane) and its cells go out as the job's `heavy` ("id@profile,...").
  */
 export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds = {}, formSeconds = {}, hudProfiles = null,
-  budget = null, target = 0, overhead = 0, heavy = null, profiles = {}, isoSeconds = {}, isoScale = 1, setup = 0, ceiling = Infinity, lanes = {} }) {
+  budget = null, target = 0, overhead = 0, heavy = null, profiles = {}, isoSeconds = {}, isoScale = 1, setup = 0, ceiling = Infinity, lanes = {}, extra = null }) {
   if (!(size >= 1)) throw new Error(`batch size must be >= 1, got ${size}`);
   const hudJobs = (form) => (hud && hudProfiles ? (hudProfiles[form] || []).map((p) => ({ form, batch: `hud-${p}`, screens: HUD, profiles: p })) : []);
   const per = Math.ceil(shoot.length / size);
@@ -215,7 +250,7 @@ export function buildMatrix({ shoot, hud, forms, size = DEFAULT_BATCH, seconds =
   const items = timed ? Object.fromEntries(forms.map((f) => [f, formItems(shoot, cost[f], { heavy: heavy || (() => false), profiles: profiles[f] || [], iso: (isoSeconds || {})[f] || {}, isoScale, lanes: lanes[f] || [] })])) : null;
   // without times: a batch's lane cells are its screens the lane profile wants (capture.mjs's own default, made explicit)
   const countLane = (f, ids) => (lanes[f] || []).flatMap((l) => ids.filter((id) => !(heavy && heavy(id)) && l.wants(id)).map((id) => laneKey(id, l.profile)));
-  const count = timed ? allocate({ ids: shoot, forms, items, budget: jobs, target, overhead, setup, ceiling }) : Object.fromEntries(forms.map((f) => [f, per]));
+  const count = timed ? allocate({ ids: shoot, forms, items, budget: jobs, target, overhead, setup, ceiling, extra }) : Object.fromEntries(forms.map((f) => [f, per]));
   const plan = Object.fromEntries(forms.map((f) => {
     if (!timed) { const b = balance(shoot, per, {}); return [f, { ...b, heavy: [], lane: b.batches.map((ids) => countLane(f, ids)) }]; }
     const r = lpt(items[f], count[f], setup);
@@ -317,12 +352,15 @@ function main(argv) {
     // config batch.seed_forms: a form not measured yet (the iPad forms) costs its nearest form's seconds x scale
     formSeconds = seedForms(formSecondsOf(doc), cfg.batch?.seed_forms);
     isoSeconds = seedForms(isoFormSecondsOf(doc), cfg.batch?.seed_forms);
+    // config heavy.unseen: a heavy screen no capture has measured on a form costs a realistic seed, not the median
+    isoSeconds = seedUnseen({ ids: sel.shoot, forms: forms(cfg), heavy: heavyRule(cfg), isoSeconds, formSeconds,
+      rules: cfg.heavy?.unseen, isoScale: cfg.heavy?.unmeasured_scale ?? 1 });
   } catch (e) { console.error(`batches: no shot times (${e.code || e.message}); balancing by count`); }
   const b = cfg.batch || {};
   const out = { ...buildMatrix({ ...sel, forms: forms(cfg), size: b.screens ?? DEFAULT_BATCH, seconds, formSeconds, hudProfiles: hudProfiles(cfg),
     budget: b.max_jobs ?? null, target: b.target_seconds ?? 0, overhead: b.overhead_seconds ?? 0,
     heavy: heavyRule(cfg), profiles: formProfiles(cfg), isoSeconds, isoScale: cfg.heavy?.unmeasured_scale ?? 1,
-    setup: cfg.heavy?.setup_seconds ?? BOOT_S, ceiling: jobCeiling(b, process.env.SHOOT_TIMEOUT), lanes: formLaneProfiles(cfg) }), fallback: used.fallback };
+    setup: cfg.heavy?.setup_seconds ?? BOOT_S, ceiling: jobCeiling(b, process.env.SHOOT_TIMEOUT), lanes: formLaneProfiles(cfg), extra: b.max_extra_jobs ?? null }), fallback: used.fallback };
   console.error(`batches: ${out.shoot.length} screen(s)${out.hud ? " + race HUD" : ""} -> ` +
     `${Object.entries(out.per_form).map(([f, n]) => `${f} ${n}`).join(", ")} batch(es) = ${out.parts.length} shoot job(s), balanced by ${out.balance}` +
     (out.heavy_cells ? `; heavy lane cells ${Object.entries(out.heavy_cells).map(([f, n]) => `${f} ${n}`).join(", ")}` : "") +

@@ -137,7 +137,7 @@ docs/                         README.md overview lives at the root; ARCHITECTURE
 
 ### Measured runtime
 
-Capture runs as a **form x batch matrix** (#57): LPT-balanced gallery batches per form (#84, per-cell plans #108), one HUD job per form x profile, and heavy screens shot alone at the end of their job (heavy lane, `config/capture.json` `heavy`, #111). Each shoot job has a 15-min timeout and publish a 20-min one; there is no whole-run timeout. A **full run takes about 15 min** from dispatch to a published snapshot. Example: [run 50526332090](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50526332090) (2026-12-19, full plan, 29 shoot jobs), 15 min 12 s:
+Capture runs as a **form x batch matrix** (#57): LPT-balanced gallery batches per form (#84, per-cell plans #108), one HUD job per form x profile, and heavy screens shot alone at the end of their job (heavy lane, `config/capture.json` `heavy`, #111). A heavy screen no capture has measured yet costs a seed from `heavy.unseen` (the race-HUD moments, `garagelivery-*`, `lightingtuner-*`), not the form's median screen; past `batch.max_jobs` the planner adds up to `batch.max_extra_jobs` more jobs until every job is planned at or under half of SHOOT_TIMEOUT. A full capture of the 137-screen catalog (f1-game 9ceea1a153) plans 96 shoot jobs, about 3 waves at the account's ~40 concurrent jobs: shoot phase ~18-24 min. Each shoot job has a 15-min timeout and publish a 20-min one; there is no whole-run timeout. A **full run takes about 15 min** from dispatch to a published snapshot. Example: [run 50526332090](https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50526332090) (2026-12-19, full plan, 29 shoot jobs), 15 min 12 s:
 
 | Phase | Measured |
 |---|---|

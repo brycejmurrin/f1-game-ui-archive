@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { chunk, buildMatrix, selection, forms, hudProfiles, DEFAULT_BATCH } from "../scripts/capture/batches.mjs";
+import { chunk, buildMatrix, selection, forms, hudProfiles, DEFAULT_BATCH, seedUnseen, jobCeiling, formProfiles } from "../scripts/capture/batches.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
@@ -290,4 +290,65 @@ test("allocate: past max_jobs a form above the ceiling (batch.max_timeout_share 
   assert.equal(jobCeiling({}, "15"), 450);
   assert.equal(jobCeiling({ max_timeout_share: 0.6 }, null), 540);
   assert.equal(jobCeiling({ max_timeout_share: 0 }, "15"), Infinity);
+});
+
+test("allocate: batch.max_extra_jobs sets how many jobs past max_jobs (default: max_jobs more)", async () => {
+  const { allocate } = await import("../scripts/capture/batches.mjs");
+  const ids = Array.from({ length: 12 }, (_, i) => `s${i}`);
+  const cost = { desktop: Object.fromEntries(ids.map((id) => [id, 100])) };
+  assert.deepEqual(allocate({ ids, forms: ["desktop"], cost, budget: 2, ceiling: 1 }), { desktop: 4 });
+  assert.deepEqual(allocate({ ids, forms: ["desktop"], cost, budget: 2, ceiling: 1, extra: 6 }), { desktop: 8 });
+  assert.deepEqual(allocate({ ids, forms: ["desktop"], cost, budget: 2, ceiling: 1, extra: 0 }), { desktop: 2 });
+  // stops at the ceiling, not at the cap: 12 x 100 s under a 300 s ceiling is 4 jobs
+  assert.deepEqual(allocate({ ids, forms: ["desktop"], cost, budget: 2, ceiling: 300, extra: 50 }), { desktop: 4 });
+});
+
+test("seedUnseen: a heavy screen no capture measured costs config heavy.unseen, not the median (run 50975506966)", async () => {
+  const { seedUnseen } = await import("../scripts/capture/batches.mjs");
+  const { heavyRule } = await import("../scripts/capture/heavy.mjs");
+  const heavy = heavyRule(CFG), rules = CFG.heavy.unseen;
+  const ids = ["racehud-wet", "racehud-night", "racehud-sc", "racehud-campicker", "garagelivery-cover", "lightingtuner-lamps", "garage", "title", "lightingtuner"];
+  const isoSeconds = { desktop: { garage: 145, lightingtuner: 87.3, "racehud-sc": 41 } };
+  const formSeconds = { desktop: { garage: 79, title: 3, lightingtuner: 124 }, landscape: { lightingtuner: 36 } };
+  const out = seedUnseen({ ids, forms: ["desktop", "landscape"], heavy, isoSeconds, formSeconds, rules, isoScale: 0.6 });
+  // seeds by pattern, first rule wins; a measured record (racehud-sc) stays
+  assert.equal(out.desktop["racehud-wet"], 240);
+  assert.equal(out.desktop["racehud-night"], 150);
+  assert.equal(out.desktop["racehud-campicker"], 15);
+  assert.equal(out.desktop["racehud-sc"], 41);
+  // `from`: the parent's isolated seconds on the form, else its concurrent seconds x isoScale
+  assert.equal(out.desktop["garagelivery-cover"], 145);
+  assert.equal(out.desktop["lightingtuner-lamps"], 87.3);
+  assert.equal(out.landscape["lightingtuner-lamps"], 21.6);
+  // garage has no landscape record at all: falls through to '*'
+  assert.equal(out.landscape["garagelivery-cover"], CFG.heavy.unseen.find((r) => r.match === "*").seconds);
+  // light screens and screens with a concurrent record are left alone (formItems prices those)
+  assert.equal(out.desktop.title, undefined);
+  assert.equal(out.landscape.lightingtuner, undefined);
+  assert.equal(out.desktop.lightingtuner, 87.3);
+  // the input is not changed; no rules: a copy
+  assert.equal(isoSeconds.desktop["racehud-wet"], undefined);
+  assert.deepEqual(seedUnseen({ ids, forms: ["desktop"], heavy, isoSeconds, formSeconds }), isoSeconds);
+});
+
+test("full capture of run 50975506966 (137 screens, 31 never measured): every job fits the ceiling", () => {
+  // the run's plan planned 47 jobs at ~448 s; the unseen heavy cells cost ~3.6 s each and 6 jobs ran out of time.
+  // Priced by heavy.unseen, the plan needs more jobs and none is planned above batch.max_timeout_share x 15 min.
+  const heavy = (id) => /^(racehud|garage|lightingtuner)/.test(id);
+  const fm = forms(CFG), unseen = [...["yellow", "vsc", "sc", "redflag", "lights", "pit-near", "pit-armed", "wet", "night", "retired", "campicker"].map((m) => `racehud-${m}`),
+    ...["quick", "body", "cover", "wings", "fin", "marks", "cockpit", "wheels", "running", "helmet"].map((m) => `garagelivery-${m}`),
+    ...["ambient-bounce", "shadows", "lamps", "night-glow-bloom", "atmosphere", "road-reflections", "car", "sky-weather", "image-colour", "fx"].map((m) => `lightingtuner-${m}`)];
+  const light = ids(100), shoot = [...light, "garage", "lightingtuner", ...unseen];
+  const formSeconds = Object.fromEntries(fm.map((f) => [f, { ...Object.fromEntries(light.map((id) => [id, 12])), garage: 60, lightingtuner: 80 }]));
+  const iso0 = Object.fromEntries(fm.map((f) => [f, { garage: f === "desktop" ? 145 : 45, lightingtuner: f === "desktop" ? 87 : 45 }]));
+  const isoSeconds = seedUnseen({ ids: shoot, forms: fm, heavy, isoSeconds: iso0, formSeconds, rules: CFG.heavy.unseen, isoScale: 0.6 });
+  const b = CFG.batch, ceiling = jobCeiling(b, 15);
+  const m = buildMatrix({ shoot, hud: false, forms: fm, size: b.screens, formSeconds, budget: b.max_jobs, target: b.target_seconds, overhead: b.overhead_seconds,
+    heavy, profiles: formProfiles(CFG), isoSeconds, isoScale: 0.6, setup: CFG.heavy.setup_seconds, ceiling, extra: b.max_extra_jobs });
+  assert.ok(m.est_makespan <= ceiling, `slowest job ${m.est_makespan} s > ${ceiling} s`);
+  assert.ok(m.parts.length > b.max_jobs * 2 - 8, `${m.parts.length} jobs: the default cap (2 x max_jobs) would not fit this plan`);
+  // without the seeds the same plan looks like it fits in far fewer jobs: that was the bug
+  const blind = buildMatrix({ shoot, hud: false, forms: fm, size: b.screens, formSeconds, budget: b.max_jobs, target: b.target_seconds, overhead: b.overhead_seconds,
+    heavy, profiles: formProfiles(CFG), isoSeconds: iso0, isoScale: 0.6, setup: CFG.heavy.setup_seconds, ceiling, extra: b.max_extra_jobs });
+  assert.ok(blind.parts.length <= b.max_jobs && blind.parts.length < 0.6 * m.parts.length, `${blind.parts.length} vs ${m.parts.length}`);
 });

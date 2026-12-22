@@ -265,6 +265,16 @@
     "readiness_flags": ["reveal_scene", "freeze_scene"],
     "setup_seconds": 15,
     "unmeasured_scale": 0.6,
+    "_unseen": "Isolated-cost seeds for a heavy screen no capture has measured on a form (batches.mjs seedUnseen; the first rule that prices it wins; a measured record, isolated or concurrent, always wins). Without them a new heavy screen cost the form's MEDIAN screen x unmeasured_scale, ~3.6 s a cell: run 50975506966 planned 31 new heavy screens (racehud-*, garagelivery-*, lightingtuner-*) that way and 6 shoot jobs hit the job deadline. A failed run cannot measure them (merge.mjs --times-only records only screens state/shot-times.json knows), so the seeds stand until a capture publishes. Seconds from that run's heavy lanes (one cell alone, gap between result lines): racehud-wet 209-266 s shot (162-213 s when cut), racehud-night 103-186 s, racehud-campicker 5-11 s, the other race-HUD moments 8-54 s (mean 25 s; desktop 42-44 s); garagelivery-* ~145 s on desktop (as garage), 15-90 s elsewhere; lightingtuner-* 25-90 s (as lightingtuner). `from`: that screen's isolated seconds on the form, else its concurrent seconds x unmeasured_scale. '*': any other new heavy screen (a 3D reveal / race page boot and settle).",
+    "unseen": [
+      { "match": "racehud-wet", "seconds": 240 },
+      { "match": "racehud-night", "seconds": 150 },
+      { "match": "racehud-campicker", "seconds": 15 },
+      { "match": "racehud*", "seconds": 35 },
+      { "match": "garagelivery-*", "from": "garage" },
+      { "match": "lightingtuner-*", "from": "lightingtuner" },
+      { "match": "*", "seconds": 90 }
+    ],
     "_unmeasured_scale": "a heavy cell with no isolated record yet costs its concurrent seconds x this. Measured (local repro, f1-game 017167e695, desktop garage+cameratuner+photostudiocircuit, both cells): pinned to 1 core, isolated 6.9/11.0/32.1 s vs 15.9/17.2/61.5 s as a concurrent pair (0.43-0.64), same 97-98 s wall either way; 2 cores 0.54-0.86. CI run 50518424193: cameratuner bryce/desktop alone 142 s vs the pair's 176 s (0.8), photostudiocircuit bryce/portrait 79 s alone vs > 180 s. The first capture with the lane records the real values (forms.<form>.iso)."
   },
   "batch": {
@@ -274,6 +284,8 @@
     "_max_jobs": "28 -> 36 with the iPad forms: 10 cells instead of 6. Runs 50555519723 and 50562619819 ran all 28 shoot jobs at once (above GitHub Free's 20 concurrent jobs, so this account allows at least Pro's 40); 36 leaves room for the gate / merge jobs and other workflows (Test capture scripts, Pages). Past the account limit extra jobs queue: slower, never wrong.",
     "target_seconds": 200,
     "max_timeout_share": 0.5,
+    "max_extra_jobs": 84,
+    "_max_extra_jobs": "batches.mjs allocate: past max_jobs, at most this many more shoot jobs for forms still above the max_timeout_share ceiling (default: max_jobs, i.e. 72 in all). With the race-HUD moments, garagelivery-* and lightingtuner-* priced at their real isolated seconds (heavy.unseen), a full capture of run 50975506966's 137 screens needs 96 jobs (88 gallery + 8 race-HUD) to keep every job at or under 450 s: 72 left the slowest job at ~680 s of a 750 s deadline. 120 in all leaves room for a few more screens; GitHub caps a matrix at 256. Extra jobs queue behind the account's ~40 concurrent jobs (run 50975506966 ran 38 at once): slower, never cut. The repository is public, so they cost no Actions minutes.",
     "_max_timeout_share": "batches.mjs jobCeiling: past max_jobs, a form keeps getting batches while its slowest estimated job is above this share of SHOOT_TIMEOUT (15 min -> 450 s), at most max_jobs more (extra jobs queue, never fail). Run 50592754504 planned every desktop job at ~506 s (56 %) and they ran 294-916+ s: b1 826 s, b7 734 s, b5 cancelled at 900 s. Estimates are medians of the last published captures and only successful runs are recorded, so a slow runner shows up as up to ~1.8x the estimate; at 0.5 such a job still fits. With the 2026-12-20 shot times: 38 jobs instead of 36, slowest est. 504 s -> 447 s.",
     "overhead_seconds": 46,
     "seed_forms": {
