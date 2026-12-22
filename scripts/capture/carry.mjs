@@ -109,23 +109,50 @@ export function bootSkipReason(error) {
   return /^watchdog: /.test(e) ? `${e} (boot failed)` : null;
 }
 
-/** One gallery run's boot failures: feed it the run's stdout lines, then label its manifest. */
+/**
+ * One layout-audit run's stdout, for the cells its manifest cannot account for. `line(l)` reads each stdout line,
+ * `label(manifest)` relabels watchdog-cut boots (above), and `missing(screen, viewport)` is the skip reason of a
+ * cell the run's manifest does not list.
+ * Run 50954606673, job 157304517790 (Shoot desktop b1): the retry pass's layout-audit was still running at the job
+ * deadline, so the watchdog's backstop (capture.mjs runNode killAt) killed it before it wrote manifest.json. Every
+ * retried cell then became "not in manifest", replacing its watchdog reason (garage even shot, then lost), and
+ * "3 skip(s) are not watchdog cuts" failed the batch. When the run was killed at the job deadline (`killed()`),
+ * a cell its manifest does not list was cut by that kill: its reason is the watchdog skip the run logged for it, or
+ * "watchdog: job deadline (layout-audit killed before writing its manifest)". A run that ended on its own keeps
+ * "not in manifest" (a real contract or tool failure, never carried).
+ */
+const SKIP_LINE_RE = /^(\S+)\s+(\S+)\s+SKIPPED: (.*)$/;
+export const KILLED_REASON = "watchdog: job deadline (layout-audit killed before writing its manifest)";
+
 export function bootWatch() {
-  const why = new Map();   // viewport -> its boot error (first line, as layout-audit logs it)
+  const why = new Map();    // viewport -> its boot error (first line, as layout-audit logs it)
+  const skips = new Map();  // "screen\0viewport" -> the SKIPPED reason the run logged
+  let killed = false;
+  const relabel = (reason, viewport) => (reason === "boot failed" && why.has(viewport) && bootSkipReason(why.get(viewport))) || reason;
   return {
     why,
     line(l) {
-      const m = BOOT_FAILED_RE.exec(String(l).trim());
-      if (m) why.set(m[1], m[2]);
+      const t = String(l).trim();
+      const m = BOOT_FAILED_RE.exec(t);
+      if (m) { why.set(m[1], m[2]); return; }
+      const k = SKIP_LINE_RE.exec(t);
+      if (k) skips.set(`${k[1]}\0${k[2]}`, k[3]);
     },
+    /** The run was killed at the job deadline (runNode onKill). */
+    kill() { killed = true; },
+    killed: () => killed,
     /** The manifest with each "boot failed" cell of a watchdog-cut viewport relabelled (in place; returned). */
     label(manifest) {
       for (const c of (manifest && manifest.cells) || []) {
-        if (c.skipped !== "boot failed" || !why.has(c.viewport)) continue;
-        const r = bootSkipReason(why.get(c.viewport));
-        if (r) c.skipped = r;
+        if (c.skipped === "boot failed") c.skipped = relabel(c.skipped, c.viewport);
       }
       return manifest;
+    },
+    /** Skip reason of a cell the run's manifest does not list (normalise). */
+    missing(screen, viewport) {
+      if (!killed) return "not in manifest";
+      const r = relabel(skips.get(`${screen}\0${viewport}`), viewport);
+      return r && /^watchdog: /.test(r) ? r : KILLED_REASON;
     },
   };
 }
