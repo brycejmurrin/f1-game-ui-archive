@@ -124,3 +124,47 @@ test("recordTimesOnly: a hostile capture.json (huge/NaN/negative seconds, path-l
   assert.equal(recordTimesOnly([ok], { runId: "1; echo", timesState: file, ...quiet, log: () => {} }), 2, "a non-numeric run id is refused");
   assert.equal(recordTimesOnly([ok], { runId: 4, timesState: file, log: () => {}, forms: quiet.forms }), 2, "--max-seconds is required");
 });
+
+// archive-61 / run 50954606673: desktop garagelivery-* are new at f1-game 02ec86ec1a, so state/shot-times.json had no
+// record of them; times-only rejected their seconds as "unknown screen", and the planner kept packing them blind.
+test("recordTimesOnly --plan: screens the run's own plan.json planned are measured; anything else stays unknown", async () => {
+  const { readPlanScreens } = await import("../scripts/publish/merge.mjs");
+  const root = tmp();
+  const file = path.join(root, "shot-times.json");
+  fs.writeFileSync(file, formatShotTimes(state({ garage: { s: 40, forms: { desktop: { s: 40, h: [40] } } } })));
+  const plan = path.join(root, "plan.json");
+  fs.writeFileSync(plan, JSON.stringify({ mode: "all", screens: ["garage", "garagelivery-wings"], catalog: ["garage", "garagelivery-wings", "garagelivery-helmet"] }));
+  const d = part(root, "desktop-b8", { sha: "bbbb", screen_seconds: {
+    garage: { s: 45, boot: false }, "garagelivery-wings": { s: 145, boot: false, iso: true }, "garagelivery-helmet": { s: 140, boot: false, iso: true },
+    "not-planned": { s: 10, boot: false } } });
+  const logs = [];
+  assert.equal(recordTimesOnly([d], { runId: 50951616936, timesState: file, ...quiet, plan, log: (m) => logs.push(m) }), 0);
+  const doc = JSON.parse(fs.readFileSync(file, "utf8"));
+  assert.deepEqual(doc.screens["garagelivery-wings"].forms.desktop.iso, { s: 145, h: [145] });
+  assert.equal(doc.screens["garagelivery-helmet"].s, 140);
+  assert.deepEqual(doc.screens.garage.forms.desktop.h, [40, 45]);
+  assert.ok(!("not-planned" in doc.screens), "a screen neither recorded nor planned is still refused");
+  assert.ok(logs.some((m) => /2 planned screen\(s\) with no record yet/.test(m)), logs.join("\n"));
+  // without --plan, as before: the new screens are unknown
+  fs.writeFileSync(file, formatShotTimes(state({ garage: { s: 40, forms: { desktop: { s: 40, h: [40] } } } })));
+  assert.equal(recordTimesOnly([d], { runId: 2, timesState: file, ...quiet }), 0);
+  assert.ok(!("garagelivery-wings" in JSON.parse(fs.readFileSync(file, "utf8")).screens));
+
+  // plan.json read as untrusted: unsafe ids dropped, oversized / symlinked / non-JSON / list-less plans ignored
+  const write = (name, body) => { const f = path.join(root, name); fs.writeFileSync(f, body); return f; };
+  assert.deepEqual([...readPlanScreens(write("p1.json", JSON.stringify({ catalog: ["ok-id", "../etc", "UPPER", 7, "a".repeat(70), "x@light"] }))).ids], ["ok-id"]);
+  assert.match(readPlanScreens(write("p2.json", "x".repeat(64)), { maxBytes: 32 }).error, /bytes \(cap 32\)/);
+  assert.match(readPlanScreens(write("p3.json", "{nope")).error, /not JSON/);
+  assert.match(readPlanScreens(write("p4.json", JSON.stringify({ mode: "all" }))).error, /no catalog/);
+  assert.match(readPlanScreens(write("p5.json", JSON.stringify({ catalog: ["a", "b", "c"] })), { maxScreens: 2 }).error, /over 2 screens/);
+  const link = path.join(root, "plink.json");
+  fs.symlinkSync(path.join(root, "p1.json"), link);
+  assert.match(readPlanScreens(link).error, /not a regular file/);
+  assert.match(readPlanScreens(path.join(root, "missing.json")).error, /no plan file/);
+  // an unusable plan only logs: the recorded screens are still measured
+  fs.writeFileSync(file, formatShotTimes(state({ garage: { s: 40, forms: { desktop: { s: 40, h: [40] } } } })));
+  const l2 = [];
+  assert.equal(recordTimesOnly([d], { runId: 3, timesState: file, ...quiet, plan: link, log: (m) => l2.push(m) }), 0);
+  assert.ok(l2.some((m) => /plan plink.json ignored \(plan is not a regular file\)/.test(m)), l2.join("\n"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(file, "utf8")).screens.garage.forms.desktop.h, [40, 45]);
+});

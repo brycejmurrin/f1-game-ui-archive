@@ -248,3 +248,21 @@ test("patchPage: #138's two-phase recipe click (click_dispatch_ms 60 s) is bound
   assert.equal(calls[0].trial, true);
   assert.equal(calls[1].timeout, 60000);
 });
+
+// Run 50954606673 (desktop b1) and archive-61: a desktop garagelivery-* reveal + awaitPresent takes ~145 s even alone;
+// garage*'s 60 s max_ms + the default 60 s step slack cut it at "no answer in 120s" every run.
+test("stepSlackMs: a readiness step_slack_ms override, capped by max_step_slack_ms; the cell budget grows by the extra", async () => {
+  const { stepSlackMs } = await import("../scripts/capture/watchdog.mjs");
+  const CFG = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8"));
+  const wd = watchdogConfig(CFG.watchdog);
+  const garage = readinessFor(CFG.readiness, "garagelivery-wings");
+  assert.equal(garage.pattern, "garage*");
+  assert.equal(stepSlackMs(wd, garage), 120000);
+  assert.ok(garage.max_ms + stepSlackMs(wd, garage) >= 145000 + 30000, "the measured 145 s step fits with room");
+  assert.equal(stepSlackMs(wd, garage, 2), 240000, "the retry pass scales it");
+  assert.equal(stepSlackMs(wd, readinessFor(CFG.readiness, "title")), wd.step_slack_ms, "no override: the default");
+  assert.equal(stepSlackMs(wd, null), wd.step_slack_ms);
+  assert.equal(stepSlackMs({ ...wd, max_step_slack_ms: 300000 }, { step_slack_ms: 900000 }), 300000, "hard upper bound");
+  assert.equal(cellBudgetMs(wd, garage) - cellBudgetMs(wd, { ...garage, step_slack_ms: 0 }), 60000);
+  assert.equal(cellBudgetMs(wd, readinessFor(CFG.readiness, "title")), wd.open_ms + 15000 + wd.margin_ms, "unchanged without an override");
+});
