@@ -750,7 +750,8 @@ async function main() {
     const r = await runHud({ f1Game: o.f1Game, out: o.out, hud: cfg.hud, runs: bad, hookCfg: hudHook });
     const redo = new Set(bad.map((b) => b.profile)), other = (x) => !redo.has(x.profile);
     hud = { ...hud, shots: [...hud.shots.filter(other), ...r.shots], skipped: [...hud.skipped.filter(other), ...r.skipped],
-      errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds };
+      errors: [...hud.errors.filter(other), ...r.errors], exits: { ...hud.exits, ...r.exits }, seconds: hud.seconds + r.seconds,
+      boot: [...(hud.boot || []), ...(r.boot || []).map((b) => ({ ...b, retry: n }))] };
     hudRetried.push({ pass: n, profiles: [...redo], exits: r.exits });
   }
   // Gallery shots (first pass: src relative to raw/; retries: absolute) carry their sidecars next to shots/.
@@ -759,7 +760,15 @@ async function main() {
     s.lint = hookCfg.lint ? lintSidecar(png) : null;
     s.dom = hookCfg.dom ? gallerySidecar(png, GALLERY_DOM_DIR) : null;
   }
-  if (hud) { shots.push(...hud.shots); skipped.push(...hud.skipped); }
+  if (hud) {
+    shots.push(...hud.shots); skipped.push(...hud.skipped);
+    // hud-mock cells: the mirror / HUD fit at the shot (dom.mjs hudMirrorState; diagnostic, never fails a shot)
+    for (const s of hud.shots) {
+      let st = null;
+      try { st = s.state ? JSON.parse(fs.readFileSync(s.state, "utf8")) : null; } catch { st = null; }
+      if (st) shotState.push({ screen: s.screen, profile: s.profile, form: s.form, hud_mock: st });
+    }
+  }
   const vpOf = new Map(cells.map((c) => [`${c.profile}\0${c.form}`, c.viewport]));
   for (const s of shots) s.viewport ??= vpOf.get(`${s.profile}\0${s.form}`) ?? null;
   // Recipe screens never fail the capture: their remaining skips go to extra_screens.
@@ -818,7 +827,7 @@ async function main() {
     // the heavy lane (heavy.mjs) and which profiles this part shot each screen in (merge.mjs: per-cell completeness)
     heavy_lane: { cells: lane.lane.flatMap((l) => l.screens.map((id) => ({ screen: id, viewport: l.viewport }))), seconds: heavySeconds },
     covered: lane.covered,
-    hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors },
+    hud: hud && { exits: hud.exits, seconds: hud.seconds, shots: hud.shots.length, page_errors: hud.errors, boot: hud.boot || [] },
     determinism: o.hook ? { ...hookCfg, f1Game: undefined, watchdog: undefined, runner_image: runnerImage() } : null,
     // watchdog.mjs: the cell budgets in force, the job deadline and what it stopped; cells it cut are skipped "watchdog: ..."
     watchdog: { ...wdCfg, deadline_at: deadline.at ? new Date(deadline.at).toISOString() : null, deadline_hit: deadline.hit,

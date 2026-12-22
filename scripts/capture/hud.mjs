@@ -21,6 +21,7 @@
 // Flags: --f1-game DIR (required)  --out DIR  --config FILE  --profiles a,b  --forms a,b
 //   --contract-only  --no-hook (no determinism; noise baselines)
 import { spawn, spawnSync } from "node:child_process";
+import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -77,7 +78,9 @@ export function normaliseHud(report, run) {
 /** Sidecar files of one hud-mock shot (dom.mjs hudSidecars writes them): null where that sidecar is off. */
 export function hudSidecars(side, cell, hookCfg = {}) {
   return { dom: hookCfg.dom ? path.join(side, "dom", `${cell}.json`) : null,
-    lint: hookCfg.hudLint ? path.join(side, "lint", `${cell}.json`) : null };
+    lint: hookCfg.hudLint ? path.join(side, "lint", `${cell}.json`) : null,
+    // dom.mjs hudMirrorState at the shot (diagnostic; capture.json shot_state[].hud_mock)
+    state: path.join(side, "state", `${cell}.json`) };
 }
 
 /** Does `hud-mock --list` still plan exactly the cells the archive expects? Problems, empty = ok. */
@@ -258,6 +261,15 @@ export async function prepareRaceHud(evaluate, root, o) {
   return { pose, scene, frame: { lit: frameLit(s, o), ...(s || { canvas: null }), render_ms: tLit - t0, waited_ms: Date.now() - tLit, renders } };
 }
 
+/** How many Chromium processes are running (ps), or null where ps is not available. Diagnostic only. */
+export function chromiumProcs(ps = () => spawnSync("ps", ["-e", "-o", "comm="], { encoding: "utf8" })) {
+  try {
+    const r = ps();
+    if (r.status !== 0 || typeof r.stdout !== "string") return null;
+    return r.stdout.split("\n").filter((l) => /chrom|headless_shell/i.test(l)).length;
+  } catch { return null; }
+}
+
 function runNode(cwd, args, env) {
   return new Promise((resolve) => {
     const p = spawn(process.execPath, args, { cwd, env, stdio: ["ignore", "ignore", "inherit"] });
@@ -271,7 +283,7 @@ function runNode(cwd, args, env) {
  */
 export async function runHud({ f1Game, out, hud, runs, hookCfg }) {
   const t0 = Date.now();
-  const all = { shots: [], skipped: [], errors: [], exits: {} };
+  const all = { shots: [], skipped: [], errors: [], exits: {}, boot: [] };
   for (const run of runs) {
     const rel = path.join("artifacts", "archive-hud", run.profile);
     const abs = path.join(f1Game, rel);
@@ -287,7 +299,12 @@ export async function runHud({ f1Game, out, hud, runs, hookCfg }) {
       console.error(`hud: --no-hook shoots ${run.profile} without the owner seed (looks like default)`);
     }
     console.error(`hud: ${run.profile} (${run.cells.map((c) => c.device).join(", ")}): ${run.expect.length} shots`);
+    // the runner around each hud-mock run (diagnostic, capture.json hud.boot): browser processes left before / after it,
+    // load and its length (#178's third red self-test: one profile's desktop hud-mock booted in 6 s vs 76 s)
+    const before = { chromium: chromiumProcs(), load1: Math.round(os.loadavg()[0] * 100) / 100 }, tr = Date.now();
     const code = await runNode(f1Game, hudArgs(hud, run, rel), env);
+    all.boot.push({ profile: run.profile, seconds: Math.round((Date.now() - tr) / 1000), cores: os.cpus().length, before,
+      after: { chromium: chromiumProcs(), load1: Math.round(os.loadavg()[0] * 100) / 100 } });
     all.exits[run.profile] = code;
     const rpath = path.join(abs, "report.json");
     const report = fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : null;

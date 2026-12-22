@@ -176,7 +176,9 @@ test("patchPageForDom: hud-mock's CDP shot writes dom + lint sidecars named by t
   assert.deepEqual(JSON.parse(fs.readFileSync(want.lint, "utf8")), { root: "#hud", probe: {}, archive: {} });
   assert.deepEqual(linted, ["#hud"]);
   assert.equal(calls.filter((c) => c[0] === "cdp").length, 3, "every CDP call still goes through");
-  assert.deepEqual(hudSidecars(side, "x", {}), { dom: null, lint: null }, "no hook flags: no sidecars expected");
+  assert.ok(fs.existsSync(want.state), "the mirror / fit state at the shot (diagnostic) is written too");
+  assert.deepEqual(hudSidecars(side, "x", {}), { dom: null, lint: null, state: path.join(side, "state", "x.json") },
+    "no dom / lint flags: only the state sidecar (always written by a hooked hud-mock shot)");
 });
 
 test("fileDom: outlines land at dom/<profile>/<form>/<screen>.json stamped with the cell; failures are listed", () => {
@@ -376,4 +378,50 @@ test("hudCalmRadio: leaves #announce as the banner does on expiry and holds rAF"
     g.document = { getElementById: () => null };
     assert.equal(hudCalmRadio(), null, "old tree without the card");
   } finally { Object.assign(g, saved); }
+});
+
+// PR #178's self-test (both attempts) and main 2026-12-20 13:19Z: bryce/ipadportrait/hudmock-shipped-cockpit differed
+// 0.71 % between two same-SHA runs (the mirror centred top in one, beside the tower in the other). Diagnostic only:
+// every hud-mock cell records the mirror and the HUD fit at its shot, so the next occurrence names what differed.
+test("hudMirrorState: the mirror / fit state of a hud-mock shot, self-contained and never throwing", async () => {
+  const { hudMirrorState } = await import("../scripts/capture/dom.mjs");
+  const { hudSidecars: hudPaths } = await import("../scripts/capture/hud.mjs");
+  assert.equal(hudPaths("/s", "ios-ipad-portrait-cockpit-shipped", {}).state, path.join("/s", "state", "ios-ipad-portrait-cockpit-shipped.json"));
+  const el = { hidden: false, getBoundingClientRect: () => ({ x: 341.94, y: 60.89, width: 150.11, height: 42.89 }), getAttribute: (k) => (k === "data-hl-set" ? "cockpit" : null) };
+  const saved = { window: globalThis.window, document: globalThis.document, getComputedStyle: globalThis.getComputedStyle, __uiMock: globalThis.__uiMock,
+    localStorage: globalThis.localStorage, performance: globalThis.performance };
+  const navSaved = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  try {
+    globalThis.window = { __apex: { mirror: () => ({ mode: "auto", shown: false, collapsed: false, cam: "cockpit", rect: null, extra: 1 }), hudFitSettled: () => ({ ok: true, settled: true }) } };
+    globalThis.document = { getElementById: (id) => (id === "hud-mirror" ? el : id === "hud" ? {} : null), body: { classList: { contains: (k) => k === "hud-mirror-on" } } };
+    globalThis.getComputedStyle = () => ({ display: "block", getPropertyValue: () => " 12 " });
+    globalThis.__uiMock = { hold: true };
+    globalThis.localStorage = { "apex26.hudMirror": "\"on\"", "apex26.uiScale": "109", getItem(k) { return this[k]; } };
+    Object.defineProperty(globalThis.localStorage, "getItem", { enumerable: false });
+    globalThis.performance = { now: () => 6012.4 };
+    Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 4 }, configurable: true, writable: true });
+    globalThis.document.createElement = () => ({ getContext: () => null });
+    globalThis.document.fonts = { status: "loaded" };
+    const st = new Function(`return (${hudMirrorState.toString()})()`)();   // in-page: no closure over the module
+    const { page, ...rest } = st;
+    assert.equal(page.age_ms, 6012);
+    assert.equal(page.storage_keys, 2);
+    assert.match(page.storage_hash, /^[0-9a-f]+$/);
+    assert.equal(page.cores, 4);
+    assert.equal(page.fonts, "loaded");
+    assert.equal(page.seeded, false);
+    assert.deepEqual(rest, { mirror: { mode: "auto", shown: false, collapsed: false, cam: "cockpit", rect: null },
+      el: { hidden: false, display: "block", box: [341.9, 60.9, 150.1, 42.9], placed: "cockpit", edge: null },
+      body_mirror_on: true, body_mirror_side: false, fit: { ok: true, settled: true }, fit_stamp: "12", raf_held: true });
+    globalThis.window = { __apex: { mirror: () => { throw new Error("old tree"); } } };   // an old tree: nulls, no throw
+    assert.equal(new Function(`return (${hudMirrorState.toString()})()`)().mirror, null);
+  } finally {
+    Object.assign(globalThis, saved);
+    if (navSaved) Object.defineProperty(globalThis, "navigator", navSaved);
+  }
+  // the runner around a hud-mock run: browser processes (ps), null where ps fails
+  const { chromiumProcs } = await import("../scripts/capture/hud.mjs");
+  assert.equal(chromiumProcs(() => ({ status: 0, stdout: "bash\nchrome\nchrome_crashpad\nheadless_shell\nnode\n" })), 3);
+  assert.equal(chromiumProcs(() => ({ status: 1, stdout: "" })), null);
+  assert.equal(chromiumProcs(() => { throw new Error("no ps"); }), null);
 });
