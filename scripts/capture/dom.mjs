@@ -295,6 +295,21 @@ export function hudMirrorState() {
     body_mirror_on: document.body.classList.contains("hud-mirror-on"), body_mirror_side: document.body.classList.contains("hud-mirror-side"),
     fit, fit_stamp: hud ? getComputedStyle(hud).getPropertyValue("--hud-fit-stamp").trim() || null : null,
     raf_held: !!(globalThis.__uiMock && globalThis.__uiMock.hold),
+    // the page this cell was shot in (#178's third red self-test: bryce/desktop hud-mock booted in 6 s in run-a, 76 s in
+    // run-b, and all 10 of its cells differed 7-15 %): how old it is, what its store holds, the clock and the machine
+    page: (() => {
+      let keys = 0, hash = 2166136261, names = [];
+      try {
+        names = Object.keys(localStorage).sort();
+        keys = names.length;
+        for (const k of names) { const s = k + "=" + localStorage.getItem(k) + ";"; for (let i = 0; i < s.length; i++) hash = Math.imul(hash ^ s.charCodeAt(i), 16777619) >>> 0; }
+      } catch { keys = -1; }
+      let gl = null;
+      try { const c = document.createElement("canvas").getContext("webgl"); const x = c && c.getExtension("WEBGL_debug_renderer_info"); gl = x ? c.getParameter(x.UNMASKED_RENDERER_WEBGL) : null; } catch { gl = null; }
+      return { age_ms: Math.round(performance.now()), storage_keys: keys, storage_hash: keys >= 0 ? hash.toString(16) : null,
+        date_now: Date.now(), seeded: typeof globalThis.__archiveReseed === "function", cores: navigator.hardwareConcurrency || null, gl,
+        fonts: document.fonts ? document.fonts.status : null };
+    })(),
   };
 }
 

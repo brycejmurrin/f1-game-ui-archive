@@ -388,17 +388,40 @@ test("hudMirrorState: the mirror / fit state of a hud-mock shot, self-contained 
   const { hudSidecars: hudPaths } = await import("../scripts/capture/hud.mjs");
   assert.equal(hudPaths("/s", "ios-ipad-portrait-cockpit-shipped", {}).state, path.join("/s", "state", "ios-ipad-portrait-cockpit-shipped.json"));
   const el = { hidden: false, getBoundingClientRect: () => ({ x: 341.94, y: 60.89, width: 150.11, height: 42.89 }), getAttribute: (k) => (k === "data-hl-set" ? "cockpit" : null) };
-  const saved = { window: globalThis.window, document: globalThis.document, getComputedStyle: globalThis.getComputedStyle, __uiMock: globalThis.__uiMock };
+  const saved = { window: globalThis.window, document: globalThis.document, getComputedStyle: globalThis.getComputedStyle, __uiMock: globalThis.__uiMock,
+    localStorage: globalThis.localStorage, performance: globalThis.performance };
+  const navSaved = Object.getOwnPropertyDescriptor(globalThis, "navigator");
   try {
     globalThis.window = { __apex: { mirror: () => ({ mode: "auto", shown: false, collapsed: false, cam: "cockpit", rect: null, extra: 1 }), hudFitSettled: () => ({ ok: true, settled: true }) } };
     globalThis.document = { getElementById: (id) => (id === "hud-mirror" ? el : id === "hud" ? {} : null), body: { classList: { contains: (k) => k === "hud-mirror-on" } } };
     globalThis.getComputedStyle = () => ({ display: "block", getPropertyValue: () => " 12 " });
     globalThis.__uiMock = { hold: true };
+    globalThis.localStorage = { "apex26.hudMirror": "\"on\"", "apex26.uiScale": "109", getItem(k) { return this[k]; } };
+    Object.defineProperty(globalThis.localStorage, "getItem", { enumerable: false });
+    globalThis.performance = { now: () => 6012.4 };
+    Object.defineProperty(globalThis, "navigator", { value: { hardwareConcurrency: 4 }, configurable: true, writable: true });
+    globalThis.document.createElement = () => ({ getContext: () => null });
+    globalThis.document.fonts = { status: "loaded" };
     const st = new Function(`return (${hudMirrorState.toString()})()`)();   // in-page: no closure over the module
-    assert.deepEqual(st, { mirror: { mode: "auto", shown: false, collapsed: false, cam: "cockpit", rect: null },
+    const { page, ...rest } = st;
+    assert.equal(page.age_ms, 6012);
+    assert.equal(page.storage_keys, 2);
+    assert.match(page.storage_hash, /^[0-9a-f]+$/);
+    assert.equal(page.cores, 4);
+    assert.equal(page.fonts, "loaded");
+    assert.equal(page.seeded, false);
+    assert.deepEqual(rest, { mirror: { mode: "auto", shown: false, collapsed: false, cam: "cockpit", rect: null },
       el: { hidden: false, display: "block", box: [341.9, 60.9, 150.1, 42.9], placed: "cockpit", edge: null },
       body_mirror_on: true, body_mirror_side: false, fit: { ok: true, settled: true }, fit_stamp: "12", raf_held: true });
     globalThis.window = { __apex: { mirror: () => { throw new Error("old tree"); } } };   // an old tree: nulls, no throw
     assert.equal(new Function(`return (${hudMirrorState.toString()})()`)().mirror, null);
-  } finally { Object.assign(globalThis, saved); }
+  } finally {
+    Object.assign(globalThis, saved);
+    if (navSaved) Object.defineProperty(globalThis, "navigator", navSaved);
+  }
+  // the runner around a hud-mock run: browser processes (ps), null where ps fails
+  const { chromiumProcs } = await import("../scripts/capture/hud.mjs");
+  assert.equal(chromiumProcs(() => ({ status: 0, stdout: "bash\nchrome\nchrome_crashpad\nheadless_shell\nnode\n" })), 3);
+  assert.equal(chromiumProcs(() => ({ status: 1, stdout: "" })), null);
+  assert.equal(chromiumProcs(() => { throw new Error("no ps"); }), null);
 });
