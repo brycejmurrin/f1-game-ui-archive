@@ -238,7 +238,7 @@ export function areaFor(id) {
 /** Map layout-audit gallery manifest cells to archive slots. With `screens`, every
  *  (screen, cell) pair the manifest does not mention is a skip ("not in manifest"), so
  *  shots + skipped always covers screens x cells. */
-export function normalise(manifest, cells, screens = null) {
+export function normalise(manifest, cells, screens = null, missing = () => "not in manifest") {
   const byVp = new Map(cells.map((c) => [c.viewport, c]));
   const shots = [], skipped = [];
   for (const c of manifest.cells || []) {
@@ -250,7 +250,7 @@ export function normalise(manifest, cells, screens = null) {
   if (screens) {
     const seen = new Set([...shots, ...skipped].map((x) => `${x.screen}\0${x.profile}\0${x.form}`));
     for (const screen of screens) for (const c of cells) {
-      if (!seen.has(`${screen}\0${c.profile}\0${c.form}`)) skipped.push({ screen, profile: c.profile, form: c.form, reason: "not in manifest" });
+      if (!seen.has(`${screen}\0${c.profile}\0${c.form}`)) skipped.push({ screen, profile: c.profile, form: c.form, reason: missing(screen, c.viewport) });
     }
   }
   return { shots, skipped };
@@ -439,13 +439,14 @@ function git(dir, ...args) {
 
 /** Run node in `cwd`; with `onLine`, its stdout is passed through line by line and each line also goes to onLine.
  *  killAt (epoch ms): the child gets SIGTERM then, SIGKILL 10 s later (the job deadline's backstop, watchdog.mjs). */
-export function runNode(cwd, args, env, onLine = null, { killAt = null, log = console.error, node = process.execPath } = {}) {
+export function runNode(cwd, args, env, onLine = null, { killAt = null, onKill = null, log = console.error, node = process.execPath } = {}) {
   return new Promise((resolve) => {
     const p = spawn(node, args, { cwd, env, stdio: ["ignore", onLine ? "pipe" : "inherit", "inherit"] });
     let term = null, kill = null;
     if (killAt != null) {
       term = setTimeout(() => {
         log(`watchdog: ${path.basename(args[0] || "node")} still running past the job deadline: killing it`);
+        try { onKill?.(); } catch {}
         p.kill("SIGTERM");
         kill = setTimeout(() => p.kill("SIGKILL"), 10000);
         kill.unref?.();
@@ -623,7 +624,7 @@ async function main() {
   // boots (carry.mjs bootWatch): a viewport whose boot the watchdog cut gets its "boot failed" cells labelled as watchdog cuts
   const watchLines = (onClock, boots) => (l) => { boots.line(l); return onClock(l); };
   const gallery = (list, vps, dir, { jobs = o.jobs || cfg.jobs || 2, iso = false, suffix = null, runEnv = env, boots = bootWatch() } = {}) => runNode(o.f1Game, [audit, "--gallery", "--force",
-    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, watchLines(clock.run(Date.now(), { iso, suffix }), boots), { killAt });
+    `--screens=${list.join(",")}`, `--viewports=${vps.join(",")}`, `--jobs=${jobs}`, `--out=${dir}`], runEnv, watchLines(clock.run(Date.now(), { iso, suffix }), boots), { killAt, onKill: boots.kill });
   // Heavy lane (heavy.mjs): the job's heavy cells never share the runner with another page. The light
   // screens go through the parallel gallery (one worker per viewport); then each viewport's heavy
   // screens run alone (--jobs=1), one viewport after the other, with the normal readiness budgets.
@@ -665,7 +666,7 @@ async function main() {
     // the build and screen names come from whichever run had them (a heavy-only job has no light manifest)
     if (!lane.light.length && hman.cells?.length) manifest = { ...hman, screens: [...(manifest.screens || []), ...(hman.screens || [])] };
     else manifest = { ...manifest, screens: [...(manifest.screens || []), ...(hman.screens || [])] };
-    const r = normalise(hman, cells.filter((c) => c.viewport === l.viewport), l.screens);
+    const r = normalise(hman, cells.filter((c) => c.viewport === l.viewport), l.screens, hboots.missing);
     shots.push(...r.shots.map((x) => ({ ...x, src: path.join(hdir, x.src) })));
     skipped.push(...r.skipped);
     if (hcode !== 0) code ||= hcode;
@@ -703,11 +704,11 @@ async function main() {
       const rboots = bootWatch();
       const rcode = await runNode(o.f1Game, [audit, "--gallery", "--force", `--screens=${p.screens.join(",")}`,
         `--viewports=${p.viewport}`, "--jobs=1", `--out=${rdir}`], retryEnv(env, { ...hookCfg, extraScreens: extraRun, deadlineAt: deadline.at }, cfg.readiness),
-        watchLines(laneOf.has(p.viewport) ? clock.run(Date.now(), { iso: true, suffix: laneOf.get(p.viewport) }) : clock.run(), rboots), { killAt });
+        watchLines(laneOf.has(p.viewport) ? clock.run(Date.now(), { iso: true, suffix: laneOf.get(p.viewport) }) : clock.run(), rboots), { killAt, onKill: rboots.kill });
       const rcells = cells.filter((c) => c.viewport === p.viewport);
       const rpath = path.join(rdir, "manifest.json");
       const rman = rboots.label(fs.existsSync(rpath) ? JSON.parse(fs.readFileSync(rpath, "utf8")) : { cells: [] });
-      const r = normalise(rman, rcells, p.screens);
+      const r = normalise(rman, rcells, p.screens, rboots.missing);
       if (rcode !== 0 && !r.skipped.length && !r.shots.length) console.error(`retry layout-audit exited ${rcode} without cells`);
       rshots.push(...r.shots.map((x) => ({ ...x, src: path.join(rdir, x.src) })));
       rskipped.push(...r.skipped);

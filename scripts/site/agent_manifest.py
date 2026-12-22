@@ -298,6 +298,19 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
             not_captured.append(entry)
         if entry is not None:
             entry["reason"] = errs[0].get("reason")
+    # watchdog-cut cells with no previous image to carry (publish.py; run 50955881798: a screen new at this SHA):
+    # each is listed with its reason, whatever cells the screen has
+    for x in ((meta.get("capture") or {}).get("not_captured") or []):
+        if not (isinstance(x, dict) and x.get("screen")):
+            continue
+        cell = f"{x.get('profile')}/{x.get('form')}"
+        entry = next((n for n in not_captured if n["id"] == x["screen"]), None)
+        if entry is None:
+            entry = {"id": x["screen"], "cells": []}
+            not_captured.append(entry)
+        if cell not in entry["cells"]:
+            entry["cells"] = sorted(entry["cells"] + [cell], key=lambda k: (CELL_KEYS.index(k) if k in CELL_KEYS else 99, k))
+        entry.setdefault("reason", x.get("reason"))
 
     sha = meta.get("sha", "")
     cmeta = meta.get("candidate") or {}
