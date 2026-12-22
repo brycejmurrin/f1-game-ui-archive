@@ -1,9 +1,9 @@
 {
   "count": 1,
-  "latest": "2026-12-21-03c4599ab7",
+  "latest": "2026-12-21-03c4599ab7-r2",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-21-03c4599ab7",
+      "snapshot_id": "2026-12-21-03c4599ab7-r2",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
       "sha": "03c4599ab703d222fd8cc447cdfe5a247dd6247e",
@@ -11,8 +11,8 @@
       "commit_subject": "Merge pull request #14308 from brycejmurrin/train/20261221T2225-14291-14292-14296-14297-14286-14299-14300-14301",
       "commit_date_utc": "2026-12-21T22:52:13Z",
       "commit_date_pt": "Mon Dec 21, 2026, 2:52 PM PT",
-      "captured_at_pt": "Mon Dec 21, 2026, 3:15 PM PT",
-      "captured_at_utc": "2026-12-21T23:15:45.653351Z",
+      "captured_at_pt": "Mon Dec 21, 2026, 5:04 PM PT",
+      "captured_at_utc": "2026-12-22T01:04:54.314061Z",
       "date_label": "Dec 21, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -56,23 +56,23 @@
         "identical_pairs": 0,
         "bryce_shaped_pairs": 0,
         "total_screenshots": 930,
-        "shot_screenshots": 981,
+        "shot_screenshots": 996,
         "reused_pairs": 0,
         "skipped_cells": 0,
-        "stale_cells": 17,
+        "stale_cells": 2,
         "flow_nodes": 96,
         "flow_edges": 163,
         "extra_screens": 23,
-        "extra_screen_cells": 223,
+        "extra_screen_cells": 224,
         "extra_screens_broken": 0,
         "dom_cells": 998,
-        "lint_total": 1355,
-        "lint_new": 0,
-        "lint_errors": 178
+        "lint_total": 1372,
+        "lint_new": 27,
+        "lint_errors": 179
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 576,
+        "seconds": 686,
         "cells": [
           {
             "profile": "default",
@@ -138,123 +138,18 @@
         "skipped": [],
         "stale": [
           {
-            "screen": "title",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "select",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "season-setup",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "settings",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "settingsdisplay",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "settingsprogress",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "settingsfiles",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "settingspractice",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "settingsreview",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "pause",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "quali",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "standings",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "dataschedule",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "datastandings",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "pauseinputs",
+            "screen": "selectcar",
             "profile": "bryce",
-            "form": "portrait",
-            "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)",
-            "from": "2026-12-21-0ee3350721"
+            "form": "desktop",
+            "reason": "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
+            "from": "2026-12-21-03c4599ab7"
           },
           {
-            "screen": "daily",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
-          },
-          {
-            "screen": "timetrial",
-            "profile": "light",
-            "form": "portrait",
-            "reason": "watchdog: job deadline (heavy lane not started)",
-            "from": "2026-12-21-0ee3350721"
+            "screen": "pausephoto",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+            "from": "2026-12-21-03c4599ab7"
           }
         ],
         "determinism": {
@@ -574,61 +469,61 @@
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50920408392",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50938778500",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "learn",
+            "daily",
             "timetrial",
             "practice",
-            "watch",
-            "pausephoto",
-            "careergo",
-            "daily",
-            "pauseinputs",
-            "selectclassics",
-            "pausequit",
-            "selectcar",
-            "pausemessages",
-            "hudlive",
             "phonepad",
             "pauserestart",
+            "hudlive",
             "weekly",
-            "titlecontinue",
-            "careergarage",
-            "evening",
-            "steerphone",
-            "pausehowto",
             "pausecheckpoints",
-            "selectseason"
+            "steerphone",
+            "pausephoto",
+            "evening",
+            "pauseinputs",
+            "selectseason",
+            "selectclassics",
+            "careergarage",
+            "watch",
+            "learn",
+            "pausemessages",
+            "selectcar",
+            "careergo",
+            "pausequit",
+            "titlecontinue",
+            "pausehowto"
           ],
           "shot": [
-            "learn",
-            "practice",
-            "watch",
-            "careergo",
-            "pausephoto",
-            "timetrial",
             "daily",
+            "timetrial",
+            "practice",
+            "pauserestart",
+            "hudlive",
+            "weekly",
+            "pausecheckpoints",
+            "steerphone",
+            "pausephoto",
+            "evening",
+            "selectseason",
             "selectclassics",
             "pauseinputs",
-            "pausequit",
-            "selectcar",
-            "pausemessages",
-            "hudlive",
-            "pauserestart",
-            "weekly",
-            "titlecontinue",
             "careergarage",
-            "evening",
-            "steerphone",
-            "selectseason",
+            "watch",
+            "learn",
+            "pausemessages",
+            "selectcar",
+            "careergo",
+            "pausequit",
+            "titlecontinue",
             "pausehowto",
-            "pausecheckpoints",
             "phonepad"
           ],
-          "shot_cells": 223,
+          "shot_cells": 224,
           "broken": [],
           "not_applicable": [
             {
@@ -657,25 +552,25 @@
             },
             {
               "screen": "steerphone",
+              "profile": "default",
+              "form": "ipadportrait",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
               "profile": "bryce",
               "form": "ipadportrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "default",
-              "form": "ipadportrait",
-              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
-            },
-            {
-              "screen": "steerphone",
-              "profile": "default",
+              "profile": "bryce",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
+              "profile": "default",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
@@ -696,23 +591,23 @@
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-21-03c4599ab7/meta.json",
-        "compare": "snapshots/2026-12-21-03c4599ab7/compare/",
-        "review": "snapshots/2026-12-21-03c4599ab7/review/",
-        "flow_map_html": "snapshots/2026-12-21-03c4599ab7/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-21-03c4599ab7/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-21-03c4599ab7/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-21-03c4599ab7/changes/"
+        "meta": "snapshots/2026-12-21-03c4599ab7-r2/meta.json",
+        "compare": "snapshots/2026-12-21-03c4599ab7-r2/compare/",
+        "review": "snapshots/2026-12-21-03c4599ab7-r2/review/",
+        "flow_map_html": "snapshots/2026-12-21-03c4599ab7-r2/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-21-03c4599ab7-r2/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-21-03c4599ab7-r2/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-21-03c4599ab7-r2/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-21-0ee3350721",
-        "screens_changed": 19,
-        "changed": 82,
-        "unchanged": 732,
+        "base": "2026-12-21-03c4599ab7",
+        "screens_changed": 18,
+        "changed": 91,
+        "unchanged": 737,
         "added": 0,
         "removed": 0,
-        "unstable": 116
+        "unstable": 102
       }
     }
   ]
