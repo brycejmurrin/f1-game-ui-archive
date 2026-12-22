@@ -42,7 +42,12 @@ permissions: {}
 env:
   SHA: ${{ inputs.sha }}
   CAPTURE_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+  # Capture's own budget in a shoot job (scripts/capture/job-clock.mjs), measured from when Capture starts: what
+  # batches.mjs plans against and merge.mjs's overBudget checks.
   SHOOT_TIMEOUT: 15
+  # The shoot job's allowance for everything before Capture (checkout, npm ci, Chromium's apt packages): normally
+  # ~1 min, 7.7 min in run 50920408392 (portrait b4, a slow apt mirror). Shoot jobs time out after both.
+  SETUP_TIMEOUT: 10
 
 jobs:
   gate:
@@ -183,9 +188,9 @@ jobs:
     needs: gate
     if: needs.gate.outputs.skip != 'true' && needs.gate.outputs.already != 'true'
     runs-on: ubuntu-latest
-    # One batch (<= 12 screens x 2 viewports, or one HUD profile) plus capture.mjs's one re-shoot.
-    # Keep in step with SHOOT_TIMEOUT.
-    timeout-minutes: 15
+    # One batch (<= 12 screens x 2 viewports, or one HUD profile) plus capture.mjs's one re-shoot, after setup.
+    # SHOOT_TIMEOUT + SETUP_TIMEOUT (timeout-minutes cannot read env): keep in step with both.
+    timeout-minutes: 25
     permissions:
       contents: read
     env:
@@ -204,8 +209,9 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
-      # The job clock (watchdog.mjs): capture.mjs's --deadline is measured from here, so a slow batch
-      # ends as a loud partial capture with its part uploaded instead of a silent cancel (run 50592754504).
+      # The job clock (watchdog.mjs, job-clock.mjs): capture.mjs's --deadline is never later than SHOOT_TIMEOUT +
+      # SETUP_TIMEOUT from here less 150 s, so a slow batch or a slow setup ends as a loud partial capture with its
+      # part uploaded instead of a silent cancel (run 50592754504).
       - name: Start the job clock
         run: echo "JOB_T0=$(date +%s)" >> "$GITHUB_ENV"
 
@@ -253,13 +259,17 @@ jobs:
       # cell still skipped is a watchdog cut (a 3D cell stuck in SwiftShader, or the job deadline), the part lists them
       # as capture.json `stale` and the job is green; publish.py carries them from the previous snapshot, marked
       # stale, and refuses when the run's stale cells exceed config/capture.json carry_forward's cap.
-      # Deadline: the job's SHOOT_TIMEOUT less 150 s for writing capture.json and uploading the part; a
-      # gallery still running 60 s past it is killed (config watchdog.kill_grace_ms). timeout-minutes is
-      # the last resort, under the job's 15 so the steps below still run: keep in step with SHOOT_TIMEOUT.
+      # Deadline (job-clock.mjs): SHOOT_TIMEOUT less 150 s measured from this step's start, so a slow setup no
+      # longer eats the shoot budget (run 50920408392: 7.5 min of apt left portrait b4's capture 287 s and cut its
+      # heavy lane); never later than the job's end less 150 s for writing capture.json and uploading the part. A
+      # gallery still running 60 s past it is killed (config watchdog.kill_grace_ms). timeout-minutes is the last
+      # resort, just under SHOOT_TIMEOUT so the steps below still run: keep in step with SHOOT_TIMEOUT.
       - name: Capture
         id: capture
         timeout-minutes: 14
-        run: CAPTURE_DEADLINE=$((JOB_T0 + SHOOT_TIMEOUT * 60 - 150)) node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"} ${HEAVY:+--heavy "$HEAVY"} ${LANE:+--lane "$LANE"} --carry-forward
+        run: |
+          deadline=$(node scripts/capture/job-clock.mjs)
+          CAPTURE_DEADLINE=$deadline node scripts/capture/capture.mjs --f1-game f1-game --out "$PART" --sha "$SHA" --forms "$FORM" --screens "$SCREENS" --plan plan.json ${PROFILES:+--profiles "$PROFILES"} ${HEAVY:+--heavy "$HEAVY"} ${LANE:+--lane "$LANE"} --carry-forward
 
       - name: Record step outcomes for the failure comment
         if: always()

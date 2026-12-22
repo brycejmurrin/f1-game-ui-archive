@@ -18,11 +18,14 @@ set without re-shooting. state/last-capture.json records the run's plan mode and
 full run moves last_full_pt_day, which plan.mjs's daily safety net reads.
 
 Stale cells (scripts/capture/carry.mjs, config/capture.json carry_forward): capture.json `stale` lists cells a
-shoot job's watchdog cut (a desktop 3D cell stuck in SwiftShader) after its retries. Each such cell's whole compare
-entry (screen x form: the pair and its light variant) is carried from the previous snapshot (state's snapshot_id),
-the fresh images of that screen x form are dropped, and the entry is marked `stale` {from, cells, reasons}; meta.json
-records capture.stale and stats.stale_cells. More stale cells than the cap (min(max_cells, max_pct % of shot + stale
-cells)), carry_forward off, or a cell with no previous image: not published.
+shoot job's watchdog cut (a desktop 3D cell stuck in SwiftShader) after its retries. A cut half of the compared pair
+(default or bryce) carries the whole compare entry (screen x form: the pair and its light variant) from the previous
+snapshot (state's snapshot_id) and drops the fresh images of that screen x form, so a pair's diff is never of two
+builds. A cut lane variant (the light theme) whose pair was shot carries only that image into the fresh entry (run
+50920408392: 16 light cells cut cost 32 fresh pair images and 34 stale entries). Either way the entry is marked
+`stale` {from, cells, reasons, profiles} (`profiles`: the images carried, `cells`: the cells cut); meta.json records
+capture.stale and stats.stale_cells. More stale cells than the cap (min(max_cells, max_pct % of shot + stale cells),
+counted in cells cut), carry_forward off, or a cell with no previous image: not published.
 
 Idempotent per SHA (#33): when state/last-capture.json already names this SHA, or a
 site/snapshots/*-<shortsha> dir exists, it prints that snapshot id, writes nothing and
@@ -102,10 +105,27 @@ def carry_limit(cfg, shots, stale):
     return min(int(c.get("max_cells", 20)), max(1, int(float(c.get("max_pct", 2)) / 100 * (shots + stale))))
 
 
-def stale_entries(site, sid, stale):
+PAIR = ("default", "bryce")  # build-compare-site PROFILES: the compared pair; lane profiles ride on it as variants
+
+
+def image_profiles(e):
+    """The profiles a compare entry has an image (or a single's thumbnail) of."""
+    return sorted({k[:-5] if k.endswith("Thumb") else k for k in (e.get("src") or {})})
+
+
+def whole_carry(e):
+    """True when a stale entry is the previous snapshot's whole entry (a pair half was cut), not single images
+    spliced into this run's fresh entry (only lane-variant cells were cut)."""
+    return set((e.get("stale") or {}).get("profiles") or ()) >= set(image_profiles(e))
+
+
+def stale_entries(site, sid, stale, capture=None):
     """The previous snapshot's compare entries (pairs or singles) for the stale cells' screen x form, each image
-    checked in the asset store and marked stale {from, cells, reasons}. `from` is the snapshot that shot the image:
-    an entry that was already stale keeps its own `from`. Exits (not publishing) when one has no previous entry."""
+    checked in the asset store and marked stale {from, cells, reasons, profiles}. `from` is the snapshot that shot
+    the image: an entry that was already stale keeps its own `from`. `profiles` are the images carried: every image
+    of the entry when a pair half (PAIR) was cut, or no fresh pair half was shot in `capture`; only the cut lane
+    variants (light) when the fresh pair was shot, so splice_cells keeps it. Exits (not publishing) when one has no
+    previous entry or image."""
     if not sid or not re.match(r"^[\w.-]+$", sid):
         raise SystemExit(f"{len(stale)} stale cell(s) but no previous snapshot to carry them from; not publishing")
     comp = os.path.join(site, "snapshots", sid, "compare")
@@ -125,21 +145,55 @@ def stale_entries(site, sid, stale):
         for k, src in (e.get("src") or {}).items():
             if not ASSET_SRC_RE.match(src or "") or not os.path.isfile(os.path.normpath(os.path.join(comp, src))):
                 raise SystemExit(f"stale cell {key}: {k} image {src} is not in {site}/assets; not publishing")
+        cut = sorted({c["profile"] for c in cells})
+        have = image_profiles(e)
+        missing = [p for p in cut if p not in have]
+        if missing:
+            raise SystemExit(f"stale cell {key} ({', '.join(missing)}): previous snapshot {sid} has no image; not publishing")
+        pair = [p for p in PAIR if p in have]
+        screen, form = key.split("__", 1)
+        splice = capture is not None and pair and not any(p in PAIR for p in cut) and all(
+            os.path.isfile(os.path.join(capture, "images", p, form, screen + ".png")) for p in pair)
+        carry = cut if splice else have
+        was = e.get("stale") or {}  # already stale there: its carried images keep their own `from`
+        was_from = was.get("from") if set(carry) & set(was.get("profiles") or have) else None
         e = dict(e)
-        e["stale"] = {"from": (e.get("stale") or {}).get("from") or sid,
-                      "cells": sorted({c["profile"] for c in cells}),
-                      "reasons": {c["profile"]: str(c.get("reason") or "")[:300] for c in cells}}
+        e["stale"] = {"from": was_from or sid, "cells": cut,
+                      "reasons": {c["profile"]: str(c.get("reason") or "")[:300] for c in cells},
+                      "profiles": carry}
         out.append(e)
     return out
 
 
+def splice_cells(data, entries):
+    """Put the carried lane-variant images of the not-whole stale entries into this run's fresh entries (same id),
+    marked stale; the fresh pair (and its diff) stays. Exits (not publishing) when the fresh entry is missing."""
+    by_id = {e["id"]: e for e in data.get("pairs", []) + data.get("singles", [])}
+    for prev in entries:
+        e = by_id.get(prev["id"])
+        if e is None:
+            raise SystemExit(f"stale cell {prev['id']}: no fresh entry to carry {', '.join(prev['stale']['profiles'])} into; not publishing")
+        for p in prev["stale"]["profiles"]:
+            for field, keys in (("src", (p, p + "Thumb")), ("img", (p, p + "Thumb")), ("bytes", (p, p + "Thumb")),
+                                ("native", (p,)), ("sources", (p,))):
+                for k in keys:
+                    if k in (prev.get(field) or {}):
+                        e.setdefault(field, {})[k] = prev[field][k]
+            if p not in PAIR and p not in e.setdefault("variants", []):
+                e["variants"].append(p)
+        e["stale"] = prev["stale"]
+    return data
+
+
 def drop_fresh(capture, entries):
-    """Remove this run's images and DOM outlines of the stale entries' screen x form (every profile), so
-    build-compare-site neither builds a pair nor a single of the half that did shoot."""
+    """Remove this run's images and DOM outlines of the stale entries' screen x form: every profile for a whole
+    carry, so build-compare-site neither builds a pair nor a single of the half that did shoot; only the carried
+    profiles for a spliced one."""
     n = 0
     for e in entries:
+        profs = ["*"] if whole_carry(e) else e["stale"]["profiles"]
         for sub in ("images", "dom"):
-            for p in glob.glob(os.path.join(capture, sub, "*", e["viewport"], e["screen"] + (".png" if sub == "images" else ".json"))):
+            for p in [f for prof in profs for f in glob.glob(os.path.join(capture, sub, prof, e["viewport"], e["screen"] + (".png" if sub == "images" else ".json")))]:
                 os.remove(p)
                 n += 1
     return n
@@ -274,9 +328,10 @@ def publish_dom(capture, snap, store, site, reused=(), reuse_from=None, stale=()
                 prev = json.load(f).get("screens", {})
         except (OSError, ValueError):
             prev = {}
-        for screen, form in stale:
+        for (screen, form), profs in (stale.items() if isinstance(stale, dict) else ((k, None) for k in stale)):
             for cell, e in (prev.get(screen) or {}).get("cells", {}).items():
-                if cell.split("/", 1)[-1] == form and os.path.isfile(os.path.join(store, e["sha256"] + ".json")):
+                prof, _, cform = cell.partition("/")
+                if cform == form and (profs is None or prof in profs) and os.path.isfile(os.path.join(store, e["sha256"] + ".json")):
                     cells.setdefault(screen, {})[cell] = e
                     carried += 1
     if not cells:
@@ -386,10 +441,13 @@ def main():
                 stale_from = json.load(f).get("snapshot_id")
         except (OSError, ValueError):
             stale_from = None
-    staled = stale_entries(args.site, stale_from, stale) if stale else []
+    staled = stale_entries(args.site, stale_from, stale, args.capture) if stale else []
+    whole = [e for e in staled if whole_carry(e)]
+    spliced = [e for e in staled if not whole_carry(e)]
     if staled:
-        print(f"publish: carrying {len(stale)} stale cell(s) in {len(staled)} entr{'y' if len(staled) == 1 else 'ies'} from "
-              f"{stale_from} (dropped {drop_fresh(args.capture, staled)} fresh file(s) of the same screen x form)", file=sys.stderr)
+        print(f"publish: carrying {len(stale)} stale cell(s) from {stale_from}: {len(whole)} whole entr{'y' if len(whole) == 1 else 'ies'} "
+              f"(a pair half cut), {sum(len(e['stale']['profiles']) for e in spliced)} single image(s) into {len(spliced)} fresh "
+              f"entr{'y' if len(spliced) == 1 else 'ies'} (dropped {drop_fresh(args.capture, staled)} fresh file(s))", file=sys.stderr)
     bfm = load_script("build-flow-map")
     for e in carried + staled:  # areas follow config/flow-areas.json now, not the previous snapshot's names
         e["area"] = bfm.area_for(e["screen"])
@@ -422,8 +480,10 @@ def main():
         t = step("compare site (build-compare-site.py)", t)
     else:  # every screen reused: the previous page's settings, none of its entries
         data = dict(prev_data, pairs=[], singles=[])
+    if spliced:
+        data = splice_cells(data, spliced)
     if carried or staled:
-        data = merge_compare(data, carried, order, bcs.VPS, staled)
+        data = merge_compare(data, carried, order, bcs.VPS, whole)
         meta_doc = {k: v for k, v in data.items() if k not in ("pairs", "singles", "linked")}
         meta_doc["build"] = cap.get("f1_game_build") or data.get("build")
         if not cap["shots"]:  # header time is this build's, not the previous page's
@@ -473,7 +533,8 @@ def main():
     dom = None
     try:
         dom = publish_dom(args.capture, snap, args.asset_store or os.path.join(args.site, "assets"), args.site,
-                          reused, sel.get("reuse_from"), stale={(e["screen"], e["viewport"]) for e in staled}, stale_from=stale_from)
+                          reused, sel.get("reuse_from"), stale={(e["screen"], e["viewport"]): (None if whole_carry(e) else set(e["stale"]["profiles"])) for e in staled},
+                          stale_from=stale_from)
     except (OSError, ValueError, KeyError) as err:
         print(f"publish: DOM outlines failed, publishing without them: {err}", file=sys.stderr)
 

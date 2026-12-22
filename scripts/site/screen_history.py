@@ -113,7 +113,9 @@ def snapshot_images(site, meta, data, cache=None, base=None):
             rec = {"screen": screen, "label": e.get("label") or screen, "area": e.get("area") or "",
                    "cell": f"{prof}/{vp}", "full": full, "thumb": thumb or full, "hash": h, "thumbHash": th}
             st = e.get("stale")
-            if isinstance(st, dict):  # carried from an earlier snapshot (publish.py, carry.mjs): not shot at this SHA
+            # carried from an earlier snapshot (publish.py, carry.mjs): not shot at this SHA. `profiles` names the
+            # carried images (a lane-variant cut carries only its own); without it (before run 50920408392) all are.
+            if isinstance(st, dict) and (not isinstance(st.get("profiles"), list) or prof in st["profiles"]):
                 rec["stale"] = {"from": st.get("from"), "reason": (st.get("reasons") or {}).get(prof)
                                 or next(iter((st.get("reasons") or {}).values()), None)}
             out.append(rec)

@@ -160,7 +160,7 @@ test("publish.py carries a watchdog-cut cell's pair from the previous snapshot, 
     const garage = d3.pairs.find((e) => e.id === "garage__landscape");
     assert.ok(garage, "still a pair, not a single of the fresh default half");
     assert.deepEqual(garage.src, prevGarage.src, "the previous snapshot's images");
-    assert.deepEqual(garage.stale, { from: sid1, cells: ["bryce"], reasons: { bryce: cut("garage", "bryce").reason } });
+    assert.deepEqual(garage.stale, { from: sid1, cells: ["bryce"], reasons: { bryce: cut("garage", "bryce").reason }, profiles: ["bryce", "default"] });
     assert.ok(!d3.singles.some((e) => e.screen === "garage"), "the fresh half is not published on its own");
     const title = d3.pairs.find((e) => e.id === "title__landscape");
     assert.ok(!title.stale);
@@ -362,7 +362,7 @@ test("publish.py: carries the 2 recipe-screen cells (one profile cut each) as st
       const e = d3.pairs.find((x) => x.id === `${c.screen}__desktop`);
       assert.ok(e, `${c.screen} desktop is still a pair`);
       assert.deepEqual(e.src, d1.pairs.find((x) => x.id === `${c.screen}__desktop`).src, "the previous snapshot's images");
-      assert.deepEqual(e.stale, { from: sid1, cells: [c.profile], reasons: { [c.profile]: c.reason } });
+      assert.deepEqual(e.stale, { from: sid1, cells: [c.profile], reasons: { [c.profile]: c.reason }, profiles: ["bryce", "default"] });
       assert.ok(!d3.singles.some((x) => x.screen === c.screen), "the fresh half is not published on its own");
     }
     assert.equal(d3.summary.staleCells, 2);
@@ -377,3 +377,113 @@ test("publish.py: carries the 2 recipe-screen cells (one profile cut each) as st
       for (const p of ["default", "bryce"]) assert.equal(scr.screen.cells[`${p}/desktop`].stale.from, sid1, `${s} ${p}/desktop`);
     }
   });
+
+// ---- run 50920408392 (snapshot 2026-12-21-03c4599ab7): 16 light cells cut, 50 stale entries ------------------------
+// Shoot portrait b4 (job 157187976875): a 7.5-min setup left capture 287 s, so the light-theme heavy lane never started
+// and pauseinputs bryce was cut by the job deadline (the part's capture.json `stale`, verbatim). Publish carried each
+// screen x form's whole entry: "carrying 17 stale cell(s) in 17 entries ... (dropped 66 fresh file(s) of the same
+// screen x form)", and latest/index.json showed 50 stale cells. Now a light cell alone carries only its own image.
+const B4_STALE = [
+  ...["title", "select", "season-setup", "settings", "settingsdisplay", "settingsprogress", "settingsfiles", "settingspractice",
+    "settingsreview", "pause", "quali", "standings", "dataschedule", "datastandings"].map((screen) => ({ screen, profile: "light", form: "portrait", reason: "watchdog: job deadline (heavy lane not started)" })),
+  { screen: "pauseinputs", profile: "bryce", form: "portrait", reason: "watchdog: evaluate(fn passRotateGate) (job deadline)" },
+  ...["daily", "timetrial"].map((screen) => ({ screen, profile: "light", form: "portrait", reason: "watchdog: job deadline (heavy lane not started)" })),
+];
+
+test("run 50920408392: a light-only cut carries only the light image into the fresh pair; a pair-half cut the whole entry",
+  { skip: !havePillow() && "needs Pillow + numpy" }, () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "carry3-"));
+    const f1 = path.join(dir, "f1");
+    fs.mkdirSync(f1);
+    const g = (...a) => spawnSync("git", ["-C", f1, ...a], { encoding: "utf8" });
+    const commit = (m) => { g("-c", "user.email=a@b", "-c", "user.name=a", "commit", "-q", "--allow-empty", "-m", m); return g("rev-parse", "HEAD").stdout.trim(); };
+    g("init", "-q");
+    const site = path.join(dir, "site"), state = path.join(dir, "state/last-capture.json");
+    fs.mkdirSync(path.dirname(state), { recursive: true });
+    const lightScreens = B4_STALE.filter((c) => c.profile === "light").map((c) => c.screen);
+    const screens = [...lightScreens, "pauseinputs", "datahub"];  // datahub: shot fresh in every profile
+    const profsOf = (s) => (s === "pauseinputs" ? ["default", "bryce"] : ["default", "bryce", "light"]);
+    const capture = (name, sha, shade, { omit = [], stale = [] } = {}) => {
+      const cap = path.join(dir, name);
+      const cells = screens.flatMap((s) => profsOf(s).map((p) => [s, p])).filter(([s, p]) => !omit.includes(`${s}/${p}`));
+      for (const p of ["default", "bryce", "light"]) for (const sub of ["images", "dom"]) fs.mkdirSync(path.join(cap, sub, p, "portrait"), { recursive: true });
+      const lines = cells.map(([s, p]) => `Image.new("RGB",(60,120),(${shade + (p === "bryce" ? 40 : p === "light" ? 90 : 0)},${3 * screens.indexOf(s)},30)).save(${JSON.stringify(path.join(cap, "images", p, "portrait", s + ".png"))})`);
+      spawnSync("python3", ["-c", `from PIL import Image\n${lines.join("\n")}`]);
+      for (const [s, p] of cells) fs.writeFileSync(path.join(cap, "dom", p, "portrait", s + ".json"), JSON.stringify({ nodes: [{ id: `${name}-${s}-${p}` }] }));
+      fs.writeFileSync(path.join(cap, "ui-flow-map.json"), JSON.stringify({ nodes: screens.map((id) => ({ id, label: id, category: "Main Menus" })), edges: [] }));
+      // shots: the run's real count (981), so the 17 stale cells are within the cap (2 % of 998 = 19)
+      fs.writeFileSync(path.join(cap, "capture.json"), JSON.stringify({ sha, shots: 981, cells: CELLS.filter((c) => c.form === "portrait"), seconds: 1,
+        layout_audit_exit: 0, skipped: [], stale, screens, catalog: screens, started_at: new Date().toISOString() }));
+      return cap;
+    };
+    const publish = (cap) => py([path.join(ROOT, "scripts/publish/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state]);
+    const r1 = publish(capture("cap1", commit("one"), 10));
+    assert.equal(r1.status, 0, r1.stderr);
+    const sid1 = r1.stdout.trim();
+    const d1 = readData(fs.readFileSync(path.join(site, "snapshots", sid1, "compare/index.html"), "utf8"));
+    const prev = (id) => d1.pairs.find((e) => e.id === id);
+    assert.ok(prev("title__portrait").src.light, "the previous snapshot has the light variant");
+
+    const omit = B4_STALE.map((c) => `${c.screen}/${c.profile}`);
+    const r2 = publish(capture("cap2", commit("two"), 120, { omit, stale: B4_STALE }));
+    assert.equal(r2.status, 0, r2.stderr);
+    assert.match(r2.stderr, /carrying 17 stale cell\(s\) from \S+: 1 whole entry \(a pair half cut\), 16 single image\(s\) into 16 fresh entries \(dropped 2 fresh file\(s\)\)/,
+      "only pauseinputs' fresh default image and outline are dropped (was 66 files)");
+    const sid2 = r2.stdout.trim();
+    const d2 = readData(fs.readFileSync(path.join(site, "snapshots", sid2, "compare/index.html"), "utf8"));
+    for (const s of lightScreens) {
+      const e = d2.pairs.find((x) => x.id === `${s}__portrait`), p = prev(`${s}__portrait`);
+      assert.ok(e, `${s} is a pair`);
+      assert.notEqual(e.src.default, p.src.default, `${s}: fresh default`);
+      assert.notEqual(e.src.bryce, p.src.bryce, `${s}: fresh bryce`);
+      assert.equal(e.src.light, p.src.light, `${s}: light carried`);
+      assert.equal(e.img.lightThumb, p.img.lightThumb);
+      assert.deepEqual(e.native.light, p.native.light);
+      assert.ok(e.variants.includes("light"));
+      assert.deepEqual(e.stale, { from: sid1, cells: ["light"], reasons: { light: "watchdog: job deadline (heavy lane not started)" }, profiles: ["light"] });
+    }
+    const pi = d2.pairs.find((x) => x.id === "pauseinputs__portrait");
+    assert.deepEqual(pi.src, prev("pauseinputs__portrait").src, "a cut pair half still carries the whole pair: no diff across two builds");
+    assert.deepEqual(pi.stale.profiles, ["bryce", "default"]);
+    assert.ok(!d2.singles.length, "no fresh half published alone");
+    const dh = d2.pairs.find((x) => x.id === "datahub__portrait");
+    assert.ok(!dh.stale && dh.src.light !== prev("datahub__portrait").src.light, "datahub fresh in all three");
+    assert.equal(d2.summary.staleCells, 17);
+    assert.equal(d2.summary.stalePairs, 17);
+    const html = fs.readFileSync(path.join(site, "snapshots", sid2, "compare/index.html"), "utf8");
+    assert.match(html, /'">Stale'\+\(only\? " "\+esc\(sp\.join\(", "\)\) : ""\)/, "the badge names the carried profiles");
+    // never silent: meta lists the 17 cut cells; the agent API marks exactly the images that are not fresh
+    const meta = JSON.parse(fs.readFileSync(path.join(site, "snapshots", sid2, "meta.json"), "utf8"));
+    assert.equal(meta.stats.stale_cells, 17);
+    assert.deepEqual(meta.capture.stale, B4_STALE.map((c) => ({ ...c, from: sid1 })));
+    const idx = JSON.parse(fs.readFileSync(path.join(site, "latest/index.json"), "utf8"));
+    assert.equal(idx.counts.stale, 18, "16 light images + pauseinputs' pair (was 50: every image of 17 entries)");
+    assert.deepEqual(idx.stale.filter((x) => x.id === "title").map((x) => x.cell), ["light/portrait"]);
+    const title = JSON.parse(fs.readFileSync(path.join(site, "latest/screens/title.json"), "utf8")).screen.cells;
+    assert.equal(title["light/portrait"].stale.from, sid1);
+    assert.ok(!title["default/portrait"].stale && !title["bryce/portrait"].stale, "the fresh pair is not marked stale");
+    // DOM outlines follow the images: light from sid1, the pair fresh; pauseinputs all from sid1
+    const dom = JSON.parse(fs.readFileSync(path.join(site, "snapshots", sid2, "dom/index.json"), "utf8")).screens;
+    const prevDom = JSON.parse(fs.readFileSync(path.join(site, "snapshots", sid1, "dom/index.json"), "utf8")).screens;
+    assert.equal(dom.title.cells["light/portrait"].sha256, prevDom.title.cells["light/portrait"].sha256);
+    assert.notEqual(dom.title.cells["bryce/portrait"].sha256, prevDom.title.cells["bryce/portrait"].sha256);
+    assert.equal(dom.pauseinputs.cells["default/portrait"].sha256, prevDom.pauseinputs.cells["default/portrait"].sha256);
+    // the next plan re-shoots every screen with a stale image, and only those
+    const next = selectScreens({ catalog: screens, plan: { mode: "some", screens: [] }, prev: { sid: sid2, compareDir: path.join(site, "snapshots", sid2, "compare"), data: d2 }, forms: ["portrait"] });
+    assert.deepEqual(next.shoot.sort(), [...lightScreens, "pauseinputs"].sort());
+    assert.deepEqual(next.reuse, ["datahub"]);
+
+    // carried again (still cut on the next run): the light image keeps the snapshot that shot it
+    const r3 = publish(capture("cap3", commit("three"), 200, { omit: ["title/light"], stale: [B4_STALE[0]] }));
+    assert.equal(r3.status, 0, r3.stderr);
+    const t3 = readData(fs.readFileSync(path.join(site, "snapshots", r3.stdout.trim(), "compare/index.html"), "utf8")).pairs.find((x) => x.id === "title__portrait");
+    assert.equal(t3.src.light, prev("title__portrait").src.light);
+    assert.equal(t3.stale.from, sid1, "from: the snapshot that shot it, not the one it was carried through");
+  });
+
+test("run 50920408392: the part's real stale list is the shape the e2e test publishes", () => {
+  const cap = JSON.parse(fs.readFileSync(path.join(ROOT, "tests/fixtures/run-50920408392-portrait-b4-stale.json"), "utf8"));
+  assert.deepEqual(cap.stale, B4_STALE);
+  assert.ok(cap.stale.length <= Math.min(CFG.carry_forward.max_cells, Math.floor(CFG.carry_forward.max_pct / 100 * (981 + 17))), "17 cells: within the cap, by 2");
+  assert.deepEqual(cap.watchdog.deadline_hit, ["heavy lane archive-light-portrait", "retry 1"]);
+});
