@@ -56,6 +56,7 @@ function start(runs) {
     render();
   }
 
+  track.value = runs.find(run => run.track === "monaco")?.track ?? runs[0].track;
   track.onchange = populate;
   for (const menu of [before, after, time, wx]) menu.onchange = render;
   populate();
