@@ -63,3 +63,21 @@ test("lighting imports deduplicate, reject incomplete pairs and protect saved ru
   assert.notEqual(load().status, 0);
   assert.equal(index(), original);
 });
+
+test("changed shots filter compares the two turns independently", async () => {
+  const { changedTurns } = await import("../site/lighting/gallery.mjs");
+  const a = runs[0], b = structuredClone(a);
+  b.views.T5.cells["night-rain"].sha256 = "changed";
+  assert.deepEqual(changedTurns([a, b], "night-rain", true), ["T5"]);
+  assert.deepEqual(changedTurns([a, b], "day-dry", true), []);
+  assert.deepEqual(changedTurns([a, b], "night-rain", false), ["T1", "T5"]);
+});
+
+test("road median ignores sky, roadside and a narrow white stripe", async () => {
+  const { roadMedian } = await import("../site/lighting/gallery.mjs");
+  const rgba = new Uint8Array(320 * 180 * 4).fill(255);
+  for (let y = 138; y < 168; y++) for (let x = 139; x <= 180; x++) {
+    if (x !== 160) rgba.set([20, 30, 40, 255], 4 * (y * 320 + x));
+  }
+  assert.equal(roadMedian(rgba, 320, 180), 29);
+});

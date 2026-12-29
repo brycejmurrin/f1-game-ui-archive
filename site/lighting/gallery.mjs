@@ -1,10 +1,28 @@
 const select = id => document.getElementById(id);
-const main = document.querySelector("main");
-const status = select("status");
 const title = str => str[0].toUpperCase() + str.slice(1);
 const times = ["dawn", "day", "dusk", "night"];
 const weather = ["dry", "wet", "rain", "storm", "overcast", "fog"];
-const stage = run => run.id.slice(run.track.length + 1).replace(/-?review$/, "").replaceAll("-", " ") || "initial";
+const turns = ["T1", "T5"];
+const stage = run => "Pass " + run.number;
+
+export function changedTurns(pair, key, onlyChanged) {
+  if (!onlyChanged) return turns;
+  if (pair.length < 2) return [];
+  return turns.filter(turn => pair[0].views[turn].cells[key].sha256 !== pair[1].views[turn].cells[key].sha256);
+}
+
+// Match the wx-grid road sample on the original PNG, independent of display size.
+export function roadMedian(rgba, width, height) {
+  const road = [];
+  for (let y = Math.floor(height * 0.77); y < Math.ceil(height * 0.93); y++) {
+    for (let x = 0; x < width; x++) {
+      if (Math.abs((x + 0.5) / width - 0.5) > 0.065) continue;
+      const i = 4 * (y * width + x);
+      road.push(0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2]);
+    }
+  }
+  return Math.round(road.sort((a, b) => a - b)[Math.floor(road.length / 2)]);
+}
 
 function frame(run, turn, key) {
   const cell = run.views[turn].cells[key];
@@ -15,15 +33,33 @@ function frame(run, turn, key) {
   img.width = run.viewport.width;
   img.height = run.viewport.height;
   img.alt = [run.track, turn, key, stage(run)].join(" ");
-  link.href = img.src = "images/" + cell.sha256 + ".png";
+
   link.append(img);
   const caption = document.createElement("figcaption");
   caption.textContent = turn + " · " + stage(run) + " · L " + cell.meanL.toFixed(1);
+  img.addEventListener("load", () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth;
+    canvas.height = img.naturalHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    ctx.drawImage(img, 0, 0);
+    const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    const value = roadMedian(pixels.data, canvas.width, canvas.height);
+    const badge = document.createElement("strong");
+    badge.textContent = "Road " + value + (value < 28 ? " · dim" : "");
+    if (value < 28) badge.className = "dim";
+    caption.append(" · ", badge);
+  }, { once: true });
+  link.href = img.src = "images/" + cell.sha256 + ".png";
   figure.append(link, caption);
   return figure;
 }
 
 function start(runs) {
+  const main = document.querySelector("main");
+  const status = select("status"), changed = select("changed");
+  const query = new URLSearchParams(location.search);
   const track = select("track"), before = select("before"), after = select("after");
   const time = select("time"), wx = select("weather");
   for (const id of new Set(runs.map(run => run.track))) track.add(new Option(title(id), id));
@@ -33,35 +69,53 @@ function start(runs) {
   function render() {
     const pair = [...new Set([before.value, after.value])].map(id => runs.find(run => run.id === id));
     main.replaceChildren();
-    status.textContent = pair.map(run => stage(run) + " · " + run.views.T1.capturedAt.slice(0, 10)
+    const params = new URLSearchParams();
+    for (const field of [track, before, after, time, wx]) if (field.value) params.set(field.id, field.value);
+    if (changed.checked) params.set("changed", "1");
+    select("share").href = "?" + params;
+    changed.disabled = pair.length < 2;
+    let count = 0;
+    const details = pair.map(run => stage(run) + " · " + run.views.T1.capturedAt.slice(0, 10)
       + " · " + run.backend + " · seed " + run.seed).join("  /  ") +
-      ". L is average frame brightness from 0 to 255. Wet means damp pavement without falling rain.";
+      ". L is the frame average. Road is median brightness in the lower centre (0–255). Below 28 merits a closer look. Wet means damp pavement without falling rain.";
     for (const t of times) for (const w of weather) {
       if ((time.value && time.value !== t) || (wx.value && wx.value !== w)) continue;
+      const visible = changedTurns(pair, t + "-" + w, changed.checked && !changed.disabled);
+      if (!visible.length) continue;
+      count += visible.length;
       const heading = document.createElement("h2");
       heading.textContent = t + " · " + w;
       const section = document.createElement("section");
-      for (const turn of ["T1", "T5"]) for (const run of pair) section.append(frame(run, turn, t + "-" + w));
+      for (const turn of visible) for (const run of pair) section.append(frame(run, turn, t + "-" + w));
       main.append(heading, section);
     }
+    status.textContent = count ? count + (count === 1 ? " view · " : " views · ") + details : "No changed shots match these filters.";
   }
 
-  function populate() {
+  function populate(restore = false) {
     const sets = runs.filter(run => run.track === track.value);
+    sets.forEach((run, index) => { run.number = index + 1; });
     for (const menu of [before, after]) {
       menu.replaceChildren();
-      for (const run of sets) menu.add(new Option(title(stage(run)), run.id));
+      for (const run of sets) menu.add(new Option(stage(run), run.id));
     }
     after.selectedIndex = sets.length - 1;
+    if (restore) {
+      for (const field of [before, after, time, wx]) {
+        if ([...field.options].some(option => option.value === query.get(field.id))) field.value = query.get(field.id);
+      }
+      changed.checked = query.get("changed") === "1";
+    }
     render();
   }
 
   track.value = runs.find(run => run.track === "monaco")?.track ?? runs[0].track;
-  track.onchange = populate;
-  for (const menu of [before, after, time, wx]) menu.onchange = render;
-  populate();
+  if (runs.some(run => run.track === query.get("track"))) track.value = query.get("track");
+  track.onchange = () => populate();
+  for (const menu of [before, after, time, wx, changed]) menu.onchange = render;
+  populate(true);
 }
 
-fetch("index.json").then(response => response.json()).then(start).catch(() => {
-  status.textContent = "Could not load the lighting archive. Reload this page over HTTP.";
+if (typeof document !== "undefined") fetch("index.json").then(response => response.json()).then(start).catch(() => {
+  select("status").textContent = "Could not load the lighting archive. Reload this page over HTTP.";
 });
