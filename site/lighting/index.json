@@ -3988,6 +3988,734 @@
     "renderScale": 1
   },
   {
+    "id": "singapore-review",
+    "views": {
+      "T1": {
+        "camera": {
+          "eye": [
+            -643.8073766113283,
+            4.149999237662554,
+            402.75249228515617
+          ],
+          "target": [
+            -596.3048553710939,
+            0.8999966734945775,
+            411.69997194824214
+          ],
+          "fov": 60,
+          "far": 6000,
+          "fog": 1
+        },
+        "capturedAt": "2026-12-29T20:41:39.079Z",
+        "cells": {
+          "dawn-dry": {
+            "sha256": "72a062acb5b95b8c187e2fcf030c1a2950372545703fc75bf3705689f43c2f61",
+            "meanL": 67.949,
+            "saturation": 0.460597,
+            "wetness": 0
+          },
+          "dawn-wet": {
+            "sha256": "7ed3616c9eecc200d8696b523cb51ae407ff35047e762730b9a5eb82b8f39f57",
+            "meanL": 83.3803,
+            "saturation": 0.464738,
+            "wetness": 0.5
+          },
+          "dawn-rain": {
+            "sha256": "0c96c08d0e4536de8fe3176097df892e28169ba5cd5735cec8a82d1426eb636e",
+            "meanL": 111.6315,
+            "saturation": 0.302377,
+            "wetness": 1
+          },
+          "dawn-storm": {
+            "sha256": "4bdcc02daca81d066b0226aae218ddedd1b6338d961527850dd9638eebb06cb9",
+            "meanL": 117.2624,
+            "saturation": 0.150091,
+            "wetness": 1
+          },
+          "dawn-overcast": {
+            "sha256": "ecb5f016f11a618233c84ecc022d77f2e8eacc0e17808346bb699c4d12432f07",
+            "meanL": 91.7781,
+            "saturation": 0.27132,
+            "wetness": 0
+          },
+          "dawn-fog": {
+            "sha256": "c4308d5c6aeb8bb4666f571d7bcfe3d74993f2ed53586fbc242d0e9c6a9fc6ab",
+            "meanL": 84.095,
+            "saturation": 0.283173,
+            "wetness": 0
+          },
+          "day-dry": {
+            "sha256": "d6d5b7685cc514ab5c782232874dcf25d4f31235f6336f7e9f00ff0b068f6cce",
+            "meanL": 78.3705,
+            "saturation": 0.315654,
+            "wetness": 0
+          },
+          "day-wet": {
+            "sha256": "35a473c2d15647e887256fe9706e97785c11301383f5eec219976c27702eb551",
+            "meanL": 64.214,
+            "saturation": 0.221406,
+            "wetness": 0.5
+          },
+          "day-rain": {
+            "sha256": "37f88122f0a813bfed6b252839348087af2b1750bab84aa70a016dbb72191cea",
+            "meanL": 58.8866,
+            "saturation": 0.334149,
+            "wetness": 1
+          },
+          "day-storm": {
+            "sha256": "6160438492fc3c400954ab99b5a9a0b13b4bf391cf5a9536c2a44f8e7462cef4",
+            "meanL": 52.5338,
+            "saturation": 0.392565,
+            "wetness": 1
+          },
+          "day-overcast": {
+            "sha256": "940a3147b9c8f90252a75194f1284978a9f301914c17ddd99bbddf112171b7a9",
+            "meanL": 74.7915,
+            "saturation": 0.198034,
+            "wetness": 0
+          },
+          "day-fog": {
+            "sha256": "2a50c60666722c75b32aef9a80bff29b9f11da4080d7fabd4bcf0a99019fa755",
+            "meanL": 93.2965,
+            "saturation": 0.105661,
+            "wetness": 0
+          },
+          "dusk-dry": {
+            "sha256": "29002b7a93d0d3094f102cd9a5e37e9ac6b838101d697604fb8c00c3dacabfe0",
+            "meanL": 84.6134,
+            "saturation": 0.584946,
+            "wetness": 0
+          },
+          "dusk-wet": {
+            "sha256": "c039368beec75c6c0ab1078c94c6c0a546cc9e8d6ef57511fc9d524e052b460e",
+            "meanL": 68.1387,
+            "saturation": 0.548293,
+            "wetness": 0.5
+          },
+          "dusk-rain": {
+            "sha256": "87bab90e8d910306350458f4d3387dd933cd9c42246064ed9c20b7088153b5ff",
+            "meanL": 63.3178,
+            "saturation": 0.383394,
+            "wetness": 1
+          },
+          "dusk-storm": {
+            "sha256": "2deac0b978813e38edf84e6656256b81167e3b515ac0ea12b937daab8be13931",
+            "meanL": 84.1938,
+            "saturation": 0.223156,
+            "wetness": 1
+          },
+          "dusk-overcast": {
+            "sha256": "e57e1de521e19652a542342a4e517820c504c000dfbb3820c6208ae849cd85db",
+            "meanL": 82.4237,
+            "saturation": 0.463563,
+            "wetness": 0
+          },
+          "dusk-fog": {
+            "sha256": "4b3820792f793b017f602ee3dcaf8ec97f5b261e099f7aeae1c71b1d483d4f56",
+            "meanL": 91.1826,
+            "saturation": 0.465895,
+            "wetness": 0
+          },
+          "night-dry": {
+            "sha256": "2d7c10b91fc1090239c9d46bb5785fc6b525df761a66b0efbfca120d42be80fa",
+            "meanL": 45.9889,
+            "saturation": 0.429766,
+            "wetness": 0
+          },
+          "night-wet": {
+            "sha256": "425114bf6f198325420d43bbffcc6141daa12b5f26e76972db4560ec1e000fe7",
+            "meanL": 86.4746,
+            "saturation": 0.443167,
+            "wetness": 0.5
+          },
+          "night-rain": {
+            "sha256": "a094ec7fc0ee44d65b42919986b8eac87b00eb2b87ff5469957c86c879e1eb0e",
+            "meanL": 87.3875,
+            "saturation": 0.370398,
+            "wetness": 1
+          },
+          "night-storm": {
+            "sha256": "a9c61c16845445515b5988ef41ad8c67c50d3081a24f0de2fcd8e035de892e27",
+            "meanL": 95.6811,
+            "saturation": 0.172739,
+            "wetness": 1
+          },
+          "night-overcast": {
+            "sha256": "2616782a729f560e44f8132eb2f605b04fece4971663bfc02df0cb473c0c3f63",
+            "meanL": 57.1891,
+            "saturation": 0.306164,
+            "wetness": 0
+          },
+          "night-fog": {
+            "sha256": "626ea48157b24c4aab9f103826c3668eb253bc51da5f25b9d89cb7c95431c686",
+            "meanL": 70.8195,
+            "saturation": 0.368121,
+            "wetness": 0
+          }
+        }
+      },
+      "T5": {
+        "camera": {
+          "eye": [
+            -503.6279544952394,
+            4.207473730799555,
+            63.87169905166628
+          ],
+          "target": [
+            -454.62906500549326,
+            1,
+            62.41839121818542
+          ],
+          "fov": 60,
+          "far": 6000,
+          "fog": 1
+        },
+        "capturedAt": "2026-12-29T20:41:39.624Z",
+        "cells": {
+          "dawn-dry": {
+            "sha256": "f945fd84d3d910ae4c0cf8ec8cf62ffc0266152feeb5a330a74a4928b5feee40",
+            "meanL": 52.2708,
+            "saturation": 0.448451,
+            "wetness": 0
+          },
+          "dawn-wet": {
+            "sha256": "683a3dab5ad5c59e3a358f53eb71145fd6773bdcf2302cc4738b0b836315c96a",
+            "meanL": 75.2283,
+            "saturation": 0.465514,
+            "wetness": 0.5
+          },
+          "dawn-rain": {
+            "sha256": "92ac01a16a663e34b8bcfd71cabae4536cb35020a30ac85234808599410ebd5d",
+            "meanL": 107.8363,
+            "saturation": 0.284234,
+            "wetness": 1
+          },
+          "dawn-storm": {
+            "sha256": "d697322523cace6d9571cd3734f7f4eac9b36afa5349570853206b2b4381e5e5",
+            "meanL": 114.7198,
+            "saturation": 0.140458,
+            "wetness": 1
+          },
+          "dawn-overcast": {
+            "sha256": "48a240cac1cb5dea91c642ac1a0f17a6c04af24923ff80459d0be6f52dba9d8a",
+            "meanL": 79.9368,
+            "saturation": 0.276077,
+            "wetness": 0
+          },
+          "dawn-fog": {
+            "sha256": "f7b87c81d183ca0ec3419949cf2b99287359701375d92e0a9c700e6b062bfd32",
+            "meanL": 75.7774,
+            "saturation": 0.2716,
+            "wetness": 0
+          },
+          "day-dry": {
+            "sha256": "8537637c575d5de12015beb24691a1262bf0f69f0fb500e0150ee1f28884e3df",
+            "meanL": 49.1734,
+            "saturation": 0.459302,
+            "wetness": 0
+          },
+          "day-wet": {
+            "sha256": "49e50d89161fbe5d2ac15cb810d0096e3bda4f5b142996d145e6230fd9362648",
+            "meanL": 48.6036,
+            "saturation": 0.287544,
+            "wetness": 0.5
+          },
+          "day-rain": {
+            "sha256": "e2167f538c1d645d0b0b10d32f3db755438b493cdf3ede3d560910d0c230c75f",
+            "meanL": 49.6056,
+            "saturation": 0.407878,
+            "wetness": 1
+          },
+          "day-storm": {
+            "sha256": "ae91fb92559188b02534b619b0b5c08010faa2b13d4c311a6d712b77a0133639",
+            "meanL": 45.3445,
+            "saturation": 0.440832,
+            "wetness": 1
+          },
+          "day-overcast": {
+            "sha256": "b357c62b7dc480f946f366914f3120f27e53068afd36bb6b5fe4d07d5fc34a0d",
+            "meanL": 55.1959,
+            "saturation": 0.282484,
+            "wetness": 0
+          },
+          "day-fog": {
+            "sha256": "1200532efe26af83e849b4eef4b6df4f052011730e32fb6a224d0e324959bc12",
+            "meanL": 74.309,
+            "saturation": 0.162563,
+            "wetness": 0
+          },
+          "dusk-dry": {
+            "sha256": "cb839e6d0f5a2b4be6db11e89fcd3ccdb143212ef5dc59dd5452ddf02a64ed91",
+            "meanL": 66.9702,
+            "saturation": 0.58197,
+            "wetness": 0
+          },
+          "dusk-wet": {
+            "sha256": "bcb6a2d81a8ccb16e9aaa0499453f61d8b2af5a16ea790b31cb40ab7cc711001",
+            "meanL": 60.2064,
+            "saturation": 0.532891,
+            "wetness": 0.5
+          },
+          "dusk-rain": {
+            "sha256": "bb808c8ad187506c2c284ede8c2616d973ec28ad1a7ad3df1fc4390685a08f15",
+            "meanL": 62.17,
+            "saturation": 0.384388,
+            "wetness": 1
+          },
+          "dusk-storm": {
+            "sha256": "7e3cc6a6f1453c9b2a4f2dcf7fda271c4017f26ff588ff483e8b1fb0a6e1298e",
+            "meanL": 82.1073,
+            "saturation": 0.199061,
+            "wetness": 1
+          },
+          "dusk-overcast": {
+            "sha256": "7a487386b2daa2169ebcfcf4f0b98e362bf59e9acc2689c22d1d6317b01e34aa",
+            "meanL": 73.785,
+            "saturation": 0.463734,
+            "wetness": 0
+          },
+          "dusk-fog": {
+            "sha256": "978984295dccff01a50ddf57fa7259ef7fbc6cd3c6805e52e626f123723e1c81",
+            "meanL": 84.2089,
+            "saturation": 0.43065,
+            "wetness": 0
+          },
+          "night-dry": {
+            "sha256": "2acffb2c498e78289162e7bea212a2000003f209332e6e4e465b216c0c41e822",
+            "meanL": 41.9552,
+            "saturation": 0.419976,
+            "wetness": 0
+          },
+          "night-wet": {
+            "sha256": "dcf973911056ecfcc5d8030cd7d09bae5a7e04d296239762711e216bbe911545",
+            "meanL": 78.4443,
+            "saturation": 0.415956,
+            "wetness": 0.5
+          },
+          "night-rain": {
+            "sha256": "af9024efda7b44a75e6dd58910b55aa93ddf353b35b21cb2960b87f2d87207fc",
+            "meanL": 87.8523,
+            "saturation": 0.345231,
+            "wetness": 1
+          },
+          "night-storm": {
+            "sha256": "f502e69ead45d03addb651c49e3f5d46cd62d114d1d31418eb37d3d816059566",
+            "meanL": 92.9624,
+            "saturation": 0.159996,
+            "wetness": 1
+          },
+          "night-overcast": {
+            "sha256": "e420e0c94dbf4f3dfef76c00df5c44ad5acf35a5a13747f27286437812c96583",
+            "meanL": 53.8139,
+            "saturation": 0.313382,
+            "wetness": 0
+          },
+          "night-fog": {
+            "sha256": "8d91b2c4110a4e6b5097edcec72442ea5cf11e72352a8081b919f3fa264af2b7",
+            "meanL": 74.6015,
+            "saturation": 0.371332,
+            "wetness": 0
+          }
+        }
+      }
+    },
+    "track": "singapore",
+    "backend": "webgl2",
+    "tier": 0,
+    "seed": 42,
+    "viewport": {
+      "width": 320,
+      "height": 180
+    },
+    "renderScale": 1
+  },
+  {
+    "id": "singapore-next-review",
+    "views": {
+      "T1": {
+        "camera": {
+          "eye": [
+            -643.8073766113283,
+            4.149999237662554,
+            402.75249228515617
+          ],
+          "target": [
+            -596.3048553710939,
+            0.8999966734945775,
+            411.69997194824214
+          ],
+          "fov": 60,
+          "far": 6000,
+          "fog": 1
+        },
+        "capturedAt": "2026-12-29T20:45:19.747Z",
+        "cells": {
+          "dawn-dry": {
+            "sha256": "72a062acb5b95b8c187e2fcf030c1a2950372545703fc75bf3705689f43c2f61",
+            "meanL": 67.949,
+            "saturation": 0.460597,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dawn-wet": {
+            "sha256": "7ed3616c9eecc200d8696b523cb51ae407ff35047e762730b9a5eb82b8f39f57",
+            "meanL": 83.3803,
+            "saturation": 0.464738,
+            "wetness": 0.5,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dawn-rain": {
+            "sha256": "7abfd562d796e9b5996a80fa1696d57d5eb37e265720f773d7c47217b1e77d5b",
+            "meanL": 76.5297,
+            "saturation": 0.273548,
+            "wetness": 1
+          },
+          "dawn-storm": {
+            "sha256": "7013b8cf3ed7fe82d2dbf5a8ce34ff0adec8072ac23b7621228c459b48e10772",
+            "meanL": 80.5335,
+            "saturation": 0.15458,
+            "wetness": 1
+          },
+          "dawn-overcast": {
+            "sha256": "ecb5f016f11a618233c84ecc022d77f2e8eacc0e17808346bb699c4d12432f07",
+            "meanL": 91.7781,
+            "saturation": 0.27132,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dawn-fog": {
+            "sha256": "c4308d5c6aeb8bb4666f571d7bcfe3d74993f2ed53586fbc242d0e9c6a9fc6ab",
+            "meanL": 84.095,
+            "saturation": 0.283173,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "day-dry": {
+            "sha256": "d6d5b7685cc514ab5c782232874dcf25d4f31235f6336f7e9f00ff0b068f6cce",
+            "meanL": 78.3705,
+            "saturation": 0.315654,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "day-wet": {
+            "sha256": "35a473c2d15647e887256fe9706e97785c11301383f5eec219976c27702eb551",
+            "meanL": 64.214,
+            "saturation": 0.221406,
+            "wetness": 0.5,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "day-rain": {
+            "sha256": "37f88122f0a813bfed6b252839348087af2b1750bab84aa70a016dbb72191cea",
+            "meanL": 58.8866,
+            "saturation": 0.334149,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "day-storm": {
+            "sha256": "6160438492fc3c400954ab99b5a9a0b13b4bf391cf5a9536c2a44f8e7462cef4",
+            "meanL": 52.5338,
+            "saturation": 0.392565,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "day-overcast": {
+            "sha256": "940a3147b9c8f90252a75194f1284978a9f301914c17ddd99bbddf112171b7a9",
+            "meanL": 74.7915,
+            "saturation": 0.198034,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "day-fog": {
+            "sha256": "2a50c60666722c75b32aef9a80bff29b9f11da4080d7fabd4bcf0a99019fa755",
+            "meanL": 93.2965,
+            "saturation": 0.105661,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dusk-dry": {
+            "sha256": "29002b7a93d0d3094f102cd9a5e37e9ac6b838101d697604fb8c00c3dacabfe0",
+            "meanL": 84.6134,
+            "saturation": 0.584946,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dusk-wet": {
+            "sha256": "c039368beec75c6c0ab1078c94c6c0a546cc9e8d6ef57511fc9d524e052b460e",
+            "meanL": 68.1387,
+            "saturation": 0.548293,
+            "wetness": 0.5,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dusk-rain": {
+            "sha256": "87bab90e8d910306350458f4d3387dd933cd9c42246064ed9c20b7088153b5ff",
+            "meanL": 63.3178,
+            "saturation": 0.383394,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dusk-storm": {
+            "sha256": "2deac0b978813e38edf84e6656256b81167e3b515ac0ea12b937daab8be13931",
+            "meanL": 84.1938,
+            "saturation": 0.223156,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dusk-overcast": {
+            "sha256": "e57e1de521e19652a542342a4e517820c504c000dfbb3820c6208ae849cd85db",
+            "meanL": 82.4237,
+            "saturation": 0.463563,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "dusk-fog": {
+            "sha256": "4b3820792f793b017f602ee3dcaf8ec97f5b261e099f7aeae1c71b1d483d4f56",
+            "meanL": 91.1826,
+            "saturation": 0.465895,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "night-dry": {
+            "sha256": "2d7c10b91fc1090239c9d46bb5785fc6b525df761a66b0efbfca120d42be80fa",
+            "meanL": 45.9889,
+            "saturation": 0.429766,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "night-wet": {
+            "sha256": "425114bf6f198325420d43bbffcc6141daa12b5f26e76972db4560ec1e000fe7",
+            "meanL": 86.4746,
+            "saturation": 0.443167,
+            "wetness": 0.5,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "night-rain": {
+            "sha256": "a094ec7fc0ee44d65b42919986b8eac87b00eb2b87ff5469957c86c879e1eb0e",
+            "meanL": 87.3875,
+            "saturation": 0.370398,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "night-storm": {
+            "sha256": "a9c61c16845445515b5988ef41ad8c67c50d3081a24f0de2fcd8e035de892e27",
+            "meanL": 95.6811,
+            "saturation": 0.172739,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "night-overcast": {
+            "sha256": "2616782a729f560e44f8132eb2f605b04fece4971663bfc02df0cb473c0c3f63",
+            "meanL": 57.1891,
+            "saturation": 0.306164,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          },
+          "night-fog": {
+            "sha256": "626ea48157b24c4aab9f103826c3668eb253bc51da5f25b9d89cb7c95431c686",
+            "meanL": 70.8195,
+            "saturation": 0.368121,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.079Z"
+          }
+        }
+      },
+      "T5": {
+        "camera": {
+          "eye": [
+            -503.6279544952394,
+            4.207473730799555,
+            63.87169905166628
+          ],
+          "target": [
+            -454.62906500549326,
+            1,
+            62.41839121818542
+          ],
+          "fov": 60,
+          "far": 6000,
+          "fog": 1
+        },
+        "capturedAt": "2026-12-29T20:45:20.382Z",
+        "cells": {
+          "dawn-dry": {
+            "sha256": "f945fd84d3d910ae4c0cf8ec8cf62ffc0266152feeb5a330a74a4928b5feee40",
+            "meanL": 52.2708,
+            "saturation": 0.448451,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dawn-wet": {
+            "sha256": "683a3dab5ad5c59e3a358f53eb71145fd6773bdcf2302cc4738b0b836315c96a",
+            "meanL": 75.2283,
+            "saturation": 0.465514,
+            "wetness": 0.5,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dawn-rain": {
+            "sha256": "e3232ee6c2a66255531e1f0d5119e250ad716cb6d166097ad23f858b31112512",
+            "meanL": 74.8051,
+            "saturation": 0.265685,
+            "wetness": 1
+          },
+          "dawn-storm": {
+            "sha256": "18c4b68b652c8eb18e3577dcb822223e1752dc9188614cf336e3b4eacbd1ce12",
+            "meanL": 78.7653,
+            "saturation": 0.159326,
+            "wetness": 1
+          },
+          "dawn-overcast": {
+            "sha256": "48a240cac1cb5dea91c642ac1a0f17a6c04af24923ff80459d0be6f52dba9d8a",
+            "meanL": 79.9368,
+            "saturation": 0.276077,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dawn-fog": {
+            "sha256": "f7b87c81d183ca0ec3419949cf2b99287359701375d92e0a9c700e6b062bfd32",
+            "meanL": 75.7774,
+            "saturation": 0.2716,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "day-dry": {
+            "sha256": "8537637c575d5de12015beb24691a1262bf0f69f0fb500e0150ee1f28884e3df",
+            "meanL": 49.1734,
+            "saturation": 0.459302,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "day-wet": {
+            "sha256": "49e50d89161fbe5d2ac15cb810d0096e3bda4f5b142996d145e6230fd9362648",
+            "meanL": 48.6036,
+            "saturation": 0.287544,
+            "wetness": 0.5,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "day-rain": {
+            "sha256": "e2167f538c1d645d0b0b10d32f3db755438b493cdf3ede3d560910d0c230c75f",
+            "meanL": 49.6056,
+            "saturation": 0.407878,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "day-storm": {
+            "sha256": "ae91fb92559188b02534b619b0b5c08010faa2b13d4c311a6d712b77a0133639",
+            "meanL": 45.3445,
+            "saturation": 0.440832,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "day-overcast": {
+            "sha256": "b357c62b7dc480f946f366914f3120f27e53068afd36bb6b5fe4d07d5fc34a0d",
+            "meanL": 55.1959,
+            "saturation": 0.282484,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "day-fog": {
+            "sha256": "1200532efe26af83e849b4eef4b6df4f052011730e32fb6a224d0e324959bc12",
+            "meanL": 74.309,
+            "saturation": 0.162563,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dusk-dry": {
+            "sha256": "cb839e6d0f5a2b4be6db11e89fcd3ccdb143212ef5dc59dd5452ddf02a64ed91",
+            "meanL": 66.9702,
+            "saturation": 0.58197,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dusk-wet": {
+            "sha256": "bcb6a2d81a8ccb16e9aaa0499453f61d8b2af5a16ea790b31cb40ab7cc711001",
+            "meanL": 60.2064,
+            "saturation": 0.532891,
+            "wetness": 0.5,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dusk-rain": {
+            "sha256": "bb808c8ad187506c2c284ede8c2616d973ec28ad1a7ad3df1fc4390685a08f15",
+            "meanL": 62.17,
+            "saturation": 0.384388,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dusk-storm": {
+            "sha256": "7e3cc6a6f1453c9b2a4f2dcf7fda271c4017f26ff588ff483e8b1fb0a6e1298e",
+            "meanL": 82.1073,
+            "saturation": 0.199061,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dusk-overcast": {
+            "sha256": "7a487386b2daa2169ebcfcf4f0b98e362bf59e9acc2689c22d1d6317b01e34aa",
+            "meanL": 73.785,
+            "saturation": 0.463734,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "dusk-fog": {
+            "sha256": "978984295dccff01a50ddf57fa7259ef7fbc6cd3c6805e52e626f123723e1c81",
+            "meanL": 84.2089,
+            "saturation": 0.43065,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "night-dry": {
+            "sha256": "2acffb2c498e78289162e7bea212a2000003f209332e6e4e465b216c0c41e822",
+            "meanL": 41.9552,
+            "saturation": 0.419976,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "night-wet": {
+            "sha256": "dcf973911056ecfcc5d8030cd7d09bae5a7e04d296239762711e216bbe911545",
+            "meanL": 78.4443,
+            "saturation": 0.415956,
+            "wetness": 0.5,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "night-rain": {
+            "sha256": "af9024efda7b44a75e6dd58910b55aa93ddf353b35b21cb2960b87f2d87207fc",
+            "meanL": 87.8523,
+            "saturation": 0.345231,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "night-storm": {
+            "sha256": "f502e69ead45d03addb651c49e3f5d46cd62d114d1d31418eb37d3d816059566",
+            "meanL": 92.9624,
+            "saturation": 0.159996,
+            "wetness": 1,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "night-overcast": {
+            "sha256": "e420e0c94dbf4f3dfef76c00df5c44ad5acf35a5a13747f27286437812c96583",
+            "meanL": 53.8139,
+            "saturation": 0.313382,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          },
+          "night-fog": {
+            "sha256": "8d91b2c4110a4e6b5097edcec72442ea5cf11e72352a8081b919f3fa264af2b7",
+            "meanL": 74.6015,
+            "saturation": 0.371332,
+            "wetness": 0,
+            "fromBaseline": "2026-12-29T20:41:39.624Z"
+          }
+        }
+      }
+    },
+    "track": "singapore",
+    "backend": "webgl2",
+    "tier": 0,
+    "seed": 42,
+    "viewport": {
+      "width": 320,
+      "height": 180
+    },
+    "renderScale": 1
+  },
+  {
     "id": "spa-before-review",
     "views": {
       "T1": {
