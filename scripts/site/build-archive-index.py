@@ -316,6 +316,7 @@ def hero(m):
 {all_screens_link(m, '<a class="btn secondary" href="{}">All screens (sheets)</a>')}
 {lint_badge(sid, lint_summary(m), hero=True)}
 <a class="btn secondary" href="./screens/">Screen history</a>
+<a class="btn secondary" href="./lighting/">Track lighting</a>
 </div>
 </details>
 </section>"""

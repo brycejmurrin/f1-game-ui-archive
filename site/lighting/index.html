@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Track lighting · F1 UI archive</title>
+<style>
+*{box-sizing:border-box}body{background:#10151a;color:#eef4f8;max-width:1080px;margin:auto;padding:24px 4%;font:16px/1.45 system-ui}a,small{color:#8de2cb}h1{margin:.5em 0 .15em;font-size:clamp(30px,5vw,54px);letter-spacing:-.04em}p{color:#c3ced8;margin:.4em 0 1em}
+nav,header{display:flex;gap:12px;flex-wrap:wrap}header{justify-content:space-between}label{flex:1 1 140px;color:#8de2cb;font-size:14px}select{display:block;width:100%;padding:10px 6px;margin:4px 0;border:1px solid #465462;border-radius:7px;background:#202c36;color:white;font-size:16px}
+section{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:22px}h2{font-size:18px;text-transform:capitalize;border-top:1px solid #36434d;padding-top:12px}img{width:100%;height:auto;display:block;border-radius:5px;margin:4px 0}figure{margin:0}figcaption{color:#c3ced8;font-size:14px}#status{font-size:14px;margin-top:1em}
+@media(max-width:540px){section{gap:6px}figcaption{font-size:12px}}
+</style>
+<header><a href="../">← UI archive</a><a href="index.json">Capture data ↓</a></header>
+<h1>Track lighting</h1>
+<p>Development captures from <a href="https://github.com/brycejmurrin/f1-game/pull/15287">game PR #15287</a>. These may differ from the live game. Select an image for the original PNG.</p>
+<nav aria-label="Compare captures">
+<label>Track<select id="track"></select></label>
+<label>Earlier set<select id="before"></select></label>
+<label>Compare with<select id="after"></select></label>
+<label>Time<select id="time"><option value="">All times</option></select></label>
+<label>Weather<select id="weather"><option value="">All weather</option></select></label>
+</nav>
+<p id="status" role="status">Loading captures…</p>
+<main></main>
+<script type="module" src="gallery.mjs"></script>
+</html>
