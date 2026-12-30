@@ -10,7 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { KILLED_REASON, bootSkipReason, bootWatch, carryConfig, carryable, splitCarry, splitCarryAll, unaccountedCells } from "../scripts/capture/carry.mjs";
+import { KILLED_REASON, bootSkipReason, bootWatch, carryConfig, carryable, splitCarry, splitCarryAll, timedOut, unaccountedCells } from "../scripts/capture/carry.mjs";
 import { mergeRetry, normalise, runNode } from "../scripts/capture/capture.mjs";
 import { parseArgs, selectScreens } from "../scripts/capture/capture.mjs";
 import { mergeSummaries, unaccounted } from "../scripts/publish/merge.mjs";
@@ -56,6 +56,40 @@ test("splitCarry: all or nothing; watchdog cuts only, a failed HUD run or too ma
   assert.equal(carryConfig({}).enabled, false, "no config block: off");
 });
 
+// Timeouts left after the retry pass, as the failed runs of 29-30 Dec logged them (run 52734607011 and others).
+const TIMEOUTS = [
+  { screen: "pause-replay", profile: "bryce", form: "portrait", reason: "page.waitForFunction: Timeout 90000ms exceeded." },
+  { screen: "photostudiocircuit", profile: "default", form: "desktop", reason: "page.click: Timeout 30000ms exceeded." },
+  { screen: "garage", profile: "bryce", form: "desktop", reason: "not ready after 87s (3D scene not drawn (100.0% of 40 scene points black, luma 0.0))" },
+  { screen: "hudtouch", profile: "bryce", form: "landscape", reason: "page.evaluate: Error: awaitSoftPresent timeout after 20000 ms" },
+];
+
+test("splitCarry: a timeout that failed its retry too is carried with the watchdog cuts, under the same per-part limit", () => {
+  for (const s of TIMEOUTS) { assert.ok(timedOut(s, CC), s.reason); assert.ok(!carryable(s, CC), "not a watchdog cut"); }
+  const r = splitCarry([...RUN_SKIPS, ...TIMEOUTS], CC);
+  assert.deepEqual(r.skipped, []);
+  assert.deepEqual(r.stale.map((s) => s.reason), [...RUN_SKIPS, ...TIMEOUTS].map((s) => s.reason));
+  assert.equal(CC.max_cells, 20, "the cap did not move");
+  assert.equal(CC.max_pct, 2);
+  const many = Array.from({ length: CC.max_cells + 1 }, (_, i) => ({ ...TIMEOUTS[0], screen: `s${i}` }));
+  assert.deepEqual(splitCarry(many, CC).stale, []);
+  assert.match(splitCarry(TIMEOUTS, CC, { hudExit: 1 }).why, /hud-mock exit 1/, "a failed HUD run still blocks");
+});
+
+test("splitCarry: a broken screen is not a timeout: it still fails the job and nothing is carried", () => {
+  for (const reason of ["recipe broken: hudlive ready: page.waitForFunction: Timeout 90000ms exceeded.", "not in manifest", "boot failed", "no shot",
+    "racehud-lights: its state passed before the shot", "page.evaluate: TypeError: x is not a function", "", undefined]) {
+    assert.ok(!timedOut({ reason }, CC), String(reason));
+    assert.deepEqual(splitCarry([...TIMEOUTS, { screen: "x", profile: "bryce", form: "desktop", reason }], CC).stale, [], String(reason));
+  }
+  assert.ok(!timedOut(TIMEOUTS[0], carryConfig({ carry_forward: { enabled: true } })), "no timeout_reasons: watchdog cuts only, as before");
+});
+
+test("splitCarryAll: a recipe screen's plain timeout stays an error (never fatal, not counted against the cap)", () => {
+  const t = { ...TIMEOUTS[1], screen: "pausephoto" };
+  assert.deepEqual(splitCarryAll([], [t], CC), { stale: [], skipped: [], why: null, recipeErrors: [t] });
+});
+
 test("capture.mjs: --carry-forward is opt-in (candidates and local runs never carry)", () => {
   assert.equal(parseArgs(["--f1-game", "x"]).carryForward, undefined);
   assert.equal(parseArgs(["--f1-game", "x", "--carry-forward"]).carryForward, true);
@@ -95,7 +129,7 @@ test("comments: the closing comment names stale cells; a failure lists the cells
   assert.match(c, /`garage` desktop \(default, from `2026-12-20-3ec6091e16-r2`\)/);
   const f = captureFailureComment({ steps: { publish: { outcome: "failure" } }, capture: { stale: RUN_SKIPS, skipped: [] }, runUrl: "R", sha: "abc" });
   assert.match(f, /step `publish` failed/);
-  assert.match(f, new RegExp(`${RUN_SKIPS.length} watchdog-cut cell\\(s\\) were to be carried forward`));
+  assert.match(f, new RegExp(`${RUN_SKIPS.length} cut or timed-out cell\\(s\\) were to be carried forward`));
 });
 
 // ---- publish.py end to end ----------------------------------------------------------------------------------------
@@ -148,7 +182,7 @@ test("publish.py carries a watchdog-cut cell's pair from the previous snapshot, 
     const before = fs.readFileSync(state, "utf8");
     const over = publish(capture("cap2", sha2, 120, { omit: ["garage/bryce", "title/bryce"], stale: [cut("garage", "bryce"), cut("title", "bryce")] }));
     assert.notEqual(over.status, 0);
-    assert.match(over.stderr, /2 stale \(watchdog-cut\) cell\(s\), over the carry-forward cap 1/);
+    assert.match(over.stderr, /2 stale \(cut or timed-out\) cell\(s\), over the carry-forward cap 1/);
     assert.equal(fs.readFileSync(state, "utf8"), before, "state unchanged");
     assert.deepEqual(fs.readdirSync(path.join(site, "snapshots")), [sid1], "no snapshot written");
 
@@ -181,6 +215,41 @@ test("publish.py carries a watchdog-cut cell's pair from the previous snapshot, 
     assert.equal(scr.screen.cells["bryce/landscape"].stale.from, sid1);
     assert.match(scr.screen.cells["bryce/landscape"].stale.reason, /^watchdog: /);
     assert.ok(!JSON.parse(fs.readFileSync(path.join(site, "latest/screens/title.json"), "utf8")).screen.cells["default/landscape"].stale);
+    assert.deepEqual(meta.capture.degraded.cells.map((c) => [c.screen, c.state, c.from, c.in_a_row]), [["garage", "carried", sid1, 1]]);
+    assert.deepEqual(idx.degraded, { count: 1, limit: 1, report_after: 3,
+      cells: [{ id: "garage", cell: "bryce/landscape", state: "carried", from: sid1, reason: cut("garage", "bryce").reason, in_a_row: 1 }] });
+    // every page that shows the carried image marks it: gallery, landing line, contact sheets; compare lists it on top
+    const gal = JSON.parse(/<script id="gallery-data" type="application\/json">([\s\S]*?)<\/script>/.exec(fs.readFileSync(path.join(site, "latest/gallery/index.html"), "utf8"))[1]);
+    assert.deepEqual(gal.screens.find((s) => s.id === "garage").f.landscape.o, { d: sid1, b: sid1 });
+    assert.ok(!gal.screens.find((s) => s.id === "title").f.landscape.o, "title is fresh");
+    assert.equal(gal.lost.length, 1);
+    assert.match(fs.readFileSync(path.join(site, "index.html"), "utf8"), /1 old, 0 missing image/);
+    assert.equal(d3.degraded.length, 1);
+    // the same cell times out (another reason) in the next two snapshots: counted, and named from the third on
+    const late = { screen: "garage", profile: "bryce", form: "landscape", reason: "page.waitForFunction: Timeout 90000ms exceeded." };
+    const again = (name, shade) => {
+      const r = publish(capture(name, commit(name), shade, { omit: ["garage/bryce"], stale: [late] }));
+      assert.equal(r.status, 0, r.stderr);
+      const m = JSON.parse(fs.readFileSync(path.join(site, "snapshots", r.stdout.trim(), "meta.json"), "utf8"));
+      return { r, cell: m.capture.degraded.cells[0], sid: r.stdout.trim() };
+    };
+    const a2 = again("cap4", 130);
+    assert.deepEqual([a2.cell.in_a_row, a2.cell.from], [2, sid1]);
+    assert.doesNotMatch(a2.r.stderr, /snapshots in a row/);
+    const a3 = again("cap5", 140);
+    assert.deepEqual([a3.cell.in_a_row, a3.cell.from], [3, sid1], "from: still the snapshot that shot it");
+    assert.match(a3.r.stderr, /::warning title=Cell not shot in 3 snapshots in a row::garage bryce\/landscape/);
+    // shot again: nothing is degraded, so the next loss starts from 1
+    const ok = publish(capture("cap6", commit("cap6"), 150));
+    assert.equal(ok.status, 0, ok.stderr);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(site, "latest/index.json"), "utf8")).degraded, null);
+    assert.equal(again("cap7", 160).cell.in_a_row, 1);
+    // publish checks the reasons itself: a part cannot carry a broken screen by calling it stale
+    const st = fs.readFileSync(state, "utf8");
+    const bad = publish(capture("cap8", commit("cap8"), 170, { omit: ["garage/bryce"], stale: [{ ...late, reason: "recipe broken: no such button" }] }));
+    assert.notEqual(bad.status, 0);
+    assert.match(bad.stderr, /not watchdog cuts or timeouts \(garage bryce\/landscape: recipe broken/);
+    assert.equal(fs.readFileSync(state, "utf8"), st, "state unchanged");
     // the compare page shows it (badge) and the next plan re-shoots it
     assert.match(fs.readFileSync(path.join(site, "snapshots", sid3, "compare/index.html"), "utf8"), /badge stale/);
     const prev = { sid: sid3, compareDir: path.join(site, "snapshots", sid3, "compare"), data: d3 };
@@ -239,7 +308,7 @@ test("splitCarryAll: a recipe screen's watchdog cut is carried as stale (one pro
 });
 
 test("splitCarryAll: all or nothing across catalog skips and recipe cuts; non-watchdog recipe errors stay errors", () => {
-  const hard = { screen: "garage", profile: "default", form: "desktop", reason: "not ready after 60s (scene)" };
+  const hard = { screen: "garage", profile: "default", form: "desktop", reason: "boot failed" };
   const r = splitCarryAll([hard], [DEADLINE_CUT.selectcar], CC);
   assert.deepEqual(r.stale, []);
   assert.deepEqual(r.skipped, [hard], "the job still fails");
@@ -510,7 +579,7 @@ test("run 50951616936: a light-lane boot cut by the job deadline is a watchdog c
   const { skipped } = normalise(man, cells, ["settingsprogress", "results"]);
   assert.deepEqual(skipped.map((s) => [s.screen, s.profile, s.form, s.reason]),
     [["settingsprogress", "light", "desktop", want], ["results", "light", "desktop", want]]);
-  // the same job's bryce cuts plus the two relabelled boot skips: all carried (before: "2 skip(s) are not watchdog cuts")
+  // the same job's bryce cuts plus the two relabelled boot skips: all carried (before: "2 skip(s) are not watchdog cuts or timeouts")
   const bryce = ["garagelivery-wings", "garagelivery-helmet", "lightingtuner"].map((screen) => ({ screen, profile: "bryce", form: "desktop",
     reason: "watchdog: readiness reveal + present_scene|freeze_scene (awaitPresent) (no answer in 120s)" }));
   const r = splitCarry([...bryce, ...skipped], CC);
@@ -518,7 +587,7 @@ test("run 50951616936: a light-lane boot cut by the job deadline is a watchdog c
   assert.equal(r.stale.length, 5);
   assert.deepEqual(r.skipped, []);
   // unlabelled, the old behaviour: the job fails
-  assert.equal(splitCarry([...bryce, { screen: "results", profile: "light", form: "desktop", reason: "boot failed" }], CC).why, "1 skip(s) are not watchdog cuts");
+  assert.equal(splitCarry([...bryce, { screen: "results", profile: "light", form: "desktop", reason: "boot failed" }], CC).why, "1 skip(s) are not watchdog cuts or timeouts");
 });
 
 test("a boot that failed for any other reason keeps \"boot failed\" and still fails the job", () => {
@@ -579,7 +648,7 @@ test("run 50954606673: a retry killed at the job deadline before its manifest le
   // as the run had it (no kill recorded): "not in manifest", not carried
   const old = retry(false);
   assert.deepEqual(old.skipped.map((s) => s.reason), ["not in manifest", "not in manifest", "not in manifest"]);
-  assert.equal(splitCarry(old.skipped, CC).why, "3 skip(s) are not watchdog cuts");
+  assert.equal(splitCarry(old.skipped, CC).why, "3 skip(s) are not watchdog cuts or timeouts");
   // a killed run's boot cut by the watchdog relabels too; a non-watchdog boot error falls back to the kill reason
   const w = bootWatch();
   w.line("desktop-1280x800: BOOT FAILED — watchdog: waitForFunction(() => window.__apex && window.__apex.race) (job deadline)");
@@ -641,12 +710,12 @@ test("publish.py: a watchdog-cut cell with no previous image is published as not
     const over = publish(capture("cap2", sha2, screens2, { omit: ["garagelivery-body/bryce", "s1/bryce", "s2/bryce"],
       stale: [cut, staleCut, { ...staleCut, screen: "s2" }] }));
     assert.notEqual(over.status, 0);
-    assert.match(over.stderr, /3 stale \(watchdog-cut\) cell\(s\), over the carry-forward cap 2/);
+    assert.match(over.stderr, /3 stale \(cut or timed-out\) cell\(s\), over the carry-forward cap 2/);
 
     const r2 = publish(capture("cap3", sha2, screens2, { omit: ["garagelivery-body/bryce", "s1/bryce"], stale: [cut, staleCut] }));
     assert.equal(r2.status, 0, r2.stderr);
     assert.doesNotMatch(r2.stderr, /has no image; not publishing/);
-    assert.match(r2.stderr, /::warning title=Watchdog-cut cell not captured \(no previous image\)::garagelivery-body bryce\/landscape/);
+    assert.match(r2.stderr, /::warning title=Cell not captured \(no previous image\)::garagelivery-body bryce\/landscape/);
     const sid2 = r2.stdout.trim();
     const meta = JSON.parse(fs.readFileSync(path.join(site, "snapshots", sid2, "meta.json"), "utf8"));
     assert.deepEqual(meta.capture.not_captured, [{ ...cut, why: `cut by the watchdog; previous snapshot ${sid1} has no image to carry` }]);
@@ -657,6 +726,8 @@ test("publish.py: a watchdog-cut cell with no previous image is published as not
     const nc = idx.not_captured.find((x) => x.id === "garagelivery-body");
     assert.ok(nc && nc.cells.includes("bryce/landscape"), JSON.stringify(idx.not_captured));
     assert.equal(nc.reason, cut.reason);
+    assert.deepEqual(idx.degraded.cells.map((c) => [c.id, c.state]), [["s1", "carried"], ["garagelivery-body", "missing"]]);
+    assert.equal(idx.degraded.limit, 2, "carried and missing share one cap");
     assert.ok(!idx.stale.some((x) => x.id === "garagelivery-body"), "not stale: nothing was carried");
     // the closing comment says so
     const d2 = readData(fs.readFileSync(path.join(site, "snapshots", sid2, "compare/index.html"), "utf8"));

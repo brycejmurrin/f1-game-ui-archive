@@ -141,3 +141,49 @@ test("--retry-skipped 2: a cell skipped twice is shot on the second pass; record
   fs.writeFileSync(path.join(once.dir, "tools/ui/layout-audit.mjs"), fs.readFileSync(path.join(once.dir, "tools/ui/layout-audit.mjs"), "utf8").replace('s === "garage" && run === 1', 's === "garage" && run <= 2'));
   assert.equal(capture(once.dir, once.cfg).status, 6, "default is one retry pass: still skipped fails as partial");
 });
+
+// Nothing shot (exit 5) against every cell carried: `cut` maps a screen to the reason every pass skips it with.
+function cutF1Game(cut) {
+  const { dir, cfg } = flakyF1Game();
+  const file = path.join(dir, "tools/ui/layout-audit.mjs"), src = fs.readFileSync(file, "utf8");
+  const line = 'if (s === "garage" && run === 1) return { screen: s, viewport: "vp", shot: null, skipped: "page.click: Timeout 12000ms exceeded." };';
+  assert.ok(src.includes(line));
+  fs.writeFileSync(file, src.replace(line, `const cut = ${JSON.stringify(cut)}; if (cut[s]) return { screen: s, viewport: "vp", shot: null, skipped: cut[s] };`));
+  const c = JSON.parse(fs.readFileSync(cfg, "utf8"));
+  fs.writeFileSync(cfg, JSON.stringify({ ...c, carry_forward: { enabled: true, reasons: ["^watchdog: "], max_cells: 20, max_pct: 2 } }));
+  return { dir, cfg };
+}
+const CUT = "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)";
+const readCap = (dir) => JSON.parse(fs.readFileSync(path.join(dir, "out/capture.json"), "utf8"));
+
+test("a part whose every cell was carried exits 0 (run 52734607011, desktop b1 and b2), and merge.mjs takes it", () => {
+  const { dir, cfg } = cutF1Game({ title: CUT, garage: CUT });
+  const r = capture(dir, cfg, "--carry-forward");
+  assert.equal(r.status, 0, r.stderr);
+  const cap = readCap(dir);
+  assert.deepEqual([cap.shots, cap.skipped, cap.layout_audit_exit], [0, [], 0]);
+  assert.deepEqual(cap.stale.map((s) => s.screen).sort(), ["garage", "title"]);
+  // beside a part that shot: its cells stay stale, none is dropped; publish.py applies the cap to the sum
+  const parts = path.join(dir, "parts"), a = path.join(parts, "capture-part-landscape-b1"), b = path.join(parts, "capture-part-landscape-b2");
+  fs.cpSync(path.join(dir, "out"), a, { recursive: true });
+  fs.mkdirSync(path.join(b, "images/default/landscape"), { recursive: true });
+  fs.writeFileSync(path.join(b, "images/default/landscape/hub.png"), "png");
+  fs.writeFileSync(path.join(b, "capture.json"), JSON.stringify({ ...cap, shots: 1, screens: ["hub"], stale: [], covered: { hub: ["default"] } }));
+  const m = spawnSync(process.execPath, [path.join(ROOT, "scripts/publish/merge.mjs"), "--out", path.join(dir, "merged"), a, b], { encoding: "utf8" });
+  assert.equal(m.status, 0, m.stderr);
+  assert.doesNotMatch(m.stdout, /neither shot, stale nor declared/);
+  const merged = JSON.parse(fs.readFileSync(path.join(dir, "merged/capture.json"), "utf8"));
+  assert.deepEqual([merged.shots, merged.stale.length, merged.skipped, merged.layout_audit_exit], [1, 2, [], 0]);
+});
+
+test("nothing shot still exits 5 when a cell was not carried: another skip, too many cells, or no --carry-forward", () => {
+  const mixed = cutF1Game({ title: CUT, garage: "recipe broken: no such button" });
+  assert.equal(capture(mixed.dir, mixed.cfg, "--carry-forward").status, 5);
+  assert.deepEqual([readCap(mixed.dir).stale, readCap(mixed.dir).skipped.length], [[], 2], "all or nothing");
+  const all = cutF1Game({ title: CUT, garage: CUT });
+  assert.equal(capture(all.dir, all.cfg).status, 5);
+  const c = JSON.parse(fs.readFileSync(all.cfg, "utf8"));
+  c.carry_forward.max_cells = 1;
+  fs.writeFileSync(all.cfg, JSON.stringify(c));
+  assert.equal(capture(all.dir, all.cfg, "--carry-forward").status, 5, "over the cap");
+});

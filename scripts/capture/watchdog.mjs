@@ -29,7 +29,7 @@
 /** The `watchdog` block of config/capture.json, with defaults. */
 export const WATCHDOG_DEFAULTS = Object.freeze({
   enabled: true, open_ms: 120000, margin_ms: 120000, grace_ms: 30000, probe_ms: 10000, heartbeat_ms: 60000, kill_grace_ms: 60000,
-  step_slack_ms: 60000,
+  step_slack_ms: 60000, max_step_slack_ms: 300000,
 });
 
 export function watchdogConfig(c) {
@@ -43,7 +43,21 @@ export function watchdogConfig(c) {
  *  pass's wait scale (applies to open_ms and margin_ms; spec values are scaled by readinessFor). */
 export function cellBudgetMs(wd, spec, scale = 1) {
   const open = spec?.open_timeout_ms > 0 ? spec.open_timeout_ms : wd.open_ms * scale;
-  return Math.round(open + (spec?.max_ms ?? 0) + wd.margin_ms * scale);
+  // a screen whose readiness steps get more slack (stepSlackMs) gets the extra in its cell budget too
+  const extra = Math.max(0, stepSlackMs(wd, spec, scale) - (wd.step_slack_ms ?? 0) * scale);
+  return Math.round(open + (spec?.max_ms ?? 0) + wd.margin_ms * scale + extra);
+}
+
+/** How long a readiness step may outlast what is left of the screen's max_ms (or its own cap) before the watchdog
+ *  cuts it ("no answer in Ns"): the screen's readiness `step_slack_ms` override, else watchdog.step_slack_ms, never
+ *  more than watchdog.max_step_slack_ms; times the retry pass's wait scale. Run 50954606673 (desktop b1) and archive-61:
+ *  desktop garagelivery-* reveal + awaitPresent takes ~145 s even shot alone, past garage*'s 60 s max_ms + 60 s slack,
+ *  so new screens were cut every run with no previous image to carry. The job deadline still cuts any step
+ *  (createWatchdog: the step's limit is min(cell deadline, job deadline)). */
+export function stepSlackMs(wd, spec, scale = 1) {
+  const own = spec?.step_slack_ms > 0 ? spec.step_slack_ms : (wd?.step_slack_ms ?? 0);
+  const cap = wd?.max_step_slack_ms > 0 ? wd.max_step_slack_ms : Infinity;
+  return Math.round(Math.min(own, cap) * scale);
 }
 
 export class WatchdogError extends Error {

@@ -305,6 +305,32 @@ export function readPartTimes(dir, { known, forms, maxSeconds, maxBytes = TIMES_
   return { part, form, sha, screen_seconds: out, rejected };
 }
 
+/** Plan input limits: plan.json is the gate's own output (plan.mjs), but its catalog lists f1-game's screen ids. */
+export const PLAN_LIMITS = Object.freeze({ maxBytes: 1024 * 1024, maxScreens: 2000 });
+
+/**
+ * The screen ids the run's plan.json planned (plan.mjs `catalog`, plus its `screens`), validated: a regular file (no
+ * symlink) of at most `maxBytes`, JSON, arrays of at most `maxScreens` ids that each match SAFE_ID; anything else is
+ * dropped. Returns { ids: Set } or { error }. Times-only uses them so a failed run measures screens new at its SHA
+ * (archive-61: desktop garagelivery-* had no recorded cost, so the planner packed them blind and each run failed
+ * before publish ever recorded one).
+ */
+export function readPlanScreens(file, { maxBytes = PLAN_LIMITS.maxBytes, maxScreens = PLAN_LIMITS.maxScreens } = {}) {
+  let st;
+  try { st = fs.lstatSync(file); } catch { return { error: "no plan file" }; }
+  if (!st.isFile()) return { error: "plan is not a regular file" };
+  if (st.size > maxBytes) return { error: `plan is ${st.size} bytes (cap ${maxBytes})` };
+  let doc;
+  try { doc = JSON.parse(fs.readFileSync(file, "utf8")); } catch { return { error: "plan is not JSON" }; }
+  if (!doc || typeof doc !== "object" || Array.isArray(doc)) return { error: "plan is not an object" };
+  const lists = [doc.catalog, doc.screens].filter(Array.isArray);
+  if (!lists.length) return { error: "plan has no catalog" };
+  if (lists.some((l) => l.length > maxScreens)) return { error: `plan lists over ${maxScreens} screens` };
+  const ids = new Set();
+  for (const l of lists) for (const id of l) if (typeof id === "string" && SAFE_ID.test(id)) ids.add(id);
+  return { ids };
+}
+
 /**
  * Times-only (publish job, shoot failed): the per-screen seconds of whatever parts a failed or partial run uploaded go
  * into state/shot-times.json (`timesState`, rewritten in place) and nothing else is written. Each part is read as
@@ -313,11 +339,21 @@ export function readPartTimes(dir, { known, forms, maxSeconds, maxBytes = TIMES_
  * capture.json adds nothing, and a part already recorded for this run (`runs`) is not added again. Returns 0 also
  * when there is nothing to record.
  */
-export function recordTimesOnly(dirs, { runId, timesState, forms, maxSeconds, log = console.error, limits = {} } = {}) {
+export function recordTimesOnly(dirs, { runId, timesState, forms, maxSeconds, plan = null, log = console.error, limits = {} } = {}) {
   if (runId == null || !/^\d{1,20}$/.test(String(runId)) || !dirs.length) { log("usage: merge.mjs --times-only --run-id ID [--shot-times FILE] PART..."); return 2; }
   if (!(maxSeconds > 0) || !forms || !forms.size) { log("merge: times-only needs --max-seconds and the configured forms"); return 2; }
   const prev = readJson(timesState);
-  const known = (prev && prev.screens && typeof prev.screens === "object") ? prev.screens : {};
+  const known = { ...((prev && prev.screens && typeof prev.screens === "object") ? prev.screens : {}) };
+  // --plan: the screens the run's own plan.json planned may be measured too (new at this SHA: no record yet)
+  if (plan) {
+    const p = readPlanScreens(plan, limits.plan);
+    if (p.error) log(`merge: times-only: plan ${path.basename(plan)} ignored (${p.error}); only recorded screens are measured`);
+    else {
+      const added = [...p.ids].filter((id) => !Object.prototype.hasOwnProperty.call(known, id));
+      for (const id of added) known[id] = null;
+      if (added.length) log(`merge: times-only: ${added.length} planned screen(s) with no record yet may be measured: ${added.slice(0, 10).join(", ")}${added.length > 10 ? ", ..." : ""}`);
+    }
+  }
   const parts = [];
   for (const d of dirs) {
     const r = readPartTimes(d, { known, forms, maxSeconds, ...limits });
@@ -337,7 +373,7 @@ export function recordTimesOnly(dirs, { runId, timesState, forms, maxSeconds, lo
 }
 
 function main(argv) {
-  let out = null, allowPartial = false, timesOnly = false, runId = null, maxSeconds = null, timeout = null, expect = null, timesState = path.join(ROOT, "state/shot-times.json"), configPath = path.join(ROOT, "config/capture.json");
+  let out = null, allowPartial = false, timesOnly = false, runId = null, maxSeconds = null, timeout = null, expect = null, timesState = path.join(ROOT, "state/shot-times.json"), configPath = path.join(ROOT, "config/capture.json"), planPath = null;
   const dirs = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--out") out = argv[++i];
@@ -348,16 +384,17 @@ function main(argv) {
     else if (argv[i] === "--timeout-minutes") timeout = Number(argv[++i]);
     else if (argv[i] === "--shot-times") timesState = argv[++i];
     else if (argv[i] === "--config") configPath = argv[++i];
+    else if (argv[i] === "--plan") planPath = argv[++i];
     else if (argv[i] === "--expect") expect = argv[++i].split(",").filter(Boolean);
     else dirs.push(argv[i]);
   }
   if (timesOnly) {
     let forms = new Set();
     try { forms = new Set(JSON.parse(fs.readFileSync(configPath, "utf8")).cells.map((c) => c.form)); } catch { /* checked below */ }
-    return recordTimesOnly(dirs, { runId, timesState, forms, maxSeconds });
+    return recordTimesOnly(dirs, { runId, timesState, forms, maxSeconds, plan: planPath });
   }
   if (!out || !dirs.length) { console.error("usage: merge.mjs --out DIR [--allow-partial] [--timeout-minutes N] [--run-id ID] PART...\n"
-    + "       merge.mjs --times-only --run-id ID --max-seconds N [--shot-times FILE] [--config FILE] PART..."); return 2; }
+    + "       merge.mjs --times-only --run-id ID --max-seconds N [--shot-times FILE] [--config FILE] [--plan plan.json] PART..."); return 2; }
   const parts = [], flows = [], steps = [], lints = [], missing = [], unlinted = [];
   const have = new Set(dirs.map((d) => partName(d).part));
   for (const p of expect || []) if (!have.has(p)) missing.push(`capture-part-${p}`);

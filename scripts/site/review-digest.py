@@ -69,7 +69,16 @@ def by_screen(doc, list_keys=("findings", "issues", "results", "screens", "items
     return out
 
 
+def old_image(rec):
+    """Caption prefix of a tile whose image was carried from an earlier snapshot (not shot at this SHA)."""
+    return f"OLD IMAGE from {short(rec['stale_from'] or '?')}" if "stale_from" in rec else None
+
+
 def caption(rec, res):
+    return " · ".join(x for x in (old_image(rec), _caption(rec, res)) if x)
+
+
+def _caption(rec, res):
     if res["status"] == "new":
         return "new"
     c = "changed (not measured)" if res["pct"] is None else f"{res['pct']}% changed"
@@ -175,7 +184,9 @@ def refresh_extras(site, snap):
 
 def all_caption(rec, al, children, changed):
     a = al.get(rec["screen"])
-    bits = [f"{a['kind']} of {a['of']}"] if a else []
+    bits = [old_image(rec)] if old_image(rec) else []
+    if a:
+        bits.append(f"{a['kind']} of {a['of']}")
     if children.get(rec["screen"]):
         bits.append("canonical")
     if changed:

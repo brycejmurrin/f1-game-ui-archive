@@ -27,6 +27,7 @@ button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);
 .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;will-change:transform;pointer-events:none}
 .tag{position:absolute;left:8px;top:8px;z-index:1;background:rgba(0,0,0,.62);border-radius:8px;padding:4px 9px;font-weight:600;pointer-events:none;font-size:13px}
 .tag.before{background:rgba(70,40,0,.8);color:#ffd27a}
+.tag.old{background:rgba(70,40,0,.9);color:#ffd27a;outline:2px dashed #ffd27a}
 .hint{position:absolute;right:8px;bottom:8px;z-index:1;color:var(--muted);background:rgba(0,0,0,.5);border-radius:8px;padding:3px 8px;font-size:12px;pointer-events:none}
 .msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--muted)}
 .msg a{color:var(--text)}

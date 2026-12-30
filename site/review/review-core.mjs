@@ -50,11 +50,14 @@ export function buildItems(data, compareBase) {
     for (const p of PROFILES) { const u = img[p] || img[`${p}Thumb`]; if (u) imgs[p] = new URL(u, compareBase).href; }
     if (!Object.keys(imgs).length) return;
     const prev = byKey.get(key);
-    if (prev) { Object.assign(prev.imgs, imgs); return; }
+    // images carried from an earlier snapshot (publish.py `stale`): { profile: snapshot id that shot it }
+    const old = {};
+    if (e.stale) for (const p of Object.keys(imgs)) if (!Array.isArray(e.stale.profiles) || e.stale.profiles.includes(p)) old[p] = e.stale.from || "an earlier snapshot";
+    if (prev) { Object.assign(prev.imgs, imgs); Object.assign(prev.old, old); return; }
     byKey.set(key, {
       key, screen: e.screen, label: e.label || e.screen, area: e.area || "", form,
       order: Number.isFinite(e.order) ? e.order : 1e6,
-      imgs, pctChanged: isPair ? e.pctChanged ?? null : null, identical: !!e.identical,
+      imgs, old, pctChanged: isPair ? e.pctChanged ?? null : null, identical: !!e.identical,
     });
   };
   for (const e of data.pairs || []) add(e, true);

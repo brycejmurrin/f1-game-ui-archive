@@ -13,6 +13,9 @@
 //   site       latest/ and latest/index.json return 200; 20 sampled image URLs resolve
 //   freshness  archived sha == f1-game's live apex-sha, or they differ < 3 h, or detect says
 //              the deploy changed no UI (a non-UI deploy is fine)
+//   degraded   every cell of the latest snapshot was shot at its SHA (latest/index.json degraded: none carried or missing)
+//   repeats    no cell was carried or missing in 3 snapshots in a row (carry_forward.report_after): that screen is
+//              probably broken. A check of its own, so reaching the limit comments on the issue
 //   captures   no failed detect/capture run in 24 h (each with its reason); last successful
 //              capture < 7 days old, or no UI change since
 //   land       no crashed Land run in 24 h; no `land` PR green for > 2 h and still open
@@ -115,6 +118,30 @@ export function checkSite(f) {
     ? (items.length === 1 ? items[0] : `${items.length} problems: ${items[0]}, ...`)
     : `latest/ and latest/index.json OK; ${n}/${n} sampled of ${f.imageCount} images resolve`;
   return result("site", "Live site", items.length ? "fail" : "pass", detail, items);
+}
+
+const lostLine = (c) => `\`${c.id}\` ${c.cell}: ${c.state === "carried" ? `older image, from \`${c.from}\`` : "missing, no image"}`
+  + `${c.in_a_row > 1 ? `, ${c.in_a_row} snapshots in a row` : ""} (${c.reason || "reason unknown"})`;
+
+/** The latest snapshot's cells that were not shot at its SHA (publish.py capture.degraded, via latest/index.json). */
+export function checkDegraded(manifest) {
+  if (!manifest) return result("degraded", "Degraded snapshot", "warn", "no manifest to read");
+  const cells = manifest.degraded?.cells || [];
+  if (!cells.length) return result("degraded", "Degraded snapshot", "pass", `snapshot ${manifest.snapshot}: no cell carried or missing`);
+  const old = cells.filter((c) => c.state === "carried").length;
+  return result("degraded", "Degraded snapshot", "fail",
+    `snapshot ${manifest.snapshot} published with ${cells.length} cell(s) not shot at its SHA (${old} carried, ${cells.length - old} missing; limit ${manifest.degraded.limit})`,
+    cells.map(lostLine));
+}
+
+/** Cells lost in report_after or more snapshots in a row: named, so a broken screen cannot hide behind its old image. */
+export function checkRepeats(manifest) {
+  if (!manifest) return result("repeats", "Repeatedly lost cells", "warn", "no manifest to read");
+  const after = manifest.degraded?.report_after || 3;
+  const cells = (manifest.degraded?.cells || []).filter((c) => c.in_a_row >= after);
+  if (!cells.length) return result("repeats", "Repeatedly lost cells", "pass", `no cell carried or missing in ${after} snapshots in a row`);
+  return result("repeats", "Repeatedly lost cells", "fail",
+    `${cells.map((c) => `${c.id} ${c.cell}`).join(", ")}: not shot in ${after} or more snapshots in a row, so probably broken`, cells.map(lostLine));
 }
 
 /** facts: { archivedSha, detect (detect-ui-changes.mjs --json-only output, or {error}), liveSince, now } */
@@ -445,6 +472,9 @@ export async function gather({ detect, storage, now = Date.now(), siteUrl, root 
     for (const url of picked) images.push({ url, status: await urlStatus(url) });
     return checkSite({ latest, manifest: m, imageCount: urls.length, images });
   });
+
+  await safe("degraded", "Degraded snapshot", async () => checkDegraded(manifest));
+  await safe("repeats", "Repeatedly lost cells", async () => checkRepeats(manifest));
 
   await safe("freshness", "Freshness", async () => {
     const archivedSha = manifest?.sha?.full || detect?.last_sha || null;

@@ -118,6 +118,12 @@ function renderGrid() {
     t.className = "thumbs";
     const profs = S.profile === "both" ? ["default", "bryce"] : [S.profile];
     for (const p of profs) {
+      if (C.isMissing(D, s.id, S.form, p)) { // never the other profile's image in its place
+        const g = document.createElement("span");
+        g.className = "gone"; g.textContent = "not captured";
+        t.append(g);
+        continue;
+      }
       const src = im[p + "Thumb"] || im.defaultThumb || im.bryceThumb;
       t.append(thumb(src, `${s.label} (${C.PROFILE_LABEL[p]})`));
     }
@@ -134,6 +140,12 @@ function renderGrid() {
       a.title = `${s.label}: ${bd.text}. ${bd.title}`;
       a.append(b);
     }
+    const old = C.oldBadge(im, S.profile);
+    if (old) {
+      const b = document.createElement("span");
+      b.className = "badge old"; b.textContent = old.text; b.title = old.title;
+      a.append(b);
+    }
     if (im.changed) {
       const dot = document.createElement("i");
       dot.className = "dot"; dot.title = "Changed since the previous snapshot";
@@ -145,6 +157,7 @@ function renderGrid() {
   }
   grid.replaceChildren(frag);
   $("empty").hidden = list.length > 0;
+  renderLost();
   renderNa();
   const nCh = list.filter((s) => C.cellImages(D, s, S.form).changed).length;
   $("snap").textContent = `${D.short || ""} · ${D.captured || ""} · ${list.length} screen${list.length === 1 ? "" : "s"}` +
@@ -152,6 +165,26 @@ function renderGrid() {
     (S.q || S.group ? "" : C.naCountNote(D, S.form, FORM_LABEL[S.form] || S.form));
 }
 $("grid").addEventListener("click", () => { S.fromGrid = true; });
+
+/** Under the grid: the cells of this form that were not shot at this build (hidden when none). */
+function renderLost() {
+  const box = $("lost");
+  if (!box) return; // a page written before this existed
+  const notes = C.lostNotes(D, S.form);
+  box.hidden = !notes.length;
+  if (!notes.length) { box.replaceChildren(); return; }
+  const h = document.createElement("p");
+  h.className = "nah";
+  h.textContent = `Not shot at this build in ${FORM_LABEL[S.form] || S.form}: ${notes.length} image${notes.length === 1 ? "" : "s"}`;
+  const ul = document.createElement("ul");
+  for (const n of notes) {
+    const li = document.createElement("li"), b = document.createElement("b");
+    b.textContent = (byId.get(n.screen) || {}).label || n.screen;
+    li.append(b, document.createTextNode(" " + n.text));
+    ul.append(li);
+  }
+  box.replaceChildren(h, ul);
+}
 
 /** Under the grid: screens that are not in this form on purpose, and why (hidden when none). */
 function renderNa() {
@@ -227,8 +260,10 @@ function renderViewer() {
   const profs = S.profile === "both" ? ["default", "bryce"] : [S.profile];
   stage.replaceChildren(...profs.map((p) => {
     // the light profile is a subset: no stand-in image under its label
-    const src = im[p] || (p === "default" ? im.bryce : p === "bryce" ? im.default : null);
-    return figure(src, src ? C.PROFILE_LABEL[p] : `${C.PROFILE_LABEL[p]}: not shot for this screen`, `${s.label}, ${FORM_LABEL[S.form]}, ${C.PROFILE_DESC[p]}`);
+    const gone = C.isMissing(D, s.id, S.form, p);
+    const src = gone ? null : im[p] || (p === "default" ? im.bryce : p === "bryce" ? im.default : null);
+    const from = im[p] && im.old[p];
+    return figure(src, gone ? `${C.PROFILE_LABEL[p]}: not captured at this build` : from ? `${C.PROFILE_LABEL[p]} · OLD IMAGE from ${from}, not shot at this build` : src ? C.PROFILE_LABEL[p] : `${C.PROFILE_LABEL[p]}: not shot for this screen`, `${s.label}, ${FORM_LABEL[S.form]}, ${C.PROFILE_DESC[p]}`);
   }));
   // warm the neighbours
   for (const d of [1, -1]) {

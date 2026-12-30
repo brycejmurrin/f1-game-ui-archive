@@ -155,6 +155,9 @@ def images(site, snap):
                        "cell": cell, "profile": prof, "viewport": e["viewport"], "order": e.get("order", 0),
                        "thumb_only": thumb_only, "unstable": bool(unstable_reason(e["screen"])),
                        **_image(snap, site, src)}
+                st = e.get("stale")  # carried from an earlier snapshot (publish.py): not shot at this SHA
+                if isinstance(st, dict) and (not isinstance(st.get("profiles"), list) or prof in st["profiles"]):
+                    rec["stale_from"] = st.get("from")
                 if kind == "pairs":
                     rec["pair_pct"] = e.get("pctChanged")
                 out[(e["screen"], cell)] = rec
@@ -356,7 +359,7 @@ def contact_sheets(items, title, per_sheet=12, max_sheets=None, cols=None):
             sheet.paste(im, (x + (tw - im.size[0]) // 2, y + (th - im.size[1]) // 2))
             n = pi * per_sheet + i + 1
             dr.text((x + 4, y + th + 4), _clip(f"{n}. {rec['screen']}", f_lab, tw - 8), fill=(240, 240, 244), font=f_lab)
-            dr.text((x + 4, y + th + 32), _clip(caption, f_sub, tw - 8), fill=(255, 120, 100) if any(w in caption for w in ("%", "new", "changed", "alias of", "variant of")) else (170, 170, 180), font=f_sub)
+            dr.text((x + 4, y + th + 32), _clip(caption, f_sub, tw - 8), fill=(255, 120, 100) if any(w in caption for w in ("%", "new", "changed", "alias of", "variant of", "OLD IMAGE")) else (170, 170, 180), font=f_sub)
         out.append((sheet, len(page)))
     return out
 

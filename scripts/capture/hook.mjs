@@ -54,7 +54,7 @@ import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
 import { applyPreShot, preShotSteps, preShotWhy } from "./pre-shot.mjs";
-import { cellBudgetMs, createWatchdog, isWatchdog, stepLabel, watchdogConfig, withTimeout } from "./watchdog.mjs";
+import { cellBudgetMs, createWatchdog, isWatchdog, stepLabel, stepSlackMs, watchdogConfig, withTimeout } from "./watchdog.mjs";
 import { routeApiFixtures } from "./api-fixtures.mjs";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
@@ -235,6 +235,20 @@ export function resetBackdrop() {
   return hid;
 }
 
+/** In-page, right AFTER every between-screen reset: rendering back off, as the gallery boots it (menu-capture
+ *  bootPage __apex.headless(true)). Nothing in f1-game's reset does it, and its instant replay turns rendering on:
+ *  each paused seek, and BACK TO PAUSE in the reset itself, runs snapGameCam(paint), which clears headless mode
+ *  (js/camera/replay-buf.js snapCamera). The next live-race screen on that page then drew every race frame in
+ *  SwiftShader: run 52734607011 took 206-210 s over ceremony-parc after pause-replay (2-12 s without it) and lost it,
+ *  and the other viewport's pause-replay, starved by that page, missed its 60 s wait for 100 ticks. A screen that
+ *  needs frames turns them on itself (its recipe, readiness reveal_scene, hud.mjs). Returns true when it was on. */
+export function stopRendering() {
+  const a = globalThis.__apex;
+  if (typeof a?.headless !== "function" || a.headless()) return false;
+  a.headless(true);
+  return true;
+}
+
 /** Shot state for the open screen (cfg.shotState; see header 4): the rotate gate, then readiness
  *  (readiness.mjs). ctx: { screen, openAt, shoot, readiness, scale }. Throws "not ready after Ns
  *  (...)" when the screen is not ready in its budget, so layout-audit skips the cell instead of
@@ -278,7 +292,7 @@ export function withTimeoutFloor(method, args, floorMs) {
 }
 
 /** The hook's own in-page functions (no gate check after them). */
-const OWN_FNS = new Set(["passRotateGate", "undoShotState", "resetBackdrop", "startMotionSensor", "settleForShot", "settleAfterReset", "collectDomInfo",
+const OWN_FNS = new Set(["passRotateGate", "undoShotState", "resetBackdrop", "stopRendering", "startMotionSensor", "settleForShot", "settleAfterReset", "collectDomInfo",
   "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
 
 /** Wrap each catalog screen's open() so the page knows which screen is opening, and when
@@ -398,7 +412,8 @@ export function patchPage(c, page) {
   page.__archiveWatch = wd;
   const evaluate = (fn, ...a) => wd.run(stepLabel("evaluate", fn), () => rawEvaluate(fn, ...a));
   // readiness steps (readiness.mjs waitReady guard): named, and bounded by what is left of max_ms plus a slack
-  const guard = (step, fn, ms) => wd.run(step, () => withTimeout(step, ms + wd.cfg.step_slack_ms * (c.waitScale ?? 1), fn()));
+  // the screen's readiness step_slack_ms override, capped by watchdog.max_step_slack_ms (watchdog.mjs stepSlackMs)
+  const guard = (step, fn, ms) => wd.run(step, () => withTimeout(step, ms + stepSlackMs(wd.cfg, specOf(page.__archiveScreen), c.waitScale ?? 1), fn()));
   // readiness hold_clock: the page clock stands at t0 while this screen's open() runs (tagScreenOpens calls these)
   if (c.readiness) {
     page.__archiveOnOpen = async (id) => {
@@ -460,6 +475,10 @@ export function patchPage(c, page) {
     }
     try {
       const r = await evaluate(fn, ...a);
+      if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)
+        && await evaluate(stopRendering).catch(() => false) === true) {
+        console.error(`archive hook: ${page.__archiveScreen ?? "the previous screen"} left 3D rendering on; turned off before the next screen`);
+      }
       // The gate comes up when the race starts, inside the screen's open(). A player passes it
       // there, before opening anything on top: passed at shot time instead, RACE IN PORTRAIT
       // resumes the race and closes the pause -> SETTINGS -> tuner stack the screen opened.

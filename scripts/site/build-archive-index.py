@@ -287,10 +287,14 @@ def snapshot_line(m):
     _, prev, n = gallery.changed_cells(m["_path"]) if m.get("_path") is not None else (None, None, None)
     if prev and n is not None:
         bits.append(f'{e(n)} screen{"" if n == 1 else "s"} changed')
+    lost = ((m.get("capture") or {}).get("degraded") or {}).get("cells") or []
+    if lost:  # cells not shot at this SHA (publish.py): never silent
+        old = sum(1 for c in lost if c.get("state") == "carried")
+        bits.append(f"<b>{e(old)} old, {e(len(lost) - old)} missing image{'' if len(lost) == 1 else 's'}</b>")
     return " &middot; ".join(bits)
 
 
-def hero(m):
+def hero(m, lighting=False):
     sid = m["_dir"]
     fm = flow_files(m)
     sha = m.get("sha", "")
@@ -316,6 +320,7 @@ def hero(m):
 {all_screens_link(m, '<a class="btn secondary" href="{}">All screens (sheets)</a>')}
 {lint_badge(sid, lint_summary(m), hero=True)}
 <a class="btn secondary" href="./screens/">Screen history</a>
+{'<a class="btn secondary" href="./lighting/">Track lighting</a>' if lighting else ''}
 </div>
 </details>
 </section>"""
@@ -350,11 +355,11 @@ def history_item(m, latest=False):
 </li>"""
 
 
-def build_index(snaps):
+def build_index(snaps, lighting=False):
     latest = snaps[0] if snaps else None
     # Retention keeps one snapshot (#21), so the landing page has no "Snapshot history" list (#77);
     # history.json still lists what is kept.
-    hero_html = hero(latest) if latest else '<section class="card"><p>No snapshots yet.</p></section>'
+    hero_html = hero(latest, lighting) if latest else '<section class="card"><p>No snapshots yet.</p></section>'
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -420,7 +425,7 @@ def main():
     cands = site / "candidates"
     write_review_pages(site, sorted(p.name for p in cands.iterdir()) if cands.is_dir() else [], "candidates")
     (site / "history.json").write_text(json.dumps({"count": len(history), "latest": snaps[0]["_dir"] if snaps else None, "snapshots": history}, indent=2) + "\n")
-    (site / "index.html").write_text(build_index(snaps))
+    (site / "index.html").write_text(build_index(snaps, (site / "lighting/index.html").is_file()))
     (site / "latest").mkdir(exist_ok=True)
     (site / "latest" / "index.html").write_text(build_latest(snaps))
     gallery.build(site, snaps, HEAD_META)
