@@ -154,11 +154,13 @@ test("publish.py --candidate writes the snapshot manifest shape plus `candidate`
   fs.writeFileSync(state, JSON.stringify({ last_captured_sha: sha, snapshot_id: "2026-12-18-b6020dde34" }));
   const pubOut = path.join(site, "candidates", "t2");
   const cand2 = path.join(dir, "cand/candidate2.json");
-  fs.writeFileSync(cand2, JSON.stringify({ ...JSON.parse(fs.readFileSync(cand, "utf8")), id: "t2" }));
+  fs.writeFileSync(cand2, JSON.stringify({ ...JSON.parse(fs.readFileSync(cand, "utf8")), id: "t2", planned_base: { id: "2026-12-17-aaaaaaaaaa", sha: "aaaaaaaaaa" } }));
   const p2 = spawnSync("python3", [path.join(ROOT, "scripts/publish/publish.py"), cap, "--f1-game", f1, "--site", site, "--state", state,
     "--candidate", cand2, "--out", pubOut, "--asset-store", path.join(pubOut, "assets"), "--asset-url", "../assets/"], { encoding: "utf8" });
   assert.equal(p2.status, 0, p2.stderr);
   assert.equal(p2.stdout.trim(), "t2");
+  assert.ok(!("planned_base" in meta.candidate), "only recorded when the baseline was replaced");
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(pubOut, "meta.json"), "utf8")).candidate.planned_base, { id: "2026-12-17-aaaaaaaaaa", sha: "aaaaaaaaaa" }, "a replaced baseline stays on record (#205)");
   const before = fs.readdirSync(path.join(pubOut, "assets")).sort();
   const lintSum = JSON.parse(fs.readFileSync(path.join(pubOut, "lint", "summary.json"), "utf8"));
   assert.deepEqual([lintSum.previous, lintSum.total, lintSum.new], ["2026-12-18-b6020dde34", 2, 1], "lint 'new' is measured against the baseline snapshot");

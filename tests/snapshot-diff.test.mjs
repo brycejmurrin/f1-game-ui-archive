@@ -193,6 +193,7 @@ def man(d, imgs):
 a = canvas(); b = canvas(); b[60:90, 50:90] = (225, 6, 0)
 man(os.path.join(work, "base"), {"title": a, "settings": a})
 man(os.path.join(work, "candidates", "idea-1"), {"title": b, "settings": a})
+json.dump({"candidate": {"base_snapshot": "base", "planned_base": {"id": "gone-base", "sha": "abc"}}}, open(os.path.join(work, "candidates", "idea-1", "meta.json"), "w"))
 p = subprocess.run([sys.executable, ${JSON.stringify(SCRIPTS)} + "/site/build-snapshot-diff.py", "--baseline", os.path.join(work, "base"),
     "--candidate", os.path.join(work, "candidates", "idea-1"), "--fail-on-change"], capture_output=True, text=True)
 out = os.path.join(work, "candidates", "idea-1", "changes")
@@ -204,8 +205,10 @@ print(json.dumps({"code": p.returncode, "brief_out": brief["out"] == os.path.abs
   "contact": os.path.isfile(os.path.join(out, ch["contact"])),
   "crop": os.path.isfile(os.path.normpath(os.path.join(out, row["crops"][0]))),
   "urls_relative": all(os.path.isfile(os.path.normpath(os.path.join(out, row[k]))) for k in ("before", "after", "heat")),
+  "planned": "Planned against <code>gone-base</code>" in open(os.path.join(out, "index.html")).read(),
   "page": os.path.isfile(os.path.join(out, "index.html"))}))
 `, [work]);
+  assert.ok(r.planned, "the page says when the planned baseline was replaced (#205)");
   assert.equal(r.code, 1, "--fail-on-change exits 1 when a cell changed");
   assert.ok(r.brief_out);
   assert.deepEqual(r.top, ["title|portrait|bryce", "title|portrait|default"], "equal percents sort by cell key");

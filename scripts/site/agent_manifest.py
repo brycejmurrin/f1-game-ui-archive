@@ -340,7 +340,8 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
         "kind": kind,
         "snapshot": sid,
         "previous_snapshot": (cmeta.get("base_snapshot") if cand else None) or prev_id or (digest or {}).get("previous"),
-        **({"candidate": {k: cmeta.get(k) for k in ("ref", "sha", "dirty", "base_snapshot", "base_sha", "screen_selection")}}
+        **({"candidate": {**{k: cmeta.get(k) for k in ("ref", "sha", "dirty", "base_snapshot", "base_sha", "screen_selection")},
+                          **({"planned_base": cmeta["planned_base"]} if cmeta.get("planned_base") else {})}}
            if cand else {}),
         "sha": {"full": sha, "short": meta.get("short_sha") or sha[:10]},
         "source_repo": meta.get("source_repo", "brycejmurrin/f1-game"),

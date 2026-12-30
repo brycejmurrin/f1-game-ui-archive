@@ -506,6 +506,15 @@ def brief(res, top=20):
             "removed": [r["key"] for r in res["rows"] if r["status"] == "removed"][:top]}
 
 
+def planned_base(cand_path):
+    """The baseline a candidate was planned against when it was replaced during the capture (#205), else None."""
+    try:
+        with open(os.path.join(cand_path, "meta.json"), encoding="utf-8") as f:
+            return str(json.load(f)["candidate"]["planned_base"]["id"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+
+
 def run_pair(args, unstable, log):
     """Agent mode: any baseline manifest vs any candidate manifest -> --out (changes.json, contact.webp, index.html)."""
     order = list_snapshots(args.site)
@@ -533,6 +542,10 @@ def run_pair(args, unstable, log):
     write_json(os.path.join(out, "changes.json"), res)
     nav = '<a href="changes.json">changes.json</a>' + ('<a href="contact.webp">Contact sheet</a>' if res["contact"] else "")
     sub = f'Candidate <code>{html.escape(res["snapshot"])}</code> vs baseline <code>{html.escape(res["base"])}</code>'
+    planned = planned_base(cand_path)
+    if planned and planned != res["base"]:
+        sub += (f'. Planned against <code>{html.escape(planned)}</code>, which a newer snapshot replaced during the capture, '
+                'so changes that shipped in between can show here too')
     with open(os.path.join(out, "index.html"), "w", encoding="utf-8") as f:
         f.write(render(res, f"Changes {res['snapshot']} vs {res['base']}", sub, nav))
     log(f"{res['snapshot']} vs {res['base']}: {res['counts']} -> {out}")
