@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2026-12-30-eba95e3461",
+  "latest": "2026-12-30-da55194856",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-30-eba95e3461",
+      "snapshot_id": "2026-12-30-da55194856",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "eba95e3461aea928432689211a6ed0a7472b4dba",
-      "short_sha": "eba95e3461",
-      "commit_subject": "Merge pull request #15760 from brycejmurrin/train/20261230T1544-15686-15691-15692-15693-15694-15695-15697-15698",
-      "commit_date_utc": "2026-12-30T16:18:31Z",
-      "commit_date_pt": "Wed Dec 30, 2026, 8:18 AM PT",
-      "captured_at_pt": "Wed Dec 30, 2026, 8:57 AM PT",
-      "captured_at_utc": "2026-12-30T16:57:43.197586Z",
+      "sha": "da55194856ffe246f194866b7b7543aea1df7f02",
+      "short_sha": "da55194856",
+      "commit_subject": "Merge pull request #15762 from brycejmurrin/train/20261230T1603-15564-15565-15575-15576-15577-15601-15602-15607-on15760",
+      "commit_date_utc": "2026-12-30T16:40:27Z",
+      "commit_date_pt": "Wed Dec 30, 2026, 8:40 AM PT",
+      "captured_at_pt": "Wed Dec 30, 2026, 10:00 AM PT",
+      "captured_at_utc": "2026-12-30T18:00:19.081850Z",
       "date_label": "Dec 30, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -52,14 +52,14 @@
         "desktop_pairs": 180,
         "ipadportrait_pairs": 180,
         "ipadlandscape_pairs": 180,
-        "changed_pairs": 886,
-        "identical_pairs": 4,
+        "changed_pairs": 885,
+        "identical_pairs": 5,
         "bryce_shaped_pairs": 0,
         "total_screenshots": 1780,
-        "shot_screenshots": 1844,
+        "shot_screenshots": 1846,
         "reused_pairs": 0,
         "skipped_cells": 0,
-        "stale_cells": 4,
+        "stale_cells": 2,
         "not_captured_cells": 0,
         "flow_nodes": 181,
         "flow_edges": 281,
@@ -67,13 +67,13 @@
         "extra_screen_cells": 226,
         "extra_screens_broken": 0,
         "dom_cells": 1848,
-        "lint_total": 3970,
-        "lint_new": 31,
+        "lint_total": 3969,
+        "lint_new": 22,
         "lint_errors": 348
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 672,
+        "seconds": 690,
         "cells": [
           {
             "profile": "default",
@@ -139,32 +139,18 @@
         "skipped": [],
         "stale": [
           {
-            "screen": "photostudio-review",
-            "profile": "default",
+            "screen": "lightingtuner-car",
+            "profile": "bryce",
             "form": "desktop",
             "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
-            "from": "2026-12-30-5ce9acd056"
+            "from": "2026-12-30-eba95e3461"
           },
           {
-            "screen": "racehud-night",
-            "profile": "default",
-            "form": "landscape",
+            "screen": "photostudio-frame",
+            "profile": "bryce",
+            "form": "desktop",
             "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
-            "from": "2026-12-30-5ce9acd056"
-          },
-          {
-            "screen": "racehud-retired",
-            "profile": "default",
-            "form": "landscape",
-            "reason": "watchdog: cell start (job deadline)",
-            "from": "2026-12-30-5ce9acd056"
-          },
-          {
-            "screen": "racehud-night",
-            "profile": "default",
-            "form": "portrait",
-            "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)",
-            "from": "2026-12-30-5ce9acd056"
+            "from": "2026-12-30-eba95e3461"
           }
         ],
         "determinism": {
@@ -494,58 +480,58 @@
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/52791117471",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/52795625036",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "careergarage",
-            "pausecheckpoints",
-            "steerphone",
-            "evening",
-            "pausemessages",
-            "pauseinputs",
-            "timetrial",
             "pausehowto",
-            "selectclassics",
+            "steerphone",
+            "daily",
             "careergo",
+            "titlecontinue",
+            "timetrial",
             "pausephoto",
-            "hudlive",
-            "watch",
-            "phonepad",
+            "pauseinputs",
+            "selectcar",
+            "careergarage",
             "learn",
             "practice",
-            "daily",
+            "pausecheckpoints",
+            "hudlive",
+            "watch",
+            "selectseason",
             "pauserestart",
-            "weekly",
-            "selectcar",
-            "titlecontinue",
+            "evening",
+            "pausemessages",
             "pausequit",
-            "selectseason"
+            "selectclassics",
+            "phonepad",
+            "weekly"
           ],
           "shot": [
-            "careergarage",
-            "pausecheckpoints",
-            "steerphone",
-            "evening",
-            "pausemessages",
-            "pauseinputs",
-            "timetrial",
-            "selectclassics",
             "pausehowto",
+            "steerphone",
+            "daily",
             "careergo",
+            "titlecontinue",
+            "timetrial",
             "pausephoto",
-            "hudlive",
-            "watch",
+            "pauseinputs",
+            "selectcar",
+            "careergarage",
             "learn",
             "practice",
-            "pauserestart",
-            "daily",
-            "weekly",
-            "selectcar",
-            "titlecontinue",
-            "pausequit",
+            "pausecheckpoints",
+            "hudlive",
+            "watch",
             "selectseason",
+            "pauserestart",
+            "evening",
+            "pausemessages",
+            "pausequit",
+            "selectclassics",
+            "weekly",
             "phonepad"
           ],
           "shot_cells": 226,
@@ -601,13 +587,13 @@
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
+              "profile": "default",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "default",
+              "profile": "bryce",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             }
@@ -619,62 +605,44 @@
           "report_after": 3,
           "cells": [
             {
-              "screen": "photostudio-review",
-              "profile": "default",
+              "screen": "lightingtuner-car",
+              "profile": "bryce",
               "form": "desktop",
               "state": "carried",
-              "from": "2026-12-30-5ce9acd056",
+              "from": "2026-12-30-eba95e3461",
               "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
               "in_a_row": 1
             },
             {
-              "screen": "racehud-night",
-              "profile": "default",
-              "form": "landscape",
+              "screen": "photostudio-frame",
+              "profile": "bryce",
+              "form": "desktop",
               "state": "carried",
-              "from": "2026-12-30-5ce9acd056",
+              "from": "2026-12-30-eba95e3461",
               "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
-              "in_a_row": 1
-            },
-            {
-              "screen": "racehud-retired",
-              "profile": "default",
-              "form": "landscape",
-              "state": "carried",
-              "from": "2026-12-30-5ce9acd056",
-              "reason": "watchdog: cell start (job deadline)",
-              "in_a_row": 1
-            },
-            {
-              "screen": "racehud-night",
-              "profile": "default",
-              "form": "portrait",
-              "state": "carried",
-              "from": "2026-12-30-5ce9acd056",
-              "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)",
               "in_a_row": 1
             }
           ]
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-30-eba95e3461/meta.json",
-        "compare": "snapshots/2026-12-30-eba95e3461/compare/",
-        "review": "snapshots/2026-12-30-eba95e3461/review/",
-        "flow_map_html": "snapshots/2026-12-30-eba95e3461/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-30-eba95e3461/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-30-eba95e3461/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-30-eba95e3461/changes/"
+        "meta": "snapshots/2026-12-30-da55194856/meta.json",
+        "compare": "snapshots/2026-12-30-da55194856/compare/",
+        "review": "snapshots/2026-12-30-da55194856/review/",
+        "flow_map_html": "snapshots/2026-12-30-da55194856/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-30-da55194856/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-30-da55194856/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-30-da55194856/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-30-5ce9acd056",
-        "screens_changed": 84,
-        "changed": 440,
-        "unchanged": 1248,
+        "base": "2026-12-30-eba95e3461",
+        "screens_changed": 83,
+        "changed": 433,
+        "unchanged": 1259,
         "added": 0,
         "removed": 0,
-        "unstable": 92
+        "unstable": 88
       }
     }
   ]
