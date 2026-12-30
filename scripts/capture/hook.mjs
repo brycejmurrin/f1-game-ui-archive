@@ -54,7 +54,7 @@ import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
 import { applyPreShot, preShotSteps, preShotWhy } from "./pre-shot.mjs";
-import { cellBudgetMs, createWatchdog, isWatchdog, stepLabel, watchdogConfig, withTimeout } from "./watchdog.mjs";
+import { cellBudgetMs, createWatchdog, isWatchdog, stepLabel, stepSlackMs, watchdogConfig, withTimeout } from "./watchdog.mjs";
 import { routeApiFixtures } from "./api-fixtures.mjs";
 
 const cfg = JSON.parse(process.env.ARCHIVE_CAPTURE_HOOK || "null");
@@ -398,7 +398,8 @@ export function patchPage(c, page) {
   page.__archiveWatch = wd;
   const evaluate = (fn, ...a) => wd.run(stepLabel("evaluate", fn), () => rawEvaluate(fn, ...a));
   // readiness steps (readiness.mjs waitReady guard): named, and bounded by what is left of max_ms plus a slack
-  const guard = (step, fn, ms) => wd.run(step, () => withTimeout(step, ms + wd.cfg.step_slack_ms * (c.waitScale ?? 1), fn()));
+  // the screen's readiness step_slack_ms override, capped by watchdog.max_step_slack_ms (watchdog.mjs stepSlackMs)
+  const guard = (step, fn, ms) => wd.run(step, () => withTimeout(step, ms + stepSlackMs(wd.cfg, specOf(page.__archiveScreen), c.waitScale ?? 1), fn()));
   // readiness hold_clock: the page clock stands at t0 while this screen's open() runs (tagScreenOpens calls these)
   if (c.readiness) {
     page.__archiveOnOpen = async (id) => {
