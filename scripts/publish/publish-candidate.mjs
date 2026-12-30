@@ -13,6 +13,11 @@
 // <site>/candidates/<id>/ with archive templates (capture-candidate.mjs buildCandidate: publish.py
 // --candidate + the review tools) and hardens them (CSP, archive-only scripts), so no HTML or script
 // from the capture job can reach Pages. Then it prepends the entry to the index.
+//
+// The capture job and this one check out main at different times, and retention keeps one snapshot: a
+// snapshot published in between removes the baseline the capture was planned against (#205). Then the
+// candidate is compared with main's current snapshot (<site>/../state/last-capture.json) instead, and the
+// log, meta.json candidate.planned_base and the changes page say so (currentBase).
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
@@ -77,10 +82,9 @@ const str = (v, max, what) => {
 };
 
 /** candidate.json, rebuilt from checked fields only (it ends up in meta.json and on the pages). */
-export function checkCandidate(c, entry, site) {
+export function checkCandidate(c, entry) {
   if (!c || typeof c !== "object" || Array.isArray(c)) throw new Error("candidate.json: not an object");
   for (const k of ["id", "ref", "sha", "dirty", "base_snapshot"]) if (c[k] !== entry[k]) throw new Error(`candidate.json: ${k} differs from entry.json`);
-  if (!fs.existsSync(path.join(site, "snapshots", entry.base_snapshot, "meta.json"))) throw new Error(`candidate.json: no baseline snapshot ${entry.base_snapshot}`);
   if (typeof c.base_sha !== "string" || !/^[0-9a-f]{7,40}$/.test(c.base_sha)) throw new Error("candidate.json: bad base_sha");
   let changed = null;
   if (c.changed_files != null) {
@@ -100,6 +104,25 @@ export function checkCandidate(c, entry, site) {
     changed_files: changed, screen_selection, commit };
 }
 
+/**
+ * The baseline to compare with, as { base_snapshot, base_sha }: the planned one while it is still on the site,
+ * else main's current snapshot, plus planned_base { id, sha }: what changed_files and the screen selection
+ * were measured against (#205). Throws when neither exists.
+ */
+export function currentBase(cand, site) {
+  const metaOf = (id) => path.join(site, "snapshots", id, "meta.json");
+  const planned = { id: cand.base_snapshot, sha: cand.base_sha };
+  if (fs.existsSync(metaOf(planned.id))) return { base_snapshot: planned.id, base_sha: planned.sha };
+  const none = (why) => new Error(`candidate.json: no baseline snapshot ${planned.id}, and ${why}`);
+  const stateFile = path.join(site, "..", "state", "last-capture.json");
+  if (!fs.existsSync(stateFile)) throw none(`no ${stateFile} to name the current one`);
+  const s = JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  if (typeof s.snapshot_id !== "string" || !ID_RE.test(s.snapshot_id) || !fs.existsSync(metaOf(s.snapshot_id))) {
+    throw none(`the current snapshot ${JSON.stringify(s.snapshot_id)} is not on the site either`);
+  }
+  return { base_snapshot: s.snapshot_id, base_sha: s.last_captured_sha, planned_base: planned };
+}
+
 export function publishCandidate({ in: inDir, id, site }, build = buildCandidate) {
   if (!ID_RE.test(id)) throw new Error(`bad candidate id ${JSON.stringify(id)}`);
   const names = fs.readdirSync(inDir).sort();
@@ -113,7 +136,10 @@ export function publishCandidate({ in: inDir, id, site }, build = buildCandidate
   if (!fs.lstatSync(path.join(src, "candidate.json")).isFile()) throw new Error("candidate.json is not a file");
   checkTree(src);
   const stats = checkRaw(path.join(src, "capture"));
-  const cand = checkCandidate(JSON.parse(fs.readFileSync(path.join(src, "candidate.json"), "utf8")), entry, site);
+  const cand = checkCandidate(JSON.parse(fs.readFileSync(path.join(src, "candidate.json"), "utf8")), entry);
+  const base = currentBase(cand, site);
+  Object.assign(cand, base);
+  entry.base_snapshot = base.base_snapshot;
   const root = path.join(site, "candidates");
   const dst = path.join(root, id);
   if (fs.existsSync(dst)) throw new Error(`${dst} already exists`);
@@ -135,13 +161,14 @@ export function publishCandidate({ in: inDir, id, site }, build = buildCandidate
     fs.rmSync(work, { recursive: true, force: true });
   }
   addIndexEntry(path.join(root, "index.json"), entry);
-  return { dst, ...stats };
+  return { dst, ...stats, ...base };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
     const r = publishCandidate(parseArgs(process.argv.slice(2)));
-    console.log(`published ${r.dst}/ (${r.files} files, ${r.bytes} bytes)`);
+    if (r.planned_base) console.log(`::warning title=Baseline snapshot replaced::${r.planned_base.id} was replaced on main while this candidate was captured; compared with the current snapshot ${r.base_snapshot} instead`);
+    console.log(`published ${r.dst}/ (${r.files} files, ${r.bytes} bytes), baseline ${r.base_snapshot}`);
   } catch (e) {
     console.error(`publish-candidate: ${e.message}`);
     process.exit(1);

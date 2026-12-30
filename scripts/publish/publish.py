@@ -687,6 +687,8 @@ def main():
     }
     if cand:
         meta["candidate"] = {k: cand.get(k) for k in ("ref", "sha", "dirty", "base_snapshot", "base_sha", "changed_files", "screen_selection")}
+        if cand.get("planned_base"):  # that baseline was replaced on main during the capture (publish-candidate.mjs, #205)
+            meta["candidate"]["planned_base"] = cand["planned_base"]
         meta["compare"]["asset_store"] = os.path.relpath(args.asset_store or os.path.join(args.site, "assets"), snap) + "/"
     with open(os.path.join(snap, "meta.json"), "w") as f:
         json.dump(meta, f, indent=2, ensure_ascii=False)

@@ -86,6 +86,39 @@ test("rejects a bad id, extra entries, symlinks, non-data files, an existing dir
   assert.ok(!fs.existsSync(path.join(f.site, "candidates", ID)));
 });
 
+/** A snapshot landed during the capture: its baseline is gone from main, state names the new one (#205). */
+const NEW_BASE = { id: "2026-12-30-da55194856", sha: "da55194856ffe246f194866b7b7543aea1df7f02" };
+function replaceBaseline({ t, site }) {
+  fs.rmSync(path.join(site, "snapshots", entry().base_snapshot), { recursive: true });
+  fs.mkdirSync(path.join(site, "snapshots", NEW_BASE.id), { recursive: true });
+  fs.writeFileSync(path.join(site, "snapshots", NEW_BASE.id, "meta.json"), "{}");
+  fs.mkdirSync(path.join(t, "state"));
+  fs.writeFileSync(path.join(t, "state/last-capture.json"), JSON.stringify({ snapshot_id: NEW_BASE.id, last_captured_sha: NEW_BASE.sha }));
+}
+
+test("a baseline replaced during the capture: published against the current snapshot, and says so (#205)", () => {
+  const { inDir, site } = fixture(replaceBaseline);
+  let built;
+  const r = publishCandidate({ in: inDir, id: ID, site }, (a) => { built = { ...a, cand: JSON.parse(fs.readFileSync(a.candFile, "utf8")) }; fakeBuild()(a); });
+  const planned = { id: entry().base_snapshot, sha: cand().base_sha };
+  assert.equal(built.baseSnapshot, NEW_BASE.id, "the review tools compare with a snapshot that exists");
+  assert.equal(built.cand.base_snapshot, NEW_BASE.id);
+  assert.equal(built.cand.base_sha, NEW_BASE.sha);
+  assert.deepEqual(built.cand.planned_base, planned, "what changed_files was measured against stays on record");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(site, "candidates/index.json"), "utf8"))[0].base_snapshot, NEW_BASE.id);
+  assert.equal(r.base_snapshot, NEW_BASE.id);
+  assert.deepEqual(r.planned_base, planned);
+});
+
+test("a baseline still on the site is kept, even when a newer snapshot exists; no usable snapshot at all is refused", () => {
+  let f = fixture((x) => { replaceBaseline(x); const d = path.join(x.site, "snapshots", entry().base_snapshot); fs.mkdirSync(d); fs.writeFileSync(path.join(d, "meta.json"), "{}"); });
+  const r = publishCandidate({ in: f.inDir, id: ID, site: f.site }, fakeBuild());
+  assert.equal(r.base_snapshot, entry().base_snapshot);
+  assert.equal(r.planned_base, undefined);
+  f = fixture((x) => { replaceBaseline(x); fs.rmSync(path.join(x.site, "snapshots", NEW_BASE.id), { recursive: true }); });
+  assert.throws(() => publishCandidate({ in: f.inDir, id: ID, site: f.site }, fakeBuild()), /no baseline snapshot 2026-12-19-966c1a554b, and the current snapshot "2026-12-30-da55194856" is not on the site either/);
+});
+
 test("checkEntry and checkTree", () => {
   assert.deepEqual(checkEntry(entry(), ID), entry());
   assert.throws(() => checkEntry({ ...entry(), html: "<script>" }, ID), /unexpected keys/);
@@ -93,7 +126,7 @@ test("checkEntry and checkTree", () => {
   assert.throws(() => checkEntry(entry({ id: "other" }), ID), /is not/);
   const { inDir } = fixture();
   assert.throws(() => checkTree(path.join(inDir, ID), { files: 1, bytes: 1e9 }), /more than 1 files/);
-  assert.equal(checkCandidate(cand({ screen_selection: { spec: "x", mode: "some", screens: ["title"], reasons: {}, extra: "<b>" } }), entry(), fixture().site).screen_selection.extra, undefined, "unknown fields dropped");
+  assert.equal(checkCandidate(cand({ screen_selection: { spec: "x", mode: "some", screens: ["title"], reasons: {}, extra: "<b>" } }), entry()).screen_selection.extra, undefined, "unknown fields dropped");
   assert.throws(() => parseArgs(["--in", "x"]), /usage/);
 });
 
