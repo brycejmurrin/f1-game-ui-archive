@@ -287,6 +287,10 @@ def snapshot_line(m):
     _, prev, n = gallery.changed_cells(m["_path"]) if m.get("_path") is not None else (None, None, None)
     if prev and n is not None:
         bits.append(f'{e(n)} screen{"" if n == 1 else "s"} changed')
+    lost = ((m.get("capture") or {}).get("degraded") or {}).get("cells") or []
+    if lost:  # cells not shot at this SHA (publish.py): never silent
+        old = sum(1 for c in lost if c.get("state") == "carried")
+        bits.append(f"<b>{e(old)} old, {e(len(lost) - old)} missing image{'' if len(lost) == 1 else 's'}</b>")
     return " &middot; ".join(bits)
 
 

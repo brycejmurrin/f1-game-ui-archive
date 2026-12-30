@@ -98,6 +98,9 @@ index.json (schema "apex-ui-latest/1"):
   kind            "snapshot" here; "candidate" in candidates/<id>/index.json (section 2a)
   skipped[]       cells the capture tried and failed
   not_captured[]  {id, cells[]}: cells a screen should have but this snapshot lacks (n/a cells excluded)
+  degraded        null, or {count, limit, report_after, cells[]}: every cell not shot at this SHA, {id, cell, state
+                  "carried" (older image, `from` that snapshot) or "missing", reason, in_a_row}: snapshots in a row
+                  it was lost in; report_after or more probably means a broken screen
   aliases{}       <screen>: {of, kind, why, pct{cell: % pixels differing}}: near-duplicate screens
 A screen or cell missing from the manifest is NOT in the archive: shoot it yourself (unless it is n/a, below).
 

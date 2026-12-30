@@ -743,6 +743,8 @@ main{padding:10px 14px 24px;max-width:1800px;margin:0 auto}
 .badge{font-size:.75rem;border-radius:6px;padding:2px 7px;border:1px solid var(--line);background:var(--panel)}
 .badge.shaped{background:var(--ember);border-color:var(--ember);color:#fff;font-weight:700}
 .badge.stale{border-style:dashed;font-weight:700}
+.lost{margin:4px 0 10px;padding:8px 12px;border:2px dashed var(--ember);border-radius:10px;font-size:.88rem;overflow-wrap:anywhere}
+.lost summary{cursor:pointer;font-weight:700;min-height:28px}.lost ul{margin:6px 0 0;padding-left:18px}
 .note{width:100%;font-size:.86rem;color:var(--muted);border-left:3px solid var(--ember);padding-left:8px}
 .metrics{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:.9rem}
 .stagewrap{display:flex;justify-content:center}
@@ -837,6 +839,7 @@ details.other summary{min-height:44px;display:flex;align-items:center;cursor:poi
     <span class="pos mono" id="pos"></span></div>
 </div>
 <main>
+  <details class="lost" id="lost" hidden></details>
   <div class="pairhead" id="pairhead"></div>
   <div class="stagewrap">
     <div class="stage slide" id="stage" role="img" aria-label="Comparison frame">
@@ -919,6 +922,15 @@ function curTheme(){var t=document.documentElement.getAttribute("data-theme");if
 function toggleTheme(){var n=curTheme()==="dark"?"light":"dark";document.documentElement.setAttribute("data-theme",n);store("apexArchiveTheme",n);}
 $("themeBtn").addEventListener("click",toggleTheme);
 
+/* ---------- cells not shot at this build (publish.py capture.degraded) ---------- */
+(function(){
+  var L=DATA.degraded||[], box=$("lost"); if(!L.length) return;
+  var old=L.filter(function(c){return c.state==="carried";}).length, gone=L.length-old;
+  box.innerHTML='<summary>'+esc(L.length+" cell"+(L.length===1?"":"s")+" not shot at this build: "+old+" show an older image, "+gone+" missing")+'</summary><ul>'
+    +L.map(function(c){return '<li><b>'+esc(c.screen)+'</b> '+esc(c.profile+" / "+(VPL[c.form]||c.form)+": "+(c.state==="carried"?"older image, from "+c.from:"no image")
+      +(c.in_a_row>1?" ("+c.in_a_row+" snapshots in a row)":"")+". "+(c.reason||""))+'</li>';}).join("")+'</ul>';
+  box.hidden=false;
+})();
 /* ---------- header ---------- */
 (function(){
   var s = DATA.summary||{};
@@ -1071,7 +1083,7 @@ function renderPair(p){
   var h = '<h2>'+esc(p.label)+'</h2><span class="badge">'+esc(VPL[p.viewport]||p.viewport)+'</span><span class="badge">'+esc(p.area)+'</span>';
   if(p.bryceShaped) h += '<span class="badge shaped">Bryce-shaped</span>';
   if(p.stale){ var sp=p.stale.profiles||[], only=sp.length && sp.every(function(x){return x!=="default" && x!=="bryce";});
-    h += '<span class="badge stale" title="'+esc("Not captured at this build (watchdog cut "+(p.stale.cells||[]).join(", ")+"): "
+    h += '<span class="badge stale" title="'+esc("Not captured at this build (cut or timed out: "+(p.stale.cells||[]).join(", ")+"): "
       +(only? sp.join(", ")+" image carried from snapshot "+p.stale.from+"; the default/bryce pair is fresh" : "image carried from snapshot "+p.stale.from))
       +'">Stale'+(only? " "+esc(sp.join(", ")) : "")+': from '+esc(p.stale.from)+'</span>'; }
   h += '<span class="badge mono">'+esc(p.screen)+'</span>';
@@ -1091,7 +1103,7 @@ function renderStrip(list){
     if(p.id===state.cur) b.setAttribute("aria-current","true");
     var im=document.createElement("img"); im.loading="lazy"; im.decoding="async"; im.alt=""; im.src=p.img["bryceThumb"]||p.img["defaultThumb"]; im.width=96; im.height=120;
     var pct=document.createElement("span"); pct.className="pct"+(p.pctChanged>=5?" hot":""); pct.textContent=fmtPct(p.pctChanged);
-    var vp=document.createElement("span"); vp.className="vp"; vp.textContent=(VPL[p.viewport]||"").charAt(0);
+    var vp=document.createElement("span"); vp.className="vp"; vp.textContent=(VPL[p.viewport]||"").charAt(0)+(p.stale?" · OLD":"");
     var cap=document.createElement("span"); cap.className="cap"; cap.textContent=p.label;
     b.appendChild(im); b.appendChild(pct); b.appendChild(vp); b.appendChild(cap); strip.appendChild(b);
   });

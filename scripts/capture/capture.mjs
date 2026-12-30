@@ -775,7 +775,7 @@ async function main() {
   const split = extras.splitSkips(skipped, [...extraIds]);
   split.extra.na.push(...na);
   skipped = split.skipped;
-  // Carry-forward (carry.mjs): watchdog cuts only, all or nothing; publish.py carries them from the previous snapshot.
+  // Carry-forward (carry.mjs): watchdog cuts and timeouts only, all or nothing; publish.py carries them from the previous snapshot.
   // Recipe screens' watchdog cuts (split.extra.error) count too: left there they were dropped silently (run 50730289410).
   const hudExit = hud ? Object.values(hud.exits).find((c) => c !== 0) ?? 0 : 0;
   const carry = o.carryForward ? splitCarryAll(skipped, split.extra.error, carryConfig(cfg), { hudExit }) : { stale: [], skipped, why: null };
@@ -783,7 +783,7 @@ async function main() {
   if (stale.length) {
     skipped = carry.skipped;
     split.extra.error = carry.recipeErrors;
-    console.error(`carry-forward: ${stale.length} watchdog-cut cell(s) will be carried from the previous snapshot, marked stale: `
+    console.error(`carry-forward: ${stale.length} cut or timed-out cell(s) will be carried from the previous snapshot, marked stale: `
       + stale.map((s) => `${s.screen} ${s.profile}/${s.form} (${s.reason})`).join(", "));
   } else if (o.carryForward && carry.why && (skipped.length || carry.recipeErrors?.length)) console.error(`carry-forward: not carrying (${carry.why})`);
   const extraSummary = ex.doc ? extras.summarise({ config: path.relative(ROOT, o.extra), recipes: ex.doc.screens.length, attempted: extraRun.map((r) => r.id), staticBroken: ex.broken, split: split.extra, shots }) : null;
@@ -853,7 +853,7 @@ async function main() {
     console.error(`partial capture (layout-audit exit ${code}, hud-mock exit ${hudExit}, ${skipped.length} cell(s) skipped): not publishing`);
     process.exit(6);
   }
-  if (stale.length) console.log(`::warning title=Cells carried forward (stale)::${stale.length} watchdog-cut cell(s) in this part will show the previous snapshot's image, marked stale: ${stale.map((s) => `${s.screen} ${s.profile}/${s.form}`).join(", ")}`);
+  if (stale.length) console.log(`::warning title=Cells carried forward (stale)::${stale.length} cut or timed-out cell(s) in this part will show the previous snapshot's image, marked stale: ${stale.map((s) => `${s.screen} ${s.profile}/${s.form}`).join(", ")}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -180,6 +180,16 @@ def _url(rel):
     return PAGES + rel if rel else None
 
 
+def _degraded(meta):
+    """latest/index.json degraded: meta.json capture.degraded with ids and cells spelled as in the rest of the manifest."""
+    d = (meta.get("capture") or {}).get("degraded")
+    if not isinstance(d, dict) or not d.get("cells"):
+        return None
+    cells = [{"id": c.get("screen"), "cell": f"{c.get('profile')}/{c.get('form')}", "state": c.get("state"), "from": c.get("from"),
+              "reason": c.get("reason"), "in_a_row": c.get("in_a_row") or 1} for c in d["cells"]]
+    return {"count": len(cells), "limit": d.get("limit"), "report_after": d.get("report_after"), "cells": cells}
+
+
 def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None):
     """The manifest dict for one snapshot (meta from build-archive-index.load_snapshots).
 
@@ -368,6 +378,8 @@ def build_manifest(site, meta, prev_id=None, kind="snapshot", latest_pages=None)
         "not_captured": not_captured,
         # cells whose image was carried from an earlier snapshot ({id, cell, from, reason}): not shot at this SHA
         "stale": stale_cells,
+        # every cell the capture lost, carried or missing, and for how many snapshots in a row (null: none lost)
+        "degraded": _degraded(meta),
         "aliases": {k: {**v, "pct": {c: x.get("pct") for c, x in ((measured.get(k) or {}).get("cells") or {}).items()} or None}
                     for k, v in sorted(al.items())},
         "all_screens_url": _url(rel_snap + "digest/all.html") if (sdir / "digest" / "all.html").is_file() else None,

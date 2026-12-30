@@ -37,13 +37,15 @@ export function imgUrl(data, name) {
 /** { default, bryce, light } full and thumb URLs for one screen x form (missing profiles are null). */
 export function cellImages(data, screen, form) {
   const c = screen && screen.f && screen.f[form];
-  const out = { default: null, bryce: null, light: null, defaultThumb: null, bryceThumb: null, lightThumb: null, changed: false };
+  const out = { default: null, bryce: null, light: null, defaultThumb: null, bryceThumb: null, lightThumb: null, changed: false, old: {} };
   if (!c) return out;
   for (const p of ["default", "bryce", "light"]) {
     out[p] = imgUrl(data, c[KEY[p]]);
     out[p + "Thumb"] = imgUrl(data, c[KEY[p] + "t"] || c[KEY[p]]);
   }
   out.changed = !!c.c;
+  // images carried from an earlier snapshot: { profile: the snapshot that shot it }
+  for (const p of ["default", "bryce", "light"]) if (c.o && KEY[p] in c.o) out.old[p] = c.o[KEY[p]] || "an earlier snapshot";
   return out;
 }
 
@@ -86,6 +88,25 @@ export function aliasBadge(screen) {
   const d = screen && screen.dup;
   if (!d) return null;
   return { text: `${d.kind === "variant" ? "variant" : "alias"} of ${d.of}`, title: d.why || "", kind: d.kind === "variant" ? "variant" : "alias" };
+}
+
+/** Badge for a cell whose shown image was carried from an earlier snapshot: { text, title } or null. */
+export function oldBadge(images, profile) {
+  const shown = profile === "both" ? ["default", "bryce"] : [profile];
+  const from = shown.map((p) => images.old[p]).find(Boolean);
+  return from ? { text: "old image", title: `Not shot at this build: the image is from snapshot ${from}` } : null;
+}
+
+/** Was this cell lost with no earlier image to show (publish.py capture.degraded, state "missing")? */
+export function isMissing(data, screen, form, profile) {
+  return (data.lost || []).some((c) => c.state === "missing" && c.screen === screen && c.form === form && c.profile === profile);
+}
+
+/** The cells of one form not shot at this build, one line each: [{ screen, text }]. */
+export function lostNotes(data, form) {
+  return (data.lost || []).filter((c) => c.form === form).map((c) => ({ screen: c.screen,
+    text: `${PROFILE_LABEL[c.profile] || c.profile}: ${c.state === "carried" ? `older image, from ${c.from}` : "no image"}`
+      + (c.in_a_row > 1 ? ` (${c.in_a_row} snapshots in a row)` : "") }));
 }
 
 /** By-design n/a notes for one form: [{ reason, screens: [{id, label}] }] (screens not shot in that form on purpose). */
