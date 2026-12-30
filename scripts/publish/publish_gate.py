@@ -14,7 +14,8 @@ nothing is pushed or pruned, and the failure comment on the rolling issue carrie
 It reads only the site tree: each snapshot's compare/index.html apex-data (one cell per
 screen x viewport x profile, images in the content-addressed site/assets/) and meta.json.
 
-Per-cell checks (on each cell's thumbnail; the asset name is the full image's sha256):
+Per-cell checks (on each cell's thumbnail; full image sha256 when present, otherwise the
+explicit singleton thumbnail's sha256):
   uniform    luminance stddev below cell.uniform_max_std (a blank frame)
   black      more than cell.black_fraction of pixels darker than cell.black_level
   duplicate  the same image for more than cell.max_same_image distinct screens in one
@@ -33,7 +34,10 @@ Whole-snapshot checks:
   - cells changed vs PREV (image sha differs) > max_changed_fraction[plan mode];
   - distinct screens dropped vs PREV by more than max_screen_drop (count) or
     max_screen_drop_fraction, in all and in each form (viewport) PREV has (a form that vanished,
-    e.g. the iPad forms' jobs shooting nothing); a form PREV lacks is reported in forms_added.
+    e.g. the iPad forms' jobs shooting nothing); a form PREV lacks is reported in forms_added;
+  - missing previously captured screens in every profile/form intersection: reject any complete
+    loss, and apply the same count/fraction limits to partial loss. Deliberate large retirements
+    use the existing reported --accept override; cells never captured by design are not expected.
 
 Exit 0 when it passes, 1 when it fails (2 on bad input). When it passes (or is accepted) the report is also
 written to <site>/snapshots/NEW/gate.json (#129 W11; --no-publish skips it), linked as index.json gate_url. --accept (force_capture with
@@ -73,16 +77,25 @@ def read_cells(site, sid):
     for e in data.get("pairs", []) + data.get("singles", []):
         src = e.get("src") or {}
         for prof in PROFILES:
-            if not src.get(prof):
-                continue
-            m = SHA_RE.search(src[prof])
-            if not m:
-                continue
+            full, thumb = src.get(prof), src.get(prof + "Thumb")
             key = f"{e['screen']}|{e['viewport']}|{prof}"
+            singleton = e.get("single") == prof
+            if not (full or thumb):
+                if singleton:
+                    raise ValueError(f"{sid}: singleton {key} declares no image")
+                continue
+            if not full and not singleton:
+                raise ValueError(f"{sid}: {key} has a thumbnail but no full image or singleton declaration")
+            primary = full or thumb
+            thumbnail = thumb or primary
+            m, tm = SHA_RE.search(primary), SHA_RE.search(thumbnail)
+            if not m or not tm:
+                raise ValueError(f"{sid}: {key} has a non-content-addressed image")
             cells[key] = {
                 "screen": e["screen"], "viewport": e["viewport"], "profile": prof, "sha": m.group(1),
-                "image": os.path.normpath(os.path.join(comp, src[prof])),
-                "thumb": os.path.normpath(os.path.join(comp, src.get(prof + "Thumb") or src[prof])),
+                "image": os.path.normpath(os.path.join(comp, primary)),
+                "thumb": os.path.normpath(os.path.join(comp, thumbnail)),
+                "thumb_sha": tm.group(1), "thumbnail_only": not full,
             }
     return cells
 
@@ -190,6 +203,21 @@ def screens_by_form(cells):
     return dict(out)
 
 
+def screens_by_profile_form(cells):
+    """{(profile, viewport): {screens with a cell in it}}; independent marginals hide lost intersections."""
+    out = defaultdict(set)
+    for c in cells.values():
+        out[(c["profile"], c["viewport"])].add(c["screen"])
+    return dict(out)
+
+
+def image_changed(a, b):
+    """Use the corresponding thumbnail when either entry has only a thumbnail."""
+    if a.get("thumbnail_only") or b.get("thumbnail_only"):
+        return a.get("thumb_sha", a["sha"]) != b.get("thumb_sha", b["sha"])
+    return a["sha"] != b["sha"]
+
+
 def evaluate(new, prev, cfg, mode="full", accept=False):
     """Pure gate: `new`/`prev` are {cell key: cell with sha, std, dark, dhash, screen, viewport,
     profile}; prev may be None (first snapshot: relative checks are skipped). Returns the report."""
@@ -218,11 +246,32 @@ def evaluate(new, prev, cfg, mode="full", accept=False):
 
     numbers = {"cells": n, "screens": len({c["screen"] for c in new.values()}), "mode": mode,
                "cells_by_profile": {p: cells_by_profile(new).get(p, 0) for p in sorted(cells_by_profile(new), key=lambda p: (PROFILES.index(p) if p in PROFILES else 9, p))},
+               "thumbnail_only_cells": sum(bool(c.get("thumbnail_only")) for c in new.values()),
                "bad_cells": len(bad), "bad_fraction": round(bad_frac, 4), "new_bad_cells": len(fresh),
                "bad_by_check": by_check, "new_bad_by_check": new_by_check}
+    # Require coverage of previously observed intersections, not a Cartesian product:
+    # historic partial snapshots, recipe N/A cells and the intentionally sparse light lane are valid.
+    old_groups, new_groups = screens_by_profile_form(prev or {}), screens_by_profile_form(new)
+    coverage = []
+    for profile, form in sorted(old_groups.keys() | new_groups.keys()):
+        old = old_groups.get((profile, form), set())
+        current = new_groups.get((profile, form), set())
+        missing = sorted(old - current)
+        coverage.append({"profile": profile, "form": form, "previous": len(old),
+                         "current": len(current), "missing": missing, "added": sorted(current - old)})
+        if old and (not current or len(missing) > lim["max_screen_drop"]
+                    or len(missing) / len(old) > lim["max_screen_drop_fraction"]):
+            reasons.append(f"{profile}/{form}: previously covered profile/form lost {len(missing)} of {len(old)} screens "
+                           f"(current: {len(current)}; missing: {', '.join(missing[:12])}"
+                           f"{' ...' if len(missing) > 12 else ''}); complete loss forbidden; "
+                           f"limit {lim['max_screen_drop']} or {lim['max_screen_drop_fraction']:.0%} per intersection")
+    numbers["profile_form_coverage"] = coverage
     if prev:
         common = set(new) & set(prev)
-        changed = sum(1 for k in common if new[k]["sha"] != prev[k]["sha"])
+        changed = sum(1 for k in common if image_changed(new[k], prev[k]))
+        thumbnail_comparisons = sum(bool(new[k].get("thumbnail_only") or prev[k].get("thumbnail_only")) for k in common)
+        if thumbnail_comparisons:
+            notes.append(f"{thumbnail_comparisons} common cell(s) compared by thumbnail identity because one or both snapshots lack a full image")
         frac = changed / len(common) if common else 0.0
         cap = (lim.get("max_changed_fraction") or {}).get(mode)
         if cap is not None and common and frac > cap:
@@ -286,6 +335,15 @@ def markdown(rep, sid, prev):
         lines += ["", *[f"- {r}" for r in rep["reasons"]]]
     if rep["notes"]:
         lines += ["", *[f"- note: {r}" for r in rep["notes"]]]
+    coverage = n.get("profile_form_coverage", [])
+    if coverage:
+        lines += ["", "<details><summary>Profile/form coverage (previously captured cells)</summary>", "",
+                  "| Profile/form | Previous | Current | Missing screens |", "|---|---:|---:|---|",
+                  *[f"| {r['profile']}/{r['form']} | {r['previous']} | {r['current']} | "
+                    f"{len(r['missing'])}: {', '.join(r['missing'][:12])}{' ...' if len(r['missing']) > 12 else ''} |"
+                    for r in coverage], "", "</details>"]
+    if n.get("thumbnail_only_cells"):
+        lines += ["", f"Thumbnail-only singleton cells measured: {n['thumbnail_only_cells']}."]
     newbad = [b for b in rep["bad_cells"] if b["new"]]
     if newbad:
         lines += ["", "<details><summary>New flagged cells</summary>", "",
