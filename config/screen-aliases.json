@@ -20,6 +20,11 @@
       "of": "dataschedule",
       "kind": "alias",
       "why": "The Data hub opens on its SCHEDULE tab (catalog view #dh-tab-schedule), and dataschedule opens the same hub and clicks that already-selected tab, so both show the same schedule panel: the images are byte-identical in all six cells on 2026-12-19-966c1a554b. datahub stays the flow-map parent of the other data* tabs."
+    },
+    "cameratuner-tcam": {
+      "of": "cameratuner-cockpit",
+      "kind": "variant",
+      "why": "The Camera tuner on its T-CAM tab instead of COCKPIT: the tab strip and the rows under it differ. In portrait the panel is half the screen, so both sit below the scroll fold and the two images are the same there (capture run 52759344379, f1-game 6f6a5f6c55, default and bryce); landscape, desktop and iPad show the difference."
     }
   }
 }
