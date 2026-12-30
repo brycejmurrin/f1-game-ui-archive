@@ -69,3 +69,5 @@ Sets are ordered by report time. Initial is the unqualified run name. Before, ro
 
 Open [Lighting changes](site/lighting/changes.html) for a cross-circuit gallery.
 The first-to-latest view compares the earliest and newest completed passes for each matching camera and render setup. Every revision shows each consecutive change, including reversals. Both modes skip identical PNGs. A circuit with a single pass has no comparison yet. Image differences can include weather effects and do not by themselves prove an improvement. Select a pair to drag the divider, browse revisions and compare the full-frame brightness. The gallery link preserves the filters, sort order and page.
+
+[Light studies](site/lighting/studies.html) compares the circuit palette pass with the follow-up sky and weather pass. This separate contact sheet accepts matched pairs of views at Turns 1 and 5 without claiming complete grids. A circuit pair limits the condition menu to common captures. Without JavaScript the full contact sheet is still readable. The settings tab includes all 52 circuits. Study images live in `site/lighting/studies/` by SHA-256, reusing complete-grid images when available.

@@ -1,5 +1,12 @@
 const select = id => document.getElementById(id);
-const title = str => str[0].toUpperCase() + str.slice(1);
+const names = new Map(Object.entries({
+  abudhabi: "Abu Dhabi", cota: "COTA", redbull: "Red Bull Ring", vegas: "Las Vegas",
+  jacarepagua: "Jacarepaguá", nurburgring: "Nürburgring", magny_cours: "Magny-Cours",
+  mont_tremblant: "Mont-Tremblant", mexico: "Mexico City", montreal: "Montréal", portimao: "Portimão",
+}));
+export function title(value) {
+  return names.get(value) ?? value.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
+}
 const times = ["dawn", "day", "dusk", "night"];
 const weather = ["dry", "wet", "rain", "storm", "overcast", "fog"];
 const turns = ["T1", "T5"];
@@ -45,7 +52,7 @@ function frame(run, turn, key, onThumbnail) {
   img.loading = "lazy";
   img.width = run.viewport.width;
   img.height = run.viewport.height;
-  img.alt = [run.track, turn, key, stage(run)].join(" ");
+  img.alt = [title(run.track), turn, ...key.split("-").map(title), stage(run)].join(" ");
 
   link.append(img);
   const caption = document.createElement("figcaption");
@@ -101,7 +108,8 @@ function start(runs) {
   const query = new URLSearchParams(location.search);
   const track = select("track"), before = select("before"), after = select("after");
   const time = select("time"), wx = select("weather");
-  for (const id of new Set(runs.map(run => run.track))) track.add(new Option(title(id), id));
+  const tracks = [...new Set(runs.map(run => run.track))].sort((a,b) => title(a).localeCompare(title(b)));
+  for (const id of tracks) track.add(new Option(title(id), id));
   for (const t of times) time.add(new Option(title(t), t));
   for (const w of weather) wx.add(new Option(title(w), w));
 
@@ -115,9 +123,10 @@ function start(runs) {
     main.replaceChildren();
     const params = new URLSearchParams();
     for (const field of [track, before, after, time, wx]) if (field.value) params.set(field.id, field.value);
-    if (changed.checked && !comparison) params.set("changed", "1");
-    select("share").href = "?" + params;
     changed.disabled = pair.length < 2;
+    if (changed.checked && !changed.disabled) params.set("changed", "1");
+    select("share").href = "?" + params;
+    if (location.protocol !== "file:") window.history.replaceState(null, "", "?" + params);
     let count = 0;
     const details = pair.map(run => stage(run) + " · " + run.views.T1.capturedAt.slice(0, 10)
       + " · " + run.backend + " · seed " + run.seed).join("  /  ") +
@@ -171,6 +180,7 @@ function start(runs) {
   populate(true);
 }
 
-if (typeof document !== "undefined") fetch("index.json").then(response => response.json()).then(start).catch(() => {
+// The changes page imports the shared labels without mounting the archive.
+if (typeof document !== "undefined" && select("before")) fetch("index.json", {cache:"no-cache"}).then(response => response.json()).then(start).catch(() => {
   select("status").textContent = "Could not load the lighting archive. Reload this page over HTTP.";
 });

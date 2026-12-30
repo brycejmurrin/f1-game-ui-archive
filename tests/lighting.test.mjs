@@ -64,6 +64,18 @@ test("lighting imports deduplicate, reject incomplete pairs and protect saved ru
   assert.equal(index(), original);
 });
 
+test("track labels expand archive IDs and changes sort by the displayed name", async () => {
+  const { title } = await import("../site/lighting/gallery.mjs");
+  const { selectChanges } = await import("../site/lighting/changes.mjs");
+  for (const [id, name] of Object.entries({
+    magny_cours: "Magny-Cours", brands_hatch: "Brands Hatch", cota: "COTA",
+    vegas: "Las Vegas", portimao: "Portimão", nurburgring: "Nürburgring",
+  })) assert.equal(title(id), name);
+  for (const run of runs) assert.ok(!title(run.track).includes("_"));
+  const tracks = ["monaco", "vegas", "kyalami"].map(track => ({track}));
+  assert.deepEqual(selectChanges(tracks, {order:"track"}).map(item => item.track), ["kyalami", "vegas", "monaco"]);
+});
+
 test("changed shots filter compares the two turns independently", async () => {
   const { changedTurns } = await import("../site/lighting/gallery.mjs");
   const a = runs[0], b = structuredClone(a);
@@ -121,7 +133,7 @@ test("changes never compare different cameras, tracks or render profiles", async
   const { historyOf } = await import("../site/lighting/changes.mjs");
   const a = runs[0];
   for (const change of [r => r.seed++, r => r.track += "-other", r => r.views.T1.camera.eye[0]++,
-    r => r.viewport.width++, r => r.backend = "other", r => r.renderScale *= 2, r => r.tier++]) {
+    r => r.views.T1.camera.fog = 0.15, r => r.viewport.width++, r => r.backend = "other", r => r.renderScale *= 2, r => r.tier++]) {
     const b = structuredClone(a);
     b.views.T1.cells["day-dry"].sha256 = "different";
     change(b);
@@ -140,4 +152,28 @@ test("the gallery lists only changed PNGs with archived originals on both sides"
     assert.ok(row.before.pass < row.after.pass);
     for (const shot of row.shots) assert.ok(files.has(shot.sha256 + ".png"));
   }
+});
+
+test("light studies include matched frames and shared night views without scripting", () => {
+  const html = readFileSync(join(root, "studies.html"), "utf8");
+  const views = new Map(), pngs = new Set();
+  for (const [,condition, turn, track, card] of html.matchAll(/<article data-key="([^"]+)" data-turn="([15])" data-id="([^"]+)">([\s\S]*?)<\/article>/g)) {
+    const key = track + "/" + condition;
+    if (!views.has(key)) views.set(key, new Set());
+    assert.ok(!views.get(key).has(turn), "duplicate " + key + turn);
+    views.get(key).add(turn);
+    const frames = [...card.matchAll(/src="(studies|images)\/([0-9a-f]{64})\.png"/g)];
+    assert.equal(frames.length, 2, key);
+    for (const [,folder,sha] of frames) {
+      const bytes = readFileSync(join(root, folder, sha + ".png"));
+      assert.equal(createHash("sha256").update(bytes).digest("hex"), sha);
+      if (folder === "studies") pngs.add(sha + ".png");
+    }
+  }
+  assert.ok(views.size);
+  for (const [key,turns] of views) {
+    assert.equal(turns.size, 2, key);
+    assert.ok(views.has(key.split("/")[0] + "/night-storm"), key);
+  }
+  assert.deepEqual(pngs, new Set(readdirSync(join(root, "studies"))));
 });

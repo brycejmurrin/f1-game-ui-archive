@@ -1,8 +1,7 @@
+import {title} from "./gallery.mjs";
+
 const times = ["dawn", "day", "dusk", "night"];
 const weather = ["dry", "wet", "rain", "storm", "overcast", "fog"];
-const names = {abudhabi:"Abu Dhabi", cota:"COTA", redbull:"Red Bull Ring", vegas:"Las Vegas",
-  jacarepagua:"Jacarepaguá", nurburgring:"Nürburgring", magnycours:"Magny-Cours", mexico:"Mexico City"};
-const title = value => names[value] || value.replaceAll("_", " ").replace(/\b\w/g, c => c.toUpperCase());
 const highlights = ["istanbul/T1/night-dry", "shanghai/T1/dawn-wet", "jerez/T1/night-dry",
   "baku/T5/night-fog", "jacarepagua/T5/night-dry", "estoril/T1/dusk-dry", "vegas/T5/dusk-storm", "donington/T1/night-dry"];
 const size = 18;
@@ -17,7 +16,7 @@ export function historyOf(runs) {
     for (const turn of ["T1", "T5"]) {
       const {camera, cells, capturedAt} = run.views[turn];
       const setup = JSON.stringify([track, backend, tier, seed, viewport.width, viewport.height,
-        renderScale, turn, camera.eye, camera.target, camera.fov, camera.far]);
+        renderScale, turn, camera.eye, camera.target, camera.fov, camera.far, camera.fog]);
       for (const [key, cell] of Object.entries(cells)) {
         const group = setup + "/" + key;
         if (!groups.has(group)) {
