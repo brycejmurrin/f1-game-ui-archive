@@ -101,3 +101,43 @@ test("weather differences keep turns independent and ignore alpha", async () => 
   assert.equal(weatherDistance([0, 0, 0, 255], [8, 8, 8, 255]), 8);
   assert.throws(() => weatherDistance(a, []), /matching/);
 });
+
+test("changes skip copied shots, retain intermediate revisions and show reversals", async () => {
+  const { historyOf, selectChanges } = await import("../site/lighting/changes.mjs");
+  const [a,b,c,d] = Array.from({ length: 4 }, () => structuredClone(runs[0]));
+  for (const run of [b,c,d]) run.views.T1.cells["night-dry"].sha256 = "lift";
+  c.views.T5.cells["dawn-wet"].sha256 = "temporary";
+  const { latest, steps } = historyOf([a,b,c,d]);
+  assert.equal(latest.length, 1);
+  assert.deepEqual([latest[0].before.pass,latest[0].after.pass], [1,4]);
+  assert.equal(steps.length, 3);
+  const dawn = selectChanges(steps, {turn:"T5", time:"dawn", weather:"wet", track:a.track});
+  assert.deepEqual(dawn.map(x => [x.before.pass,x.after.pass]), [[2,3],[3,4]]);
+  assert.equal(selectChanges(latest,{time:"day"}).length,0);
+  assert.equal(historyOf([a]).steps.length,0);
+});
+
+test("changes never compare different cameras, tracks or render profiles", async () => {
+  const { historyOf } = await import("../site/lighting/changes.mjs");
+  const a = runs[0];
+  for (const change of [r => r.seed++, r => r.track += "-other", r => r.views.T1.camera.eye[0]++,
+    r => r.viewport.width++, r => r.backend = "other", r => r.renderScale *= 2, r => r.tier++]) {
+    const b = structuredClone(a);
+    b.views.T1.cells["day-dry"].sha256 = "different";
+    change(b);
+    const { latest, steps } = historyOf([a,b]);
+    assert.deepEqual([latest.length,steps.length], [0,0]);
+  }
+});
+
+test("the gallery lists only changed PNGs with archived originals on both sides", async () => {
+  const { historyOf } = await import("../site/lighting/changes.mjs");
+  const { latest, steps } = historyOf(runs);
+  const files = new Set(readdirSync(join(root, "images")));
+  assert.ok(steps.length >= latest.length && latest.length > 0);
+  for (const row of [...latest,...steps]) {
+    assert.notEqual(row.before.sha256, row.after.sha256);
+    assert.ok(row.before.pass < row.after.pass);
+    for (const shot of row.shots) assert.ok(files.has(shot.sha256 + ".png"));
+  }
+});

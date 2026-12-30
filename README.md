@@ -64,3 +64,8 @@ python3 scripts/site/import-lighting.py ../f1-game/artifacts/lighting/monaco-all
 The importer appends to `site/lighting/index.json` and stores exact PNGs once by SHA-256 in `site/lighting/images/`. Repeating an unchanged import is safe. Changed content requires a new run name. Only pass folders cleared for public release. No logs, private notes or ZIPs are needed. These images persist outside snapshot pruning and count toward the Pages storage budget.
 
 Sets are ordered by report time. Initial is the unqualified run name. Before, road, night, rain, style and all refer to iterations of the lighting work. A later set can reuse unchanged frames. The report time describes the set, not necessarily each image. Compare like cameras, seeds and render settings using the capture data.
+
+### Lighting changes
+
+Open [Lighting changes](site/lighting/changes.html) for a cross-circuit gallery.
+The first-to-latest view compares the earliest and newest completed passes for each matching camera and render setup. Every revision shows each consecutive change, including reversals. Both modes skip identical PNGs. A circuit with a single pass has no comparison yet. Image differences can include weather effects and do not by themselves prove an improvement. Select a pair to drag the divider, browse revisions and compare the full-frame brightness. The gallery link preserves the filters, sort order and page.
