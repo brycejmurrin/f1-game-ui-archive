@@ -1,19 +1,19 @@
 {
   "count": 1,
-  "latest": "2026-12-21-7180b78159",
+  "latest": "2026-12-23-16719f21c8",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-21-7180b78159",
+      "snapshot_id": "2026-12-23-16719f21c8",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "7180b78159f571c2479ff022f5afa69d78275143",
-      "short_sha": "7180b78159",
-      "commit_subject": "Merge pull request #14363 from brycejmurrin/train/20261222T0053-14288-14307-14327-14328-14329-14332-14333-14336-on14359",
-      "commit_date_utc": "2026-12-22T01:20:15Z",
-      "commit_date_pt": "Mon Dec 21, 2026, 5:20 PM PT",
-      "captured_at_pt": "Mon Dec 21, 2026, 5:47 PM PT",
-      "captured_at_utc": "2026-12-22T01:47:25.868255Z",
-      "date_label": "Dec 21, 2026 PT",
+      "sha": "16719f21c8af1892c5d478371770dcf4e18e032d",
+      "short_sha": "16719f21c8",
+      "commit_subject": "Merge pull request #14685 from brycejmurrin/train/20261224T0520-14678-on14682",
+      "commit_date_utc": "2026-12-24T05:47:31Z",
+      "commit_date_pt": "Wed Dec 23, 2026, 9:47 PM PT",
+      "captured_at_pt": "Wed Dec 23, 2026, 10:46 PM PT",
+      "captured_at_utc": "2026-12-24T06:46:07.235668Z",
+      "date_label": "Dec 23, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
       "profiles": {
@@ -43,36 +43,37 @@
       },
       "dom": {
         "path": "dom/index.json",
-        "cells": 998
+        "cells": 1748
       },
       "stats": {
-        "pairs": 465,
-        "portrait_pairs": 85,
-        "landscape_pairs": 95,
-        "desktop_pairs": 95,
-        "ipadportrait_pairs": 95,
-        "ipadlandscape_pairs": 95,
-        "changed_pairs": 465,
-        "identical_pairs": 0,
+        "pairs": 837,
+        "portrait_pairs": 160,
+        "landscape_pairs": 170,
+        "desktop_pairs": 168,
+        "ipadportrait_pairs": 170,
+        "ipadlandscape_pairs": 169,
+        "changed_pairs": 832,
+        "identical_pairs": 5,
         "bryce_shaped_pairs": 0,
-        "total_screenshots": 930,
-        "shot_screenshots": 998,
+        "total_screenshots": 1680,
+        "shot_screenshots": 1748,
         "reused_pairs": 0,
         "skipped_cells": 0,
         "stale_cells": 0,
-        "flow_nodes": 96,
-        "flow_edges": 163,
+        "not_captured_cells": 10,
+        "flow_nodes": 172,
+        "flow_edges": 270,
         "extra_screens": 23,
         "extra_screen_cells": 226,
         "extra_screens_broken": 0,
-        "dom_cells": 998,
-        "lint_total": 1386,
-        "lint_new": 31,
-        "lint_errors": 179
+        "dom_cells": 1748,
+        "lint_total": 3723,
+        "lint_new": 26,
+        "lint_errors": 323
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 597,
+        "seconds": 724,
         "cells": [
           {
             "profile": "default",
@@ -428,6 +429,14 @@
                 "max_ms": 75000,
                 "_measured": "spinner gone 4.6-5.4 s after open locally"
               },
+              "racehud*": {
+                "_why": "f1-game's race-HUD moments (tools/ui/menu-screens.mjs RACE_HUD, #14310): each recipe enters a fresh Monza race and waits up to 30 s for the HUD fit to settle and the moment to show, on a page that is rendering race frames. Deploy run 50961051229: racehud-yellow and racehud-night bryce/desktop hit those 30 s waits ('page.waitForFunction: Timeout 30000ms exceeded.') while the runner's other page drew race frames; the same cells shot in other jobs. The floor gives the recipe's own waits 90 s (180 s on the retry pass); they run alone (heavy lane)",
+                "open_timeout_ms": 90000
+              },
+              "racehud-wet": {
+                "_why": "racehud-wet's recipe (f1-game RACE_HUD 'wet': scene 60) turns headless off and waits up to 120 s for 60 live race ticks (__apex.info().liveTicks), then awaitPresent. A rendered wet race frame costs about 1.25 s in SwiftShader at 1280x800 (local, f1-game fe6365296b, 4 cores, the page alone: 60 ticks in ~75 s), more on a 2-core runner next to another page, so the 120 s wait timed out in every form of deploy run 50961051229 (desktop b10, portrait b4, landscape b6, iPad), retries included. The floor gives the recipe's waits 240 s (480 s on the retry); heavy lane: alone",
+                "open_timeout_ms": 240000
+              },
               "data*": {
                 "_why": "Data Hub tabs fetch OpenF1 after open; the recipes sleep 2.7 s with no done signal",
                 "max_ms": 30000,
@@ -451,68 +460,68 @@
         },
         "plan": {
           "mode": "all",
-          "screens": 86
+          "screens": 162
         },
         "selection": {
           "mode": "full",
-          "pt_day": "2026-12-21",
+          "pt_day": "2026-12-23",
           "reuse_from": null,
-          "shot": 86,
+          "shot": 162,
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/50944916803",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/51522072042",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "daily",
-            "titlecontinue",
-            "pauserestart",
-            "timetrial",
-            "watch",
-            "pausehowto",
-            "pausecheckpoints",
-            "careergarage",
-            "careergo",
-            "pausemessages",
-            "learn",
-            "steerphone",
-            "selectclassics",
-            "pausequit",
-            "evening",
-            "selectseason",
             "pauseinputs",
-            "selectcar",
-            "weekly",
-            "hudlive",
-            "practice",
             "phonepad",
-            "pausephoto"
-          ],
-          "shot": [
-            "daily",
-            "titlecontinue",
-            "pauserestart",
-            "watch",
-            "careergo",
-            "pausehowto",
-            "pausecheckpoints",
-            "careergarage",
-            "timetrial",
-            "pausemessages",
-            "learn",
-            "steerphone",
-            "selectclassics",
-            "pausequit",
-            "evening",
-            "selectseason",
-            "pauseinputs",
-            "selectcar",
-            "weekly",
             "hudlive",
             "practice",
             "pausephoto",
+            "careergarage",
+            "evening",
+            "pauserestart",
+            "timetrial",
+            "titlecontinue",
+            "careergo",
+            "selectcar",
+            "pausecheckpoints",
+            "learn",
+            "selectseason",
+            "steerphone",
+            "pausemessages",
+            "daily",
+            "selectclassics",
+            "pausehowto",
+            "pausequit",
+            "weekly",
+            "watch"
+          ],
+          "shot": [
+            "pauseinputs",
+            "hudlive",
+            "practice",
+            "careergarage",
+            "pausephoto",
+            "evening",
+            "pauserestart",
+            "timetrial",
+            "titlecontinue",
+            "careergo",
+            "selectcar",
+            "pausecheckpoints",
+            "learn",
+            "selectseason",
+            "steerphone",
+            "pausemessages",
+            "daily",
+            "selectclassics",
+            "pausehowto",
+            "pausequit",
+            "weekly",
+            "watch",
             "phonepad"
           ],
           "shot_cells": 226,
@@ -520,13 +529,13 @@
           "not_applicable": [
             {
               "screen": "phonepad",
-              "profile": "bryce",
+              "profile": "default",
               "form": "desktop",
               "reason": "n/a: phonepad needs a touch pointer (not shown in this cell)"
             },
             {
               "screen": "phonepad",
-              "profile": "default",
+              "profile": "bryce",
               "form": "desktop",
               "reason": "n/a: phonepad needs a touch pointer (not shown in this cell)"
             },
@@ -580,26 +589,98 @@
             }
           ],
           "errors": []
-        }
+        },
+        "not_captured": [
+          {
+            "screen": "garagelivery-cover",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-night",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-night",
+            "profile": "bryce",
+            "form": "ipadlandscape",
+            "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-night",
+            "profile": "default",
+            "form": "landscape",
+            "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-wet",
+            "profile": "default",
+            "form": "desktop",
+            "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-wet",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-wet",
+            "profile": "bryce",
+            "form": "ipadlandscape",
+            "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-wet",
+            "profile": "default",
+            "form": "ipadportrait",
+            "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-wet",
+            "profile": "default",
+            "form": "portrait",
+            "reason": "watchdog: evaluate(() => new Promise((r) => requestAnimationFrame(() => request) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          },
+          {
+            "screen": "racehud-wet",
+            "profile": "bryce",
+            "form": "portrait",
+            "reason": "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)",
+            "why": "cut by the watchdog; previous snapshot 2026-12-21-7180b78159 has no image to carry"
+          }
+        ]
       },
       "paths": {
-        "meta": "snapshots/2026-12-21-7180b78159/meta.json",
-        "compare": "snapshots/2026-12-21-7180b78159/compare/",
-        "review": "snapshots/2026-12-21-7180b78159/review/",
-        "flow_map_html": "snapshots/2026-12-21-7180b78159/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-21-7180b78159/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-21-7180b78159/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-21-7180b78159/changes/"
+        "meta": "snapshots/2026-12-23-16719f21c8/meta.json",
+        "compare": "snapshots/2026-12-23-16719f21c8/compare/",
+        "review": "snapshots/2026-12-23-16719f21c8/review/",
+        "flow_map_html": "snapshots/2026-12-23-16719f21c8/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-23-16719f21c8/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-23-16719f21c8/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-23-16719f21c8/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-21-3c316b2ec2",
-        "screens_changed": 17,
-        "changed": 89,
-        "unchanged": 737,
-        "added": 0,
+        "base": "2026-12-21-7180b78159",
+        "screens_changed": 21,
+        "changed": 127,
+        "unchanged": 700,
+        "added": 750,
         "removed": 0,
-        "unstable": 104
+        "unstable": 103
       }
     }
   ]
