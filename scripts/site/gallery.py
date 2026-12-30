@@ -130,6 +130,12 @@ def gallery_data(site, m):
                     cell[k + "t"] = _img(site, snap, gal, img.get(p + "Thumb")) or full
             if not cell:
                 continue
+            st = e.get("stale")  # images carried from an earlier snapshot (publish.py): {profile key: snapshot id}
+            if isinstance(st, dict):
+                old = {KEY[p]: st.get("from") for p in profs if KEY.get(p) in cell
+                       and (not isinstance(st.get("profiles"), list) or p in st["profiles"])}
+                if old:
+                    cell["o"] = old
             if changed and (scr, form) in changed:
                 cell["c"] = 1
             if (scr, form) in lint:
@@ -186,6 +192,8 @@ def gallery_data(site, m):
         "groups": [{"id": g, "label": AREA_LABELS.get(g, g)} for g in groups],
         "forms": [f for f in FORMS if any(f in s["f"] for s in ordered)],
         "screens": ordered,
+        # cells not shot at this SHA (meta.json capture.degraded): listed under the grid, `missing` ones have no image
+        **({"lost": lost} if (lost := ((m.get("capture") or {}).get("degraded") or {}).get("cells")) else {}),
         "na": [{"form": f, "reason": r, "screens": sorted(ids)} for (f, r), ids in sorted(na_notes.items())],
         "links": {"home": "../../", "compare": f"../../snapshots/{sid}/" + (m.get("compare") or {}).get("path", "compare/"),
                   "sheets": f"../../snapshots/{sid}/digest/all.html" if (snap / "digest" / "all.html").is_file() else None,
@@ -233,6 +241,7 @@ def page(data, head_meta=""):
 <p class="snap" id="snap">{e(data.get("short") or "")} &middot; {e(data.get("captured") or "")}</p>
 <ul class="grid" id="grid" aria-label="Screens"></ul>
 <p class="empty" id="empty" hidden>No screens match.</p>
+<div class="na lost" id="lost" hidden></div>
 <div class="na" id="na" hidden></div>
 </main>
 <div class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vTitle" hidden>

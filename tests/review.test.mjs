@@ -42,6 +42,12 @@ test("buildItems: one item per screen x form, ordered, full images resolved agai
   assert.equal(thumbOnly[0].imgs.default, BASE + "web/t.thumb.webp", "thumb-only single still reviewable");
 });
 
+test("buildItems: images carried from an earlier snapshot say which one (per profile)", () => {
+  const e = (screen, stale) => ({ id: screen + "__desktop", screen, viewport: "desktop", src: { default: "a.webp", bryce: "b.webp", light: "c.webp" }, ...(stale ? { stale } : {}) });
+  const items = C.buildItems({ pairs: [e("a", { from: "s1", profiles: ["light"] }), e("b", { from: "s1" }), e("c")] }, "https://x/compare/");
+  assert.deepEqual(items.map((i) => i.old), [{ light: "s1" }, { default: "s1", bryce: "s1", light: "s1" }, {}]);
+});
+
 test("cells and hashes round-trip; deep link finds the screen and form", () => {
   assert.deepEqual(C.parseCell("bryce/landscape"), { profile: "bryce", form: "landscape" });
   assert.deepEqual(C.parseCell("portrait"), { profile: null, form: "portrait" });

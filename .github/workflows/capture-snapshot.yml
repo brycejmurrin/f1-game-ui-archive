@@ -256,7 +256,7 @@ jobs:
       # (capture.mjs), so every batch agrees on which screens come from main's previous snapshot.
       # capture.mjs re-shoots skipped cells once with a fresh browser (--retry-skipped, default
       # 1); still skipped fails the job, never a partial publish. Exception (--carry-forward, carry.mjs): when every
-      # cell still skipped is a watchdog cut (a 3D cell stuck in SwiftShader, or the job deadline), the part lists them
+      # cell still skipped is a watchdog cut (a 3D cell stuck in SwiftShader, or the job deadline) or a timeout, the part lists them
       # as capture.json `stale` and the job is green; publish.py carries them from the previous snapshot, marked
       # stale, and refuses when the run's stale cells exceed config/capture.json carry_forward's cap.
       # Deadline (job-clock.mjs): SHOOT_TIMEOUT less 150 s measured from this step's start, so a slow setup no

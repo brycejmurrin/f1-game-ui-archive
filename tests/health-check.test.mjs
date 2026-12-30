@@ -9,7 +9,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  LIMITS, FOOTER, MARKER, manifestImageUrls, sample, checkSite, checkFreshness, checkCaptures, checkLand,
+  LIMITS, FOOTER, MARKER, manifestImageUrls, sample, checkSite, checkDegraded, checkRepeats, checkFreshness, checkCaptures, checkLand,
   checkStorage, checkRetention, checkFlakes, checkDispatch, checkLint, checkDomOwners, renderSummary, renderIssueBody, failingIdsFromBody, planIssue,
   gather, setIo, applyIssuePlan,
 } from "../scripts/ops/health_check.mjs";
@@ -70,6 +70,32 @@ test("site: fail on a 404 manifest, a missing latest/, a broken image or an empt
 // ---------------------------------------------------------------- freshness
 
 const detect = (o = {}) => ({ deployed_sha: B, deployed_sha_source: "live site meta apex-sha", ui_changed: true, last_sha: A, reason: "3 UI files changed", ...o });
+
+const lostCell = (id, n, state = "carried") => ({ id, cell: "bryce/desktop", state, from: state === "carried" ? "2026-12-23-aaaaaaaaaa" : null, reason: "page.click: Timeout 30000ms exceeded.", in_a_row: n });
+
+test("degraded: every carried or missing cell of the latest snapshot is listed; none passes, also for older manifests", () => {
+  assert.equal(checkDegraded({ snapshot: "s" }).status, "pass");
+  assert.equal(checkDegraded({ snapshot: "s", degraded: null }).status, "pass");
+  assert.equal(checkDegraded(null).status, "warn");
+  const r = checkDegraded({ snapshot: "s", degraded: { limit: 20, report_after: 3, cells: [lostCell("garage", 1), lostCell("newone", 2, "missing")] } });
+  assert.equal(r.status, "fail");
+  assert.match(r.detail, /2 cell\(s\) not shot at its SHA \(1 carried, 1 missing; limit 20\)/);
+  assert.match(r.items[0], /`garage` bryce\/desktop: older image, from `2026-12-23-aaaaaaaaaa` \(page\.click/);
+  assert.match(r.items[1], /`newone` bryce\/desktop: missing, no image, 2 snapshots in a row/);
+  assert.match(renderIssueBody([r]), /`garage`[\s\S]*`newone`/, "the issue lists them");
+});
+
+test("repeats: a cell lost in 3 snapshots in a row is named, and that comments on the open issue", () => {
+  const m = (n) => ({ snapshot: "s", degraded: { limit: 20, report_after: 3, cells: [lostCell("garage", n), lostCell("title", 1)] } });
+  assert.equal(checkRepeats(m(2)).status, "pass");
+  assert.equal(checkRepeats({ snapshot: "s" }).status, "pass");
+  const r = checkRepeats(m(3));
+  assert.equal(r.status, "fail");
+  assert.match(r.detail, /^garage bryce\/desktop: not shot in 3 or more/);
+  assert.equal(r.items.length, 1);
+  const open = [{ number: 88, body: renderIssueBody([checkDegraded(m(2)), checkRepeats(m(2))]) }];
+  assert.match(planIssue(open, [checkDegraded(m(3)), r]).comment, /Now failing: Repeatedly lost cells/);
+});
 
 test("freshness: pass when the archive is at the live sha", () => {
   assert.equal(checkFreshness({ archivedSha: B, detect: detect(), now: NOW }).status, "pass");
@@ -361,7 +387,7 @@ test("gather: a healthy archive passes every check", async () => {
   setIo(fakeNet());
   const root = fakeRoot(["2026-12-19-aaaaaaaaaa"]);
   const res = await gather({ detect: detect({ deployed_sha: A }), storage: { artifactMiB: 81 }, now: NOW, siteUrl: BASE, root });
-  assert.deepEqual(res.map((r) => r.id), ["site", "freshness", "captures", "land", "storage", "retention", "dispatch", "lint", "domowners", "flakes"]);
+  assert.deepEqual(res.map((r) => r.id), ["site", "degraded", "repeats", "freshness", "captures", "land", "storage", "retention", "dispatch", "lint", "domowners", "flakes"]);
   assert.deepEqual(res.filter((r) => r.status !== "pass").map((r) => `${r.id}: ${r.detail}`), []);
   assert.match(res[0].detail, /3\/3 sampled of 3 images/);
 });
@@ -395,7 +421,7 @@ test("gather: a check that throws is reported as failing, the others still run",
   const land = res.find((r) => r.id === "land");
   assert.equal(land.status, "fail");
   assert.match(land.detail, /check crashed: API down/);
-  assert.equal(res.length, 10);
+  assert.equal(res.length, 12);
 });
 
 // ---------------------------------------------------------------- workflow shape
