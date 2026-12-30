@@ -153,6 +153,7 @@ test("publish.py carries a watchdog-cut cell's pair from the previous snapshot, 
     const screens = ["title", "garage"];
     const capture = (name, sha, shade, { omit = [], stale = [] } = {}) => {
       const cap = path.join(dir, name);
+      fs.mkdirSync(cap, { recursive: true });
       for (const s of screens) for (const p of ["default", "bryce"]) {
         if (omit.includes(`${s}/${p}`)) continue;
         const d = path.join(cap, "images", p, "landscape");
@@ -250,6 +251,32 @@ test("publish.py carries a watchdog-cut cell's pair from the previous snapshot, 
     assert.notEqual(bad.status, 0);
     assert.match(bad.stderr, /not watchdog cuts or timeouts \(garage bryce\/landscape: recipe broken/);
     assert.equal(fs.readFileSync(state, "utf8"), st, "state unchanged");
+    // a run that lost the only thing it planned has no new image: refused, state unchanged (#191)
+    const noNew = (name, opts, over = {}) => {
+      const cap = capture(name, commit(name), 180, opts);
+      const f = path.join(cap, "capture.json");
+      fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, "utf8")), ...over }));
+      const snaps = fs.readdirSync(path.join(site, "snapshots"));
+      const r = publish(cap);
+      return { r, wrote: fs.readdirSync(path.join(site, "snapshots")).length - snaps.length };
+    };
+    const reuse = { selection: { mode: "selective", reuse_from: JSON.parse(st).snapshot_id, reused: ["title"] }, screens: ["garage"] };
+    const all = ["title/default", "title/bryce", "garage/default", "garage/bryce"];
+    for (const [name, omit, stale] of [
+      ["one planned cell, lost", all, [cut("garage", "bryce")]],
+      ["half a pair lost: its fresh half is dropped with it", all.slice(0, 2).concat("garage/bryce"), [cut("garage", "bryce")]],
+      ["one planned cell, lost, with no previous image", all, [cut("brandnew", "bryce")]],
+    ]) {
+      const { r, wrote } = noNew(name.replace(/\W+/g, "-"), { omit, stale }, reuse);
+      assert.notEqual(r.status, 0, name);
+      assert.match(r.stderr, /no new image: this run lost 1 cell\(s\)/, name);
+      assert.equal(wrote, 0, `${name}: no snapshot written`);
+      assert.equal(fs.readFileSync(state, "utf8"), st, `${name}: state unchanged`);
+    }
+    // nothing lost, every screen reused: still published without a new image
+    const reusedAll = noNew("all-reused", { omit: all }, { selection: { ...reuse.selection, reused: ["title", "garage"] }, screens: [] });
+    assert.equal(reusedAll.r.status, 0, reusedAll.r.stderr);
+    assert.equal(reusedAll.wrote, 1);
     // the compare page shows it (badge) and the next plan re-shoots it
     assert.match(fs.readFileSync(path.join(site, "snapshots", sid3, "compare/index.html"), "utf8"), /badge stale/);
     const prev = { sid: sid3, compareDir: path.join(site, "snapshots", sid3, "compare"), data: d3 };
