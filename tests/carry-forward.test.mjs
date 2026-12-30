@@ -11,7 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { KILLED_REASON, bootSkipReason, bootWatch, carryConfig, carryable, splitCarry, splitCarryAll, unaccountedCells } from "../scripts/capture/carry.mjs";
-import { mergeRetry, normalise, runNode } from "../scripts/capture/capture.mjs";
+import { mergeRetry, normalise, runNode, emptyCapture } from "../scripts/capture/capture.mjs";
 import { parseArgs, selectScreens } from "../scripts/capture/capture.mjs";
 import { mergeSummaries, unaccounted } from "../scripts/publish/merge.mjs";
 import { captureDoneComment, captureFailureComment } from "../scripts/capture/detect-ui-changes.mjs";
@@ -666,3 +666,14 @@ test("publish.py: a watchdog-cut cell with no previous image is published as not
     const next = selectScreens({ catalog: screens2, plan: { mode: "some", screens: [] }, prev: { sid: sid2, compareDir: path.join(site, "snapshots", sid2, "compare"), data: d2 }, forms: ["landscape"] });
     assert.ok(next.shoot.includes("garagelivery-body") && next.shoot.includes("s1"), JSON.stringify(next.shoot));
   });
+
+test("emptyCapture: a job whose only cell was carried forward is not 'nothing shot' (exit 5)", () => {
+  // runs 52730274157 and 52734607011, desktop b1 and b2: racehud-wet alone in its job, cut by the job deadline,
+  // "carry-forward: 1 watchdog-cut cell(s) will be carried", "captured 0 shots (0 skipped, 1 stale)", then exit 5
+  assert.equal(emptyCapture({ shots: 0, screens: 1, stale: 1 }), false);
+  assert.equal(emptyCapture({ shots: 0, screens: 1, stale: 0 }), true, "nothing shot and nothing carried is still exit 5");
+  assert.equal(emptyCapture({ shots: 0, screens: 1 }), true);
+  assert.equal(emptyCapture({ shots: 0, screens: 3, stale: 0 }), true);
+  assert.equal(emptyCapture({ shots: 2, screens: 3, stale: 0 }), false);
+  assert.equal(emptyCapture({ shots: 0, screens: 0, stale: 0 }), false, "an empty plan was never exit 5");
+});

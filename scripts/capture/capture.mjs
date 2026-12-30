@@ -209,6 +209,16 @@ export function collectShotState(shots, resolve, read) {
 }
 
 /** Slowest ready time per screen (ms), slowest first: the capture log line and batch hints. */
+/** Exit 5 ("nothing shot"): screens were asked for and not one cell was shot. Not when the cells it did not shoot
+ *  were carried forward as stale (carry.mjs): a job whose only cell the watchdog cut has 0 shots and 1 stale, and
+ *  carry-forward already decided that part is publishable. Runs 52730274157 and 52734607011: the planner had put
+ *  racehud-wet desktop (729 s measured alone) in a job of its own, both profiles; each job logged "1 watchdog-cut
+ *  cell(s) will be carried", then "captured 0 shots (0 skipped, 1 stale)" and exit 5, so the run never published.
+ *  Cells still skipped (nothing carried) keep exit 5. */
+export function emptyCapture({ shots, screens, stale = 0 }) {
+  return !shots && screens > 0 && !stale;
+}
+
 export function readySummary(ready) {
   return Object.entries(ready).map(([screen, cells]) => [screen, Math.max(...Object.values(cells).map((c) => c.ms ?? 0))])
     .sort((a, b) => b[1] - a[1]);
@@ -846,7 +856,7 @@ async function main() {
   if (slow.length) console.error(`ready times (slowest cell per screen): ${slow.map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join(", ")}`);
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped${stale.length ? `, ${stale.length} stale` : ""}) in ${seconds}s -> ${o.out}`);
-  if (!shots.length && screens.length) process.exit(5);
+  if (emptyCapture({ shots: shots.length, screens: screens.length, stale: stale.length })) process.exit(5);
   // A partial gallery is not a snapshot: fail so the workflow neither publishes it, advances
   // state/last-capture.json nor closes the issue (the next run retries the whole SHA).
   if (summary.layout_audit_exit !== 0 || hudExit !== 0 || skipped.length) {

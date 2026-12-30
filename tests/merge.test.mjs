@@ -192,3 +192,36 @@ test("mergeLint: the batches' lint.json files become one (cells concatenated, co
   assert.deepEqual(m.cells.map((c) => c.screen), ["title", "garage"]);
   assert.equal(mergeLint([null, null]), null);
 });
+
+test("CLI: a batch that shot nothing because its only cell was carried forward merges as stale (capture.mjs emptyCapture)", () => {
+  // runs 52730274157 / 52734607011: desktop b1 = racehud-wet default alone, cut by the job deadline and carried
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "merge-"));
+  const sel = fullSel(["title", "racehud-wet"]);
+  const write = (batch, cap, images) => {
+    const d = path.join(dir, `capture-part-desktop-${batch}`);
+    fs.mkdirSync(d, { recursive: true });
+    for (const [prof, screen] of images) {
+      fs.mkdirSync(path.join(d, "images", prof, "desktop"), { recursive: true });
+      fs.writeFileSync(path.join(d, "images", prof, "desktop", `${screen}.png`), batch);
+    }
+    const { _form, _part, ...rest } = bpart("desktop", batch, cap.screens, { selection: sel, ...cap });
+    fs.writeFileSync(path.join(d, "capture.json"), JSON.stringify(rest));
+    fs.writeFileSync(path.join(d, "ui-flow-map.json"), JSON.stringify({ nodes: cap.screens.map((id) => ({ id })), edges: [] }));
+    return d;
+  };
+  const cut = { screen: "racehud-wet", profile: "default", form: "desktop", reason: "watchdog: evaluate((h) => window.__apex.headless(h)) (job deadline)" };
+  const parts = [
+    write("b1", { screens: ["racehud-wet"], shots: 0, stale: [cut], cells: [{ profile: "default", form: "desktop" }], covered: { "racehud-wet": ["default"] } }, []),
+    write("b2", { screens: ["title", "racehud-wet"], shots: 3, covered: { title: ["default", "bryce"], "racehud-wet": ["bryce"] } },
+      [["default", "title"], ["bryce", "title"], ["bryce", "racehud-wet"]]),
+  ];
+  const out = path.join(dir, "capture");
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/publish/merge.mjs"), "--out", out, "--expect", "desktop-b1,desktop-b2", ...parts], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const cap = JSON.parse(fs.readFileSync(path.join(out, "capture.json"), "utf8"));
+  assert.equal(cap.shots, 3);
+  assert.deepEqual(cap.stale, [cut]);
+  assert.deepEqual(cap.skipped, []);
+  assert.equal(cap.layout_audit_exit, 0);
+  assert.equal(cap.unaccounted, undefined, r.stdout);
+});
