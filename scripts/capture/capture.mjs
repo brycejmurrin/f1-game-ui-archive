@@ -846,7 +846,9 @@ async function main() {
   if (slow.length) console.error(`ready times (slowest cell per screen): ${slow.map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join(", ")}`);
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped${stale.length ? `, ${stale.length} stale` : ""}) in ${seconds}s -> ${o.out}`);
-  if (!shots.length && screens.length) process.exit(5);
+  // Nothing shot is a failure unless every cell was carried (carry.mjs): such a part is as complete as one with a shot
+  // and a carried cell, and publish.py still applies the cap (run 52734607011: desktop b1 and b2, one carried cell each).
+  if (!shots.length && screens.length && (!stale.length || skipped.length || split.extra.error.length)) process.exit(5);
   // A partial gallery is not a snapshot: fail so the workflow neither publishes it, advances
   // state/last-capture.json nor closes the issue (the next run retries the whole SHA).
   if (summary.layout_audit_exit !== 0 || hudExit !== 0 || skipped.length) {
