@@ -49,7 +49,7 @@ import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { archiveProbe, extractProbe, probeDescs } from "./lint.mjs";
-import { prepareRaceHud, unposeRaceHud } from "./hud.mjs";
+import { prepareRaceHud, raceHudFor, unposeRaceHud } from "./hud.mjs";
 import { patchPageForDom } from "./dom.mjs";
 import { pathToFileURL } from "node:url";
 import { networkTracker, readinessFor, waitReady } from "./readiness.mjs";
@@ -249,6 +249,30 @@ export function stopRendering() {
   return true;
 }
 
+/** In-page, around a screen's open(): frames of the recipe that no shot shows are not drawn or waited for (#198).
+ *  headless (readiness open_headless): rendering stays off although the recipe turns it on, and awaitPresent() does
+ *  not wait for a frame nobody draws. presents (readiness open_skip_presents): only the first N awaitPresent() calls
+ *  return at once; rendering is the recipe's. racehud-night's recipe draws 5 live frames and
+ *  presents them (148 s of a 1280x800 cell in SwiftShader), then hud.mjs prepareRaceHud re-poses the car and draws the
+ *  frame that is shot, so none of them is ever seen. The race still ticks headless, so the recipe's own waits
+ *  (info().liveTicks) hold as before. on false: the game's own functions back. False when there is nothing to hold. */
+export function holdRender(o) {
+  const a = globalThis.__apex, held = globalThis.__archiveRenderHold;
+  if (!o) {
+    if (!held) return false;
+    delete globalThis.__archiveRenderHold;
+    Object.assign(held.api, held.own);
+    return true;
+  }
+  if (held || typeof a?.headless !== "function" || typeof a.awaitPresent !== "function" || !a.headless()) return false;
+  const own = { headless: a.headless, awaitPresent: a.awaitPresent };
+  let skip = o.headless ? Infinity : o.presents || 0;
+  if (o.headless) a.headless = (v) => (v === undefined ? own.headless.call(a) : own.headless.call(a, true));
+  a.awaitPresent = async (ms) => (skip-- > 0 ? null : own.awaitPresent.call(a, ms));
+  globalThis.__archiveRenderHold = { api: a, own };
+  return true;
+}
+
 /** Shot state for the open screen (cfg.shotState; see header 4): the rotate gate, then readiness
  *  (readiness.mjs). ctx: { screen, openAt, shoot, readiness, scale }. Throws "not ready after Ns
  *  (...)" when the screen is not ready in its budget, so layout-audit skips the cell instead of
@@ -400,6 +424,15 @@ export async function parkPointer(page) {
   try { await page.mouse.move(-1, -1); return true; } catch { return false; }
 }
 
+/** Can this page show f1-game's rotate gate at all (css/overlays.css: portrait, at most 743x956)? Asking the page
+ *  after every recipe step costs a drawn frame while a recipe renders: 6-7 s each on a 1280x800 Photo Studio (#198).
+ *  No known viewport: ask, as before. */
+export function gatePossible(page) {
+  let v = null;
+  try { v = page.viewportSize?.(); } catch { /* closed */ }
+  return !v || (v.height >= v.width && v.width <= 743 && v.height <= 956);
+}
+
 /** Per-screen reseed + screenshot settle (+ one retry of a cancelled race start), on one Page. Idempotent. */
 export function patchPage(c, page) {
   if (!page || page.__archivePatched) return page;
@@ -426,8 +459,17 @@ export function patchPage(c, page) {
       page.__archiveMotion = spec?.motion_sensor && c.shotState
         ? await evaluate(startMotionSensor, spec.motion_sensor === true ? {} : spec.motion_sensor).catch((e) => ({ error: String(e?.message || e).split("\n")[0] }))
         : null;
+      // open_headless only where prepareRaceHud draws the shot's frame itself
+      const hold = { headless: !!spec?.open_headless && !!c.raceHud, presents: spec?.open_skip_presents || 0 };
+      if (hold.headless || hold.presents > 0) page.__archiveRenderHeld = await evaluate(holdRender, hold).catch(() => false);
     };
+    const letRender = async () => {
+      if (!page.__archiveRenderHeld) return;
+      if (await evaluate(holdRender, null).then(() => true, () => false)) page.__archiveRenderHeld = false;
+    };
+    page.__archiveLetRender = letRender;   // again at the next reset: a cell cut in its open() could not release it
     page.__archiveOnOpened = async () => {
+      await letRender();
       if (!page.__archiveClockHeld) return;
       page.__archiveClockHeld = false;
       await evaluate(() => globalThis.__archiveClockHold?.(false)).catch(() => {});
@@ -439,6 +481,7 @@ export function patchPage(c, page) {
     const screenStart = typeof fn === "function" && fn.name === SCREEN_START_FN;
     // a cell starts at its screen reset (not one a recipe makes inside its own open())
     if (typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name) && !page.__archiveOpening) await wd.start();
+    if (typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name) && !page.__archiveOpening) await page.__archiveLetRender?.();
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(undoShotState).catch(() => {});
     if (c.raceHud && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) await evaluate(unposeRaceHud).catch(() => {});
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) {
@@ -454,7 +497,7 @@ export function patchPage(c, page) {
       if (c.shotState.parkPointer) await parkPointer(page);
       // In-race HUD screens (hud.mjs, config hud.in_race): fixed pose, one real race frame, lit check,
       // before readiness, so its waits and frame checks see the rendered race.
-      const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, c.raceHud, page.__archiveScreen ?? null) : null;
+      const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, raceHudFor(c.raceHud, page.__archiveScreen), page.__archiveScreen ?? null) : null;
       const shoot = (timeout) => rawShot({ scale: "css", animations: "disabled", caret: "hide", ...(timeout ? { timeout } : {}) });
       const st = await prepareShot(evaluate, a[0].root, c.shotState,
         { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1,
@@ -484,7 +527,7 @@ export function patchPage(c, page) {
       // The gate comes up when the race starts, inside the screen's open(). A player passes it
       // there, before opening anything on top: passed at shot time instead, RACE IN PORTRAIT
       // resumes the race and closes the pause -> SETTINGS -> tuner stack the screen opened.
-      if (c.shotState?.rotateGate && !screenStart && typeof fn === "function" && !OWN_FNS.has(fn.name)) {
+      if (c.shotState?.rotateGate && gatePossible(page) && !screenStart && typeof fn === "function" && !OWN_FNS.has(fn.name)) {
         const g = await evaluate(passRotateGate).catch(() => null);
         if (g) page.__archiveGate = g;
       }
