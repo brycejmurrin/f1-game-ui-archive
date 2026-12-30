@@ -81,3 +81,23 @@ test("road median ignores sky, roadside and a narrow white stripe", async () => 
   }
   assert.equal(roadMedian(rgba, 320, 180), 29);
 });
+
+test("Hockenheim T5 measures the left lane without shifting other cameras", async () => {
+  const { roadMedian } = await import("../site/lighting/gallery.mjs");
+  const pixels = new Uint8Array(320 * 180 * 4).fill(185);
+  for (let y = 138; y < 168; y++) pixels.fill(94, (y * 320 + 66) * 4, (y * 320 + 110) * 4);
+  assert.equal(roadMedian(pixels, 320, 180, "hockenheim", "T5"), 94);
+  assert.equal(roadMedian(pixels, 320, 180, "hockenheim", "T1"), 185);
+  assert.equal(roadMedian(pixels, 320, 180, "spa", "T5"), 185);
+});
+
+test("weather differences keep turns independent and ignore alpha", async () => {
+  const { weatherDistance } = await import("../site/lighting/gallery.mjs");
+  const a = [0, 10, 20, 0, 30, 40, 50, 255];
+  const b = [6, 4, 26, 255, 36, 34, 56, 0];
+  assert.equal(weatherDistance(a, b), 6);
+  assert.equal(weatherDistance(b, a), 6);
+  assert.equal(weatherDistance(a, a), 0);
+  assert.equal(weatherDistance([0, 0, 0, 255], [8, 8, 8, 255]), 8);
+  assert.throws(() => weatherDistance(a, []), /matching/);
+});
