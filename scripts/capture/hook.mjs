@@ -370,7 +370,8 @@ export async function withRepick(wait, evaluate, page, r, { log = console.error,
 export async function twoPhaseClick(click, args, dispatchMs, { log = console.error, slowMs = 5000 } = {}) {
   const [sel, o] = args;
   if (!dispatchMs || typeof sel !== "string" || o?.trial || o?.timeout === 0) return click(...args);
-  await click(sel, { ...(o || {}), trial: true });
+  const p0 = Date.now();
+  try { await click(sel, { ...(o || {}), trial: true, timeout: 180000 }); } finally { log(`PROBE trial ${sel} ${Date.now() - p0} ms`); }
   const t0 = Date.now();
   const r = await click(sel, { ...(o || {}), timeout: Math.max(dispatchMs, typeof o?.timeout === "number" ? o.timeout : 0) });
   const took = Date.now() - t0;
@@ -501,7 +502,16 @@ export function patchPage(c, page) {
         if (m === "waitForFunction" && spec?.repick) return await wd.run(step, () => withRepick(() => orig(...a), evaluate, page, spec.repick));
         // a recipe's click: actionability on its own deadline, then the page's handler gets the open budget
         // (click_dispatch_ms); both phases race the cell watchdog, so the dispatch never outlives the cell
-        if (m === "click" && page.__archiveOpening && c.shotState?.clickDispatchMs) return await wd.run(step, () => twoPhaseClick(orig, a, c.shotState.clickDispatchMs));
+        if (m === "click" && page.__archiveOpening && c.shotState?.clickDispatchMs) {
+          // MEASUREMENT ONLY (draft): how long the page goes without an animation frame around a recipe click
+          await rawEvaluate(() => { const w = globalThis; w.__pf = []; w.__pt = performance.now(); w.__pon = true; const f = () => { if (!w.__pon) return; const n = performance.now(); w.__pf.push(Math.round(n - w.__pt)); w.__pt = n; requestAnimationFrame(f); }; requestAnimationFrame(f); }).catch(() => {});
+          const info = () => rawEvaluate(() => ({ headless: __apex.headless(), n: globalThis.__pf.length, top: [...globalThis.__pf].sort((p, q) => q - p).slice(0, 6), since: Math.round(performance.now() - globalThis.__pt), box: (() => { const r = document.querySelector("#ps-group-car > summary")?.getBoundingClientRect(); return r && [r.x, r.y, r.width, r.height].map(Math.round); })() })).catch((e) => String(e).slice(0, 80));
+          const p0 = Date.now(), say = async (w) => console.error(`PROBE ${page.__archiveScreen} ${w} ${Date.now() - p0} ms ${JSON.stringify(await info())}`);
+          await say("before");
+          const iv = setInterval(() => say("during").catch(() => {}), 5000);
+          try { return await wd.run(step, () => twoPhaseClick(orig, a, c.shotState.clickDispatchMs)); }
+          finally { clearInterval(iv); await say("after"); await rawEvaluate(() => { globalThis.__pon = false; }).catch(() => {}); }
+        }
         return await wd.run(step, () => orig(...a));
       } catch (e) {
         if (/Timeout \d+ms exceeded/.test(String(e?.message))) {
