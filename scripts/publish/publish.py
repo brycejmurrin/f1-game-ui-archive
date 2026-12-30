@@ -505,6 +505,11 @@ def main():
         print(f"publish: carrying {len(stale)} stale cell(s) from {stale_from}: {len(whole)} whole entr{'y' if len(whole) == 1 else 'ies'} "
               f"(a pair half cut), {sum(len(e['stale']['profiles']) for e in spliced)} single image(s) into {len(spliced)} fresh "
               f"entr{'y' if len(spliced) == 1 else 'ies'} (dropped {drop_fresh(args.capture, staled)} fresh file(s))", file=sys.stderr)
+    # The cap always allows one lost cell, even when it is all the run planned (#191). Such a snapshot would hold only
+    # earlier images under a new SHA. A run that shot nothing because every screen was reused has no lost cell.
+    if (stale or uncaptured) and not glob.glob(os.path.join(args.capture, "images", "*", "*", "*.png")):
+        sys.exit(f"no new image: this run lost {len(stale) + len(uncaptured)} cell(s) and has no fresh image left to publish; "
+                 "not publishing, state unchanged")
     bfm = load_script("build-flow-map")
     for e in carried + staled:  # areas follow config/flow-areas.json now, not the previous snapshot's names
         e["area"] = bfm.area_for(e["screen"])
