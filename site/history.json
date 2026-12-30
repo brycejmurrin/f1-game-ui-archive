@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2026-12-30-d79c6c5c21",
+  "latest": "2026-12-30-f46f4e6068",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-30-d79c6c5c21",
+      "snapshot_id": "2026-12-30-f46f4e6068",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "d79c6c5c2133b5d68b44b491933f7b0afab40110",
-      "short_sha": "d79c6c5c21",
-      "commit_subject": "Merge pull request #15847 from brycejmurrin/train/20261230T1836-15706-15711-15714-15717-15725-15726-15600-15736-on15836",
-      "commit_date_utc": "2026-12-30T19:34:51Z",
-      "commit_date_pt": "Wed Dec 30, 2026, 11:34 AM PT",
-      "captured_at_pt": "Wed Dec 30, 2026, 12:22 PM PT",
-      "captured_at_utc": "2026-12-30T20:22:05.268835Z",
+      "sha": "f46f4e60680af4021ec47126883fdaee56acb3bf",
+      "short_sha": "f46f4e6068",
+      "commit_subject": "Merge pull request #15855 from brycejmurrin/train/20261230T1924-15700-15703-15738-15740-15741-15743-15744-15748-on15847",
+      "commit_date_utc": "2026-12-30T20:10:35Z",
+      "commit_date_pt": "Wed Dec 30, 2026, 12:10 PM PT",
+      "captured_at_pt": "Wed Dec 30, 2026, 1:13 PM PT",
+      "captured_at_utc": "2026-12-30T21:13:23.103297Z",
       "date_label": "Dec 30, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -56,24 +56,24 @@
         "identical_pairs": 5,
         "bryce_shaped_pairs": 0,
         "total_screenshots": 1780,
-        "shot_screenshots": 1134,
-        "reused_pairs": 345,
+        "shot_screenshots": 1845,
+        "reused_pairs": 0,
         "skipped_cells": 0,
-        "stale_cells": 0,
+        "stale_cells": 3,
         "not_captured_cells": 0,
         "flow_nodes": 181,
         "flow_edges": 281,
-        "extra_screens": 20,
-        "extra_screen_cells": 196,
+        "extra_screens": 23,
+        "extra_screen_cells": 226,
         "extra_screens_broken": 0,
         "dom_cells": 1848,
-        "lint_total": 1790,
-        "lint_new": 1,
-        "lint_errors": 197
+        "lint_total": 3960,
+        "lint_new": 0,
+        "lint_errors": 339
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 578,
+        "seconds": 638,
         "cells": [
           {
             "profile": "default",
@@ -137,7 +137,29 @@
           }
         ],
         "skipped": [],
-        "stale": [],
+        "stale": [
+          {
+            "screen": "lightingtuner-atmosphere",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+            "from": "2026-12-30-d79c6c5c21"
+          },
+          {
+            "screen": "lightingtuner-fx",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
+            "from": "2026-12-30-d79c6c5c21"
+          },
+          {
+            "screen": "lightingtuner-night-glow-bloom",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: readiness stability shot (job deadline)",
+            "from": "2026-12-30-d79c6c5c21"
+          }
+        ],
         "determinism": {
           "fixedTimeMs": 1797364800000,
           "seed": 26,
@@ -513,70 +535,72 @@
           }
         },
         "plan": {
-          "mode": "some",
-          "screens": 99
+          "mode": "all",
+          "screens": 171
         },
         "selection": {
-          "mode": "selective",
+          "mode": "full",
           "pt_day": "2026-12-30",
-          "reuse_from": "2026-12-30-a9df3403e2",
-          "shot": 102,
-          "reused": 69,
-          "fallback": {
-            "lightingtuner-shadows": "previous snapshot 2026-12-30-a9df3403e2 carried its desktop pair forward (stale)",
-            "lightingtuner-lamps": "previous snapshot 2026-12-30-a9df3403e2 carried its desktop pair forward (stale)",
-            "lightingtuner-night-glow-bloom": "previous snapshot 2026-12-30-a9df3403e2 carried its desktop pair forward (stale)"
-          }
+          "reuse_from": null,
+          "shot": 171,
+          "reused": 0,
+          "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/52826660340",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/52832596382",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "pauserestart",
-            "phonepad",
-            "selectseason",
+            "pausehowto",
+            "pausecheckpoints",
             "evening",
+            "timetrial",
+            "titlecontinue",
             "selectcar",
-            "careergarage",
+            "selectseason",
+            "watch",
+            "pausequit",
+            "selectclassics",
+            "phonepad",
+            "pauseinputs",
+            "weekly",
+            "learn",
             "pausephoto",
-            "careergo",
+            "pauserestart",
+            "hudlive",
             "daily",
             "steerphone",
+            "careergarage",
+            "careergo",
             "practice",
-            "timetrial",
-            "learn",
-            "pauseinputs",
-            "selectclassics",
-            "titlecontinue",
-            "pausecheckpoints",
-            "pausemessages",
-            "weekly",
-            "pausequit"
+            "pausemessages"
           ],
           "shot": [
-            "pauserestart",
-            "selectseason",
+            "pausehowto",
+            "pausecheckpoints",
             "evening",
+            "timetrial",
+            "titlecontinue",
             "selectcar",
-            "careergarage",
-            "careergo",
+            "selectseason",
+            "watch",
+            "pausequit",
+            "selectclassics",
+            "pauseinputs",
+            "weekly",
+            "learn",
+            "pauserestart",
+            "hudlive",
             "pausephoto",
             "daily",
             "steerphone",
+            "careergarage",
+            "careergo",
             "practice",
-            "timetrial",
-            "selectclassics",
-            "pauseinputs",
-            "learn",
-            "titlecontinue",
-            "pausecheckpoints",
             "pausemessages",
-            "weekly",
-            "pausequit",
             "phonepad"
           ],
-          "shot_cells": 196,
+          "shot_cells": 226,
           "broken": [],
           "not_applicable": [
             {
@@ -617,12 +641,6 @@
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
-              "form": "landscape",
-              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
-            },
-            {
-              "screen": "steerphone",
               "profile": "default",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
@@ -630,37 +648,76 @@
             {
               "screen": "steerphone",
               "profile": "bryce",
+              "form": "landscape",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
+              "profile": "default",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "default",
+              "profile": "bryce",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             }
           ],
           "errors": []
+        },
+        "degraded": {
+          "limit": 20,
+          "report_after": 3,
+          "cells": [
+            {
+              "screen": "lightingtuner-atmosphere",
+              "profile": "bryce",
+              "form": "desktop",
+              "state": "carried",
+              "from": "2026-12-30-d79c6c5c21",
+              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+              "in_a_row": 1
+            },
+            {
+              "screen": "lightingtuner-fx",
+              "profile": "bryce",
+              "form": "desktop",
+              "state": "carried",
+              "from": "2026-12-30-d79c6c5c21",
+              "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
+              "in_a_row": 1
+            },
+            {
+              "screen": "lightingtuner-night-glow-bloom",
+              "profile": "bryce",
+              "form": "desktop",
+              "state": "carried",
+              "from": "2026-12-30-d79c6c5c21",
+              "reason": "watchdog: readiness stability shot (job deadline)",
+              "in_a_row": 1
+            }
+          ]
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-30-d79c6c5c21/meta.json",
-        "compare": "snapshots/2026-12-30-d79c6c5c21/compare/",
-        "review": "snapshots/2026-12-30-d79c6c5c21/review/",
-        "flow_map_html": "snapshots/2026-12-30-d79c6c5c21/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-30-d79c6c5c21/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-30-d79c6c5c21/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-30-d79c6c5c21/changes/"
+        "meta": "snapshots/2026-12-30-f46f4e6068/meta.json",
+        "compare": "snapshots/2026-12-30-f46f4e6068/compare/",
+        "review": "snapshots/2026-12-30-f46f4e6068/review/",
+        "flow_map_html": "snapshots/2026-12-30-f46f4e6068/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-30-f46f4e6068/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-30-f46f4e6068/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-30-f46f4e6068/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-30-a9df3403e2",
-        "screens_changed": 52,
-        "changed": 246,
-        "unchanged": 1501,
+        "base": "2026-12-30-d79c6c5c21",
+        "screens_changed": 81,
+        "changed": 400,
+        "unchanged": 1274,
         "added": 0,
         "removed": 0,
-        "unstable": 33
+        "unstable": 106
       }
     }
   ]
