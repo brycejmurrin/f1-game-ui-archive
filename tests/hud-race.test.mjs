@@ -6,8 +6,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { raceHudConfig, poseRaceHud, unposeRaceHud, renderRaceScene, frameLit, prepareRaceHud, raceFrameStats, screenId } from "../scripts/capture/hud.mjs";
-import { patchPage } from "../scripts/capture/hook.mjs";
+import { raceHudConfig, raceHudFor, poseRaceHud, unposeRaceHud, renderRaceScene, frameLit, prepareRaceHud, raceFrameStats, screenId } from "../scripts/capture/hud.mjs";
+import { gatePossible, holdRender, patchPage } from "../scripts/capture/hook.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
@@ -219,4 +219,65 @@ test("prepareRaceHud: a frame sampled inside the present is used, not a later re
   assert.equal(r.frame.lit, true);
   assert.equal(r.frame.mean, 88);
   assert.equal(r.frame.at, undefined);
+});
+
+test("holdRender: headless(false) and awaitPresent do nothing while a recipe opens, then the game's own are back (#198)", async () => {
+  let on = true; const presents = [];
+  const api = { headless(v) { if (v !== undefined) on = !!v; return on; }, async awaitPresent(ms) { presents.push(ms); return 1; } };
+  const own = { ...api };
+  globalThis.__apex = api;
+  try {
+    assert.equal(holdRender({ headless: true, presents: 0 }), true);
+    assert.equal(holdRender({ headless: true }), false, "held once");
+    api.headless(false);
+    assert.equal(api.headless(), true, "still off");
+    assert.equal(await api.awaitPresent(60000), null);
+    assert.deepEqual(presents, []);
+    assert.equal(holdRender(null), true);
+    assert.equal(api.headless, own.headless); assert.equal(api.awaitPresent, own.awaitPresent);
+    assert.equal(holdRender(null), false, "nothing held");
+    // presents: rendering is the recipe's, only the first present is skipped
+    assert.equal(holdRender({ headless: false, presents: 1 }), true);
+    api.headless(false);
+    assert.equal(on, false);
+    assert.equal(await api.awaitPresent(30000), null);
+    assert.equal(await api.awaitPresent(60000), 1);
+    assert.deepEqual(presents, [60000]);
+    holdRender(null);
+    assert.equal(holdRender({ headless: true }), false, "a page already rendering is left alone");
+  } finally { delete globalThis.__apex; delete globalThis.__archiveRenderHold; }
+});
+
+test("raceHudFor: a night scene has its own lit thresholds, a black frame still fails them (#198)", () => {
+  const o = raceHudConfig(CFG.hud.in_race), night = raceHudFor(o, "racehud-night");
+  assert.equal(raceHudFor(o, "hudtouch"), o);
+  assert.equal(raceHudFor(null, "racehud-night"), null);
+  assert.equal(night.waitMs, o.waitMs);
+  const phone = { mean: 19, dark: 0.69 };   // measured: ios-iphone-landscape, a drawn night frame
+  assert.equal(frameLit(phone, o), false); assert.equal(frameLit(phone, night), true);
+  assert.equal(frameLit({ mean: 0, dark: 1 }, night), false);
+});
+
+test("the render hold is released after open(), and at the next reset when a cut open() could not (#198)", async () => {
+  const calls = []; let fail = false;
+  const page = patchPage({ raceHud: raceHudConfig({}), readiness: { screens: { "racehud-night": { open_headless: true } } }, watchdog: { enabled: false } }, {
+    evaluate: async (fn, a) => { if (fn.name === "holdRender") { calls.push(a ? "hold" : "release"); if (!a && fail) throw new Error("cut"); return true; } return null; },
+    screenshot: async () => {}, viewportSize: () => ({ width: 1280, height: 800 }),
+  });
+  await page.__archiveOnOpen("racehud-night"); await page.__archiveOnOpened();
+  assert.deepEqual(calls, ["hold", "release"]);
+  await page.__archiveOnOpen("title"); await page.__archiveOnOpened();
+  assert.equal(calls.length, 2, "other screens are not held");
+  fail = true;
+  await page.__archiveOnOpen("racehud-night"); await page.__archiveOnOpened();
+  fail = false;
+  await page.evaluate(function resetOverlays() {});
+  assert.deepEqual(calls.slice(2), ["hold", "release", "release"]);
+});
+
+test("gatePossible: only a held portrait phone is asked for the rotate gate (#198)", () => {
+  const at = (width, height) => gatePossible({ viewportSize: () => ({ width, height }) });
+  assert.equal(at(393, 852), true); assert.equal(at(743, 956), true);
+  for (const [w, h] of [[852, 393], [1280, 800], [834, 1194], [1194, 834]]) assert.equal(at(w, h), false, `${w}x${h}`);
+  assert.equal(gatePossible({ viewportSize: () => null }), true); assert.equal(gatePossible({}), true);
 });
