@@ -50,3 +50,24 @@ config/  state/  fixtures/  tests/  site/ (what Pages serves)  docs/
 ```
 
 File by file: [docs/ARCHITECTURE.md#structure](docs/ARCHITECTURE.md#structure).
+
+## Track lighting
+
+[Lighting gallery](site/lighting/) holds development screenshots separately from the automatically replaced live UI snapshot. After deployment, open [Track lighting](https://brycejmurrin.github.io/f1-game-ui-archive/lighting/) or use **More tools → Track lighting** on the home page. For a local preview run `python3 -m http.server --directory site 8000` and visit `http://localhost:8000/lighting/`.
+
+Import completed game wx-grid folders with Pillow installed. Give each run a unique name such as `monaco-dawn-v2-review`. Keep the track name first. Both T1 and T5 must contain luminance.json and all 24 PNGs.
+
+```sh
+python3 scripts/site/import-lighting.py ../f1-game/artifacts/lighting/monaco-all-review
+```
+
+The importer appends to `site/lighting/index.json` and stores exact PNGs once by SHA-256 in `site/lighting/images/`. Repeating an unchanged import is safe. Changed content requires a new run name. Only pass folders cleared for public release. No logs, private notes or ZIPs are needed. These images persist outside snapshot pruning and count toward the Pages storage budget.
+
+Sets are ordered by report time. Initial is the unqualified run name. Before, road, night, rain, style and all refer to iterations of the lighting work. A later set can reuse unchanged frames. The report time describes the set, not necessarily each image. Compare like cameras, seeds and render settings using the capture data.
+
+### Lighting changes
+
+Open [Lighting changes](site/lighting/changes.html) for a cross-circuit gallery.
+The first-to-latest view compares the earliest and newest completed passes for each matching camera and render setup. Every revision shows each consecutive change, including reversals. Both modes skip identical PNGs. A circuit with a single pass has no comparison yet. Image differences can include weather effects and do not by themselves prove an improvement. Select a pair to drag the divider, browse revisions and compare the full-frame brightness. The gallery link preserves the filters, sort order and page.
+
+[Light studies](site/lighting/studies.html) compares the circuit palette pass with the follow-up sky and weather pass. This separate contact sheet accepts matched pairs of views at Turns 1 and 5 without claiming complete grids. A circuit pair limits the condition menu to common captures. Without JavaScript the full contact sheet is still readable. The settings tab includes all 52 circuits. Study images live in `site/lighting/studies/` by SHA-256, reusing complete-grid images when available.

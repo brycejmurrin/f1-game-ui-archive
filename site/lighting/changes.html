@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Lighting changes · Apex 26</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0c1015;color:#f4f6fa;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums;--mint:#86efd1;--muted:#abb5c3;--rule:#303743}
+main,header,footer{max-width:1480px;margin:auto;padding:0 clamp(14px,4vw,64px)}
+header,nav,.row,.head,footer,.controls{display:flex;align-items:center;gap:12px;flex-wrap:wrap;justify-content:space-between}
+header{padding-block:21px;border-bottom:1px solid var(--rule)}
+.brand,.tag,.small,label,small{font:600 12px/1.4 ui-monospace,monospace;letter-spacing:.07em;text-transform:uppercase}
+.brand{color:var(--mint);display:flex;align-items:center;gap:12px}.brand:before{content:"";width:27px;height:14px;transform:skewX(-25deg);background:repeating-linear-gradient(90deg,var(--mint) 0 6px,transparent 6px 10px)}
+a{color:var(--mint);text-decoration:none}a:hover{text-decoration:underline}
+h1{font-size:clamp(35px,5.3vw,74px);line-height:1.05;letter-spacing:-.055em;margin:0}
+p,small,.muted{color:var(--muted)}p{margin:9px 0 0}.head{margin:32px 0 24px;align-items:end}
+button,select{font:inherit;color:inherit;cursor:pointer;background:#1b222b;border:1px solid #404955;padding:9px 12px;border-radius:7px;min-height:42px}button:hover,select:hover{border-color:var(--mint)}
+:focus-visible{outline:3px solid var(--mint);outline-offset:3px}
+button:disabled{opacity:.4;cursor:default}button[aria-pressed=true]{background:var(--mint);color:#0a2822;border-color:var(--mint);font-weight:650}
+nav{justify-content:start;gap:4px}nav button{font-size:14px}
+form{display:grid;grid-template-columns:1.3fr repeat(4,1fr) auto;align-items:end;gap:10px}
+label{color:var(--muted);display:grid;gap:6px;min-width:0}select{min-width:0;width:100%;font:500 15px/1.3 system-ui;color:white}
+#stats{margin:22px 0 16px;font-size:14px}#status{color:var(--mint)}
+#grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 20px}
+.card{text-align:left;padding:0;background:#151c24;border:1px solid #2a3440;border-radius:11px;overflow:hidden}
+.card .row{padding:12px 14px;gap:5px 12px}.card b{font-size:18px;letter-spacing:-.02em}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:2px}
+figure{margin:0;position:relative}img{width:100%;display:block;aspect-ratio:16/9}
+.tag{position:absolute;top:8px;left:8px;background:#090e16e0;border-radius:4px;padding:3px 7px;font-size:11px;color:#f2f4fa}
+.after{left:auto;right:8px;color:var(--mint)}.card .meta{font-size:13px;color:var(--muted);padding-block:10px}
+.delta{color:var(--mint)}.dim{color:#ffc28c}
+#paging{justify-content:center;gap:18px;margin:32px 0}
+footer{border-top:1px solid var(--rule);padding-block:18px 40px;font-size:13px;color:var(--muted)}
+dialog{background:#121922;color:inherit;border:1px solid #414c57;width:min(1000px,96vw);padding:16px;border-radius:12px}
+dialog::backdrop{background:#020508eb}h2{margin:0;font-size:clamp(18px,3vw,25px)}
+#stage{position:relative;margin:15px 0;touch-action:pan-y;--cut:50%}
+#stage img{max-height:65vh;object-fit:contain}#stage{max-width:115.55vh;margin-inline:auto}
+#late{position:absolute;inset:0;clip-path:inset(0 0 0 var(--cut))}
+#divider{position:absolute;top:0;bottom:0;left:var(--cut);width:2px;background:white;pointer-events:none}
+#divider:before{content:"◀ ▶";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#f4f7fa;color:#142027;border-radius:22px;padding:8px;font-size:12px;white-space:nowrap}
+input[type=range]{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:ew-resize}
+#stage:focus-within{outline:2px solid var(--mint)}.controls{margin-top:16px}
+#passes{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}#passes[hidden]{display:none}#passes button{font-size:13px;padding:6px 12px}
+@media(max-width:950px){form{grid-template-columns:repeat(3,1fr)}#grid{grid-template-columns:1fr}}
+@media(max-width:540px){form{grid-template-columns:1fr 1fr}.head{margin:20px 0}header{padding-block:14px}.card .row{padding:9px}.card b{font-size:16px}.tag{font-size:10px;top:5px}.card .meta{font-size:12px}nav button{font-size:13px;padding:8px}dialog{padding:10px}.controls{gap:5px}button{padding-inline:9px}}
+</style>
+<header><span class="brand">Apex 26 / Lighting</span><a href="studies.html">Light studies</a><a id="archive" href="./">Full capture archive ↗</a></header>
+<main>
+<div class="head"><div><h1>Lighting changes</h1><p>Same camera, same conditions. Select a pair to slide between shots.</p></div>
+<nav aria-label="Comparison mode"><button id="latest" aria-pressed="true">First to latest</button><button id="steps" aria-pressed="false">Every revision</button></nav></div>
+<form id="filters">
+<label>Circuit<select id="track"><option value="">All circuits</option></select></label>
+<label>Turn<select id="turn"><option value="">Both turns</option><option value="T1">Turn 1</option><option value="T5">Turn 5</option></select></label>
+<label>Time<select id="time"><option value="">All times</option></select></label>
+<label>Weather<select id="weather"><option value="">All weather</option></select></label>
+<label>Sort by<select id="order"><option value="">Highlights first</option><option value="track">Circuit A–Z</option><option value="recent">Latest pass</option><option value="delta">Brightness shift</option></select></label>
+<button type="button" id="clear">Reset</button>
+</form>
+<div class="row" id="stats"><span role="status" id="status">Reading capture history…</span><a id="share" href="#">Link to this view</a></div>
+<div id="grid"></div>
+<nav aria-label="Pages" id="paging"><button id="previous">← Previous</button><span id="page"></span><button id="next">Next →</button></nav>
+</main>
+<footer><span>Only changed PNGs from completed passes are shown. Brightness is the full-frame average on a 0–255 scale.</span><span id="total"></span></footer>
+<dialog id="viewer" aria-labelledby="heading">
+<div class="row"><h2 id="heading"></h2><button id="close">Close ×</button></div>
+<div id="stage"><img id="early" alt="Before"><img id="late" alt="After"><span id="left" class="tag"></span><span id="right" class="tag after"></span><span id="divider"></span><input type="range" aria-label="Reveal earlier shot" id="slide" min="0" max="100" value="50"></div>
+<div class="row"><span id="reading"></span><span class="muted" id="position"></span></div>
+<p>Available pass comparisons</p><div id="passes"></div>
+<div class="controls"><button id="prevShot">← Previous</button><button id="centre">Split 50/50</button><button id="nextShot">Next →</button></div>
+</dialog>
+<script type="module" src="changes.mjs"></script>
+</html>
