@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { passRotateGate, undoShotState, prepareShot, patchPage, tagScreenOpens, withTimeoutFloor } from "../scripts/capture/hook.mjs";
+import { passRotateGate, undoShotState, prepareShot, patchPage, tagScreenOpens, withTimeoutFloor, withClickFloor, twoPhaseClick } from "../scripts/capture/hook.mjs";
 import { revealScene } from "../scripts/capture/readiness.mjs";
 import { shotStateConfig, shotStatePath, collectShotState, readySummary, retryEnv } from "../scripts/capture/capture.mjs";
 import { lintCell, RULES } from "../scripts/capture/lint.mjs";
@@ -227,6 +227,28 @@ test("undoShotState: a frozen reveal (freeze_scene) runs the race again as it wa
   undoShotState();
   assert.deepEqual(seen, [false]);
 }));
+
+test("withClickFloor: a recipe click without a timeout gets the open screen's floor (photostudiocircuit's #ps-group-car)", async () => {
+  // f1-game openStudioCarGroup: p.click("#ps-group-car > summary"), no options, so layout-audit's 12 s default applied
+  assert.deepEqual(withClickFloor("click", ["#ps-group-car > summary"], 180000), ["#ps-group-car > summary", { timeout: 180000 }]);
+  assert.deepEqual(withClickFloor("click", ["#x", { force: true }], 180000), ["#x", { force: true, timeout: 180000 }]);
+  assert.deepEqual(withClickFloor("click", ["#x", undefined], 90000), ["#x", { timeout: 90000 }]);
+  const none = ["#x"];
+  assert.equal(withClickFloor("click", none, 0), none, "a screen without a floor keeps Playwright's default");
+  const own = ["#x", { timeout: 15000 }];
+  assert.equal(withClickFloor("click", own, 180000), own, "an explicit timeout is withTimeoutFloor's to raise");
+  assert.equal(withClickFloor("click", ["#x", { timeout: 0 }], 180000)[1].timeout, 0, "no limit stays no limit");
+  const trial = ["#x", { trial: true }];
+  assert.equal(withClickFloor("click", trial, 180000), trial);
+  const wait = ["#x"];
+  assert.equal(withClickFloor("waitForSelector", wait, 180000), wait, "only click");
+  assert.equal(withClickFloor("click", [{ not: "a selector" }], 180000).length, 1);
+  // through the two-phase click the hook uses while a screen opens: the actionability (trial) phase is the one that
+  // gave up after 12 s in run 52734607011, and it now waits for the floor
+  const calls = [];
+  await twoPhaseClick(async (sel, o) => { calls.push(o); }, withClickFloor("click", ["#ps-group-car > summary"], 180000), 60000, { log: () => {} });
+  assert.deepEqual(calls, [{ timeout: 180000, trial: true }, { timeout: 180000 }]);
+});
 
 test("withTimeoutFloor: the open screen's recipe timeouts are raised to its floor, never lowered", () => {
   const fn = () => true;

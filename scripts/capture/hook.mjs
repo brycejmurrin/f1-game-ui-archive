@@ -277,6 +277,22 @@ export function withTimeoutFloor(method, args, floorMs) {
   return out;
 }
 
+/** A recipe click WITHOUT a timeout, on a screen that has a floor: the click gets the floor as its timeout.
+ *  withTimeoutFloor leaves such a call alone, so it ran on the page's default (layout-audit and menu-capture set
+ *  12 s). f1-game #14390 added one to photostudiocircuit's open(): `p.click("#ps-group-car > summary")`, right
+ *  after the cold circuit switch that the 180 s floor exists for. On CI the page is still presenting the track
+ *  world then (run 52734607011: `awaitPresent` over 60 s on the same screen, ready after 138.9 s on the iPad), and
+ *  Playwright's "visible, enabled and stable" check needs two animation frames from it, so the click gave up after
+ *  12 s with the control found and nothing wrong with it: 230 of the skips in the failure comments from Dec 24 to
+ *  Dec 30, and never a watchdog cut, so it also stopped carry-forward for its whole job. Other methods, an explicit
+ *  timeout, `trial`, and screens without a floor are unchanged. Returns the same array when nothing changes. */
+export function withClickFloor(method, args, floorMs) {
+  if (method !== "click" || !floorMs || typeof args[0] !== "string") return args;
+  const o = args[1];
+  if (o != null && (typeof o !== "object" || typeof o.timeout === "number" || o.trial)) return args;
+  return [args[0], { ...(o || {}), timeout: floorMs }, ...args.slice(2)];
+}
+
 /** The hook's own in-page functions (no gate check after them). */
 const OWN_FNS = new Set(["passRotateGate", "undoShotState", "resetBackdrop", "startMotionSensor", "settleForShot", "settleAfterReset", "collectDomInfo",
   "poseRaceHud", "renderRaceScene", "raceFrameStats", "unposeRaceHud"]);   // the last four: hud.mjs, in-race HUD
@@ -494,7 +510,7 @@ export function patchPage(c, page) {
     page[m] = async (...a) => {
       // the open screen's recipe timeouts get the screen's floor (readiness open_timeout_ms; retry pass scaled)
       const floor = c.readiness && page.__archiveScreen ? readinessFor(c.readiness, page.__archiveScreen, c.waitScale ?? 1).open_timeout_ms : 0;
-      a = withTimeoutFloor(m, a, floor);
+      a = withClickFloor(m, withTimeoutFloor(m, a, floor), floor);
       const spec = c.readiness && page.__archiveScreen ? readinessFor(c.readiness, page.__archiveScreen, c.waitScale ?? 1) : null;
       try {
         // readiness `repick` (photostudiocircuit): while the recipe waits, a pick that f1-game dropped is made again
