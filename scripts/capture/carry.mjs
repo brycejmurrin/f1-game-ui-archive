@@ -8,8 +8,14 @@
 // publish.py then carries those cells' whole compare entries (the pair, its light variant) from the
 // previous snapshot, marked `stale` in the compare data, meta.json, latest/index.json and
 // latest/screens/<id>.json, and refuses the publish when the run's stale cells exceed the cap
-// (max_cells, max_pct of the run's cells). Anything else still skipped (a recipe, readiness or
-// "not in manifest" skip, a failed HUD run) keeps the old behaviour: the job fails, nothing is published.
+// (max_cells, max_pct of the run's cells).
+//
+// A catalog cell that timed out, and timed out again in the retry pass (carry_forward.timeout_reasons: a Playwright
+// "Timeout Nms exceeded", the readiness wait), is carried the same way since 2026-12-30: one such cell used to fail its
+// job, which also threw away that job's watchdog cuts, and the archive stayed on one snapshot for a week. So that a
+// really broken screen cannot hide behind this, publish.py counts how many snapshots in a row each cell was carried or
+// missing, and the health check names it from report_after on. Anything else still skipped ("boot failed",
+// "not in manifest", "recipe broken", a failed HUD run) keeps the old behaviour: the job fails, nothing is published.
 
 /** config/capture.json carry_forward with defaults; { enabled: false } when absent. */
 export function carryConfig(cfg) {
@@ -17,6 +23,7 @@ export function carryConfig(cfg) {
   return {
     enabled: c.enabled === true,
     reasons: (c.reasons || ["^watchdog: "]).map((r) => new RegExp(r)),
+    timeouts: (c.timeout_reasons || []).map((r) => new RegExp(r)),
     max_cells: Number.isFinite(c.max_cells) ? c.max_cells : 20,
     max_pct: Number.isFinite(c.max_pct) ? c.max_pct : 2,
   };
@@ -27,8 +34,13 @@ export function carryable(skip, cc) {
   return cc.reasons.some((re) => re.test(String(skip && skip.reason)));
 }
 
+/** A timeout that is not a watchdog cut (carry_forward.timeout_reasons). Only for catalog cells left after the retry. */
+export function timedOut(skip, cc) {
+  return (cc.timeouts || []).some((re) => re.test(String(skip && skip.reason)));
+}
+
 /**
- * All or nothing: when every remaining skip is carryable, none is a failed HUD run (hudExit 0) and
+ * All or nothing: when every remaining skip is a watchdog cut or a timeout, none is a failed HUD run (hudExit 0) and
  * there are at most cc.max_cells of them, they become `stale` and `skipped` is empty; otherwise
  * nothing moves and the capture fails as before.
  * @returns {{ stale: object[], skipped: object[], why: string|null }} why: when skips stay skipped
@@ -38,8 +50,8 @@ export function splitCarry(skipped, cc, { hudExit = 0 } = {}) {
   if (!skipped.length) return { stale: [], skipped, why: null };
   if (!cc.enabled) return keep("carry_forward is off");
   if (hudExit !== 0) return keep(`hud-mock exit ${hudExit}`);
-  const hard = skipped.filter((s) => !carryable(s, cc));
-  if (hard.length) return keep(`${hard.length} skip(s) are not watchdog cuts`);
+  const hard = skipped.filter((s) => !carryable(s, cc) && !timedOut(s, cc));
+  if (hard.length) return keep(`${hard.length} skip(s) are not watchdog cuts or timeouts`);
   if (skipped.length > cc.max_cells) return keep(`${skipped.length} cells over carry_forward.max_cells ${cc.max_cells}`);
   return { stale: skipped.map((s) => ({ screen: s.screen, profile: s.profile, form: s.form, reason: s.reason })), skipped: [], why: null };
 }
@@ -51,7 +63,8 @@ export function splitCarry(skipped, cc, { hudExit = 0 } = {}) {
  * runs. A watchdog cut of a recipe cell therefore landed in extra_screens.errors, splitCarry never saw it, the
  * job went green with stale [], and publish.py dropped the whole screen x form (both profiles) as not captured:
  * 4 desktop images lost, none marked stale. Here those cuts join the same all-or-nothing decision as the catalog
- * skips; when they are carried they leave `recipeErrors` (extra_screens.errors) for `stale`.
+ * skips; when they are carried they leave `recipeErrors` (extra_screens.errors) for `stale`. A recipe cell that
+ * plainly timed out stays an error, as before: it never failed a capture and is listed in not_captured.
  * @param {object[]} skipped the catalog skips still remaining (they fail the capture unless carried)
  * @param {object[]} recipeErrors extra_screens error cells (splitSkips extra.error)
  * @returns {{ stale: object[], skipped: object[], recipeErrors: object[], why: string|null }}

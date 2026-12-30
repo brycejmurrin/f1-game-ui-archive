@@ -775,7 +775,7 @@ async function main() {
   const split = extras.splitSkips(skipped, [...extraIds]);
   split.extra.na.push(...na);
   skipped = split.skipped;
-  // Carry-forward (carry.mjs): watchdog cuts only, all or nothing; publish.py carries them from the previous snapshot.
+  // Carry-forward (carry.mjs): watchdog cuts and timeouts only, all or nothing; publish.py carries them from the previous snapshot.
   // Recipe screens' watchdog cuts (split.extra.error) count too: left there they were dropped silently (run 50730289410).
   const hudExit = hud ? Object.values(hud.exits).find((c) => c !== 0) ?? 0 : 0;
   const carry = o.carryForward ? splitCarryAll(skipped, split.extra.error, carryConfig(cfg), { hudExit }) : { stale: [], skipped, why: null };
@@ -783,7 +783,7 @@ async function main() {
   if (stale.length) {
     skipped = carry.skipped;
     split.extra.error = carry.recipeErrors;
-    console.error(`carry-forward: ${stale.length} watchdog-cut cell(s) will be carried from the previous snapshot, marked stale: `
+    console.error(`carry-forward: ${stale.length} cut or timed-out cell(s) will be carried from the previous snapshot, marked stale: `
       + stale.map((s) => `${s.screen} ${s.profile}/${s.form} (${s.reason})`).join(", "));
   } else if (o.carryForward && carry.why && (skipped.length || carry.recipeErrors?.length)) console.error(`carry-forward: not carrying (${carry.why})`);
   const extraSummary = ex.doc ? extras.summarise({ config: path.relative(ROOT, o.extra), recipes: ex.doc.screens.length, attempted: extraRun.map((r) => r.id), staticBroken: ex.broken, split: split.extra, shots }) : null;
@@ -846,14 +846,16 @@ async function main() {
   if (slow.length) console.error(`ready times (slowest cell per screen): ${slow.map(([k, v]) => `${k} ${(v / 1000).toFixed(1)}s`).join(", ")}`);
   fs.writeFileSync(path.join(o.out, "capture.json"), JSON.stringify(summary, null, 1));
   console.error(`captured ${shots.length} shots (${skipped.length} skipped${stale.length ? `, ${stale.length} stale` : ""}) in ${seconds}s -> ${o.out}`);
-  if (!shots.length && screens.length) process.exit(5);
+  // Nothing shot is a failure unless every cell was carried (carry.mjs): such a part is as complete as one with a shot
+  // and a carried cell, and publish.py still applies the cap (run 52734607011: desktop b1 and b2, one carried cell each).
+  if (!shots.length && screens.length && (!stale.length || skipped.length || split.extra.error.length)) process.exit(5);
   // A partial gallery is not a snapshot: fail so the workflow neither publishes it, advances
   // state/last-capture.json nor closes the issue (the next run retries the whole SHA).
   if (summary.layout_audit_exit !== 0 || hudExit !== 0 || skipped.length) {
     console.error(`partial capture (layout-audit exit ${code}, hud-mock exit ${hudExit}, ${skipped.length} cell(s) skipped): not publishing`);
     process.exit(6);
   }
-  if (stale.length) console.log(`::warning title=Cells carried forward (stale)::${stale.length} watchdog-cut cell(s) in this part will show the previous snapshot's image, marked stale: ${stale.map((s) => `${s.screen} ${s.profile}/${s.form}`).join(", ")}`);
+  if (stale.length) console.log(`::warning title=Cells carried forward (stale)::${stale.length} cut or timed-out cell(s) in this part will show the previous snapshot's image, marked stale: ${stale.map((s) => `${s.screen} ${s.profile}/${s.form}`).join(", ")}`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

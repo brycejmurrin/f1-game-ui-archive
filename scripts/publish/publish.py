@@ -109,6 +109,37 @@ def carry_limit(cfg, shots, stale):
     return min(int(c.get("max_cells", 20)), max(1, int(float(c.get("max_pct", 2)) / 100 * (shots + stale))))
 
 
+def foreign_stale(stale, cfg):
+    """Stale cells whose reason carry.mjs does not allow (carry_forward.reasons / timeout_reasons). The parts come from
+    jobs that ran f1-game's code, so publish checks the rule itself instead of trusting their `stale` list."""
+    c = (cfg or {}).get("carry_forward") or {}
+    ok = [re.compile(r) for r in list(c.get("reasons") or ["^watchdog: "]) + list(c.get("timeout_reasons") or [])]
+    return [s for s in stale if not any(r.search(str(s.get("reason") or "")) for r in ok)]
+
+
+def degraded_record(site, prev_sid, stale, uncaptured, cfg, limit):
+    """meta.json capture.degraded: every cell not shot at this SHA, `carried` (the image is `from` an earlier snapshot)
+    or `missing` (no image at all), with `in_a_row`: how many published snapshots in a row, this one included, it has
+    been carried or missing. A previous snapshot from before this record counts as one. None when nothing was lost."""
+    if not stale and not uncaptured:
+        return None
+    try:
+        with open(os.path.join(site, "snapshots", prev_sid or "", "meta.json")) as f:
+            before = json.load(f).get("capture") or {}
+    except (OSError, ValueError):
+        before = {}
+    prev = (before.get("degraded") or {}).get("cells")
+    if prev is None:
+        prev = list(before.get("stale") or []) + list(before.get("not_captured") or [])
+    key = lambda c: (c.get("screen"), c.get("profile"), c.get("form"))  # noqa: E731
+    runs = {key(c): int(c.get("in_a_row") or 1) for c in prev if isinstance(c, dict)}
+    cells = [{**{k: c.get(k) for k in ("screen", "profile", "form")}, "state": state, "from": c.get("from"),
+              "reason": str(c.get("reason") or "")[:300], "in_a_row": runs.get(key(c), 0) + 1}
+             for state, group in (("carried", stale), ("missing", uncaptured)) for c in group]
+    after = int(((cfg or {}).get("carry_forward") or {}).get("report_after", 3))
+    return {"limit": limit, "report_after": after, "cells": cells}
+
+
 PAIR = ("default", "bryce")  # build-compare-site PROFILES: the compared pair; lane profiles ride on it as variants
 
 
@@ -150,7 +181,7 @@ def stale_entries(site, sid, stale, capture=None):
         new = [c for c in cells if c["profile"] not in have]
         if new:  # nothing to carry: a cell new at this SHA (run 50955881798), declared not captured
             uncaptured.extend({**{k: c.get(k) for k in ("screen", "profile", "form", "reason")},
-                               "why": f"cut by the watchdog; previous snapshot {sid} has no image to carry"} for c in new)
+                               "why": f"{'cut by the watchdog' if str(c.get('reason') or '').startswith('watchdog: ') else 'timed out'}; previous snapshot {sid} has no image to carry"} for c in new)
             cells = [c for c in cells if c["profile"] in have]
             if not cells:
                 continue
@@ -409,10 +440,15 @@ def main():
             if isinstance(c, dict):
                 print(f"::warning title=Planned cell neither shot, stale nor declared::{c.get('screen')} {c.get('profile')}/{c.get('form')}"
                       f" ({c.get('reason') or 'no image, named by no list'})", file=sys.stderr)
+    limit = carry_limit(ccfg, cap.get("shots") or 0, len(stale))
     if stale:
-        limit = carry_limit(ccfg, cap.get("shots") or 0, len(stale))
+        foreign = foreign_stale(stale, ccfg)
+        if foreign:
+            sys.exit(f"{len(foreign)} stale cell(s) are not watchdog cuts or timeouts ("
+                     + ", ".join(f"{c.get('screen')} {c.get('profile')}/{c.get('form')}: {c.get('reason')}" for c in foreign[:5])
+                     + "): not publishing, state unchanged")
         if len(stale) > limit:
-            sys.exit(f"{len(stale)} stale (watchdog-cut) cell(s), over the carry-forward cap {limit} "
+            sys.exit(f"{len(stale)} stale (cut or timed-out) cell(s), over the carry-forward cap {limit} "
                      f"(config/capture.json carry_forward): not publishing, state unchanged")
     sha = cap["sha"]
     short = sha[:10]
@@ -451,11 +487,18 @@ def main():
             stale_from = None
     staled, uncaptured = stale_entries(args.site, stale_from, stale, args.capture) if stale else ([], [])
     for c in uncaptured:  # never silent: the snapshot lacks these cells, and says so everywhere
-        print(f"::warning title=Watchdog-cut cell not captured (no previous image)::{c['screen']} {c['profile']}/{c['form']}"
+        print(f"::warning title=Cell not captured (no previous image)::{c['screen']} {c['profile']}/{c['form']}"
               f" ({c.get('reason') or ''}): {c['why']}; publishing without it (counted against the carry-forward cap)", file=sys.stderr)
     if uncaptured:
         gone = {(c["screen"], c["profile"], c["form"]) for c in uncaptured}
         stale = [c for c in stale if (c.get("screen"), c.get("profile"), c.get("form")) not in gone]
+    for c in stale:  # the snapshot that shot the image, not the one it was carried through
+        c["from"] = next((e["stale"]["from"] for e in staled if e["screen"] == c.get("screen") and e["viewport"] == c.get("form")), stale_from)
+    degraded = degraded_record(args.site, stale_from, stale, uncaptured, ccfg, limit)
+    for c in (degraded or {}).get("cells", []):
+        if c["in_a_row"] >= degraded["report_after"]:
+            print(f"::warning title=Cell not shot in {c['in_a_row']} snapshots in a row::{c['screen']} {c['profile']}/{c['form']}"
+                  f" ({c['state']}; {c['reason']}): the screen may be broken", file=sys.stderr)
     whole = [e for e in staled if whole_carry(e)]
     spliced = [e for e in staled if not whole_carry(e)]
     if staled:
@@ -496,8 +539,12 @@ def main():
         data = dict(prev_data, pairs=[], singles=[])
     if spliced:
         data = splice_cells(data, spliced)
-    if carried or staled:
+    if carried or staled or degraded:
         data = merge_compare(data, carried, order, bcs.VPS, whole)
+        if degraded:  # the page lists them above the images
+            data["degraded"] = degraded["cells"]
+        else:
+            data.pop("degraded", None)
         meta_doc = {k: v for k, v in data.items() if k not in ("pairs", "singles", "linked")}
         meta_doc["build"] = cap.get("f1_game_build") or data.get("build")
         if not cap["shots"]:  # header time is this build's, not the previous page's
@@ -618,9 +665,7 @@ def main():
             "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
             "seconds": cap["seconds"], "cells": cap["cells"], "skipped": cap["skipped"],
             # watchdog-cut cells carried from a previous snapshot (carry.mjs): the compare entry is marked stale
-            "stale": [{**{k: c.get(k) for k in ("screen", "profile", "form", "reason")},
-                       "from": next((e["stale"]["from"] for e in staled if e["screen"] == c.get("screen") and e["viewport"] == c.get("form")), stale_from)}
-                      for c in stale],
+            "stale": [{k: c.get(k) for k in ("screen", "profile", "form", "reason", "from")} for c in stale],
             "determinism": cap.get("determinism"), "plan": plan and {"mode": plan.get("mode"), "screens": len(plan.get("screens") or [])},
             "selection": {"mode": run_mode, "pt_day": run_day, "reuse_from": sel.get("reuse_from"),
                           "shot": len(cap.get("screens") or []), "reused": len(reused), "fallback": sel.get("fallback") or {}},
@@ -629,6 +674,8 @@ def main():
             **({"extra_screens": xs} if xs else {}),
             # watchdog-cut cells with no previous image to carry (a new screen or variant): published without them
             **({"not_captured": uncaptured} if uncaptured else {}),
+            # both of the above in one list, with how many snapshots in a row each cell was lost (degraded_record)
+            **({"degraded": degraded} if degraded else {}),
             # planned cells neither shot, stale nor declared (merge.mjs; warned, never silent)
             **({"unaccounted": cap["unaccounted"]} if cap.get("unaccounted") else {}),
         },

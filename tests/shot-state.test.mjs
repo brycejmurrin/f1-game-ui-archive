@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { passRotateGate, undoShotState, prepareShot, patchPage, tagScreenOpens, withTimeoutFloor, withClickFloor, twoPhaseClick } from "../scripts/capture/hook.mjs";
+import { passRotateGate, undoShotState, prepareShot, patchPage, tagScreenOpens, withTimeoutFloor, withClickFloor, twoPhaseClick, stopRendering } from "../scripts/capture/hook.mjs";
 import { revealScene } from "../scripts/capture/readiness.mjs";
 import { shotStateConfig, shotStatePath, collectShotState, readySummary, retryEnv } from "../scripts/capture/capture.mjs";
 import { lintCell, RULES } from "../scripts/capture/lint.mjs";
@@ -127,6 +127,33 @@ test("patchPage: gate passed right after the race starts (inside open()), state 
   seen.length = 0;
   await page.evaluate(function resetOverlays() {});
   assert.equal(seen[0], "undoShotState");
+});
+
+test("stopRendering: a screen that left 3D rendering on (instant replay) is put back to headless", () => {
+  const saved = globalThis.__apex;
+  let on = false;
+  try {
+    globalThis.__apex = { headless(v) { if (v !== undefined) on = v; return on; } };
+    assert.equal(stopRendering(), true);
+    assert.equal(on, true, "rendering is off again");
+    assert.equal(stopRendering(), false, "already off: nothing to do");
+    globalThis.__apex = undefined;
+    assert.equal(stopRendering(), false, "no __apex: no throw");
+  } finally { globalThis.__apex = saved; }
+});
+
+test("patchPage: rendering goes off AFTER each reset (closing the replay dock paints, which turns it on again), never inside a recipe", async () => {
+  const seen = [];
+  const page = patchPage({ shotState: {} }, fakePage({}, seen));
+  for (const reset of [function closeRaceLayers() {}, function resetOverlays() {}]) {
+    seen.length = 0;
+    await page.evaluate(reset);
+    const names = seen.filter((x) => typeof x === "string");
+    assert.ok(names.indexOf("stopRendering") > names.indexOf(reset.name) && names.includes(reset.name), names.join(" "));
+  }
+  seen.length = 0;
+  await page.evaluate(function startRace() {});
+  assert.ok(!seen.includes("stopRendering"));
 });
 
 test("patchPage: without shotState nothing extra runs (hud-mock, --no-hook baselines)", async () => {

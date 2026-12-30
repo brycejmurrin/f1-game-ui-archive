@@ -134,7 +134,9 @@ function render() {
   const noBefore = S.mode === "time" && S.when === "before" && pic.when === "after";
   tag.textContent = pic.when === "before" ? `${who} · ${kind === "candidates" || baseParam ? "BASELINE" : "BEFORE"} (${S.prevId || "previous"})`
     : `${who}${S.mode === "time" ? (noBefore ? " · AFTER (no before: new screen)" : " · AFTER") : ""}`;
-  tag.className = "tag" + (pic.when === "before" ? " before" : "");
+  const oldFrom = pic.when !== "before" && it.old?.[pic.profile];
+  if (oldFrom) tag.textContent += ` · OLD IMAGE from ${oldFrom} (not shot at this build)`;
+  tag.className = "tag" + (pic.when === "before" ? " before" : oldFrom ? " old" : "");
   const ttl = $("ttl"); ttl.textContent = "";
   const b = document.createElement("b"); b.textContent = it.label; ttl.appendChild(b);
   const sm = document.createElement("small");
