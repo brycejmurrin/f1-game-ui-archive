@@ -352,3 +352,22 @@ test("full capture of run 50975506966 (137 screens, 31 never measured): every jo
     heavy, profiles: formProfiles(CFG), isoSeconds: iso0, isoScale: 0.6, setup: CFG.heavy.setup_seconds, ceiling, extra: b.max_extra_jobs });
   assert.ok(blind.parts.length <= b.max_jobs && blind.parts.length < 0.6 * m.parts.length, `${blind.parts.length} vs ${m.parts.length}`);
 });
+
+test("allocate: an irreducibly slow wet HUD cell cannot hide other over-ceiling jobs", async () => {
+  const { allocate, lpt } = await import("../scripts/capture/batches.mjs");
+  const forms = ["desktop", "portrait"];
+  // Dec 30 measured archive costs: one desktop wet HUD even alone already exceeds
+  // the planned share. The other cells must still have their own usable budget.
+  const items = { desktop: [{ id: "wet", i: 0, c: 729.3, g: "default" }, ...Array.from({ length: 9 }, (_, i) => ({ id: `a${i}`, i: i + 1, c: 80 }))],
+    portrait: Array.from({ length: 10 }, (_, i) => ({ id: `b${i}`, i, c: 70 })) };
+  const n = allocate({ ids: [], forms, items, budget: 20, target: 200, overhead: 46, setup: 15, ceiling: 450, extra: 10 });
+  assert.deepEqual(n, { desktop: 3, portrait: 2 });
+  for (const form of forms) {
+    const r = lpt(items[form], n[form], 15);
+    assert.equal(r.bins.flat().length, items[form].length, "every item still planned");
+    assert.ok(r.bins.every((bin, i) => r.est[i] + 46 <= 450 || bin.length === 1), "only an irreducible singleton may exceed the share");
+  }
+  // Even when the base allocation consumes the regular job budget, the bounded
+  // extra phase must not stop because the wet singleton dominates the makespan.
+  assert.deepEqual(allocate({ ids: [], forms, items, budget: 3, target: 200, overhead: 46, setup: 15, ceiling: 450, extra: 2 }), n);
+});

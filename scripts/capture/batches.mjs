@@ -154,8 +154,9 @@ export function formItems(ids, cost, { heavy = () => false, profiles = [], iso =
  * further batch goes to the form whose slowest job (overhead + its LPT makespan) is the longest, while
  * that is above max(target, the floor no form can beat: overhead + its slowest single item) and the
  * budget lasts. Ties: the earlier form. `ceiling` (seconds; batch.max_timeout_share x SHOOT_TIMEOUT): past the
- * budget, a form whose slowest job is still above max(ceiling, floor) keeps getting batches (at most `extra` more
- * jobs in all, config batch.max_extra_jobs; default `budget`): an extra job only queues behind the account's
+ * budget, a form whose slowest multi-item job is still above `ceiling` keeps getting batches (at most `extra` more
+ * jobs in all, config batch.max_extra_jobs; default `budget`): an irreducible singleton cannot mask overloaded
+ * jobs in its own or another form. An extra job only queues behind the account's
  * concurrency, an over-long one is cancelled.
  * Returns { form: n }.
  */
@@ -167,15 +168,31 @@ export function allocate({ ids, forms, cost, items = null, budget, target = 0, o
   const floor = Math.max(...forms.map((f) => overhead + Math.max(0, ...its[f].map((x) => x.c + (x.g ? setup : 0)))));
   const goal = Math.max(target, floor);
   const cur = Object.fromEntries(forms.map((f) => [f, span(f, 1)]));
-  const cap = Math.max(ceiling, floor);
   const most = budget + (Number.isFinite(extra) && extra >= 0 ? extra : budget);
-  for (let used = forms.length; used < most; used++) {
-    // est is rounded to the second; past the budget only a form above the ceiling gets another batch
-    const open = forms.filter((f) => n[f] < its[f].length && cur[f] > (used < budget ? goal : cap) + 0.5);
+  let used = forms.length;
+  for (; used < budget; used++) {
+    const open = forms.filter((f) => n[f] < its[f].length && cur[f] > goal + 0.5);
     if (!open.length) break;
     const f = open.reduce((a, b) => (cur[b] > cur[a] ? b : a));
     n[f] += 1;
     cur[f] = span(f, n[f]);
+  }
+  // A pathological single cell may exceed even the hard job deadline (wet HUD in run
+  // 52734607011). The global floor is appropriate for minimizing overall makespan,
+  // but cannot be a safety ceiling: it let unrelated multi-cell jobs build to that
+  // floor, so they also timed out. Only consider jobs still capable of being split.
+  // Run this phase even when the first phase stopped before spending its budget.
+  const reducibleSpan = (f) => {
+    const r = lpt(its[f], n[f], setup);
+    return overhead + Math.max(0, ...r.est.filter((_, i) => r.bins[i].length > 1));
+  };
+  const reducible = Object.fromEntries(forms.map((f) => [f, reducibleSpan(f)]));
+  for (; used < most; used++) {
+    const open = forms.filter((f) => n[f] < its[f].length && reducible[f] > ceiling + 0.5);
+    if (!open.length) break;
+    const f = open.reduce((a, b) => (reducible[b] > reducible[a] ? b : a));
+    n[f] += 1;
+    reducible[f] = reducibleSpan(f);
   }
   return n;
 }
