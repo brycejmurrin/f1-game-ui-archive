@@ -236,3 +236,57 @@ test("review-digest: one diff pass — takes build-snapshot-diff's changes.json 
   assert.match(m.method.source, /measured here/);
   assert.notEqual(m.screens.settings.cells["default/landscape"].pct, 12.35);
 });
+
+test("#196: digest preserves v3 lint rows, cell context and count convention without changing legacy diff", () => {
+  const site = fixture();
+  const B = path.join(site, "snapshots", "2026-12-18-bbbbbbbbbb");
+  const findings = [
+    {rule: "clipped", sev: "error", status: "new", el: "#title", box: [1, 2, 3, 4], detail: "past right edge"},
+    {rule: "contrast", sev: "warn", status: "still", el: "#subtitle", text: "PLAY", detail: "3:1", thumb: "crop.webp"},
+  ];
+  const v3 = {version: 3, counts: {error: 1, warn: 2, info: 1}, cells: [
+    {screen: "title", profile: "default", form: "landscape", viewport: "phone-wide", findings},
+    {screen: "title", profile: "bryce", form: "portrait", viewport: "phone-tall",
+     findings: [{rule: "deepScroll", sev: "info", status: "unc", el: "#scroll", detail: "5 screens", children: 3}]},
+    {screen: "settings", profile: "bryce", form: "landscape", viewport: "phone-wide", findings: []},
+    {screen: "missing-screen", profile: "default", form: "desktop", viewport: "desktop",
+     findings: [{rule: "contrast", sev: "warn", status: "still", el: "#missing", detail: "4:1"}]},
+  ]};
+  fs.writeFileSync(path.join(B, "lint", "lint.json"), JSON.stringify(v3));
+  run([path.join(SCRIPTS, "site/review-digest.py"), B]);
+  const dir = path.join(B, "digest");
+  const d = JSON.parse(fs.readFileSync(path.join(dir, "digest.json"), "utf8"));
+  assert.deepEqual(d.screens.title.lint, [
+    ...findings.map(f => ({...f, screen: "title", profile: "default", form: "landscape", viewport: "phone-wide"})),
+    {...v3.cells[1].findings[0], screen: "title", profile: "bryce", form: "portrait", viewport: "phone-tall"},
+  ]);
+  assert.equal(d.screens.settings.lint?.length || 0, 0, "empty cell makes no finding");
+  assert.deepEqual(d.screens.settings.diff, [{pct: 4.2}]);
+  assert.equal(Object.values(d.screens).flatMap(s => s.lint || []).length, 3);
+  assert.deepEqual(d.unmatched_lint, {"missing-screen": [{...v3.cells[3].findings[0], screen: "missing-screen",
+    profile: "default", form: "desktop", viewport: "desktop"}]});
+  assert.equal(d.screens["missing-screen"], undefined, "lint does not fabricate a visual screen");
+  const md = fs.readFileSync(path.join(dir, "digest.md"), "utf8");
+  assert.match(md, /Lint: 4 findings .*1 error, 2 warning, 1 informational.*1 new error\/warning/);
+  assert.match(md, /Lint rows without a matching screenshot screen: 1/);
+  assert.match(md, /title.*default\/landscape.*clipped.*past right edge/);
+  assert.match(md, /title.*bryce\/portrait.*deepScroll.*5 screens/);
+});
+
+test("#196: legacy flat and screen-keyed lint retain records, distinct from diff parsing", () => {
+  const py = `
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("digest", sys.argv[1])
+m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+flat = [{"screenId": "settings__portrait", "message": "old"}]
+keyed = {"findings": {"settings": [{"rule": "old", "detail": "keep"}]}}
+diff = {"screens": {"settings": {"pct": 4.2}}}
+print(json.dumps([m.lint_by_screen(flat), m.lint_by_screen(keyed), m.by_screen(diff)]))
+`;
+  const rows = JSON.parse(run(["-c", py, path.join(SCRIPTS, "site/review-digest.py")]));
+  assert.deepEqual(rows, [
+    {settings: [{screenId: "settings__portrait", message: "old"}]},
+    {settings: [{rule: "old", detail: "keep"}]},
+    {settings: [{pct: 4.2}]},
+  ]);
+});
