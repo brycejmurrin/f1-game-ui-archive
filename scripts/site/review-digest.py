@@ -69,6 +69,36 @@ def by_screen(doc, list_keys=("findings", "issues", "results", "screens", "items
     return out
 
 
+def lint_by_screen(doc):
+    """v3 stores each finding inside its captured cell; legacy lint uses by_screen."""
+    if not (isinstance(doc, dict) and doc.get("version") == 3 and isinstance(doc.get("cells"), list)):
+        return by_screen(doc)
+    out = {}
+    for cell in doc["cells"]:
+        if not isinstance(cell, dict) or not isinstance(cell.get("screen"), str):
+            continue
+        context = {k: cell[k] for k in ("screen", "profile", "form", "viewport") if k in cell}
+        for finding in cell.get("findings") or []:
+            if isinstance(finding, dict):
+                # The enclosing cell is authoritative for capture identity; preserve finding evidence.
+                out.setdefault(cell["screen"], []).append({**finding, **context})
+    return out
+
+
+def lint_totals(d):
+    """Actual finding rows, not unique issues. Include informational rows; unknown legacy severity is explicit."""
+    rows = [f for s in d["screens"].values() for f in s.get("lint", [])]
+    rows += [f for fs in d.get("unmatched_lint", {}).values() for f in fs]
+    counts = {sev: 0 for sev in ("error", "warn", "info", "other")}
+    new = 0
+    for f in rows:
+        sev = f.get("sev") if isinstance(f, dict) else None
+        counts[sev if isinstance(sev, str) and sev in counts else "other"] += 1
+        if sev in ("error", "warn") and f.get("status") == "new":
+            new += 1
+    return len(rows), counts, new
+
+
 def old_image(rec):
     """Caption prefix of a tile whose image was carried from an earlier snapshot (not shot at this SHA)."""
     return f"OLD IMAGE from {short(rec['stale_from'] or '?')}" if "stale_from" in rec else None
@@ -243,7 +273,7 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
 
     lint_src, lint_doc = find_extra(snap, "lint.json")
     diff_src, diff_doc = find_extra(snap, "diff.json")
-    lint = by_screen(lint_doc) if lint_doc is not None else {}
+    lint = lint_by_screen(lint_doc) if lint_doc is not None else {}
     sdiff = by_screen(diff_doc) if diff_doc is not None else {}
 
     cells_cur = rl.cells_sorted(k[1] for k in cur)
@@ -302,6 +332,9 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
             s["diff"] = sdiff[scr]
         if scr in al:
             s["duplicate_of"], s["alias_kind"] = al[scr]["of"], al[scr]["kind"]
+    # Do not silently drop a v3 finding if the corresponding screenshot is missing.
+    unmatched_lint = ({scr: rows for scr, rows in lint.items() if scr not in screens}
+                      if isinstance(lint_doc, dict) and lint_doc.get("version") == 3 else {})
     gone = {}
     for scr, cell in removed:
         gone.setdefault(scr, []).append(cell)
@@ -328,6 +361,7 @@ def build(site, snap, prev_dir=None, per_sheet=12, max_sheets=3, now=None, out_d
                    "same_screens": len(screens) - n_changed - n_unstable - n_new, "removed_screens": len(removed_screens),
                    "removed_images": len(removed)},
         "sources": {"lint": lint_src, "diff": diff_src},
+        **({"unmatched_lint": unmatched_lint} if unmatched_lint else {}),
         "cells": sheets_meta,
         "removed": {"screens": removed_screens, "images": [f"{s}|{c}" for s, c in removed]},
         "cells_not_captured": rl.missing_cells(cur, prev),
@@ -421,8 +455,16 @@ def summary_md(d):
     unst = sorted(s for s, v in d["screens"].items() if v.get("unstable") and v["status"] == "changed")
     if unst:
         L.append(f"- Unstable screens (3D canvas noise; ignore pixel change unless the UI itself differs): {', '.join(unst)}")
-    lint_n = sum(len(s.get("lint", [])) for s in d["screens"].values())
-    L.append(f"- Lint: {lint_n} findings from `{d['sources']['lint']}`" if d["sources"]["lint"] else "- Lint: no lint.json in this snapshot")
+    lint_n, lint_counts, lint_new = lint_totals(d)
+    counts_text = f"{lint_counts['error']} error, {lint_counts['warn']} warning, {lint_counts['info']} informational"
+    if lint_counts["other"]:
+        counts_text += f", {lint_counts['other']} unspecified/other"
+    L.append(f"- Lint: {lint_n} findings ({counts_text}; {lint_new} new error/warning) from `{d['sources']['lint']}` "
+             "(individual finding rows, including informational; not unique bugs)"
+             if d["sources"]["lint"] else "- Lint: no lint.json in this snapshot")
+    if d.get("unmatched_lint"):
+        L.append(f"- Lint rows without a matching screenshot screen: {sum(map(len, d['unmatched_lint'].values()))} "
+                 "(retained under unmatched_lint in digest.json)")
     if d["sources"]["diff"]:
         L.append(f"- Snapshot-diff data: `{d['sources']['diff']}` (per-screen under `screens.<id>.diff`)")
     top = top_changes(d)
@@ -449,11 +491,18 @@ def summary_md(d):
         g = d["removed"]["screens"]
         L += ["", f"## Gone since previous ({len(g)})", "", ", ".join(g[:40]) + (f" … (+{len(g) - 40}, see digest.json)" if len(g) > 40 else "")]
     if lint_n:
-        L += ["", "## Lint findings", ""]
-        for scr, s in d["screens"].items():
-            for f in s.get("lint", [])[:5]:
-                msg = f.get("message") or f.get("rule") or json.dumps(f)[:120] if isinstance(f, dict) else str(f)
-                L.append(f"- {scr}: {msg}")
+        L += ["", "## Lint findings", "", "Up to five per screen; see digest.json for all findings.", ""]
+        groups = {scr: s.get("lint", []) for scr, s in d["screens"].items()}
+        groups.update(d.get("unmatched_lint", {}))
+        for scr, findings in groups.items():
+            for f in findings[:5]:
+                if isinstance(f, dict) and f.get("profile") and f.get("form"):
+                    label = f"{scr} ({f['profile']}/{f['form']})"
+                    msg = ": ".join(str(x) for x in (f.get("rule"), f.get("detail") or f.get("message")) if x)
+                    L.append(f"- {label}: {msg or json.dumps(f)[:120]}")
+                else:
+                    msg = f.get("message") or f.get("rule") or json.dumps(f)[:120] if isinstance(f, dict) else str(f)
+                    L.append(f"- {scr}: {msg}")
     return "\n".join(L) + "\n"
 
 
