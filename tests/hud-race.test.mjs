@@ -6,7 +6,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { raceHudConfig, raceHudFor, poseRaceHud, unposeRaceHud, renderRaceScene, frameLit, prepareRaceHud, raceFrameStats, screenId } from "../scripts/capture/hud.mjs";
+import { raceHudConfig, raceHudFor, poseRaceHud, unposeRaceHud, renderRaceScene, frameLit, prepareRaceHud, raceFrameStats, screenId, keepsRaceState } from "../scripts/capture/hud.mjs";
 import { gatePossible, holdRender, patchPage } from "../scripts/capture/hook.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -15,15 +15,15 @@ const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "
 test("config: in-race HUD screens are posed and stay unstable; the hud-mock record stays in change detection", () => {
   const o = raceHudConfig(CFG.hud.in_race);
   assert.ok(o, "hud.in_race is on");
-  assert.deepEqual(o.roots.sort(), ["#hud", "#pausemenu"]);
+  assert.deepEqual(o.roots.sort(), ["#campicker", "#hud", "#pausemenu", "#retired-card"]);
   assert.ok(o.frac >= 0 && o.frac < 1 && o.speed > 0, "a real on-track pose");
-  for (const s of ["hudtouch", "hudbuttons", "hudmanual", "pause"]) assert.ok(s in CFG.unstable, `${s}: a SwiftShader race frame is noisy, so it must be in 'unstable'`);
+  for (const s of ["hudtouch", "hudbuttons", "hudmanual", "pause", "racehud-campicker", "racehud-retired"]) assert.ok(s in CFG.unstable, `${s}: a SwiftShader race frame is noisy, so it must be in 'unstable'`);
   for (const set of CFG.hud.sets) for (const cam of CFG.hud.cams) assert.ok(!(screenId(set, cam) in CFG.unstable));
   assert.match(CFG.hud._doc, /no race/i, "the mock is labelled as not in a race");
 });
 
 test("raceHudConfig: defaults, overrides, off", () => {
-  assert.deepEqual(raceHudConfig({}), { roots: ["#hud", "#pausemenu"], frac: 0.2, speed: 45, lateral: 0, presentTimeoutMs: 15000, minMean: 24, maxDark: 0.7, waitMs: 20000 });
+  assert.deepEqual(raceHudConfig({}), { roots: ["#hud", "#pausemenu"], frac: 0.2, speed: 45, lateral: 0, keepState: [], presentTimeoutMs: 15000, minMean: 24, maxDark: 0.7, waitMs: 20000 });
   assert.equal(raceHudConfig({ frac: 0.5, lit: { wait_ms: 5 } }).frac, 0.5);
   assert.equal(raceHudConfig({ lit: { wait_ms: 5 } }).waitMs, 5);
   assert.equal(raceHudConfig({ enabled: false }), null);
@@ -219,6 +219,27 @@ test("prepareRaceHud: a frame sampled inside the present is used, not a later re
   assert.equal(r.frame.lit, true);
   assert.equal(r.frame.mean, 88);
   assert.equal(r.frame.at, undefined);
+});
+
+test("keep_state (#199): a screen with its own race moment is frozen where its recipe left it, never jumped", async () => {
+  const pats = ["racehud-redflag", "racehud-pit-*"];
+  assert.equal(keepsRaceState("racehud-pit-box", pats), true);
+  assert.equal(keepsRaceState("racehud-redflag", pats), true);
+  assert.equal(keepsRaceState("racehud-night", pats), false);
+  assert.equal(keepsRaceState(null, pats), false);
+  const calls = [], prev = globalThis.__apex;
+  globalThis.__apex = { info: () => ({ track: "monza", state: "race" }), jump: () => calls.push("jump"), snapCam: () => calls.push("snap"),
+    freeze: (v) => { if (v === undefined) return false; calls.push(`freeze ${v}`); return v; } };
+  try {
+    assert.deepEqual(poseRaceHud({ frac: 0.2, speed: 45, lateral: 0, keep: true }), { kept: true, frozen: true });
+    assert.deepEqual(calls, ["freeze true"]);
+    unposeRaceHud();
+    assert.deepEqual(calls, ["freeze true", "freeze false"], "the sim runs again at the next screen");
+  } finally { globalThis.__apex = prev; delete globalThis.__archiveHudUndo; }
+  const o = raceHudConfig({ keep_state: pats }), seen = [];
+  await prepareRaceHud(async (fn, a) => { if (fn.name === "poseRaceHud") seen.push(a.keep); return null; }, "#hud", o, "racehud-pit-box");
+  await prepareRaceHud(async (fn, a) => { if (fn.name === "poseRaceHud") seen.push(a.keep); return null; }, "#hud", o, "hudtouch");
+  assert.deepEqual(seen, [true, false]);
 });
 
 test("holdRender: headless(false) and awaitPresent do nothing while a recipe opens, then the game's own are back (#198)", async () => {

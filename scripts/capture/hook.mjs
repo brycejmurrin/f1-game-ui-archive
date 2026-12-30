@@ -493,9 +493,11 @@ export function patchPage(c, page) {
     // layout-audit measures the screen (menu-capture writeMenuCapture) right before its shot.
     if (c.shotState && typeof fn === "function" && SCREEN_RESET_FNS.has(fn.name)) page.__archiveGate = null;
     if (c.shotState && typeof fn === "function" && fn.name === "collectDomInfo" && typeof a[0]?.root === "string") {
+      // The recipe's last click left the mouse on whatever is under it now: a hovered option no player chose (#199).
+      if (c.shotState.parkPointer) await parkPointer(page);
       // In-race HUD screens (hud.mjs, config hud.in_race): fixed pose, one real race frame, lit check,
       // before readiness, so its waits and frame checks see the rendered race.
-      const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, raceHudFor(c.raceHud, page.__archiveScreen)) : null;
+      const rh = c.raceHud ? await prepareRaceHud(evaluate, a[0].root, raceHudFor(c.raceHud, page.__archiveScreen), page.__archiveScreen ?? null) : null;
       const shoot = (timeout) => rawShot({ scale: "css", animations: "disabled", caret: "hide", ...(timeout ? { timeout } : {}) });
       const st = await prepareShot(evaluate, a[0].root, c.shotState,
         { screen: page.__archiveScreen ?? null, openAt: page.__archiveOpenAt ?? null, shoot, readiness: c.readiness, scale: c.waitScale ?? 1,

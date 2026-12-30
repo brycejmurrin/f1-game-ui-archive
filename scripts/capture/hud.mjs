@@ -126,6 +126,7 @@ export function raceHudConfig(h) {
   if (!h || h.enabled === false) return null;
   const n = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
   return { roots: Array.isArray(h.roots) ? h.roots : ["#hud", "#pausemenu"], frac: n(h.frac, 0.2), speed: n(h.speed, 45), lateral: n(h.lateral, 0),
+    keepState: Array.isArray(h.keep_state) ? h.keep_state : [],
     presentTimeoutMs: n(h.present_timeout_ms, 15000), minMean: n(h.lit?.min_mean, 24), maxDark: n(h.lit?.max_dark, 0.7), waitMs: n(h.lit?.wait_ms, 20000),
     ...(h.lit?.screens ? { litScreens: h.lit.screens } : {}) };
 }
@@ -136,16 +137,22 @@ export function raceHudFor(o, screen) {
   return s ? { ...o, minMean: s.min_mean ?? o.minMean, maxDark: s.max_dark ?? o.maxDark } : o;
 }
 
+/** Does this screen set its own race moment (config hud.in_race.keep_state: exact id or 'prefix*')? */
+export const keepsRaceState = (screen, pats = []) => !!screen
+  && pats.some((p) => (p.endsWith("*") ? screen.startsWith(p.slice(0, -1)) : p === screen));
+
 /** In-page: hold the live race at one pose for the shot. The gallery's recipes jump the car and
  *  then wait wall-clock time with the sim running, so speed, gaps and the view depended on runner
- *  speed. null when no race is live (title, SurveyHud fakes, results). */
-export function poseRaceHud({ frac, speed, lateral }) {
+ *  speed. null when no race is live (title, SurveyHud fakes, results). keep: the screen's own recipe put the
+ *  car where the picture needs it (a pit box, a red-flag grid): freeze it there, no jump. */
+export function poseRaceHud({ frac, speed, lateral, keep = false }) {
   const a = globalThis.__apex;
   let info = null;
   try { info = a?.info?.(); } catch { /* old tree */ }
   if (!a?.jump || !info?.track || !(info.state === "race" || info.state === "count")) return null;
   const undo = (globalThis.__archiveHudUndo ||= {});
   if (!("frozen" in undo)) undo.frozen = !!a.freeze?.();
+  if (keep) { a.freeze?.(true); return { kept: true, frozen: true }; }
   a.freeze?.(false);
   const j = a.jump(frac, speed, lateral);
   a.freeze?.(true);
@@ -243,11 +250,11 @@ export const frameLit = (s, o) => !!s && s.mean >= o.minMean && s.dark <= o.maxD
  * pose, render, check. Returns the shot-state record { pose, scene, frame: { lit, mean, dark,
  * waited_ms, renders } }, or null for a screen it does not touch. Never throws.
  */
-export async function prepareRaceHud(evaluate, root, o) {
+export async function prepareRaceHud(evaluate, root, o, screen = null) {
   if (!o || !o.roots.includes(root)) return null;
   const msg = (e) => String(e?.message || e).split("\n")[0].slice(0, 120);
   let pose;
-  try { pose = await evaluate(poseRaceHud, { frac: o.frac, speed: o.speed, lateral: o.lateral }); } catch (e) { return { error: `pose: ${msg(e)}` }; }
+  try { pose = await evaluate(poseRaceHud, { frac: o.frac, speed: o.speed, lateral: o.lateral, keep: keepsRaceState(screen, o.keepState) }); } catch (e) { return { error: `pose: ${msg(e)}` }; }
   if (!pose) return null;   // no live race behind this screen
   const t0 = Date.now();
   let scene = null, renders = 0, s = null;
