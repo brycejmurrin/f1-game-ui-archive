@@ -140,10 +140,9 @@
     "in_race": {
       "_doc": "The gallery's live-race HUD screens (#74). f1-game's gallery boots with render() off and #game hidden, so these were shot over black or a stale garage frame. For a screen whose layout-audit root is in `roots` and that runs over a live race, hook.mjs calls hud.mjs prepareRaceHud right before layout-audit measures it: the sim is frozen with the player at lap fraction `frac`, `speed` m/s and `lateral` m and the game camera snapped; one real track frame is rendered (render on, two frames, the soft-GL present within present_timeout_ms, render off; measured locally: the first live-race screen of a page 10-15 s (SwiftShader warm-up), later ones 1.6-4.9 s); the #game canvas is sampled and a frame with mean max(r,g,b) < lit.min_mean or a near-black share > lit.max_dark is re-rendered until lit or lit.wait_ms is spent (measured: every cell lit on its first frame, 9-1228 ms after it). Recorded per cell in capture.json shot_state[].race_hud { pose, scene, frame: { lit, mean, dark, render_ms, waited_ms, renders } }; all undone at the next screen start. SwiftShader frames still differ slightly run to run (camera settle, sky time), so these screens stay in 'unstable'; hudmock is the deterministic HUD record. Inert on screens with no live race (hud, hudpause: SurveyHud, no race by design) and in the hud-mock run.",
       "enabled": true,
-      "roots": [
-        "#hud",
-        "#pausemenu"
-      ],
+      "roots": ["#hud", "#pausemenu", "#retired-card", "#campicker"],
+      "_keep_state": "Screens whose recipe sets its own race moment (#199): the sim is frozen where the recipe left it and one real frame is rendered, with no jump to frac/speed. The jump put the car at 45 m/s on a stopped pit box (193 KPH), away from the pit entry its cue counts down to, and off the red-flag grid.",
+      "keep_state": ["racehud-redflag", "racehud-lights", "racehud-pit-*", "racehud-retired"],
       "frac": 0.2,
       "speed": 45,
       "lateral": 0,
@@ -186,6 +185,8 @@
     }
   },
   "unstable": {
+    "racehud-campicker": "one real SwiftShader track frame behind the screen (config hud.in_race, #199), which differs run to run; captured, not used for pixel change detection",
+    "racehud-retired": "one real SwiftShader track frame behind the screen (config hud.in_race, #199), which differs run to run; captured, not used for pixel change detection",
     "steerphone": "the pairing stack's own output, different on every run: a random room code and its QR (js/net/rendezvous.js, crypto.getRandomValues) and the link with the local server's port; captured once pairing settles (readiness steerphone, #117), not used for pixel change detection",
     "cameratuner": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
     "flybyeditor": "3D canvas under the DOM renders differently run to run on software GL (noisy in the 2026-12-18 same-SHA double capture of b3bb255); captured, not used for pixel change detection",
@@ -257,6 +258,7 @@
       "dataresults": { "_why": "Data Hub RESULTS: the session picker (js/data/session-select.js) reads 'loading…' until OpenF1's meetings/sessions answer, and the tab's results follow. Run 50526332090 archive-bryce-desktop: 'not ready after 30s (loading: select.dh-pick-select \"loading…\")', shot on the retry. Same OpenF1 paced transport as datalive (429 back-off 10-20 s per retry), so the same rule: 75 s, and the hub panel must not be aria-busy (f1-game #13936; older deploys have no attribute). The 'loading…' picker still blocks the shot (busy condition): only the budget grows", "ready_selector": "#dh-panel:not([aria-busy=\"true\"])", "max_ms": 75000, "_measured": "spinner gone 4.6-5.4 s after open locally" },
       "racehud*": {"_why": "f1-game's race-HUD moments (tools/ui/menu-screens.mjs RACE_HUD, #14310): each recipe enters a fresh Monza race and waits up to 30 s for the HUD fit to settle and the moment to show, on a page that is rendering race frames. Deploy run 50961051229: racehud-yellow and racehud-night bryce/desktop hit those 30 s waits ('page.waitForFunction: Timeout 30000ms exceeded.') while the runner's other page drew race frames; the same cells shot in other jobs. The floor gives the recipe's own waits 90 s (180 s on the retry pass); they run alone (heavy lane)", "open_timeout_ms": 90000},
       "racehud-wet": {"_why": "racehud-wet's recipe (f1-game RACE_HUD 'wet': scene 60) turns headless off and waits up to 120 s for 60 live race ticks (__apex.info().liveTicks), then awaitPresent. A rendered wet race frame costs about 1.25 s in SwiftShader at 1280x800 (local, f1-game fe6365296b, 4 cores, the page alone: 60 ticks in ~75 s), more on a 2-core runner next to another page, so the 120 s wait timed out in every form of deploy run 50961051229 (desktop b10, portrait b4, landscape b6, iPad), retries included. The floor gives the recipe's waits 240 s (480 s on the retry); heavy lane: alone", "open_timeout_ms": 240000},
+      "spotify": {"_why": "The player deck (#sp-deck: title, transport, library tabs) is built by f1-game's lazy audio bundle (js/audio/spotify.js bind()). The recipe only un-hides the panel, so a page no earlier screen had loaded the bundle on shot shuffle/repeat alone (snapshot 2026-12-30-eba95e3461 ipadportrait, both profiles; #199). Asks for the bundle once through f1-game's own loader and waits for the deck.", "ready": "(() => { if (document.getElementById('sp-deck')) return true; if (!window.__archiveAudioAsked && typeof AudioPanel !== 'undefined' && AudioPanel._ensure) { window.__archiveAudioAsked = true; AudioPanel._ensure(); } return false; })()", "ready_why": "'no #sp-deck; AudioPanel ' + (typeof AudioPanel === 'undefined' ? 'missing' : AudioPanel._ensure ? 'stub' : 'loaded')", "max_ms": 30000},
       "data*": { "_why": "Data Hub tabs fetch OpenF1 after open; the recipes sleep 2.7 s with no done signal", "max_ms": 30000, "_measured": "spinner gone 4.6-5.4 s (dataresults), 8.5-11 s (datalive) after open" }
     }
   },
