@@ -176,7 +176,7 @@ test("real config: the #74 near-duplicates are declared; the live site has the a
   const al = readJSON(path.join(ROOT, "config", "screen-aliases.json")).aliases;
   assert.deepEqual(Object.fromEntries(Object.entries(al).map(([k, v]) => [k, [v.of, v.kind]])),
     { photocontrols: ["lightingtunerfly", "alias"], hudpause: ["pause", "variant"], resultsseason: ["results", "variant"],
-      datahub: ["dataschedule", "alias"] });
+      datahub: ["dataschedule", "alias"], "cameratuner-tcam": ["cameratuner-cockpit", "variant"] });
   // every declared pair names two different screens, none chained (an alias of an alias)
   for (const [k, v] of Object.entries(al)) {
     assert.notEqual(k, v.of, k);
