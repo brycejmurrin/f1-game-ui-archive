@@ -46,10 +46,24 @@ def frame(s):
     return "../../../assets/" + h + ".webp"
 for sid, snap in spec.items():
     comp = os.path.join(site, "snapshots", sid, "compare"); os.makedirs(comp, exist_ok=True)
-    pairs = [{"id": f"{sc}__{vp}", "screen": sc, "viewport": vp, "src": {p: frame(s) for p, s in profs.items()}}
-             for sc, vps in snap["cells"].items() for vp, profs in vps.items()]
+    pairs, singles = [], []
+    thumb_only = set(snap.get("thumb_only", []))
+    missing_single = set(snap.get("missing_single", []))
+    for sc, vps in snap["cells"].items():
+        for vp, profs in vps.items():
+            entry = {"id": f"{sc}__{vp}", "screen": sc, "viewport": vp, "src": {}}
+            for p, s in profs.items():
+                key = f"{sc}|{vp}|{p}"
+                if key in thumb_only or key in missing_single:
+                    assert len(profs) == 1, "singleton fixture must have a single profile"
+                    entry["single"] = p
+                    if key not in missing_single:
+                        entry["src"][p + "Thumb"] = frame(s)
+                else:
+                    entry["src"][p] = frame(s)
+            (singles if "single" in entry else pairs).append(entry)
     open(os.path.join(comp, "index.html"), "w").write(
-        '<html><script id="apex-data" type="application/json">' + json.dumps({"pairs": pairs, "singles": []}) + "</script></html>")
+        '<html><script id="apex-data" type="application/json">' + json.dumps({"pairs": pairs, "singles": singles}) + "</script></html>")
     json.dump({"snapshot_id": sid, "capture": {"selection": {"mode": snap.get("mode", "full")}}},
               open(os.path.join(site, "snapshots", sid, "meta.json"), "w"))
 `;
@@ -97,7 +111,7 @@ function run(prev, next, { accept = false, noPrev = false, cfg = gateConfig(), e
   if (accept) args.push("--accept");
   args.push(...extra);
   const r = spawnSync("python3", args, { encoding: "utf8", env });
-  return { status: r.status, stderr: r.stderr, rep: r.stdout ? JSON.parse(r.stdout) : null, md: fs.readFileSync(path.join(d, "gate.md"), "utf8"),
+  return { status: r.status, stderr: r.stderr, rep: r.stdout ? JSON.parse(r.stdout) : null, md: fs.existsSync(path.join(d, "gate.md")) ? fs.readFileSync(path.join(d, "gate.md"), "utf8") : null,
     published: path.join(site, "snapshots", NEW, "gate.json") };
 }
 
@@ -280,5 +294,89 @@ test("#129 W11: a passing (or accepted) gate publishes its report as snapshots/<
   assert.equal(JSON.parse(fs.readFileSync(r.published, "utf8")).accepted, true);
   r = run(prev, snap({}, { base: prev }), { extra: ["--no-publish"] });
   assert.equal(r.status, 0);
+  assert.ok(!fs.existsSync(r.published));
+});
+
+// #142 regression: existing per-form/profile counts cannot see a missing cell intersection.
+function removeIntersection(prev, profile, form) {
+  const next = structuredClone(prev);
+  for (const vps of Object.values(next.cells)) delete vps[form]?.[profile];
+  return next;
+}
+function withLight() {
+  const prev = snap();
+  for (const vps of Object.values(prev.cells)) {
+    vps.portrait.light = `n:${++seed}`;
+    vps.desktop.light = `n:${++seed}`;
+  }
+  return prev;
+}
+for (const profile of ["default", "bryce", "light"]) {
+  test(`#142: loss of all ${profile}/desktop cells cannot hide in other forms and profiles`, opts, () => {
+    const prev = withLight();
+    const next = removeIntersection(prev, profile, "desktop");
+    const r = run(prev, next);
+    assert.equal(r.status, 1, JSON.stringify(r.rep));
+    assert.deepEqual(r.rep.numbers.screens_removed, []);
+    assert.match(r.rep.reasons.join("\n"), new RegExp(profile + "/desktop"));
+    const row = r.rep.numbers.profile_form_coverage.find((x) => x.profile === profile && x.form === "desktop");
+    assert.equal(row.previous, 10);
+    assert.equal(row.current, 0);
+    assert.deepEqual(row.missing, [...SCREENS].sort());
+    assert.match(r.md, /previously covered profile\/form/);
+    assert.ok(!fs.existsSync(r.published));
+  });
+}
+
+test("#142: new, unchanged and deliberately n/a intersections are valid, partial loss respects limits", opts, () => {
+  const prev = snap();
+  // phonepad only exists for touch devices; prior missing desktop cells aren't expected.
+  prev.cells.phonepad = { portrait: { default: "n:14001", bryce: "n:14002" } };
+  let next = structuredClone(prev);
+  next.cells.title.portrait.light = "n:14003"; // a genuinely new profile/form intersection
+  delete next.cells.lobby.desktop.bryce; // 1 / 10 is within the 10% cap
+  let r = run(prev, next);
+  assert.equal(r.status, 0, JSON.stringify(r.rep?.reasons));
+  assert.ok(r.rep.numbers.profile_form_coverage.some((x) => x.profile === "light" && x.form === "portrait" && x.previous === 0));
+  delete next.cells.career.desktop.bryce; // 2 / 10 exceeds the cap
+  r = run(prev, next);
+  assert.equal(r.status, 1);
+  assert.match(r.rep.reasons.join("\n"), /bryce\/desktop/);
+});
+
+test("#142: an intentional retirement may use the existing explicit accept override, but reports the missing cells", opts, () => {
+  const prev = withLight();
+  const next = removeIntersection(prev, "light", "desktop");
+  const r = run(prev, next, { accept: true });
+  assert.equal(r.status, 0);
+  assert.equal(r.rep.passed, false);
+  assert.equal(r.rep.accepted, true);
+  assert.match(r.rep.reasons.join("\n"), /light\/desktop/);
+  assert.match(r.md, /published anyway/);
+});
+
+test("#142: a thumbnail-only singleton is present and measured, including blank-frame regressions", opts, () => {
+  const prev = snap();
+  delete prev.cells.title.desktop.bryce; // one actual source for this singleton
+  prev.thumb_only = ["title|desktop|default"];
+  let next = structuredClone(prev);
+  let r = run(prev, next);
+  assert.equal(r.status, 0, JSON.stringify(r.rep?.reasons));
+  assert.equal(r.rep.numbers.cells, 59);
+  assert.equal(r.rep.numbers.thumbnail_only_cells, 1);
+  next.cells.title.desktop.default = "blank";
+  r = run(prev, next);
+  assert.equal(r.status, 1);
+  assert.match(r.rep.reasons.join("\n"), /newly flagged uniform .*title\|desktop\|default/);
+});
+
+test("#142: a singleton that declares a profile but no image is malformed rather than silently missing", opts, () => {
+  const prev = snap();
+  const next = structuredClone(prev);
+  delete next.cells.title.desktop.bryce;
+  next.missing_single = ["title|desktop|default"];
+  const r = run(prev, next, { accept: true });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /singleton.*title\|desktop\|default/);
   assert.ok(!fs.existsSync(r.published));
 });
