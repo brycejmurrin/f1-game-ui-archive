@@ -10,6 +10,7 @@ import { lpt, formItems, buildMatrix, formProfiles, allocate } from "../scripts/
 import { shotClock, formParts, updateState, isoFormSecondsOf, formSecondsOf } from "../scripts/capture/shot-times.mjs";
 import { unshot } from "../scripts/publish/merge.mjs";
 import { parseArgs } from "../scripts/capture/capture.mjs";
+import { readinessFor } from "../scripts/capture/readiness.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
@@ -185,4 +186,20 @@ test("run 50961051229: the race-HUD moments are heavy (shot alone) and their rec
   assert.deepEqual(withTimeoutFloor("waitForFunction", ["fn", null, { polling: 50, timeout: 30000 }], flag.open_timeout_ms)[2].timeout, 90000);
   // the retry pass doubles it (retry_scale), and the cell watchdog's budget covers it
   assert.equal(readinessFor(CFG.readiness, "racehud-wet", CFG.readiness.retry_scale).open_timeout_ms, 480000);
+});
+
+// #198: racehud-night and the photo screens ran out of time on frames no shot shows.
+test("#198: the night race HUD opens headless, the photo recipes skip their first present, nothing else does", () => {
+  const spec = (id) => readinessFor(CFG.readiness, id);
+  assert.equal(spec("racehud-night").open_headless, true);
+  assert.equal(spec("racehud-night").open_timeout_ms, spec("racehud-yellow").open_timeout_ms, "no longer wait than the other moments");
+  for (const id of ["photostudio-review", "photostudio-frame"]) {
+    const { open_skip_presents, pattern, ...own } = spec(id), { pattern: _, ...base } = spec("photostudio");
+    assert.equal(open_skip_presents, 1, id);
+    assert.deepEqual(own, base, `${id}: every budget and check is photostudio*'s`);
+  }
+  for (const id of ["racehud-wet", "racehud-sc", "photostudio", "photostudiocircuit", "lightingtuner"]) {
+    assert.equal(spec(id).open_headless, undefined, id);
+    assert.equal(spec(id).open_skip_presents, undefined, id);
+  }
 });

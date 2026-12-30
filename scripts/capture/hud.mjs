@@ -126,7 +126,14 @@ export function raceHudConfig(h) {
   if (!h || h.enabled === false) return null;
   const n = (v, d) => (typeof v === "number" && Number.isFinite(v) ? v : d);
   return { roots: Array.isArray(h.roots) ? h.roots : ["#hud", "#pausemenu"], frac: n(h.frac, 0.2), speed: n(h.speed, 45), lateral: n(h.lateral, 0),
-    presentTimeoutMs: n(h.present_timeout_ms, 15000), minMean: n(h.lit?.min_mean, 24), maxDark: n(h.lit?.max_dark, 0.7), waitMs: n(h.lit?.wait_ms, 20000) };
+    presentTimeoutMs: n(h.present_timeout_ms, 15000), minMean: n(h.lit?.min_mean, 24), maxDark: n(h.lit?.max_dark, 0.7), waitMs: n(h.lit?.wait_ms, 20000),
+    ...(h.lit?.screens ? { litScreens: h.lit.screens } : {}) };
+}
+
+/** The options for one screen: its own lit thresholds (config hud.in_race.lit.screens.<id>) over the common ones. */
+export function raceHudFor(o, screen) {
+  const s = o?.litScreens?.[screen];
+  return s ? { ...o, minMean: s.min_mean ?? o.minMean, maxDark: s.max_dark ?? o.maxDark } : o;
 }
 
 /** In-page: hold the live race at one pose for the shot. The gallery's recipes jump the car and
