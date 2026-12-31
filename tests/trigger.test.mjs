@@ -56,7 +56,7 @@ test("schedule with the live SHA already archived: ui_changed=false without diff
   } finally { if (saved !== undefined) process.env.DETECT_DEPLOYED_SHA = saved; }
   const detectJob = job(DETECT, "detect");
   assert.match(detectJob, /- name: Update the rolling ui-change-detected issue\n\s+if: steps\.detect\.outputs\.ui_changed == 'true'/, "no issue edit");
-  assert.match(job(DETECT, "capture"), /if: needs\.detect\.outputs\.deployed_sha != '' && \(needs\.detect\.outputs\.ui_changed == 'true' \|\| inputs\.force_capture\)/, "no capture job");
+  assert.match(job(DETECT, "capture"), /if: needs\.detect\.outputs\.deployed_sha != '' && \(needs\.detect\.outputs\.ui_changed == 'true' \|\| inputs\.force_capture\) && needs\.detect\.outputs\.too_soon != 'true'\n/, "no capture job");
 });
 
 test("a newer scheduled run collapses an older capture like a newer dispatch does", () => {

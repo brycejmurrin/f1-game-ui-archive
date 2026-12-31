@@ -6,6 +6,7 @@
 //        node scripts/capture/detect-ui-changes.mjs --issue <result.json> [--dry-run [--issues-json <file>]]
 //        node scripts/capture/detect-ui-changes.mjs --self-test
 //        node scripts/capture/detect-ui-changes.mjs --should-capture          (capture job: skip if a newer run is queued)
+//        node scripts/capture/detect-ui-changes.mjs --pace                    (detect + gate: too soon after the last capture? pace.mjs)
 //        node scripts/capture/detect-ui-changes.mjs --capture-comment <sid> [--prev <sid>]   (markdown, stdout)
 //        node scripts/capture/detect-ui-changes.mjs --capture-failed [--capture-json <file>] (markdown, stdout; env STEPS_JSON)
 // Env:   GITHUB_TOKEN or GH_TOKEN (optional, raises API rate limits; required
@@ -39,6 +40,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalogDiff } from "./catalog-diff.mjs";
+import { decidePace, paceFacts } from "./pace.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/ui-paths.json"), "utf8"));
@@ -660,6 +662,19 @@ async function captureCli(argv) {
     setOutputs({ skip: String(d.skip), reason: d.reason });
     return;
   }
+  if (argv.includes("--pace")) {
+    const minHours = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8")).pace.min_hours;
+    const me = { event: process.env.GITHUB_EVENT_NAME, attempt: process.env.GITHUB_RUN_ATTEMPT || 1, minHours, now: Date.now() };
+    let d;
+    try {
+      d = decidePace({ ...me, ...(await paceFacts(gh, repo, { ...me, selfId: process.env.GITHUB_RUN_ID })) });
+    } catch (e) {
+      d = { too_soon: false, reason: "could not read earlier captures (" + e.message + "); not paced" };
+    }
+    console.log(JSON.stringify(d, null, 2));
+    setOutputs({ too_soon: String(d.too_soon), reason: d.reason });
+    return;
+  }
   if (argv.includes("--capture-comment")) {
     const sid = opt("--capture-comment");
     const prevSid = opt("--prev");
@@ -683,7 +698,7 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 const argv = isMain ? process.argv.slice(2) : [];
 let run;
 if (argv.includes("--self-test")) run = async () => selfTest();
-else if (["--should-capture", "--capture-comment", "--capture-failed"].some((f) => argv.includes(f))) run = () => captureCli(argv);
+else if (["--should-capture", "--pace", "--capture-comment", "--capture-failed"].some((f) => argv.includes(f))) run = () => captureCli(argv);
 else if (argv.includes("--issue")) {
   const file = argv[argv.indexOf("--issue") + 1];
   if (!file || file.startsWith("--")) { console.error("usage: --issue <result.json> [--dry-run]"); process.exit(2); }

@@ -12,7 +12,7 @@ No session merges a PR. To ask for a merge, a session (or Bryce) adds the `land`
 
 `.github/workflows/health.yml` runs daily (and on dispatch), read-only, through `scripts/ops/health_check.mjs`. It checks:
 
-- the live site, and freshness against f1-game's live `apex-sha`;
+- the live site, and freshness against f1-game's live `apex-sha` (a UI change may be live 4 h plus `pace.min_hours`, so normal capture pacing stays green);
 - cells the latest snapshot carried from an older one or is missing (all listed), and by name any cell lost in 3 snapshots in a row (`carry_forward.report_after`);
 - failed detect and capture runs, crashed Land runs and stuck `land` PRs;
 - Pages size, retention, and `site/candidates/` count and age against `candidate_ttl_days`;

@@ -46,6 +46,7 @@ jobs:
       ui_changed: ${{ steps.detect.outputs.ui_changed }}
       deployed_sha: ${{ steps.detect.outputs.deployed_sha }}
       short_sha: ${{ steps.detect.outputs.short_sha }}
+      too_soon: ${{ steps.pace.outputs.too_soon }}
     steps:
       # main, not the event SHA: a queued run or a re-run would otherwise diff against the
       # state/last-capture.json of when the event was created, before newer captures (#33).
@@ -81,9 +82,20 @@ jobs:
         # opens a new issue only when none is open.
         run: node scripts/capture/detect-ui-changes.mjs --issue detect-result.json
 
+      # Automatic captures start at least config/capture.json pace.min_hours apart (#88, pace.mjs). Too
+      # soon: the run ends here, green, with the issue above at the newest SHA; a later deploy or
+      # scheduled run captures it. Manual runs are never held back.
+      - name: Too soon after the last capture?
+        id: pace
+        if: steps.detect.outputs.ui_changed == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        shell: bash
+        run: node scripts/capture/detect-ui-changes.mjs --pace | tee pace.json
+
       # latest/status.json: show agents the capture as queued now, not at the next 15-min sweep.
       - name: Refresh the pipeline status
-        if: steps.detect.outputs.ui_changed == 'true'
+        if: steps.detect.outputs.ui_changed == 'true' && steps.pace.outputs.too_soon != 'true'
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -101,6 +113,7 @@ jobs:
             echo '~~~json'
             cat detect-result.json
             echo '~~~'
+            if [ -s pace.json ]; then echo "Pacing: $(jq -r .reason pace.json)"; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
   # The capture itself lives in capture-snapshot.yml (gate -> shoot jobs per form x screen
@@ -111,7 +124,7 @@ jobs:
   capture:
     name: Capture UI screenshots at the deployed SHA (#5)
     needs: detect
-    if: needs.detect.outputs.deployed_sha != '' && (needs.detect.outputs.ui_changed == 'true' || inputs.force_capture)
+    if: needs.detect.outputs.deployed_sha != '' && (needs.detect.outputs.ui_changed == 'true' || inputs.force_capture) && needs.detect.outputs.too_soon != 'true'
     concurrency:
       group: capture-ui
       cancel-in-progress: false

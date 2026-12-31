@@ -107,11 +107,19 @@ test("freshness: a non-UI deploy is fine however old", () => {
   assert.match(r.detail, /non-UI deploy/);
 });
 
-test("freshness: a UI change live < 3 h passes (capture in flight), > 3 h fails", () => {
-  assert.equal(checkFreshness({ archivedSha: A, detect: detect(), liveSince: iso(2.5), now: NOW }).status, "pass");
-  const r = checkFreshness({ archivedSha: A, detect: detect({ ui_changed: "true" }), liveSince: iso(3.5), now: NOW });
+test("freshness: normal pacing (2 h pause + 2 h 15 to the next scheduled run + 80 min capture) stays green, longer fails", () => {
+  const f = { archivedSha: A, detect: detect(), now: NOW, paceHours: 2 };
+  assert.equal(checkFreshness({ ...f, liveSince: iso(5.6) }).status, "pass");
+  const r = checkFreshness({ ...f, liveSince: iso(6.1) });
   assert.equal(r.status, "fail");
-  assert.match(r.detail, /live for 3\.5 h/);
+  assert.match(r.detail, /> 6 h without a capture/);
+});
+
+test("freshness: without pacing a UI change live < 4 h passes (capture in flight), > 4 h fails", () => {
+  assert.equal(checkFreshness({ archivedSha: A, detect: detect(), liveSince: iso(2.5), now: NOW }).status, "pass");
+  const r = checkFreshness({ archivedSha: A, detect: detect({ ui_changed: "true" }), liveSince: iso(4.5), now: NOW });
+  assert.equal(r.status, "fail");
+  assert.match(r.detail, /live for 4\.5 h/);
 });
 
 test("freshness: detector failure fails; unverified live sha and unknown deploy time warn", () => {
@@ -335,6 +343,7 @@ function fakeRoot(snapshots, { lintOff = false, candidates = [] } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "health-"));
   fs.mkdirSync(path.join(dir, "config"));
   fs.copyFileSync(path.join(ROOT, "config/ui-paths.json"), path.join(dir, "config/ui-paths.json"));
+  fs.copyFileSync(path.join(ROOT, "config/capture.json"), path.join(dir, "config/capture.json"));
   fs.writeFileSync(path.join(dir, "config/retention.json"), JSON.stringify({ keep_snapshots: 1, candidate_ttl_days: 7 }));
   for (const s of snapshots) {
     const d = path.join(dir, "site/snapshots", s);
@@ -358,7 +367,7 @@ function fakeNet({ manifest = MANIFEST, failedDetect = false, imageStatus = 200,
       if (url.startsWith(BASE + "latest/index.json")) return manifest ? resp(200, JSON.stringify(manifest)) : resp(404);
       if (url === BASE + "latest/") return resp(200, "<html>");
       if (url.startsWith(BASE + "assets/")) return resp(imageStatus);
-      if (url.startsWith("https://brycejmurrin.github.io/f1-game/")) return resp(200, "", { "last-modified": new Date(NOW - 5 * H).toUTCString() });
+      if (url.startsWith("https://brycejmurrin.github.io/f1-game/")) return resp(200, "", { "last-modified": new Date(NOW - 7 * H).toUTCString() });
       throw new Error("unexpected fetch " + url + " " + opt.method);
     },
     run: () => (domOwners === 0
@@ -398,8 +407,8 @@ test("gather: a broken archive fails site, freshness, captures, storage, retenti
   const res = await gather({ detect: detect(), storage: { error: "missing" }, now: NOW, siteUrl: BASE, root });
   const byId = Object.fromEntries(res.map((r) => [r.id, r]));
   assert.equal(byId.site.status, "fail");
-  assert.equal(byId.freshness.status, "fail", byId.freshness.detail); // live 5 h (Last-Modified), UI changed
-  assert.match(byId.freshness.detail, /live for 5\.0 h/);
+  assert.equal(byId.freshness.status, "fail", byId.freshness.detail); // live 7 h (Last-Modified), UI changed
+  assert.match(byId.freshness.detail, /live for 7\.0 h/);
   assert.equal(byId.captures.status, "fail");
   assert.match(byId.captures.items[0], /run 77.*detect › Run detector/);
   assert.equal(byId.land.status, "pass");
