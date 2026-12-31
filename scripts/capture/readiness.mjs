@@ -38,13 +38,14 @@
 //              GaragePrebuild firstFrame) is also painted while that signal is false, at most every
 //              `reveal_every_ms`: headless, the game never draws, so the signal never comes (#74
 //              garage "not ready ... (ready signal)" in random cells, run 50490410050).
-//   settle:    (photostudio*) a JS expression that must also hold, for something that comes WITHOUT
+//   settle:    (photostudio*, garage*, selectcar, careergarage) a JS expression that must also hold, for something that comes WITHOUT
 //              frames: the studio's garage exterior loads on a headless page by itself. It is waited for
 //              without painting (a paint every `reveal_every_ms` while it loaded starved the load: the
 //              exterior took 60 s+ instead of 10-15 s locally, and 3 of 12 cells ran out of time), and
 //              the frame-stamped `ready` is only painted for once it holds. A frame painted before
 //              `settle` held can predate what it waited for, so the scene is painted again before the
-//              first stability check unless the last paint came after `settle` held. `settle_why`: a
+//              first stability check unless the last paint came after `settle` held, and a frame
+//              after which `settle` no longer holds is not shot (#199). `settle_why`: a
 //              short in-page diagnosis for the skip reason, like ready_why.
 //              The scene is painted once before the first stability check, and again only after a
 //              check that found it black / not drawn (at most every `reveal_every_ms`): repainting
@@ -435,11 +436,16 @@ export async function waitReady({ evaluate, shoot, root, spec, openAt, now = Dat
       if (spec.reveal_scene && (!reveal || stale || (undrawn && t - paintedAt >= spec.reveal_every_ms))) {
         await paint(); facts = await readFacts();   // scene points with #game shown
       }
-      // a frozen scene whose frame f1-game presented holds still by construction: one shot, judged for "drawn"
-      const single = !!(spec.freeze_scene && reveal && typeof reveal.presented === "number");
-      stable = await guard("readiness stability shot", () => checkStable(shoot, spec.stable ? spec : { ...spec, stable_max_pct: 100, blank_max_pct: 100 }, sleep, spec.scene ? facts.scenePts : null, { single }),
-        (single ? 1 : 2) * spec.shot_timeout_ms + (single ? 0 : spec.stable_gap_ms));
-      if (stable.ok) { first.stable ??= now() - base; break; }
+      // the painted frame can itself ask for another outside (a career team's circuit after free play's): that
+      // frame lacks it, so it is not shot; wait for `settle` again, then paint (stale)
+      if (spec.settle && facts.settled !== true) { conds = conditions(facts, spec, now() - base); settledAt = null; }
+      else {
+        // a frozen scene whose frame f1-game presented holds still by construction: one shot, judged for "drawn"
+        const single = !!(spec.freeze_scene && reveal && typeof reveal.presented === "number");
+        stable = await guard("readiness stability shot", () => checkStable(shoot, spec.stable ? spec : { ...spec, stable_max_pct: 100, blank_max_pct: 100 }, sleep, spec.scene ? facts.scenePts : null, { single }),
+          (single ? 1 : 2) * spec.shot_timeout_ms + (single ? 0 : spec.stable_gap_ms));
+        if (stable.ok) { first.stable ??= now() - base; break; }
+      }
     }
     if (now() >= deadline) {
       return { ok: false, ready_ms: null, wait_ms: now() - t0, first, stable, ...(reveal ? { reveal } : {}),
