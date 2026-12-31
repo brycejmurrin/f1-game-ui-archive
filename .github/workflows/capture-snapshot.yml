@@ -229,7 +229,15 @@ jobs:
         run: |
           git init -q f1-game
           git -C f1-game remote add origin https://github.com/brycejmurrin/f1-game
-          for i in 1 2 3; do git -C f1-game fetch -q --depth 1 origin "$SHA" && break; sleep $((i * 10)); done
+          # One refused fetch costs the whole capture, so keep trying for about 4 min, waits included (run
+          # 52919927330: three 403s in 30 s lost ipadlandscape b14, and every other part with it). Comes out of SETUP_TIMEOUT.
+          end=$(($(date +%s) + 240)); left=240; wait=10
+          until timeout "$left" git -C f1-game fetch -q --depth 1 origin "$SHA"; do
+            sleep "$wait"
+            wait=$((wait < 30 ? wait + 10 : 30))
+            left=$((end - $(date +%s)))
+            if [ "$left" -le 0 ]; then echo "::error title=f1-game fetch failed::no fetch of $SHA succeeded in 4 min"; exit 1; fi
+          done
           git -C f1-game checkout -q FETCH_HEAD
           git -C f1-game log -1 --format='%H %s'
 
