@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { decideCaptureSkip } from "../scripts/capture/detect-ui-changes.mjs";
 import { decidePace, shootStart, paceFacts } from "../scripts/capture/pace.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -39,10 +40,18 @@ test("forced: a manual run is never held back, nor is a person's re-run of an au
   assert.equal(decidePace(auto({ attempt: 2, last })).too_soon, false);
 });
 
-test("an automatic run yields to a manual one on its way: queueing behind it would replace it in capture-ui", () => {
+test("an automatic run yields to a waiting manual one: queueing behind it would replace it in capture-ui", () => {
   const d = decidePace(auto({ manual: { run_id: 9 } }));
   assert.equal(d.too_soon, true);
   assert.match(d.reason, /manual run 9/);
+});
+
+test("forced: a run started by hand does not step aside for a newer deploy run, which pacing would end", () => {
+  const newer = [{ id: 11, run_number: 11, status: "in_progress", event: "repository_dispatch" }];
+  const me = { id: 10, run_number: 10 };
+  assert.equal(decideCaptureSkip(newer, { ...me, event: "workflow_dispatch", attempt: "1" }).skip, false);
+  assert.equal(decideCaptureSkip(newer, { ...me, event: "repository_dispatch", attempt: "2" }).skip, false);
+  assert.equal(decideCaptureSkip(newer, { ...me, event: "repository_dispatch", attempt: "1" }).skip, true);
 });
 
 const job = (o) => ({ name: "Capture UI screenshots at the deployed SHA (#5) / Shoot landscape b1", status: "completed", conclusion: "success", runner_id: 5, started_at: at(30), ...o });
@@ -59,6 +68,8 @@ test("shootStart: the first shoot job that got a runner; refused captures count,
   ]), null);
 });
 
+const GATE = "Capture UI screenshots at the deployed SHA (#5) / Gate (newer deploy queued?)";
+
 test("paceFacts: newest shoot start over both workflows and every job page; self and old runs are not read", async () => {
   const seen = [];
   const run = (id, o = {}) => ({ id, event: "repository_dispatch", status: "completed", created_at: at(100), updated_at: at(10), ...o });
@@ -68,13 +79,16 @@ test("paceFacts: newest shoot start over both workflows and every job page; self
     if (/detect-ui-changes\.yml\/runs/.test(u)) return { workflow_runs: [
       run(1), run(2, { status: "in_progress", updated_at: at(200) }), run(3), run(4, { updated_at: at(130) }),
       run(5, { event: "workflow_dispatch", status: "queued" }), run(6, { event: "workflow_dispatch" }),
+      run(9, { event: "workflow_dispatch", status: "in_progress" }),
     ] };
     if (/capture-snapshot\.yml\/runs/.test(u)) return { workflow_runs: [run(8, { event: "workflow_dispatch" })] };
     if (/runs\/2\/jobs.*[?&]page=1/.test(u)) return { total_count: 101, jobs: page1 };
     if (/runs\/2\/jobs.*[?&]page=2/.test(u)) return { total_count: 101, jobs: [job({ started_at: at(90) })] };
     if (/runs\/3\/jobs/.test(u)) return { total_count: 1, jobs: [job({ started_at: at(95) })] };
     if (/runs\/8\/jobs/.test(u)) return { total_count: 1, jobs: [job({ name: "Shoot desktop b1", started_at: at(40) })] };
-    if (/runs\/[56]\/jobs/.test(u)) return { total_count: 0, jobs: [] };
+    if (/runs\/5\/jobs/.test(u)) return { total_count: 1, jobs: [job({ name: GATE, status: "pending", conclusion: null, runner_id: 0 })] };
+    // still in detect: it may never capture, so it holds nobody back
+    if (/runs\/[69]\/jobs/.test(u)) return { total_count: 0, jobs: [] };
     throw new Error("unexpected " + u);
   };
   const f = await paceFacts(gh, "o/r", { selfId: 1, minHours: 2, now: NOW });

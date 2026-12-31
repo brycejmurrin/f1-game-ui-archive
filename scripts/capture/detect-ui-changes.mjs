@@ -40,7 +40,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalogDiff } from "./catalog-diff.mjs";
-import { decidePace, paceFacts } from "./pace.mjs";
+import { decidePace, isAutomatic, paceFacts } from "./pace.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/ui-paths.json"), "utf8"));
@@ -524,8 +524,10 @@ const ACTIVE_RUN = new Set(["queued", "pending", "waiting", "requested", "in_pro
 // workflow is already queued or running? That newer run re-resolves the live SHA
 // and diffs it against last_captured_sha, so it captures everything this run
 // would have, at a newer SHA. `runs` is the workflow-runs API list; `self` is
-// { id, run_number } of the current run.
+// { id, run_number, event, attempt } of the current run. A run started by hand never steps aside: the
+// newer run may be a deploy's, which pacing then ends without a capture (pace.mjs, #88).
 export function decideCaptureSkip(runs, self) {
+  if (self && self.event && !isAutomatic(self)) return { skip: false, reason: "started by hand: captures", newer: [] };
   const me = Number(self && self.run_number);
   const newer = (runs || [])
     .filter((r) => r && Number(r.id) !== Number(self && self.id) && ACTIVE_RUN.has(r.status))
@@ -649,7 +651,7 @@ async function captureCli(argv) {
   const repo = process.env.GITHUB_REPOSITORY || "brycejmurrin/f1-game-ui-archive";
   const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : "");
   if (argv.includes("--should-capture")) {
-    const self = { id: process.env.GITHUB_RUN_ID, run_number: process.env.GITHUB_RUN_NUMBER };
+    const self = { id: process.env.GITHUB_RUN_ID, run_number: process.env.GITHUB_RUN_NUMBER, event: process.env.GITHUB_EVENT_NAME, attempt: process.env.GITHUB_RUN_ATTEMPT };
     let d;
     try {
       const wf = (process.env.GITHUB_WORKFLOW_REF || "").replace(/^.*\/workflows\/|@.*$/g, "") || "detect-ui-changes.yml";
