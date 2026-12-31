@@ -7,6 +7,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import vm from "node:vm";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
@@ -237,4 +238,21 @@ from PIL import Image
 print(json.dumps([Image.open(a).size for a in sys.argv[1:]]))`, ["default", "bryce"].map((k) => path.join(store, img[k].split("/").pop())));
   assert.deepEqual(dims, [[1280, 800], [1728, 1117]], "neither picture is squashed to the other's grid");
   assert.match(page, /p\.native/, "the page sizes each picture from its own native size");
+});
+
+test("#129 W14: Space on a focused button or fold presses it in every mode; elsewhere it flips the picture", () => {
+  const html = py(`
+m = load("build-compare-site")
+print(json.dumps(m.render_data(json.loads(sys.argv[1]))))
+`, [JSON.stringify(DATA)]);
+  const from = html.indexOf('document.addEventListener("keydown", function(e)');
+  const handler = html.slice(from, html.indexOf("/* ---------- singles", from));
+  assert.ok(from > 0 && handler.endsWith("});\n\n"), "found the page's key handler");
+  for (const mode of ["slide", "fade", "flip", "sbs"]) {
+    let onKey, flips = 0;
+    vm.runInNewContext(handler, { document: { addEventListener: (_, fn) => { onKey = fn; } }, state: { mode }, flip: () => { flips++; } });
+    const space = (tagName) => { let prevented = false; onKey({ key: " ", code: "Space", target: { tagName }, preventDefault: () => { prevented = true; } }); return prevented; };
+    for (const tag of ["BUTTON", "SUMMARY"]) assert.deepEqual([space(tag), flips], [false, 0], `${tag} in ${mode}`);
+    assert.deepEqual([space("BODY"), flips], [true, 1], `page in ${mode}`);
+  }
 });

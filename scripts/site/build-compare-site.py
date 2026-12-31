@@ -1303,7 +1303,7 @@ document.addEventListener("keydown", function(e){
   if(e.key==="ArrowRight"){ go(1); e.preventDefault(); }
   else if(e.key==="ArrowLeft"){ go(-1); e.preventDefault(); }
   else if(["1","2","3","4"].indexOf(e.key)>=0){ setMode(MODES[+e.key-1]); e.preventDefault(); }
-  else if(e.key===" "||e.code==="Space"){ if(tag==="button" && state.mode!=="flip") return; flip(); e.preventDefault(); }
+  else if(e.key===" "||e.code==="Space"){ if(tag==="button"||tag==="summary") return; /* the browser presses it */ flip(); e.preventDefault(); }
   else if(e.key==="d"||e.key==="D"){ state.diff=!state.diff; updateDiff(); writeHash(); }
   else if(e.key==="t"||e.key==="T"){ toggleTheme(); }
 });
