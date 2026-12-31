@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2026-12-31-1b4f8d8748",
+  "latest": "2026-12-31-e9202eb3a9",
   "snapshots": [
     {
-      "snapshot_id": "2026-12-31-1b4f8d8748",
+      "snapshot_id": "2026-12-31-e9202eb3a9",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "1b4f8d8748c50e38f363224db6e2be5968d57a64",
-      "short_sha": "1b4f8d8748",
-      "commit_subject": "Merge pull request #16106 from brycejmurrin/train/20261231T1140-15992-16003-16005-16008-16009-16010-16011-16018-on16071",
-      "commit_date_utc": "2026-12-31T12:25:39Z",
-      "commit_date_pt": "Thu Dec 31, 2026, 4:25 AM PT",
-      "captured_at_pt": "Thu Dec 31, 2026, 6:11 AM PT",
-      "captured_at_utc": "2026-12-31T14:11:03.453670Z",
+      "sha": "e9202eb3a9c13048754da8b107a2c9c7e09dfcc9",
+      "short_sha": "e9202eb3a9",
+      "commit_subject": "Merge pull request #16108 from brycejmurrin/train/20261231T1223-15965-15980-16025-16027-16032-16038-16070-16064-on16106",
+      "commit_date_utc": "2026-12-31T13:23:34Z",
+      "commit_date_pt": "Thu Dec 31, 2026, 5:23 AM PT",
+      "captured_at_pt": "Thu Dec 31, 2026, 7:09 AM PT",
+      "captured_at_utc": "2026-12-31T15:09:15.083435Z",
       "date_label": "Dec 31, 2026 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -43,37 +43,37 @@
       },
       "dom": {
         "path": "dom/index.json",
-        "cells": 1848
+        "cells": 1908
       },
       "stats": {
-        "pairs": 890,
-        "portrait_pairs": 170,
-        "landscape_pairs": 180,
-        "desktop_pairs": 180,
-        "ipadportrait_pairs": 180,
-        "ipadlandscape_pairs": 180,
-        "changed_pairs": 887,
+        "pairs": 920,
+        "portrait_pairs": 176,
+        "landscape_pairs": 186,
+        "desktop_pairs": 186,
+        "ipadportrait_pairs": 186,
+        "ipadlandscape_pairs": 186,
+        "changed_pairs": 917,
         "identical_pairs": 3,
         "bryce_shaped_pairs": 0,
-        "total_screenshots": 1780,
-        "shot_screenshots": 1838,
+        "total_screenshots": 1840,
+        "shot_screenshots": 1897,
         "reused_pairs": 0,
         "skipped_cells": 0,
-        "stale_cells": 10,
+        "stale_cells": 11,
         "not_captured_cells": 0,
-        "flow_nodes": 181,
-        "flow_edges": 281,
+        "flow_nodes": 187,
+        "flow_edges": 289,
         "extra_screens": 23,
         "extra_screen_cells": 225,
         "extra_screens_broken": 0,
-        "dom_cells": 1848,
-        "lint_total": 2997,
-        "lint_new": 13,
-        "lint_errors": 287
+        "dom_cells": 1908,
+        "lint_total": 3080,
+        "lint_new": 33,
+        "lint_errors": 293
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 677,
+        "seconds": 669,
         "cells": [
           {
             "profile": "default",
@@ -139,18 +139,32 @@
         "skipped": [],
         "stale": [
           {
-            "screen": "garage-camera",
+            "screen": "photocontrols",
             "profile": "bryce",
             "form": "desktop",
-            "reason": "not ready after 158s (settling: garage exterior loading)",
-            "from": "2026-12-30-898fedeb5b"
+            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+            "from": "2026-12-31-1b4f8d8748"
           },
           {
-            "screen": "garagelivery-wheels",
+            "screen": "garagelivery-fin",
             "profile": "bryce",
             "form": "desktop",
-            "reason": "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
-            "from": "2026-12-30-898fedeb5b"
+            "reason": "not ready after 155s (settling: garage exterior loading)",
+            "from": "2026-12-31-870c2ee030"
+          },
+          {
+            "screen": "pausephoto",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+            "from": "2026-12-31-870c2ee030"
+          },
+          {
+            "screen": "lightingtuner-image-colour",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+            "from": "2026-12-31-1b4f8d8748"
           },
           {
             "screen": "lightingtuner-fx",
@@ -160,53 +174,46 @@
             "from": "2026-12-31-870c2ee030"
           },
           {
-            "screen": "garagelivery-fin",
-            "profile": "bryce",
-            "form": "desktop",
-            "reason": "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
-            "from": "2026-12-31-870c2ee030"
-          },
-          {
-            "screen": "lightingtuner",
+            "screen": "racehud-pit-box",
             "profile": "bryce",
             "form": "desktop",
             "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
-            "from": "2026-12-31-870c2ee030"
+            "from": "2026-12-31-1b4f8d8748"
           },
           {
-            "screen": "flybyeditor",
+            "screen": "lightingtuner-road-reflections",
             "profile": "bryce",
             "form": "desktop",
-            "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
-            "from": "2026-12-31-870c2ee030"
+            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+            "from": "2026-12-31-1b4f8d8748"
+          },
+          {
+            "screen": "cameratuner",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (no answer in 180s)",
+            "from": "2026-12-31-1b4f8d8748"
           },
           {
             "screen": "lightingtuner-ambient-bounce",
             "profile": "bryce",
             "form": "desktop",
-            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+            "reason": "watchdog: waitForFunction(fn hudFitDone) (job deadline)",
             "from": "2026-12-31-870c2ee030"
           },
           {
-            "screen": "lightingtuner-sky-weather",
+            "screen": "garagelivery-marks",
+            "profile": "bryce",
+            "form": "desktop",
+            "reason": "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
+            "from": "2026-12-31-1b4f8d8748"
+          },
+          {
+            "screen": "lightingtunerfly",
             "profile": "bryce",
             "form": "desktop",
             "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
-            "from": "2026-12-31-870c2ee030"
-          },
-          {
-            "screen": "lightingtuner-shadows",
-            "profile": "bryce",
-            "form": "desktop",
-            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
-            "from": "2026-12-31-870c2ee030"
-          },
-          {
-            "screen": "pausephoto",
-            "profile": "bryce",
-            "form": "desktop",
-            "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
-            "from": "2026-12-31-870c2ee030"
+            "from": "2026-12-31-1b4f8d8748"
           }
         ],
         "determinism": {
@@ -588,76 +595,83 @@
             }
           },
           "dom": true,
-          "apiFixtures": null,
+          "apiFixtures": {
+            "dir": "/home/runner/work/f1-game-ui-archive/f1-game-ui-archive/fixtures/data-api",
+            "hosts": [
+              "api.openf1.org",
+              "api.jolpi.ca"
+            ],
+            "mode": "replay"
+          },
           "runner_image": {
             "os": "ubuntu26",
-            "version": "20261220.41.1"
+            "version": "20261214.36.1"
           }
         },
         "plan": {
           "mode": "all",
-          "screens": 171
+          "screens": 177
         },
         "selection": {
           "mode": "full",
           "pt_day": "2026-12-31",
           "reuse_from": null,
-          "shot": 171,
+          "shot": 177,
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/52969002937",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/52973757290",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "pausemessages",
-            "daily",
-            "phonepad",
-            "evening",
-            "pauserestart",
-            "titlecontinue",
-            "timetrial",
-            "watch",
-            "pausequit",
-            "selectclassics",
-            "pausecheckpoints",
-            "pauseinputs",
-            "steerphone",
-            "practice",
-            "hudlive",
-            "careergarage",
             "learn",
-            "careergo",
+            "timetrial",
+            "titlecontinue",
+            "pausephoto",
+            "steerphone",
+            "pausequit",
             "pausehowto",
             "weekly",
+            "pauserestart",
+            "selectcar",
+            "hudlive",
+            "watch",
             "selectseason",
-            "pausephoto",
-            "selectcar"
+            "practice",
+            "daily",
+            "selectclassics",
+            "pauseinputs",
+            "phonepad",
+            "pausemessages",
+            "pausecheckpoints",
+            "careergarage",
+            "evening",
+            "careergo"
           ],
           "shot": [
-            "pausemessages",
-            "daily",
-            "evening",
-            "pauserestart",
-            "titlecontinue",
-            "watch",
-            "timetrial",
-            "selectclassics",
-            "pausequit",
-            "pausecheckpoints",
-            "pauseinputs",
-            "steerphone",
-            "practice",
-            "hudlive",
-            "careergarage",
             "learn",
-            "careergo",
+            "titlecontinue",
+            "timetrial",
+            "steerphone",
+            "pausequit",
+            "pausephoto",
             "pausehowto",
             "weekly",
-            "selectseason",
+            "pauserestart",
             "selectcar",
-            "pausephoto",
+            "hudlive",
+            "watch",
+            "selectseason",
+            "practice",
+            "daily",
+            "selectclassics",
+            "pauseinputs",
+            "pausemessages",
+            "pausecheckpoints",
+            "careergarage",
+            "evening",
+            "careergo",
             "phonepad"
           ],
           "shot_cells": 225,
@@ -701,12 +715,6 @@
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
-              "form": "landscape",
-              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
-            },
-            {
-              "screen": "steerphone",
               "profile": "default",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
@@ -714,12 +722,18 @@
             {
               "screen": "steerphone",
               "profile": "bryce",
+              "form": "landscape",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
+              "profile": "default",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "default",
+              "profile": "bryce",
               "form": "portrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             }
@@ -731,30 +745,12 @@
           "report_after": 3,
           "cells": [
             {
-              "screen": "garage-camera",
+              "screen": "photocontrols",
               "profile": "bryce",
               "form": "desktop",
               "state": "carried",
-              "from": "2026-12-30-898fedeb5b",
-              "reason": "not ready after 158s (settling: garage exterior loading)",
-              "in_a_row": 2
-            },
-            {
-              "screen": "garagelivery-wheels",
-              "profile": "bryce",
-              "form": "desktop",
-              "state": "carried",
-              "from": "2026-12-30-898fedeb5b",
-              "reason": "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
-              "in_a_row": 2
-            },
-            {
-              "screen": "lightingtuner-fx",
-              "profile": "bryce",
-              "form": "desktop",
-              "state": "carried",
-              "from": "2026-12-31-870c2ee030",
-              "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
+              "from": "2026-12-31-1b4f8d8748",
+              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
               "in_a_row": 1
             },
             {
@@ -763,25 +759,61 @@
               "form": "desktop",
               "state": "carried",
               "from": "2026-12-31-870c2ee030",
-              "reason": "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
+              "reason": "not ready after 155s (settling: garage exterior loading)",
+              "in_a_row": 2
+            },
+            {
+              "screen": "pausephoto",
+              "profile": "bryce",
+              "form": "desktop",
+              "state": "carried",
+              "from": "2026-12-31-870c2ee030",
+              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+              "in_a_row": 2
+            },
+            {
+              "screen": "lightingtuner-image-colour",
+              "profile": "bryce",
+              "form": "desktop",
+              "state": "carried",
+              "from": "2026-12-31-1b4f8d8748",
+              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
               "in_a_row": 1
             },
             {
-              "screen": "lightingtuner",
+              "screen": "lightingtuner-fx",
               "profile": "bryce",
               "form": "desktop",
               "state": "carried",
               "from": "2026-12-31-870c2ee030",
               "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
-              "in_a_row": 1
+              "in_a_row": 2
             },
             {
-              "screen": "flybyeditor",
+              "screen": "racehud-pit-box",
               "profile": "bryce",
               "form": "desktop",
               "state": "carried",
-              "from": "2026-12-31-870c2ee030",
+              "from": "2026-12-31-1b4f8d8748",
               "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
+              "in_a_row": 1
+            },
+            {
+              "screen": "lightingtuner-road-reflections",
+              "profile": "bryce",
+              "form": "desktop",
+              "state": "carried",
+              "from": "2026-12-31-1b4f8d8748",
+              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
+              "in_a_row": 1
+            },
+            {
+              "screen": "cameratuner",
+              "profile": "bryce",
+              "form": "desktop",
+              "state": "carried",
+              "from": "2026-12-31-1b4f8d8748",
+              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (no answer in 180s)",
               "in_a_row": 1
             },
             {
@@ -790,33 +822,24 @@
               "form": "desktop",
               "state": "carried",
               "from": "2026-12-31-870c2ee030",
-              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
-              "in_a_row": 1
+              "reason": "watchdog: waitForFunction(fn hudFitDone) (job deadline)",
+              "in_a_row": 2
             },
             {
-              "screen": "lightingtuner-sky-weather",
+              "screen": "garagelivery-marks",
               "profile": "bryce",
               "form": "desktop",
               "state": "carried",
-              "from": "2026-12-31-870c2ee030",
-              "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
+              "from": "2026-12-31-1b4f8d8748",
+              "reason": "watchdog: readiness reveal + present_scene (awaitPresent) (job deadline)",
               "in_a_row": 1
             },
             {
-              "screen": "lightingtuner-shadows",
+              "screen": "lightingtunerfly",
               "profile": "bryce",
               "form": "desktop",
               "state": "carried",
-              "from": "2026-12-31-870c2ee030",
-              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (job deadline)",
-              "in_a_row": 1
-            },
-            {
-              "screen": "pausephoto",
-              "profile": "bryce",
-              "form": "desktop",
-              "state": "carried",
-              "from": "2026-12-31-870c2ee030",
+              "from": "2026-12-31-1b4f8d8748",
               "reason": "watchdog: page closed (page did not answer in 10s after a watchdog expiry)",
               "in_a_row": 1
             }
@@ -824,23 +847,23 @@
         }
       },
       "paths": {
-        "meta": "snapshots/2026-12-31-1b4f8d8748/meta.json",
-        "compare": "snapshots/2026-12-31-1b4f8d8748/compare/",
-        "review": "snapshots/2026-12-31-1b4f8d8748/review/",
-        "flow_map_html": "snapshots/2026-12-31-1b4f8d8748/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2026-12-31-1b4f8d8748/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2026-12-31-1b4f8d8748/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2026-12-31-1b4f8d8748/changes/"
+        "meta": "snapshots/2026-12-31-e9202eb3a9/meta.json",
+        "compare": "snapshots/2026-12-31-e9202eb3a9/compare/",
+        "review": "snapshots/2026-12-31-e9202eb3a9/review/",
+        "flow_map_html": "snapshots/2026-12-31-e9202eb3a9/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2026-12-31-e9202eb3a9/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2026-12-31-e9202eb3a9/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2026-12-31-e9202eb3a9/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2026-12-31-870c2ee030",
-        "screens_changed": 84,
-        "changed": 399,
-        "unchanged": 1285,
-        "added": 0,
+        "base": "2026-12-31-1b4f8d8748",
+        "screens_changed": 90,
+        "changed": 400,
+        "unchanged": 1283,
+        "added": 60,
         "removed": 0,
-        "unstable": 96
+        "unstable": 97
       }
     }
   ]
