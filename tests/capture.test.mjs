@@ -45,14 +45,24 @@ test("checkContract reports missing files, flags and exports", () => {
   assert.deepEqual(checkContract(dir, { files: ["tools/ui/menu-screens.mjs"] }, ""), []);
 });
 
+test("f1-game #15708 A6: bryce/desktop is his own computer's window, big enough that the game picks UI SIZE 115%", () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8"));
+  const cell = cfg.cells.filter((c) => c.profile === "bryce" && c.form === "desktop");
+  assert.equal(cell.length, 1, "the size is replaced, no cell is added");
+  const { context } = cfg.extra_viewports.find((v) => v.name === cell[0].viewport);
+  assert.deepEqual(context.viewport, { width: 1728, height: 1117 });
+  assert.equal(context.deviceScaleFactor, 1);
+  assert.ok(!context.hasTouch && !context.isMobile, "a mouse window: f1-game css/tokens.css raises --ui-scale only for pointer: fine");
+});
+
 test("normalise maps viewports to archive slots and keeps skips", () => {
   const cells = [
     { profile: "default", form: "landscape", viewport: "ios-iphone-landscape" },
-    { profile: "bryce", form: "desktop", viewport: "archive-bryce-desktop-1280x800" },
+    { profile: "bryce", form: "desktop", viewport: "archive-bryce-desktop-1728x1117" },
   ];
   const manifest = { cells: [
     { screen: "title", viewport: "ios-iphone-landscape", shot: "shots/a.png", skipped: null },
-    { screen: "garage", viewport: "archive-bryce-desktop-1280x800", shot: null, skipped: "Timeout" },
+    { screen: "garage", viewport: "archive-bryce-desktop-1728x1117", shot: null, skipped: "Timeout" },
     { screen: "title", viewport: "not-ours", shot: "shots/b.png", skipped: null },
   ] };
   const { shots, skipped } = normalise(manifest, cells);

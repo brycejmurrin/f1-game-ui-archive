@@ -299,7 +299,7 @@ const FIRST_CUT = [ // the first-pass reasons, before the retry was cut by the j
   "watchdog: readiness reveal + present_scene (awaitPresent) (no answer in 120s)",
 ];
 const DESKTOP_CELLS = [{ profile: "default", form: "desktop", viewport: "desktop-1280x800" },
-  { profile: "bryce", form: "desktop", viewport: "archive-bryce-desktop-1280x800" }, { profile: "light", form: "desktop", viewport: "archive-light-desktop-1280x800" }];
+  { profile: "bryce", form: "desktop", viewport: "archive-bryce-desktop-1728x1117" }, { profile: "light", form: "desktop", viewport: "archive-light-desktop-1280x800" }];
 // capture.json of the two parts as published (covered, extra_screens), trimmed to the screens that matter
 const RUN_PARTS = {
   "desktop-b11": { covered: { howtoplay: ["default", "bryce"], photocontrols: ["bryce"], pausephoto: ["bryce"], pauseinputs: ["bryce"], audioset: ["light"] },
@@ -589,7 +589,7 @@ test("run 50920408392: the part's real stale list is the shape the e2e test publ
 // were skipped as plain "boot failed", and "carry-forward: not carrying (2 skip(s) are not watchdog cuts)" failed the
 // whole snapshot. The lines below are that job's log.
 const B8_LOG = [
-  "garagelivery-wings archive-bryce-desktop-1280x800 SKIPPED: watchdog: readiness reveal + present_scene|freeze_scene (awaitPresent) (no answer in 120s)",
+  "garagelivery-wings archive-bryce-desktop-1728x1117 SKIPPED: watchdog: readiness reveal + present_scene|freeze_scene (awaitPresent) (no answer in 120s)",
   "archive hook: watchdog: waitForFunction(() => window.__apex && window.__apex.race) (job deadline): (opening) 1280x800 after 0s",
   "archive-light-desktop-1280x800: BOOT FAILED — watchdog: waitForFunction(() => window.__apex && window.__apex.race) (job deadline)",
   "settingsprogress archive-light-desktop-1280x800 SKIPPED: boot failed",
@@ -630,9 +630,9 @@ test("a boot that failed for any other reason keeps \"boot failed\" and still fa
   assert.match(splitCarry(skipped.filter((s) => s.reason === "boot failed"), CC).why, /not watchdog cuts/);
   // a watchdog boot cut on one viewport relabels only that viewport's cells, and only "boot failed" ones
   const w = bootWatch();
-  w.line("archive-bryce-desktop-1280x800: BOOT FAILED — watchdog: page closed (page did not answer in 10s after a watchdog expiry)");
-  const m2 = w.label({ cells: [{ screen: "title", viewport: "archive-bryce-desktop-1280x800", skipped: "boot failed" },
-    { screen: "settings", viewport: "archive-bryce-desktop-1280x800", skipped: "not ready after 15s (fonts)" },
+  w.line("archive-bryce-desktop-1728x1117: BOOT FAILED — watchdog: page closed (page did not answer in 10s after a watchdog expiry)");
+  const m2 = w.label({ cells: [{ screen: "title", viewport: "archive-bryce-desktop-1728x1117", skipped: "boot failed" },
+    { screen: "settings", viewport: "archive-bryce-desktop-1728x1117", skipped: "not ready after 15s (fonts)" },
     { screen: "title", viewport: "desktop-1280x800", skipped: "boot failed" }] });
   assert.deepEqual(m2.cells.map((c) => c.skipped), ["watchdog: page closed (page did not answer in 10s after a watchdog expiry) (boot failed)",
     "not ready after 15s (fonts)", "boot failed"]);

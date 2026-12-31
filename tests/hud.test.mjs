@@ -8,7 +8,7 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { planHud, hudArgs, normaliseHud, checkList, checkHudContract, screenId } from "../scripts/capture/hud.mjs";
 import { checkContract } from "../scripts/capture/capture.mjs";
-import { patchPlaywright } from "../scripts/capture/hook.mjs";
+import { patchPlaywright, hudViewportSwaps, swapWindow, wrapContextOptions } from "../scripts/capture/hook.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CFG = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8"));
@@ -35,6 +35,31 @@ test("planHud makes one run per profile with every set x cam per device", () => 
   assert.ok(bryce.expect.some((e) => e.id === "bryce-852x393-cockpit-shipped" && e.screen === "hudmock-shipped-cockpit" && e.form === "landscape"));
   assert.deepEqual(planHud(CFG.hud, { forms: ["desktop"], profiles: ["default"] }).map((r) => r.cells.map((c) => c.device)), [["desktop-1280x800"]]);
   assert.throws(() => planHud({ ...CFG.hud, cells: [CFG.hud.cells[0], CFG.hud.cells[0]] }), /twice/);
+});
+
+test("f1-game #15708 A6: bryce's desktop HUD cell is shot at his window; every other cell keeps its device's size", async () => {
+  const [def, bryce] = planHud(CFG.hud, { profiles: ["default", "bryce"] });
+  assert.equal(def.viewports, undefined);
+  assert.deepEqual(bryce.viewports, { "desktop-1280x800": { width: 1728, height: 1117 } });
+  const devices = { "desktop-1280x800": { w: 1280, h: 800 }, "ios-ipad-landscape": { w: 1194, h: 834 } };
+  const swaps = hudViewportSwaps(bryce.viewports, devices);
+  assert.throws(() => hudViewportSwaps({ gone: { width: 1, height: 1 } }, devices), /gone is not an f1-game HUD device/);
+  const same = { vp: { width: 1194, height: 834 } };
+  assert.equal(swapWindow(swaps, same, ["vp"]), same);
+
+  const sizes = [], opts = [];
+  const page = () => ({ evaluate: async () => {}, screenshot: async () => {}, goto: async () => {}, waitForFunction: async () => {}, setViewportSize: async (v) => { sizes.push(v); }, addInitScript: async () => {}, on() {} });
+  const ctx = () => ({ addInitScript: async () => {}, newPage: async () => page() });
+  const pw = { chromium: { launch: async () => ({ newContext: async (o) => { opts.push(o); return ctx(); } }) } };
+  patchPlaywright(pw, { hudSwaps: swaps });
+  const b = await pw.chromium.launch();
+  const p = await (await b.newContext({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })).newPage();
+  await p.setViewportSize({ width: 1280, height: 800 });
+  await p.setViewportSize({ width: 1194, height: 834 });
+  assert.deepEqual(opts[0].viewport, { width: 1728, height: 1117 });
+  assert.equal(opts[0].deviceScaleFactor, 1);
+  assert.deepEqual(sizes, [{ width: 1728, height: 1117 }, { width: 1194, height: 834 }]);
+  assert.deepEqual(wrapContextOptions({}, { viewport: { width: 1280, height: 800 } }).viewport, { width: 1280, height: 800 });
 });
 
 test("hudArgs asks hud-mock for clean, uncached PNGs under artifacts/", () => {

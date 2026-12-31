@@ -70,6 +70,9 @@ FORM_LABEL = {"portrait": "Portrait", "landscape": "Landscape", "desktop": "Desk
 FORM_SIZE = {"portrait": (393, 852), "landscape": (852, 393), "desktop": (1280, 800),
              "ipadportrait": (834, 1194), "ipadlandscape": (1194, 834)}
 FORM_DPR = {"portrait": 3, "landscape": 3, "desktop": 1, "ipadportrait": 1, "ipadlandscape": 1}
+# A profile shot at its own window instead of the form's: bryce/desktop is Bryce's computer (f1-game #15708 A6).
+# The same size as config/capture.json's viewport for that cell; tests/forms.test.mjs keeps them in step.
+PROFILE_SIZE = {("bryce", "desktop"): (1728, 1117)}
 PHONE_FORMS = ("portrait", "landscape")
 TOUCH_FORMS = ("portrait", "landscape", "ipadportrait", "ipadlandscape")
 HUD_PREFIX = "hudmock-"
@@ -78,7 +81,8 @@ HUD_PREFIX = "hudmock-"
 def form_desc(form):
     """'Portrait 393x852 @3x' style label (the compare site's viewport description)."""
     w, h = FORM_SIZE[form]
-    return f"{FORM_LABEL[form]} {w}x{h} @{FORM_DPR[form]}x"
+    own = "".join(f" ({p.capitalize()} {pw}x{ph})" for (p, f), (pw, ph) in PROFILE_SIZE.items() if f == form)
+    return f"{FORM_LABEL[form]} {w}x{h} @{FORM_DPR[form]}x{own}"
 
 
 def form_aspect(form):

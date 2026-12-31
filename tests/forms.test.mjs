@@ -70,6 +70,22 @@ test("planner: the iPad forms get their own batches and HUD jobs, costed from se
   assert.equal(m.balance, "time");
 });
 
+test("f1-game #15708 A6: screen_meta's per-profile window is the one config/capture.json shoots", () => {
+  const py = spawnSync("python3", ["-c", `
+import sys, json; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, "scripts/site"))})
+import screen_meta as m
+print(json.dumps({"own": [[p, f, *s] for (p, f), s in m.PROFILE_SIZE.items()], "desc": m.form_desc("desktop")}))`],
+  { encoding: "utf8", env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } });
+  assert.equal(py.status, 0, py.stderr);
+  const { own, desc } = JSON.parse(py.stdout), cfg = JSON.parse(read("config/capture.json"));
+  for (const [profile, form, width, height] of own) {
+    const { viewport } = cfg.cells.find((c) => c.profile === profile && c.form === form);
+    assert.deepEqual(cfg.extra_viewports.find((v) => v.name === viewport).context.viewport, { width, height }, `${profile}/${form}`);
+    assert.deepEqual(cfg.hud.cells.find((c) => c.profile === profile && c.form === form).viewport, { width, height }, `hud ${profile}/${form}`);
+  }
+  assert.equal(desc, "Desktop 1280x800 @1x (Bryce 1728x1117)");
+});
+
 test("every hardcoded forms list names exactly the config's forms", () => {
   const py = spawnSync("python3", ["-c", `
 import sys, json; sys.path.insert(0, ${JSON.stringify(path.join(ROOT, "scripts/site"))})

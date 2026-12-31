@@ -32,7 +32,7 @@ Start here. You need a checkout of this repo (`python3` + Pillow + numpy) or jus
 The archive holds f1-game's live UI as **snapshots**: every screen, shot per **cell** = profile x form
 (`default|bryce` x `portrait|landscape|desktop|ipadportrait|ipadlandscape`; Bryce plays on an iPhone 15, so
 `bryce/landscape` 852x393 matters most). The forms: `portrait` 393x852 and `landscape` 852x393 (iPhone 15, @3x),
-`desktop` 1280x800 (@1x), `ipadportrait` 834x1194 and `ipadlandscape` 1194x834 (f1-game's own `ios-ipad-*`
+`desktop` 1280x800 (@1x; `bryce/desktop` is 1728x1117 @1x, the window of Bryce's own computer, where the game picks UI SIZE 115% by itself, f1-game #15708), `ipadportrait` 834x1194 and `ipadlandscape` 1194x834 (f1-game's own `ios-ipad-*`
 layout-audit cells: iPad Pro 11, touch, iPadOS Safari UA, @1x as layout-audit shoots them; `bryce/ipad*` is the
 same iPad on Bryce's live settings export, like `bryce/desktop`). 10 pair cells, plus `light/portrait` and `light/desktop` (below); a form name never contains `-`. A **candidate** is the same manifest shape for UI that is not live yet (an f1-game
 branch, PR head or working tree), under `site/candidates/<id>/` or `candidates/<id>/`.
@@ -131,7 +131,7 @@ the baseline's image of the same screen and cell. Bryce: **What Changed (Review 
 - Add the extras to an existing digest without re-measuring against a (maybe pruned) baseline:
   `python3 scripts/site/review-digest.py <id> --extras-only`.
 - Crop: `python3 scripts/agent/review-crop.py <id> <screen> <cell> --box 0.6,0.4,1,1 --scale 2 --out crop.png`
-  (`--box` takes `bbox` as is; stored images are 1280 px on the longest side). Without a checkout, download
+  (`--box` takes `bbox` as is; stored images are full size, at most 2560 px on the longest side). Without a checkout, download
   `url` and crop it with Pillow: `im.crop((x0*W, y0*H, x1*W, y1*H))`.
 
 ## Reference: filing a finding

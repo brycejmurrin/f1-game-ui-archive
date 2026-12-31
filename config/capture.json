@@ -1,5 +1,5 @@
 {
-  "_doc": "In-repo screenshot capture (issue #5). Cells map an archive slot (profile x form) to an f1-game layout-audit viewport. extra_viewports are added to f1-game's VIEWPORTS catalog at capture time by scripts/capture/hook.mjs (f1-game has no bryce desktop or bryce iPad cell); `like` copies an f1-game viewport's context and insets (the bryce iPad cells are f1-game's ios-ipad-* on his settings). Forms: portrait / landscape (iPhone 15), desktop (1280x800), ipadportrait / ipadlandscape (f1-game's iPad Pro 11, 834x1194 at DPR 1, as layout-audit shoots it). A form name has no '-' (merge.mjs part names are <form>-<batch>).",
+  "_doc": "In-repo screenshot capture (issue #5). Cells map an archive slot (profile x form) to an f1-game layout-audit viewport. extra_viewports are added to f1-game's VIEWPORTS catalog at capture time by scripts/capture/hook.mjs (f1-game has no bryce desktop or bryce iPad cell); `like` copies an f1-game viewport's context and insets (the bryce iPad cells are f1-game's ios-ipad-* on his settings). Forms: portrait / landscape (iPhone 15), desktop (1280x800; bryce 1728x1117, his own computer), ipadportrait / ipadlandscape (f1-game's iPad Pro 11, 834x1194 at DPR 1, as layout-audit shoots it). A form name has no '-' (merge.mjs part names are <form>-<batch>).",
   "f1_game_repo": "brycejmurrin/f1-game",
   "profiles": {
     "_doc": "Archive profiles (#129 W12). Every reader takes the profile list from here (scripts/capture/profiles.mjs, scripts/site/screen_meta.py): default and bryce are the compare PAIR (an image each per screen x form, every screen). A profile with `lane: true` is a variant shot on its own: only its `screens` (exact id or 'prefix*', never a heavy screen or the race HUD) in the forms its cells name, each cell alone in the heavy lane's shape (one viewport, --jobs=1), planned per cell by batches.mjs (a job's `lane` list, 'screen@profile') and stored on the screen's compare entry as extra image keys (img.<profile>, img.<profile>Thumb). `theme`: the cell's context.archiveTheme (hook.mjs): Playwright colorScheme AND the game's own uiTheme setting (localStorage apex26.uiTheme, as f1-game tools/ui/theme-axis.mjs seeds it; layout-audit's --theme axis is geometry-only). `seed`: its cost until a capture measures it (state/shot-times.json '<screen>@<profile>' forms.<form>.iso): the `from` profile's per-form seconds x scale.",
@@ -37,7 +37,7 @@
     {
       "profile": "bryce",
       "form": "desktop",
-      "viewport": "archive-bryce-desktop-1280x800"
+      "viewport": "archive-bryce-desktop-1728x1117"
     },
     { "profile": "default", "form": "portrait", "viewport": "ios-iphone-portrait" },
     { "profile": "bryce", "form": "portrait", "viewport": "bryce-portrait" },
@@ -50,14 +50,19 @@
   ],
   "extra_viewports": [
     {
-      "name": "archive-bryce-desktop-1280x800",
+      "name": "archive-bryce-desktop-1728x1117",
       "context": {
         "viewport": {
-          "width": 1280,
-          "height": 800
-        }
+          "width": 1728,
+          "height": 1117
+        },
+        "screen": {
+          "width": 1728,
+          "height": 1117
+        },
+        "deviceScaleFactor": 1
       },
-      "why": "desktop 1280x800 booted on Bryce's live settings export (archive cell)",
+      "why": "Bryce's own computer (f1-game #15708 A6): f1-game's desktop-macbook-pro-16-m4 window at device scale 1, not 2 (same layout; the software renderer is far too slow at 2), booted on his live settings export (archive cell). The export leaves UI SIZE unset, so the game picks its own 115% here (css/tokens.css + js/ui/scale.js: mouse window of at least 1600x900); at 1280x800 it picked 100%",
       "mark": {
         "bryce": "standalone"
       }
@@ -124,7 +129,9 @@
       {
         "profile": "bryce",
         "form": "desktop",
-        "device": "desktop-1280x800"
+        "device": "desktop-1280x800",
+        "viewport": { "width": 1728, "height": 1117 },
+        "_viewport": "f1-game's HUD device table has no 1728x1117 window (Bryce's own computer, f1-game #15708 A6), so the archive hook shoots this cell's device at `viewport` instead (hook.mjs hudViewportSwaps). Device scale stays 1."
       },
       { "profile": "default", "form": "ipadlandscape", "device": "ios-ipad-landscape" },
       { "profile": "bryce", "form": "ipadlandscape", "device": "ios-ipad-landscape" },

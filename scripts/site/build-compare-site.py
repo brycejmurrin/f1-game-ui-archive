@@ -119,17 +119,18 @@ def data_url(b):
 
 
 def align(a, b):
-    """Return (a, b, note). Downscale the larger image(s) with Lanczos to the smaller grid."""
+    """Return (a, b, note) for measure(): the larger image Lanczos-resized to the smaller one's grid. Only the diff numbers
+    use these copies; the site keeps each picture at its own size (bryce/desktop is a different window, f1-game #15708)."""
     if a.size == b.size:
         return a, b, None
     note = f"size mismatch: default {a.size[0]}x{a.size[1]} vs bryce {b.size[0]}x{b.size[1]}"
     aa, ab = a.size[0] * a.size[1], b.size[0] * b.size[1]
     if aa >= ab:
         a = a.resize(b.size, Image.LANCZOS)
-        note += f"; default Lanczos-downscaled to {b.size[0]}x{b.size[1]}"
+        note += f"; compared with default Lanczos-downscaled to {b.size[0]}x{b.size[1]}"
     else:
         b = b.resize(a.size, Image.LANCZOS)
-        note += f"; bryce Lanczos-downscaled to {a.size[0]}x{a.size[1]}"
+        note += f"; compared with bryce Lanczos-downscaled to {a.size[0]}x{a.size[1]}"
     ra = a.size[0] / a.size[1]
     return a, b, note
 
@@ -209,10 +210,10 @@ def build(args):
         except Exception as ex:
             return {"error": f"{e['id']}: {ex}"}
         e["native"] = {"default": list(a.size), "bryce": list(b.size)}
-        a, b, note = align(a, b)
+        ma, mb, note = align(a, b)
         e["align"] = note
-        e["size"] = list(a.size)
-        e["pctChanged"], e["mad"] = measure(a, b, args.threshold)
+        e["size"] = list(a.size)  # the stage's shape; each picture's own size is in native
+        e["pctChanged"], e["mad"] = measure(ma, mb, args.threshold)
         e["identical"] = e["pctChanged"] == 0
         imgs = {}
         for name, im in (("default", a), ("bryce", b)):
@@ -1074,12 +1075,14 @@ function renderPair(p){
   document.querySelector(".stagewrap").hidden = !p;
   if(!p){ head.innerHTML=""; ["imgA","imgB","sbsA","sbsB"].forEach(function(k){$(k).removeAttribute("src");});
     ["diffCv","sbsDiffA","sbsDiffB"].forEach(function(k){freeCanvas($(k));}); return; }
-  var sz = p.size? p.size[0]+"×"+p.size[1] : "";
+  /* Each picture has its own size: the two profiles can be shot at different windows. */
+  var nat = p.native||{}, sA = nat["default"]||p.size, sB = nat["bryce"]||p.size, dim = function(s){ return s? s[0]+"×"+s[1] : ""; };
+  var sz = dim(sA)===dim(sB)? dim(sA) : "Default "+dim(sA)+" · Bryce "+dim(sB);
   var ar = p.size? (p.size[0]/p.size[1]) : 0.4613;
   $("stage").style.setProperty("--ar", ar.toFixed(4));
   $("imgA").src=p.img["default"]; $("imgB").src=p.img["bryce"];
   $("sbsA").src=p.img["default"]; $("sbsB").src=p.img["bryce"];
-  [$("imgA"),$("imgB"),$("sbsA"),$("sbsB")].forEach(function(im){ if(p.size){im.width=p.size[0];im.height=p.size[1];} });
+  [["imgA",sA],["imgB",sB],["sbsA",sA],["sbsB",sB]].forEach(function(x){ if(x[1]){$(x[0]).width=x[1][0];$(x[0]).height=x[1][1];} });
   var h = '<h2>'+esc(p.label)+'</h2><span class="badge">'+esc(VPL[p.viewport]||p.viewport)+'</span><span class="badge">'+esc(p.area)+'</span>';
   if(p.bryceShaped) h += '<span class="badge shaped">Bryce-shaped</span>';
   if(p.stale){ var sp=p.stale.profiles||[], only=sp.length && sp.every(function(x){return x!=="default" && x!=="bryce";});
