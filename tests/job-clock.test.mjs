@@ -7,6 +7,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { captureDeadline, RESERVE_S } from "../scripts/capture/job-clock.mjs";
@@ -92,4 +93,44 @@ test("workflow: the shoot job's timeout covers capture + setup; Capture takes it
   assert.match(WF, /merge\.mjs --out capture --timeout-minutes "\$SHOOT_TIMEOUT"/);
   // no new caches: only ~/.npm (Cacheract)
   assert.deepEqual([...shoot.matchAll(/^\s+path: (.+)$/gm)].map((m) => m[1]).filter((p) => p !== "|"), ["~/.npm"]);
+});
+
+// Run the shoot job's own checkout step with a fake git, sleep and clock: `refusals` fetches fail (each taking
+// `fetchS` seconds) before one succeeds.
+function checkoutStep(refusals, fetchS = 0) {
+  const shoot = WF.slice(WF.indexOf("\n  shoot:"), WF.indexOf("\n  publish:"));
+  const step = shoot.slice(shoot.indexOf("- name: Check out f1-game at the deployed SHA"));
+  const script = /run: \|\n((?: {10}.*\n)+)/.exec(step)[1].replace(/^ {10}/gm, "");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "f1-fetch-"));
+  const put = (name, body) => fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+  try {
+    fs.writeFileSync(path.join(dir, "now"), "1000");
+    fs.writeFileSync(path.join(dir, "tries"), "0");
+    const tick = (s) => `echo $(( $(cat "${dir}/now") + ${s} )) > "${dir}/now"`;
+    put("date", `cat "${dir}/now"`);
+    put("sleep", tick("$1"));
+    put("git", `case " $* " in *" fetch "*) ;; *) echo "$*" >> "${dir}/log"; exit 0;; esac
+n=$(( $(cat "${dir}/tries") + 1 )); echo $n > "${dir}/tries"; ${tick(fetchS)}
+[ $n -gt ${Math.min(refusals, 999)} ] || { echo "The requested URL returned error: 403" >&2; exit 128; }`);
+    const r = spawnSync("bash", ["-e", "-c", script], { encoding: "utf8", timeout: 30_000, env: { PATH: `${dir}:${process.env.PATH}`, SHA: "abc123" } });
+    const read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
+    return { status: r.status, out: r.stdout + r.stderr, tries: Number(read("tries")), took: Number(read("now")) - 1000, checkedOut: /checkout -q FETCH_HEAD/.test(read("log")) };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+test("run 52919927330 ipadlandscape b14: three refused fetches of f1-game no longer lose the job (and the capture)", () => {
+  const ok = checkoutStep(0);
+  assert.deepEqual([ok.status, ok.tries, ok.took, ok.checkedOut], [0, 1, 0, true]);
+  const r = checkoutStep(3);
+  assert.deepEqual([r.status, r.tries, r.checkedOut], [0, 4, true], r.out);
+});
+
+test("a fetch of f1-game that never works gives up after about 4 min, loudly, inside the setup allowance", () => {
+  for (const fetchS of [0, 20]) {
+    const r = checkoutStep(Infinity, fetchS);
+    assert.equal(r.status, 1);
+    assert.equal(r.checkedOut, false, "no checkout of a missing FETCH_HEAD");
+    assert.match(r.out, /::error title=f1-game fetch failed::no fetch of abc123/);
+    assert.ok(r.took >= 240 && r.took < 300 && r.took < SETUP * 60, `${r.took}s`);
+  }
 });
