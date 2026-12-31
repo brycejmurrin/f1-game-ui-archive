@@ -214,6 +214,32 @@ print(json.dumps(Image.open(sys.argv[1]).size))`, [full]);
   assert.deepEqual(dims, [2556, 1179], "full frame stored at native size (stage is ~2118 device px wide on an iPhone 15)");
 });
 
+test("f1-game #15708 A6: a pair whose profiles use two window sizes keeps each picture at its own size and shape",
+  { skip: !HAS_PIL && "needs python3 Pillow + numpy (pip install pillow numpy)" }, () => {
+  const g = tmp("gallery-two-sizes-");
+  for (const [prof, w, h, rgb] of [["default", 1280, 800, [10, 10, 10]], ["bryce", 1728, 1117, [200, 10, 10]]]) {
+    fs.mkdirSync(path.join(g, "images", prof, "desktop"), { recursive: true });
+    fs.writeFileSync(path.join(g, "images", prof, "desktop", "title.png"), png(w, h, rgb));
+  }
+  fs.writeFileSync(path.join(g, "ui-flow-map.json"), JSON.stringify({ build: null, nodes: [{ id: "title", label: "Title", category: "Main Menus" }], edges: [] }));
+  const store = path.join(g, "assets");
+  const r = spawnSync("python3", [path.join(SCRIPTS, "site/build-compare-site.py"), "--gallery", g, "--flowmap", path.join(g, "ui-flow-map.json"),
+    "--mode", "linked", "--linked-dir", path.join(g, "compare"), "--manifest", path.join(g, "m.json"),
+    "--asset-store", store, "--asset-url", "../../../assets/"], { encoding: "utf8", env: PYENV });
+  assert.equal(r.status, 0, r.stderr);
+  const p = JSON.parse(fs.readFileSync(path.join(g, "m.json"), "utf8")).pairs[0];
+  assert.deepEqual(p.native, { default: [1280, 800], bryce: [1728, 1117] });
+  assert.equal(p.pctChanged, 100, "still measured, on one grid");
+  assert.match(p.align, /default 1280x800.*bryce 1728x1117/);
+  const page = fs.readFileSync(path.join(g, "compare", "index.html"), "utf8");
+  const img = dataOf(page).pairs[0].img;
+  const dims = py(`
+from PIL import Image
+print(json.dumps([Image.open(a).size for a in sys.argv[1:]]))`, ["default", "bryce"].map((k) => path.join(store, img[k].split("/").pop())));
+  assert.deepEqual(dims, [[1280, 800], [1728, 1117]], "neither picture is squashed to the other's grid");
+  assert.match(page, /p\.native/, "the page sizes each picture from its own native size");
+});
+
 test("#129 W14: Space on a focused button or fold presses it in every mode; elsewhere it flips the picture", () => {
   const html = py(`
 m = load("build-compare-site")

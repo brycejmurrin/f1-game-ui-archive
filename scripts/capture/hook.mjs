@@ -44,7 +44,7 @@
 //
 // Config arrives as JSON in ARCHIVE_CAPTURE_HOOK:
 //   { f1Game, fixedTimeMs, seed, reducedMotion, freezeAnimations, timezoneId, locale,
-//     extraViewports[], ownerWindow?, lint, shotState?, dom?, hudLint?, sideDir?, apiFixtures?, watchdog?, deadlineAt? }
+//     extraViewports[], ownerWindow?, hudViewports?, lint, shotState?, dom?, hudLint?, sideDir?, apiFixtures?, watchdog?, deadlineAt? }
 import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
@@ -627,6 +627,7 @@ export function watchdogFor(c, page, specOf, rawEvaluate) {
 /** Context options the archive pins (#36): caller options win, except that timezone and locale
  *  are the archive's when set, since day-derived UI and i18n follow them. */
 export function wrapContextOptions(c, opts = {}) {
+  opts = swapWindow(c.hudSwaps, opts, ["viewport", "screen"]);
   const o = { ...(c.reducedMotion ? { reducedMotion: "reduce" } : {}), ...opts };
   if (c.timezoneId) o.timezoneId = c.timezoneId;
   if (c.locale) o.locale = c.locale;
@@ -636,6 +637,35 @@ export function wrapContextOptions(c, opts = {}) {
   delete o.archiveTheme;
   if (theme) o.colorScheme = theme === "light" ? "light" : "dark";
   return o;
+}
+
+/**
+ * HUD mock cells shot at a window f1-game's device table has not got (config hud.cells[].viewport, by device name):
+ * { "<w>x<h>": { width, height } } from the size hud-mock asks for to the size the archive wants. Throws when the device
+ * is not in f1-game's table.
+ */
+export function hudViewportSwaps(want, devices) {
+  const out = {};
+  for (const [name, v] of Object.entries(want || {})) {
+    const d = devices?.[name];
+    if (!d) throw new Error(`hud.cells: ${name} is not an f1-game HUD device`);
+    if (!(v?.width > 0 && v?.height > 0)) throw new Error(`hud.cells: ${name} needs a viewport { width, height }`);
+    out[`${d.w}x${d.h}`] = { width: v.width, height: v.height };
+  }
+  return out;
+}
+
+/** `o` with each size under `keys` replaced by its swap (hudViewportSwaps); `o` itself when nothing is swapped. */
+export function swapWindow(swaps, o, keys) {
+  const hit = keys.filter((k) => swaps && o?.[k] && swaps[`${o[k].width}x${o[k].height}`]);
+  return hit.length ? { ...o, ...Object.fromEntries(hit.map((k) => [k, { ...swaps[`${o[k].width}x${o[k].height}`] }])) } : o;
+}
+
+/** hud-mock sizes its one page per cell with setViewportSize: apply the swaps there too. */
+function patchPageForHudSize(swaps, page) {
+  const size = page.setViewportSize.bind(page);
+  page.setViewportSize = (vp) => size(swapWindow(swaps, { vp }, ["vp"]).vp);
+  return page;
 }
 
 /** The game theme an archive viewport asks for (context.archiveTheme), or null. */
@@ -667,6 +697,11 @@ async function prepContext(c, ctx, theme = null) {
     ctx.__archiveLint = true;
     const newPage = ctx.newPage.bind(ctx);
     ctx.newPage = async (...a) => patchPageForLint(c, await newPage(...a));
+  }
+  if (c.hudSwaps && !ctx.__archiveHudSize) {
+    ctx.__archiveHudSize = true;
+    const newPage = ctx.newPage.bind(ctx);
+    ctx.newPage = async (...a) => patchPageForHudSize(c.hudSwaps, await newPage(...a));
   }
   wirePageForDom(c, ctx);
   return ctx;
@@ -791,6 +826,10 @@ export function patchPlaywright(pw, c = cfg) {
 if (cfg) {
   const req = createRequire(path.join(cfg.f1Game, "package.json"));
   if (cfg.ownerWindow) cfg.ownerSeed = await loadOwnerSeed(cfg.f1Game, cfg.ownerWindow);
+  if (cfg.hudViewports) {
+    const { DEVICES } = await import(pathToFileURL(path.join(cfg.f1Game, "tools/lib/hud-survey-matrix.mjs")).href);
+    cfg.hudSwaps = hudViewportSwaps(cfg.hudViewports, DEVICES);
+  }
   patchPlaywright(req("playwright"));
   const ms = cfg.extraViewports?.length || cfg.shotState
     ? await import(pathToFileURL(path.join(cfg.f1Game, "tools/ui/menu-screens.mjs")).href) : null;

@@ -13,6 +13,9 @@
 // context). hud-mock's applyCell then sets the cell's own knobs (HUD style, layout, scales, elements,
 // camera) on top, so the bryce HUD differs from default only where his settings reach outside them.
 //
+// A cell may carry `viewport` { width, height }: its device is then shot at that window size (hook.mjs hudViewportSwaps).
+// bryce/desktop uses it: his computer's 1728x1117 is not in hud-mock's device table.
+//
 // Output, merged into the same tree as capture.mjs:
 //   <out>/images/<profile>/<form>/hudmock-<set>-<cam>.png
 //   <out>/raw-hud/<profile>/{dom,lint}/<cell>.json (with the hook's dom / hudLint: capture.mjs files them)
@@ -48,6 +51,8 @@ export function planHud(hud, { profiles = null, forms = null } = {}) {
     r.cells.push(c);
   }
   for (const r of runs) {
+    const sized = r.cells.filter((c) => c.viewport);   // cells shot at a window f1-game's device table has not got
+    if (sized.length) r.viewports = Object.fromEntries(sized.map((c) => [c.device, c.viewport]));
     r.expect = [];
     for (const c of r.cells) for (const cam of hud.cams) for (const set of hud.sets)
       r.expect.push({ id: mockCellId(c.device, cam, set), screen: screenId(set, cam), profile: c.profile, form: c.form });
@@ -307,7 +312,7 @@ export async function runHud({ f1Game, out, hud, runs, hookCfg }) {
     fs.rmSync(side, { recursive: true, force: true });
     const env = childEnv();   // allow-listed: f1-game code never sees a token (#37)
     if (hookCfg) {
-      env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraViewports: [], ownerWindow: run.ownerWindow, sideDir: side, hudQuietMs: hud.quiet_ms ?? 0, hudCalmRadio: !!hud.calm_radio });
+      env.ARCHIVE_CAPTURE_HOOK = JSON.stringify({ ...hookCfg, extraViewports: [], ownerWindow: run.ownerWindow, hudViewports: run.viewports ?? null, sideDir: side, hudQuietMs: hud.quiet_ms ?? 0, hudCalmRadio: !!hud.calm_radio });
       env.NODE_OPTIONS = `${env.NODE_OPTIONS || ""} --import=${pathToFileURL(path.join(HERE, "hook.mjs")).href}`.trim();
     } else if (run.ownerWindow) {
       console.error(`hud: --no-hook shoots ${run.profile} without the owner seed (looks like default)`);
