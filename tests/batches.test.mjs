@@ -371,3 +371,48 @@ test("allocate: an irreducibly slow wet HUD cell cannot hide other over-ceiling 
   // extra phase must not stop because the wet singleton dominates the makespan.
   assert.deepEqual(allocate({ ids: [], forms, items, budget: 3, target: 200, overhead: 46, setup: 15, ceiling: 450, extra: 2 }), n);
 });
+
+// ---- solo heavy cells (config batch.solo_heavy, #88) ----
+test("lpt: no bin gets two solo items; bins grow to the solo count; the rest fills up around them", async () => {
+  const { lpt } = await import("../scripts/capture/batches.mjs");
+  const items = [300, 40, 30, 20].map((c, i) => ({ id: `slow${i}`, i, c, g: "bryce", solo: true }))
+    .concat([90, 80, 70, 60, 50].map((c, i) => ({ id: `x${i}`, i: 4 + i, c })));
+  const r = lpt(items, 2, 15);
+  assert.equal(r.bins.length, 4, "four solo items need four bins, whatever was asked for");
+  assert.ok(r.bins.every((b) => b.filter((x) => x.solo).length === 1));
+  assert.equal(r.bins.flat().length, items.length);
+  assert.equal(r.bins.find((b) => b.some((x) => x.id === "slow0")).length, 1, "nothing is added to the slowest one while others have room");
+  assert.ok(r.bins.every((b) => b.every((x, i) => !i || b[i - 1].i < x.i)), "catalog order kept");
+});
+
+test("a hung bryce/desktop screen has no other slow bryce/desktop screen in its job (runs 52960110588, 52969002937, 52973757290)", () => {
+  // Shoot desktop b18 of run 52969002937 held garagelivery-fin, lightingtuner and flybyeditor: the first hung, its retry
+  // met the job deadline, the page was closed and all three were lost. The CLI with the committed config must not repeat it.
+  const slow = ["garagelivery-fin", "lightingtuner", "flybyeditor", "lightingtuner-ambient-bounce", "lightingtuner-fx", "pausephoto", "garage-camera", "racehud-pit-box"];
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "batches-solo-"));
+  const cat = [...ids(24), ...slow], plan = path.join(tmp, "plan.json"), times = path.join(tmp, "times.json");
+  const rec = (s, iso) => ({ s, forms: Object.fromEntries(forms(CFG).map((f) => [f, { s, h: [s], ...(iso ? { iso: { s: iso, h: [iso] } } : {}) }])) });
+  fs.writeFileSync(plan, JSON.stringify({ mode: "all", full: true, screens: cat, catalog: cat }));
+  // fast records: on time alone the planner would put them all into a few jobs
+  fs.writeFileSync(times, JSON.stringify({ screens: Object.fromEntries(cat.map((id) => [id, slow.includes(id) ? rec(20, 20) : rec(5)])) }));
+  const r = spawnSync(process.execPath, [path.join(ROOT, "scripts/capture/batches.mjs"), "--plan", plan, "--site", path.join(tmp, "site"),
+    "--state", path.join(tmp, "none.json"), "--shot-times", times], { encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  const jobs = JSON.parse(r.stdout).matrix.include.filter((j) => j.form === "desktop").map((j) => (j.heavy || "").split(",").filter(Boolean));
+  const bryce = jobs.map((h) => h.filter((c) => c.endsWith("@bryce")));
+  assert.ok(bryce.every((h) => h.length <= 1), `two in one job: ${JSON.stringify(bryce.filter((h) => h.length > 1))}`);
+  assert.deepEqual(bryce.flat().map((c) => c.split("@")[0]).sort(), [...slow].sort(), "each is still planned once");
+  assert.deepEqual(jobs.flat().filter((c) => c.endsWith("@default")).length, slow.length, "the 1280x800 cells too");
+  // the other forms are not split: they do not hang
+  const phone = JSON.parse(r.stdout).matrix.include.filter((j) => j.form === "portrait" && (j.heavy || "").split(",").filter((c) => c.endsWith("@bryce")).length > 1);
+  assert.ok(phone.length, "a phone job may still hold several");
+});
+
+test("batch.solo_heavy names configured cells, and the solo jobs count against the job budget", async () => {
+  const { soloProfiles, allocate } = await import("../scripts/capture/batches.mjs");
+  assert.deepEqual(soloProfiles(CFG.batch), { desktop: ["bryce"] });
+  assert.deepEqual(soloProfiles(), {});
+  for (const [form, ps] of Object.entries(soloProfiles(CFG.batch))) for (const p of ps) assert.ok(formProfiles(CFG)[form].includes(p), `${p}/${form}`);
+  const items = { desktop: Array.from({ length: 5 }, (_, i) => ({ id: `s${i}`, i, c: 10, solo: true })), portrait: Array.from({ length: 6 }, (_, i) => ({ id: `p${i}`, i, c: 100 })) };
+  assert.deepEqual(allocate({ ids: [], forms: ["desktop", "portrait"], items, budget: 8, target: 0, extra: 0 }), { desktop: 5, portrait: 3 });
+});
