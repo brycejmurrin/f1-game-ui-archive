@@ -81,6 +81,14 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: node scripts/capture/detect-ui-changes.mjs --should-capture
 
+      # Asked again here: a capture may have started shooting while this run waited in `capture-ui` (#88).
+      - name: Too soon after the last capture?
+        id: pace
+        if: steps.queue.outputs.skip != 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/capture/detect-ui-changes.mjs --pace
+
       # The detect job's verdict can be stale: a capture that finished while this run
       # waited in `capture-ui` has moved state/last-capture.json on main (#33).
       - name: Re-detect against main's state
@@ -98,6 +106,8 @@ jobs:
           QUEUE_SKIP: ${{ steps.queue.outputs.skip }}
           QUEUE_REASON: ${{ steps.queue.outputs.reason }}
           UI_CHANGED: ${{ steps.redetect.outputs.ui_changed }}
+          TOO_SOON: ${{ steps.pace.outputs.too_soon }}
+          PACE_REASON: ${{ steps.pace.outputs.reason }}
           FORCE: ${{ inputs.force_capture }}
         run: |
           last=$(jq -r '.last_captured_sha // ""' state/last-capture.json)
@@ -109,6 +119,8 @@ jobs:
             already=true reason="main already archived ${SHA:0:10} as $sid"
           elif [ "$UI_CHANGED" != true ] && [ "$FORCE" != true ]; then
             skip=true reason="no UI change since main's last capture ${last:0:10}"
+          elif [ "$TOO_SOON" = true ]; then
+            skip=true reason="$PACE_REASON"
           else
             reason="capturing ${SHA:0:10} (main's last capture ${last:0:10})"
           fi
@@ -207,6 +219,9 @@ jobs:
       # Let every batch finish: the failure comment lists all skipped cells, and
       # "Re-run failed jobs" re-shoots only the red ones.
       fail-fast: false
+      # Half of the account's ~40 concurrent jobs, so f1-game's CI is not starved (#88). A ~110-job
+      # capture is ~780 job-minutes (run 52960110588): ~40 min of shooting, as the 29-51 min before the cap.
+      max-parallel: 20
       matrix: ${{ fromJSON(needs.gate.outputs.matrix) }}
     steps:
       # The job clock (watchdog.mjs, job-clock.mjs): capture.mjs's --deadline is never later than SHOOT_TIMEOUT +

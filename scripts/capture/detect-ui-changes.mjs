@@ -6,6 +6,7 @@
 //        node scripts/capture/detect-ui-changes.mjs --issue <result.json> [--dry-run [--issues-json <file>]]
 //        node scripts/capture/detect-ui-changes.mjs --self-test
 //        node scripts/capture/detect-ui-changes.mjs --should-capture          (capture job: skip if a newer run is queued)
+//        node scripts/capture/detect-ui-changes.mjs --pace                    (detect + gate: too soon after the last capture? pace.mjs)
 //        node scripts/capture/detect-ui-changes.mjs --capture-comment <sid> [--prev <sid>]   (markdown, stdout)
 //        node scripts/capture/detect-ui-changes.mjs --capture-failed [--capture-json <file>] (markdown, stdout; env STEPS_JSON)
 // Env:   GITHUB_TOKEN or GH_TOKEN (optional, raises API rate limits; required
@@ -39,6 +40,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { catalogDiff } from "./catalog-diff.mjs";
+import { decidePace, isAutomatic, paceFacts } from "./pace.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const cfg = JSON.parse(fs.readFileSync(path.join(ROOT, "config/ui-paths.json"), "utf8"));
@@ -522,8 +524,10 @@ const ACTIVE_RUN = new Set(["queued", "pending", "waiting", "requested", "in_pro
 // workflow is already queued or running? That newer run re-resolves the live SHA
 // and diffs it against last_captured_sha, so it captures everything this run
 // would have, at a newer SHA. `runs` is the workflow-runs API list; `self` is
-// { id, run_number } of the current run.
+// { id, run_number, event, attempt } of the current run. A run started by hand never steps aside: the
+// newer run may be a deploy's, which pacing then ends without a capture (pace.mjs, #88).
 export function decideCaptureSkip(runs, self) {
+  if (self && self.event && !isAutomatic(self)) return { skip: false, reason: "started by hand: captures", newer: [] };
   const me = Number(self && self.run_number);
   const newer = (runs || [])
     .filter((r) => r && Number(r.id) !== Number(self && self.id) && ACTIVE_RUN.has(r.status))
@@ -647,7 +651,7 @@ async function captureCli(argv) {
   const repo = process.env.GITHUB_REPOSITORY || "brycejmurrin/f1-game-ui-archive";
   const opt = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : "");
   if (argv.includes("--should-capture")) {
-    const self = { id: process.env.GITHUB_RUN_ID, run_number: process.env.GITHUB_RUN_NUMBER };
+    const self = { id: process.env.GITHUB_RUN_ID, run_number: process.env.GITHUB_RUN_NUMBER, event: process.env.GITHUB_EVENT_NAME, attempt: process.env.GITHUB_RUN_ATTEMPT };
     let d;
     try {
       const wf = (process.env.GITHUB_WORKFLOW_REF || "").replace(/^.*\/workflows\/|@.*$/g, "") || "detect-ui-changes.yml";
@@ -658,6 +662,19 @@ async function captureCli(argv) {
     }
     console.log(JSON.stringify(d, null, 2));
     setOutputs({ skip: String(d.skip), reason: d.reason });
+    return;
+  }
+  if (argv.includes("--pace")) {
+    const minHours = JSON.parse(fs.readFileSync(path.join(ROOT, "config/capture.json"), "utf8")).pace.min_hours;
+    const me = { event: process.env.GITHUB_EVENT_NAME, attempt: process.env.GITHUB_RUN_ATTEMPT || 1, minHours, now: Date.now() };
+    let d;
+    try {
+      d = decidePace({ ...me, ...(await paceFacts(gh, repo, { ...me, selfId: process.env.GITHUB_RUN_ID })) });
+    } catch (e) {
+      d = { too_soon: false, reason: "could not read earlier captures (" + e.message + "); not paced" };
+    }
+    console.log(JSON.stringify(d, null, 2));
+    setOutputs({ too_soon: String(d.too_soon), reason: d.reason });
     return;
   }
   if (argv.includes("--capture-comment")) {
@@ -683,7 +700,7 @@ const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPat
 const argv = isMain ? process.argv.slice(2) : [];
 let run;
 if (argv.includes("--self-test")) run = async () => selfTest();
-else if (["--should-capture", "--capture-comment", "--capture-failed"].some((f) => argv.includes(f))) run = () => captureCli(argv);
+else if (["--should-capture", "--pace", "--capture-comment", "--capture-failed"].some((f) => argv.includes(f))) run = () => captureCli(argv);
 else if (argv.includes("--issue")) {
   const file = argv[argv.indexOf("--issue") + 1];
   if (!file || file.startsWith("--")) { console.error("usage: --issue <result.json> [--dry-run]"); process.exit(2); }

@@ -11,7 +11,7 @@
 //
 // Checks (each pure: check*(facts) -> { id, title, status: pass|warn|fail, detail, items }):
 //   site       latest/ and latest/index.json return 200; 20 sampled image URLs resolve
-//   freshness  archived sha == f1-game's live apex-sha, or they differ < 3 h, or detect says
+//   freshness  archived sha == f1-game's live apex-sha, or they differ < 4 h + pace.min_hours, or detect says
 //              the deploy changed no UI (a non-UI deploy is fine)
 //   degraded   every cell of the latest snapshot was shot at its SHA (latest/index.json degraded: none carried or missing)
 //   repeats    no cell was carried or missing in 3 snapshots in a row (carry_forward.report_after): that screen is
@@ -47,7 +47,7 @@ const HOUR = 3600e3, DAY = 24 * HOUR;
 
 export const LIMITS = {
   sample: 20,
-  staleHours: 3,
+  staleHours: 4,   // plus capture.json pace.min_hours: up to 2 h 15 for the 2-hourly schedule to come round, then a run of up to 80 min
   captureMaxDays: 7,
   windowHours: 24,
   landStuckHours: 2,
@@ -144,8 +144,9 @@ export function checkRepeats(manifest) {
     `${cells.map((c) => `${c.id} ${c.cell}`).join(", ")}: not shot in ${after} or more snapshots in a row, so probably broken`, cells.map(lostLine));
 }
 
-/** facts: { archivedSha, detect (detect-ui-changes.mjs --json-only output, or {error}), liveSince, now } */
+/** facts: { archivedSha, detect (detect-ui-changes.mjs --json-only output, or {error}), liveSince, now, paceHours } */
 export function checkFreshness(f, L = LIMITS) {
+  const limit = L.staleHours + (f.paceHours || 0);
   const d = f.detect;
   if (!d || d.error) return result("freshness", "Freshness", "fail", `detector did not run: ${d?.error || "no output"}`);
   const live = d.deployed_sha;
@@ -160,8 +161,8 @@ export function checkFreshness(f, L = LIMITS) {
   const age = ago(f.now, f.liveSince);
   if (!Number.isFinite(age)) return result("freshness", "Freshness", "warn", `${base}: UI changed; live deploy time unknown`);
   const detail = `${base}: UI changed, live for ${fmtH(age)}`;
-  if (age > L.staleHours) return result("freshness", "Freshness", "fail", `${detail} (> ${L.staleHours} h without a capture)`, [d.reason].filter(Boolean));
-  return result("freshness", "Freshness", "pass", `${detail} (capture has ${L.staleHours} h)`);
+  if (age > limit) return result("freshness", "Freshness", "fail", `${detail} (> ${limit} h without a capture)`, [d.reason].filter(Boolean));
+  return result("freshness", "Freshness", "pass", `${detail} (capture has ${limit} h)`);
 }
 
 /**
@@ -498,7 +499,8 @@ export async function gather({ detect, storage, now = Date.now(), siteUrl, root 
         try { liveSince = ms((await io.gh(`/repos/${src}/commits/${live}`)).commit.committer.date); } catch { /* unknown */ }
       }
     }
-    return checkFreshness({ archivedSha, detect, liveSince, now }, L);
+    const paceHours = JSON.parse(fs.readFileSync(path.join(root, "config/capture.json"), "utf8")).pace.min_hours;
+    return checkFreshness({ archivedSha, detect, liveSince, now, paceHours }, L);
   });
 
   await safe("captures", "Captures", async () => {
