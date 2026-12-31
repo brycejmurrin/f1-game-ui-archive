@@ -195,6 +195,18 @@ export function previousSnapshot(history, sid) {
   return i >= 0 && i + 1 < ids.length ? list[i + 1] : null;
 }
 
+/** A baseline as written in ?base= or meta.json ("<snapshot id>" | "candidates/<id>" | {snapshot_id}) -> {id, dir} or null. */
+export function parseBaseline(v) {
+  if (!v) return null;
+  const id = typeof v === "object" ? v.snapshot_id || v.id : String(v);
+  if (!id) return null;
+  const m = /^(snapshots|candidates)\/(.+?)\/?$/.exec(id);
+  return m ? { id: m[2], dir: m[1] } : { id, dir: "snapshots" };
+}
+
+/** {id, dir} -> the name the page, its links and the flag issue use. */
+export const baselineName = (b) => (b.dir === "candidates" ? `candidates/${b.id}` : b.id);
+
 /**
  * Which archive entry is "before" for this page. kind: "snapshots" | "candidates" (the page's parent dir).
  * Order: ?base= (a snapshot id, or "candidates/<id>"), then the entry's meta (baseline | baseline_snapshot |
@@ -202,14 +214,7 @@ export function previousSnapshot(history, sid) {
  * latest snapshot. Returns {id, dir} or null.
  */
 export function resolveBaseline({ kind = "snapshots", sid, param = null, meta = {}, history = null }) {
-  const parse = (v) => {
-    if (!v) return null;
-    const id = typeof v === "object" ? v.snapshot_id || v.id : String(v);
-    if (!id) return null;
-    const m = /^(snapshots|candidates)\/(.+?)\/?$/.exec(id);
-    return m ? { id: m[2], dir: m[1] } : { id, dir: "snapshots" };
-  };
-  const explicit = parse(param) || parse(meta.baseline || meta.baseline_snapshot || meta.base);
+  const explicit = parseBaseline(param) || parseBaseline(meta.baseline || meta.baseline_snapshot || meta.base);
   if (explicit && !(explicit.id === sid && explicit.dir === kind)) return explicit;
   if (kind === "candidates") {
     const latest = history && (history.latest || (history.snapshots && history.snapshots[0] && history.snapshots[0].snapshot_id));
@@ -217,6 +222,36 @@ export function resolveBaseline({ kind = "snapshots", sid, param = null, meta = 
   }
   const prev = previousSnapshot(history, sid);
   return prev ? { id: prev.snapshot_id, dir: "snapshots" } : null;
+}
+
+/**
+ * The baseline and the snapshot diff that belong together: {prev: {id, dir}|null, prevId, changes, chosen}.
+ * Every Before picture, Changed flag and flag issue must come from this one baseline.
+ * chosen (?base= names another entry): only a diff made against that entry counts, else changes is null and the
+ * page compares images itself. Otherwise the page's own diff decides: its base is the "before", even when that
+ * snapshot is pruned (then prev is null: there is nothing to load, only the diff's own before pictures).
+ * readJSON(url) resolves to the parsed file or null.
+ */
+export async function selectBaseline({ kind = "snapshots", sid, param = null, meta = {}, history = null, snapDir, readJSON }) {
+  let prev = resolveBaseline({ kind, sid, param, meta, history });
+  const want = parseBaseline(param);
+  const chosen = !!(want && prev && want.id === prev.id && want.dir === prev.dir);
+  const name = prev && baselineName(prev);
+  const paths = chosen && prev.dir === "snapshots"
+    ? [`changes/vs-${encodeURIComponent(prev.id)}/changes.json`, ...CHANGES_PATHS] : CHANGES_PATHS;
+  for (const p of paths) {
+    const url = new URL(p, snapDir).href;
+    const doc = await readJSON(url);
+    if (!doc || (chosen && doc.base !== name)) continue;
+    const changes = parseChanges(doc, url);
+    if (!changes) continue;
+    // A diff against a candidate records its bare id, hence prev.id here.
+    if (!doc.base || (prev && doc.base === prev.id) || doc.base === name) return { prev, prevId: name, changes, chosen };
+    const kept = ((history && history.snapshots) || []).some((s) => s.snapshot_id === doc.base);
+    prev = kept ? { id: doc.base, dir: "snapshots" } : null;
+    return { prev, prevId: doc.base, changes, chosen };
+  }
+  return { prev, prevId: name, changes: null, chosen };
 }
 
 /** Profile + which image (after = this snapshot, before = previous) to show. Falls back when missing. */

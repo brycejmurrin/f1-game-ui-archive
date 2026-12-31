@@ -637,6 +637,65 @@ test("waitReady settle: if settle drops after a paint (the exterior reloads), th
   assert.deepEqual(shotAfter, [4], "the one (presented) shot is of the second paint");
 });
 
+// The garage (present_scene, #199): the painted frame itself can ask for another outside (a career team's circuit
+// after free play's), so `settle` held before the paint and not after it. That frame shows the bay without its
+// outside: it must not be shot.
+async function garageRun({ loadPolls = 3, max_ms = 60000, paintMs = 0 } = {}) {
+  const k = clock();
+  let polls = 0, paints = 0, dropAt = Infinity;
+  const paintedLoaded = [], shotAfter = [];
+  const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8")).readiness;
+  const spec = { ...readinessFor(cfg, "careergarage"), poll_ms: 50, stable_gap_ms: 10, max_ms };
+  const loaded = () => polls < dropAt || polls >= dropAt + loadPolls;
+  const r = await waitReady({
+    evaluate: async (s) => {
+      if (s.includes("revealScene")) {
+        paints++; if (paints === 1) dropAt = polls + 1; else paintedLoaded.push(loaded());
+        await k.sleep(paintMs);
+        return { revealed: true, frames: 3, ms: 40, was: "", frozen: null, presented: paints + 1 };
+      }
+      polls++;
+      return { ...ready, custom: true, settled: loaded(), ...(loaded() ? {} : { settleWhy: "garage exterior loading" }) };
+    },
+    shoot: async () => { shotAfter.push(paints); return png(20, 10, panel(grad)); },
+    root: "#carsetup", spec, openAt: 1000, now: k.now, sleep: k.sleep });
+  return { r, paints, paintedLoaded, shotAfter };
+}
+
+test("waitReady settle: an outside the painted frame itself asked for is waited for, then painted, before any shot (#199)", async () => {
+  const { r, paints, paintedLoaded, shotAfter } = await garageRun();
+  assert.equal(r.ok, true);
+  assert.equal(paints, 2, "one paint that started the load, one after it");
+  assert.deepEqual(paintedLoaded, [true]);
+  assert.deepEqual([...new Set(shotAfter)], [2], "both stability shots are of the second paint");
+});
+
+test("waitReady settle: an outside that drops with the paint and never loads is reported by name, never shot (#199)", async () => {
+  for (const paintMs of [0, 5000]) {   // still inside the budget, and a paint that used it up
+    const { r, shotAfter } = await garageRun({ loadPolls: 1e9, max_ms: 2000, paintMs });
+    assert.equal(r.ok, false);
+    assert.equal(r.why, "settling: garage exterior loading");
+    assert.deepEqual(shotAfter, []);
+  }
+});
+
+test("config garage*, selectcar, careergarage: wait for the outside exactly as photostudio* does (#199)", () => {
+  const cfg = JSON.parse(fs.readFileSync(new URL("../config/capture.json", import.meta.url), "utf8"));
+  const ps = readinessFor(cfg.readiness, "photostudio");
+  for (const s of ["garage", "garageteam", "garagelivery-body", "garage-camera", "selectcar", "careergarage"]) {
+    const spec = readinessFor(cfg.readiness, s);
+    assert.equal(spec.settle, ps.settle, s); assert.equal(spec.settle_why, ps.settle_why, s);
+    assert.equal(spec.present_scene, true, `${s}: the settled scene is painted and presented`);
+  }
+  // an outside that never loads: "not ready after Ns", carried like the studio's instead of failing the capture
+  assert.ok(cfg.carry_forward.timeout_reasons.some((x) => new RegExp(x).test("not ready after 60s (settling: garage exterior loading)")));
+  // the exterior states f1-game reports: only a load under way or a failed one holds the shot
+  const at = (status) => { globalThis.window = { __apex: 1 }; globalThis.__apex = { garagePrebuild: () => ({ exterior: { status } }) }; return (0, eval)(ps.settle); };
+  const saved = [globalThis.window, globalThis.__apex];
+  try { assert.deepEqual(["loading", "failed", "ready", "unsupported", "idle"].map(at), [false, false, true, true, true]); }
+  finally { [globalThis.window, globalThis.__apex] = saved; if (!saved[0]) delete globalThis.window; if (!saved[1]) delete globalThis.__apex; }
+});
+
 test("waitReady settle: an exterior that never loads skips the cell naming it, without painting", async () => {
   const { r, paints } = await studioRun({ ext: 1e9, max_ms: 2000 });
   assert.equal(r.ok, false);
