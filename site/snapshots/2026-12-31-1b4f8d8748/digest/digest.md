@@ -1,0 +1,742 @@
+# Review digest · 2026-12-31-1b4f8d8748
+
+84 of 181 screens changed vs 2026-12-31-870c2ee030 (+18 unstable, likely 3D noise); biggest: racehud-redflag 76.98% (default/ipadlandscape).
+
+- Compare site: https://brycejmurrin.github.io/f1-game-ui-archive/snapshots/2026-12-31-1b4f8d8748/compare/
+- Commit: `1b4f8d8748` Merge pull request #16106 from brycejmurrin/train/20261231T1140-15992-16003-16005-16008-16009-16010-16011-16018-on16071
+- Baseline: 2026-12-31-870c2ee030
+- Images: 1848 across 12 cells; screens new 0, changed 84, unstable-changed 18, same 79, gone 0
+- Unstable screens (3D canvas noise; ignore pixel change unless the UI itself differs): cameratuner, flybyeditor, garage, garagewheels, hudbuttons, hudlive, hudmanual, hudtouch, lightingtuner, lightingtunerfly, pause, photocontrols, photostudio, racehud-campicker, racehud-retired, results, resultsseason, steerphone
+- Lint: 3651 findings (287 error, 2710 warning, 654 informational; 13 new error/warning) from `lint/lint.json` (individual finding rows, including informational; not unique bugs)
+
+## Biggest changes
+
+| screen | cell | % changed |
+|---|---|---|
+| racehud-redflag | default/ipadlandscape | 76.98 |
+| racehud-redflag | default/landscape | 66.88 |
+| racehud-redflag | default/portrait | 61.9 |
+| photostudio-frame | default/portrait | 52.14 |
+| racehud-pit-near | bryce/desktop | 47.34 |
+| selectcar | bryce/desktop | 47.23 |
+| careergarage | bryce/ipadportrait | 46.73 |
+| garagelivery | default/desktop | 44.81 |
+| racehud-pit-armed | bryce/desktop | 44.48 |
+| photostudio-review | bryce/desktop | 44.38 |
+
+## Near-duplicate screens (config/screen-aliases.json)
+
+- cameratuner-tcam is a variant of cameratuner-cockpit: The Camera tuner on its T-CAM tab instead of COCKPIT: the tab strip and the rows under it differ. In portrait the panel is half the screen, so both sit below the scroll fold and the two images are the same there (capture run 52759344379, f1-game 6f6a5f6c55, default and bryce); landscape, desktop and iPad show the difference. Measured: default/portrait 1.04%, bryce/portrait 1.6%, default/landscape 0.84%, bryce/landscape 16.12%, default/desktop 0.38%, bryce/desktop 0.33%, default/ipadportrait 1.26%, bryce/ipadportrait 1.5%, default/ipadlandscape 0.51%, bryce/ipadlandscape 0.74%.
+- datahub is an alias of dataschedule: The Data hub opens on its SCHEDULE tab (catalog view #dh-tab-schedule), and dataschedule opens the same hub and clicks that already-selected tab, so both show the same schedule panel: the images are byte-identical in all six cells on 2026-12-19-966c1a554b. datahub stays the flow-map parent of the other data* tabs. Measured: default/portrait same image, bryce/portrait same image, light/portrait same image, default/landscape same image, bryce/landscape same image, default/desktop same image, bryce/desktop same image, light/desktop same image, default/ipadportrait same image, bryce/ipadportrait same image, default/ipadlandscape same image, bryce/ipadlandscape same image.
+- hudpause is a variant of pause: The same pause sheet over the survey HUD with no race: only the session card differs (NO RACE / 'Your session is held here' instead of MONZA RACE . LAP 1/3). 0.3% of pixels differ in landscape, 5-15% in portrait and desktop where the card is taller. Measured: default/portrait 9.47%, bryce/portrait 15.3%, default/landscape 1.02%, bryce/landscape 18.66%, default/desktop 6.55%, bryce/desktop 4.48%, default/ipadportrait 5.15%, bryce/ipadportrait 5.98%, default/ipadlandscape 5.19%, bryce/ipadlandscape 6.51%.
+- photocontrols is an alias of lightingtunerfly: Same catalog route as lightingtunerfly (#pc-toggle on the Lighting tuner), so it shows the same Lighting panel in free camera: 0.03-0.05% of pixels differ on phones. On desktop only the 3D backdrop differs (garage vs black). The real Pause > PHOTO door is the archive recipe pausephoto (#95). Measured: default/portrait 2.88%, bryce/portrait 0.57%, default/landscape 0.0%, bryce/landscape 0.0%, default/desktop 1.67%, bryce/desktop 0.0%, default/ipadportrait same image, bryce/ipadportrait 2.48%, default/ipadlandscape 1.65%, bryce/ipadlandscape 2.69%.
+- resultsseason is a variant of results: Results after a season round: title ROUND 1 - MONZA, a 'Round objective missed' line and RETURN TO CAREER instead of RACE AGAIN. 0.6% of pixels differ on desktop, 3-11% on phones. Measured: default/portrait 7.18%, bryce/portrait 9.3%, default/landscape 4.73%, bryce/landscape 7.24%, default/desktop 4.68%, bryce/desktop 6.92%, default/ipadportrait 6.22%, bryce/ipadportrait 6.38%, default/ipadlandscape 4.28%, bryce/ipadlandscape 6.58%.
+- Not shot by design in some cells: advanced-more, audioset-announcer, audioset-engine, audioset-music, audioset-radio, audioset-sound, audioset-tracks, bench, cameratuner, cameratuner-chase, cameratuner-cockpit, cameratuner-comfort, cameratuner-presets, cameratuner-tcam, career-ended, career-import, career-slots-filled, careergarage, careergo, careerguide, careerhistory, careerhistory-filled, careerhub-hire, careeroffers-preview, ceremony-cooldown, ceremony-parc, ceremony-podium, customize, customize-paint, dataexport, datalive, datatelemetry, duelpicker, evening, flybyeditor, garage, garage-camera, garagelivery, garagelivery-body, garagelivery-cockpit, garagelivery-cover, garagelivery-fin, garagelivery-helmet, garagelivery-marks, garagelivery-quick, garagelivery-running, garagelivery-wheels, garagelivery-wings, garageteam, garagetune-presets, garagewheels, hud, hudbuttons, hudlive, hudmanual, hudpause, hudtouch, lightingtuner, lightingtuner-ambient-bounce, lightingtuner-atmosphere, lightingtuner-car, lightingtuner-fx, lightingtuner-image-colour, lightingtuner-lamps, lightingtuner-night-glow-bloom, lightingtuner-road-reflections, lightingtuner-shadows, lightingtuner-sky-weather, lightingtunerfly, loading, metrics-car, metrics-gov, metrics-log, metrics-phys, pause-replay, pause-tt, pausecheckpoints, pausehowto, pauseinputs, pausemessages, pausephoto, pausequit, pauserestart, phonepad, photocontrols, photostudio, photostudio-frame, photostudio-review, photostudiocircuit, practice, racehud-campicker, racehud-lights, racehud-night, racehud-pit-armed, racehud-pit-box, racehud-pit-near, racehud-redflag, racehud-retired, racehud-sc, racehud-vsc, racehud-wet, racehud-yellow, resultsseason, selectcar, selectclassics, selectseason, settings-search, settingsappearance-arrange, settingsappearance-general, settingsappearance-pausemenu, settingsappearance-titlescreen, settingscredits, settingscredits-assets, settingscredits-fonts, settingscredits-software, settingsdisplay-camfeel, settingsdisplay-cockpit, settingsdisplay-hud, settingsdisplay-metrics, settingsdriving-aids, settingsdriving-braking, settingsfiles-load, spotify, steerphone, teampicker, titlecontinue, trackdesigner, trackdesigner-delete, trackdesigner-howto, trackdesigner-label, trackdesigner-library, trackdesigner-scenery, trackdetail, vsfriend, watch, watch-broadcast, weekly: the light profile is a subset by design: only the screens config/capture.json profiles.light.screens lists, in portrait and desktop
+- Not shot by design in some cells: hudmock-all-on-chase, hudmock-all-on-cockpit, hudmock-all-on-helmet, hudmock-all-on-hood, hudmock-all-on-tv, hudmock-shipped-chase, hudmock-shipped-cockpit, hudmock-shipped-helmet, hudmock-shipped-hood, hudmock-shipped-tv: f1-game's HUD mock (tools/shot/hud-mock.mjs) has no portrait layout: the race HUD is landscape-only on phones, so hudmock-* is shot in landscape, desktop and the iPad forms only
+- Not shot by design in some cells: phonepad: the door only exists on touch devices (phones and iPads), so there is no desktop screen
+- Not shot by design in some cells: steerphone: the door is hidden on touch devices (mouse/trackpad only), so there is no phone or iPad screen
+
+All screens: [all.html](all.html) (70 sheets)
+
+## Contact sheets
+
+- default/portrait: 50 changed, 0 new of 170: [sheets/default-portrait-1.webp](sheets/default-portrait-1.webp), [sheets/default-portrait-2.webp](sheets/default-portrait-2.webp), [sheets/default-portrait-3.webp](sheets/default-portrait-3.webp); not on sheets: garagelivery-wings, garagelivery-marks, garagelivery-cockpit, titlecontinue, racehud-retired, hudbuttons, garagewheels, hudtouch, racehud-campicker, photocontrols, hudmanual, results, lightingtuner, lightingtunerfly
+- bryce/portrait: 55 changed, 0 new of 170: [sheets/bryce-portrait-1.webp](sheets/bryce-portrait-1.webp), [sheets/bryce-portrait-2.webp](sheets/bryce-portrait-2.webp), [sheets/bryce-portrait-3.webp](sheets/bryce-portrait-3.webp); not on sheets: racehud-yellow, lightingtuner-fx, lightingtuner-sky-weather, lightingtuner-image-colour, watch-broadcast, lightingtuner-road-reflections, cameratuner-chase, titlecontinue, racehud-retired, racehud-campicker, hudtouch, hudmanual, hudbuttons, lightingtuner, results, lightingtunerfly, cameratuner, hudlive, photocontrols
+- light/portrait: 3 changed, 0 new of 34: [sheets/light-portrait-1.webp](sheets/light-portrait-1.webp)
+- default/landscape: 49 changed, 0 new of 180: [sheets/default-landscape-1.webp](sheets/default-landscape-1.webp), [sheets/default-landscape-2.webp](sheets/default-landscape-2.webp), [sheets/default-landscape-3.webp](sheets/default-landscape-3.webp); not on sheets: titlecontinue, trackdesigner-howto, pauserestart, metrics-gov, pause-replay, hudlive, hudmanual, racehud-retired, hudbuttons, racehud-campicker, hudtouch, photocontrols, lightingtuner
+- bryce/landscape: 49 changed, 0 new of 180: [sheets/bryce-landscape-1.webp](sheets/bryce-landscape-1.webp), [sheets/bryce-landscape-2.webp](sheets/bryce-landscape-2.webp), [sheets/bryce-landscape-3.webp](sheets/bryce-landscape-3.webp); not on sheets: pausephoto, titlecontinue, racehud-sc, racehud-pit-armed, racehud-night, racehud-vsc, racehud-retired, hudlive, hudmanual, hudbuttons, hudtouch, photocontrols, racehud-campicker
+- default/desktop: 45 changed, 0 new of 180: [sheets/default-desktop-1.webp](sheets/default-desktop-1.webp), [sheets/default-desktop-2.webp](sheets/default-desktop-2.webp), [sheets/default-desktop-3.webp](sheets/default-desktop-3.webp); not on sheets: hudbuttons, hudtouch, hudmanual, racehud-retired, garagewheels, racehud-campicker, results, photocontrols, steerphone
+- bryce/desktop: 47 changed, 0 new of 180: [sheets/bryce-desktop-1.webp](sheets/bryce-desktop-1.webp), [sheets/bryce-desktop-2.webp](sheets/bryce-desktop-2.webp), [sheets/bryce-desktop-3.webp](sheets/bryce-desktop-3.webp); not on sheets: racehud-campicker, garagewheels, lightingtunerfly, racehud-retired, hudbuttons, hudtouch, hudmanual, garage, photostudio, results, steerphone
+- light/desktop: 3 changed, 0 new of 34: [sheets/light-desktop-1.webp](sheets/light-desktop-1.webp)
+- default/ipadportrait: 55 changed, 0 new of 180: [sheets/default-ipadportrait-1.webp](sheets/default-ipadportrait-1.webp), [sheets/default-ipadportrait-2.webp](sheets/default-ipadportrait-2.webp), [sheets/default-ipadportrait-3.webp](sheets/default-ipadportrait-3.webp); not on sheets: garagelivery-body, garagelivery-cover, garagelivery-marks, lightingtuner-road-reflections, garagelivery-wings, metrics-car, lightingtuner-image-colour, metrics-phys, photostudio, hudmanual, hudlive, racehud-retired, hudbuttons, racehud-campicker, pause, hudtouch, resultsseason, lightingtunerfly, flybyeditor
+- bryce/ipadportrait: 47 changed, 0 new of 180: [sheets/bryce-ipadportrait-1.webp](sheets/bryce-ipadportrait-1.webp), [sheets/bryce-ipadportrait-2.webp](sheets/bryce-ipadportrait-2.webp), [sheets/bryce-ipadportrait-3.webp](sheets/bryce-ipadportrait-3.webp); not on sheets: trackdesigner-howto, hudlive, racehud-retired, hudbuttons, pause, hudmanual, hudtouch, garagewheels, photocontrols, resultsseason, racehud-campicker
+- default/ipadlandscape: 52 changed, 0 new of 180: [sheets/default-ipadlandscape-1.webp](sheets/default-ipadlandscape-1.webp), [sheets/default-ipadlandscape-2.webp](sheets/default-ipadlandscape-2.webp), [sheets/default-ipadlandscape-3.webp](sheets/default-ipadlandscape-3.webp); not on sheets: trackdesigner-library, racehud-night, pausephoto, metrics-gov, cameratuner-comfort, hudlive, hudbuttons, racehud-retired, racehud-campicker, lightingtuner, hudmanual, lightingtunerfly, hudtouch, photocontrols, garagewheels, results
+- bryce/ipadlandscape: 46 changed, 0 new of 180: [sheets/bryce-ipadlandscape-1.webp](sheets/bryce-ipadlandscape-1.webp), [sheets/bryce-ipadlandscape-2.webp](sheets/bryce-ipadlandscape-2.webp), [sheets/bryce-ipadlandscape-3.webp](sheets/bryce-ipadlandscape-3.webp); not on sheets: cameratuner-comfort, metrics-car, hudlive, racehud-retired, hudmanual, hudtouch, hudbuttons, photocontrols, lightingtuner, lightingtunerfly
+
+## Lint findings
+
+Up to five per screen; see digest.json for all findings.
+
+- photostudio (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio (bryce/desktop): contrast: 2.5:1 (needs 3:1, 22.8px rendered (19px x1.2), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (19px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio (bryce/ipadportrait): contrast: 2.5:1 (needs 4.5:1, 14px rendered (20px x0.7), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudiocircuit (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudiocircuit (bryce/desktop): contrast: 2.5:1 (needs 3:1, 22.8px rendered (19px x1.2), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudiocircuit (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudiocircuit (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (19px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudiocircuit (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- title (light/desktop): clipped: past #overlay (top 23px) (no text: decoration?)
+- title (light/desktop): clipped: past #mb-career-sub (top 3px, bottom 2px)
+- title (light/desktop): clipped: past #mb-career-sub (top 3px, bottom 2px)
+- title (light/desktop): clipped: past #mb-daily-sub (top 3px, bottom 2px)
+- title (light/desktop): clipped: past #mb-daily-sub (top 3px, bottom 2px)
+- select (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- select (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- select (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- select (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- select (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.8px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- garage (bryce/desktop): deepScroll: 3.4 screens of scroll
+- garage (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garage (default/desktop): deepScroll: 9.2 screens of scroll
+- garage (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garage (bryce/ipadlandscape): tap44: 152x43px
+- season-setup (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- season-setup (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- season-setup (bryce/ipadlandscape): deepScroll: 3.1 screens of scroll
+- season-setup (bryce/ipadlandscape): deepScroll: 4.7 screens of scroll
+- season-setup (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- career (light/desktop): contrast: 4.22:1 (needs 4.5:1, 14px, only at the worst gradient stop: 32% of the background; median 6.45:1)
+- career (light/portrait): contrast: 4.22:1 (needs 4.5:1, 12px rendered (17.1px x0.7), only at the worst gradient stop: 42% of the background; median 6.45:1)
+- datahub (light/desktop): deepScroll: 3.4 screens of scroll
+- datahub (light/desktop): contrast: 4.22:1 (needs 4.5:1, 15px)
+- datahub (light/desktop): contrast: 4.22:1 (needs 4.5:1, 14.9px, worst gradient stop; median 4.22:1, best 6.45:1)
+- datahub (default/desktop): deepScroll: 3.4 screens of scroll
+- datahub (default/ipadlandscape): deepScroll: 3.7 screens of scroll
+- trackdesigner (default/ipadlandscape): tap44: 107x40px
+- trackdesigner (default/ipadlandscape): tap44: 102x40px
+- trackdesigner (default/ipadlandscape): tap44: 132x40px
+- trackdesigner (default/ipadlandscape): tap44: 123x40px
+- trackdesigner (default/ipadlandscape): tap44: 104x40px
+- howtoplay (bryce/desktop): deepScroll: 7.4 screens of scroll
+- howtoplay (default/desktop): deepScroll: 9.3 screens of scroll
+- howtoplay (light/desktop): deepScroll: 9.3 screens of scroll
+- howtoplay (default/ipadlandscape): deepScroll: 9.9 screens of scroll
+- howtoplay (bryce/ipadlandscape): deepScroll: 10.2 screens of scroll
+- settingscontrols (default/landscape): deepScroll: 3.8 screens of scroll
+- settingscontrols (bryce/landscape): deepScroll: 3.8 screens of scroll
+- settingsgraphics (default/landscape): deepScroll: 4.7 screens of scroll
+- settingsgraphics (bryce/landscape): deepScroll: 4.7 screens of scroll
+- settingscredits (bryce/ipadportrait): overlap: 23% under a "Jolpica F1"
+- settingscredits (bryce/landscape): overlap: 25% under a "Jolpica F1"
+- settingscredits (default/landscape): overlap: 25% under a "Jolpica F1"
+- settingscredits (default/portrait): overlap: 23% under a "Jolpica F1"
+- settingscredits (bryce/portrait): overlap: 23% under a "Jolpica F1"
+- settingsappearance (light/desktop): deepScroll: 4.7 screens of scroll
+- settingsappearance (default/desktop): deepScroll: 4.7 screens of scroll
+- settingsappearance (bryce/desktop): deepScroll: 3.8 screens of scroll
+- settingsappearance (default/ipadlandscape): deepScroll: 5.5 screens of scroll
+- settingsappearance (bryce/ipadlandscape): deepScroll: 5.9 screens of scroll
+- vsfriend (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- vsfriend (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.1px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- vsfriend (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.8px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- vsfriend (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- vsfriend (bryce/ipadportrait): contrast: 2.5:1 (needs 4.5:1, 14px rendered (20px x0.7), worst gradient stop; median 2.5:1, best 7.03:1)
+- racesettings (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- racesettings (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- racesettings (light/desktop): contrast: 4.47:1 (needs 4.5:1, 14.1px)
+- racesettings (light/desktop): contrast: 4.47:1 (needs 4.5:1, 14.2px)
+- racesettings (light/desktop): contrast: 4.47:1 (needs 4.5:1, 14.2px)
+- racehud-yellow (bryce/desktop): clipped: past body.desktop.in-race (left 145px) (+1 inside)
+- racehud-yellow (bryce/desktop): clipped: past body.desktop.in-race (right 71px) (+9 inside)
+- racehud-yellow (bryce/ipadlandscape): clipped: past body.hud-met-full.in-race (left 55px) (+1 inside)
+- racehud-yellow (bryce/ipadlandscape): clipped: past body.hud-met-full.in-race (right 46px) (+9 inside)
+- racehud-yellow (bryce/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- racehud-vsc (bryce/desktop): clipped: past body.desktop.hud-met-full (left 145px) (+1 inside)
+- racehud-vsc (bryce/desktop): clipped: past body.desktop.hud-met-full (right 71px) (+9 inside)
+- racehud-vsc (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-vsc (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-vsc (bryce/ipadlandscape): clipped: past body.hud-met-full.hud-mirror-on (left 55px) (+1 inside)
+- racehud-sc (default/desktop): clipped: past body.desktop.hud-met-full (left 7px)
+- racehud-sc (bryce/desktop): clipped: past body.desktop.hud-met-full (left 145px) (+1 inside)
+- racehud-sc (bryce/desktop): clipped: past body.desktop.hud-met-full (right 71px) (+9 inside)
+- racehud-sc (bryce/ipadlandscape): clipped: past body.hud-met-full.hud-mirror-on (left 55px) (+1 inside)
+- racehud-sc (bryce/ipadlandscape): clipped: past body.hud-met-full.hud-mirror-on (right 46px) (+9 inside)
+- racehud-redflag (bryce/desktop): clipped: past body.desktop.in-race (left 145px) (+1 inside)
+- racehud-redflag (bryce/desktop): clipped: past body.desktop.in-race (right 71px) (+9 inside)
+- racehud-redflag (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-redflag (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-redflag (bryce/ipadlandscape): clipped: past body.hud-met-full.in-race (left 55px) (+1 inside)
+- racehud-lights (bryce/desktop): clipped: past body.desktop.hud-met-full (right 71px) (+9 inside)
+- racehud-lights (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-lights (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-lights (bryce/ipadlandscape): clipped: past body.hud-met-full.in-race (right 46px) (+9 inside)
+- racehud-lights (bryce/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- racehud-pit-near (bryce/desktop): clipped: past body.desktop.hud-met-full (left 145px) (+1 inside)
+- racehud-pit-near (bryce/desktop): clipped: past body.desktop.hud-met-full (right 71px) (+9 inside)
+- racehud-pit-near (bryce/ipadlandscape): clipped: past body.hud-met-full.in-race (left 55px) (+1 inside)
+- racehud-pit-near (bryce/ipadlandscape): clipped: past body.hud-met-full.in-race (right 46px) (+9 inside)
+- racehud-pit-near (bryce/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- racehud-pit-armed (bryce/desktop): clipped: past body.desktop.in-race (left 145px) (+1 inside)
+- racehud-pit-armed (bryce/desktop): clipped: past body.desktop.in-race (right 71px) (+9 inside)
+- racehud-pit-armed (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-pit-armed (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-pit-armed (bryce/ipadlandscape): clipped: past body.hud-met-full.hud-mirror-on (left 55px) (+1 inside)
+- racehud-wet (bryce/desktop): clipped: past body.desktop.in-race (left 145px) (+1 inside)
+- racehud-wet (bryce/desktop): clipped: past body.desktop.in-race (right 71px) (+9 inside)
+- racehud-wet (bryce/ipadlandscape): clipped: past body.hud-met-full.hud-mirror-on (left 55px) (+1 inside)
+- racehud-wet (bryce/ipadlandscape): clipped: past body.hud-met-full.hud-mirror-on (right 46px) (+9 inside)
+- racehud-wet (bryce/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- racehud-night (bryce/desktop): clipped: past body.desktop.hud-met-full (left 145px) (+1 inside)
+- racehud-night (bryce/desktop): clipped: past body.desktop.hud-met-full (right 71px) (+9 inside)
+- racehud-night (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-night (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-night (bryce/ipadlandscape): clipped: past body.hud-met-full.in-race (left 55px) (+1 inside)
+- racehud-pit-box (bryce/desktop): clipped: past body.desktop.hud-met-full (right 71px) (+9 inside)
+- racehud-pit-box (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-pit-box (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- racehud-pit-box (bryce/ipadlandscape): clipped: past body.hud-met-full.in-race (right 46px) (+9 inside)
+- racehud-pit-box (bryce/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- ceremony-cooldown (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-cooldown (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-cooldown (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-cooldown (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-cooldown (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-parc (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-parc (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-parc (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-parc (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-parc (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-podium (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.8px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-podium (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.8px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-podium (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-podium (bryce/ipadportrait): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- ceremony-podium (default/landscape): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- results (light/desktop): deepScroll: 3.5 screens of scroll
+- results (default/desktop): deepScroll: 3.5 screens of scroll
+- results (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- results (bryce/desktop): deepScroll: 3.2 screens of scroll
+- results (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- pause (default/desktop): contrast: 2.5:1 (needs 4.5:1, 18px, worst gradient stop; median 2.5:1, best 7.03:1)
+- pause (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20.6px rendered (18px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- pause (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pause (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pause (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pause-tt (default/desktop): contrast: 2.5:1 (needs 4.5:1, 18px, worst gradient stop; median 2.5:1, best 7.03:1)
+- pause-tt (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20.6px rendered (18px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- pause-tt (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pause-tt (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pause-tt (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- hud (bryce/desktop): contrast: 2.78:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- hud (bryce/desktop): contrast: 4.35:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- hud (bryce/desktop): contrast: 3.76:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- hud (bryce/desktop): contrast: 3.88:1 (needs 4.5:1, 18.2px rendered (14px x1.3))
+- hud (default/desktop): contrast: 2.78:1 (needs 4.5:1, 14px)
+- hudpause (default/desktop): contrast: 3.21:1 (needs 4.5:1, 18px, worst gradient stop; median 3.21:1, best 9.22:1)
+- hudpause (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- hudpause (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- hudpause (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- hudpause (bryce/ipadportrait): contrast: 2.5:1 (needs 4.5:1, 12.6px rendered (18px x0.7), worst gradient stop; median 2.5:1, best 7.03:1)
+- trackdetail (default/desktop): contrast: 4.47:1 (needs 4.5:1, 14px, only at the worst gradient stop: 29% of the background; median 4.55:1)
+- trackdetail (bryce/desktop): contrast: 4.47:1 (needs 4.5:1, 16px rendered (14px x1.14), only at the worst gradient stop: 29% of the background; median 4.55:1)
+- trackdetail (default/ipadlandscape): contrast: 4.47:1 (needs 4.5:1, 15.2px rendered (14px x1.09), only at the worst gradient stop: 29% of the background; median 4.55:1)
+- trackdetail (bryce/ipadlandscape): contrast: 4.47:1 (needs 4.5:1, 15.2px rendered (14px x1.09), only at the worst gradient stop: 29% of the background; median 4.55:1)
+- trackdetail (default/ipadportrait): contrast: 4.47:1 (needs 4.5:1, 15.2px rendered (14px x1.09), only at the worst gradient stop: 29% of the background; median 4.55:1)
+- quali (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- quali (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- quali (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- quali (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- quali (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- standings (default/landscape): deepScroll: 3.6 screens of scroll
+- standings (bryce/landscape): deepScroll: 3.8 screens of scroll
+- customize (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- customize (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- customize (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- customize (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- customize (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- careerguide (default/landscape): deepScroll: 4 screens of scroll
+- careerguide (bryce/landscape): deepScroll: 4.2 screens of scroll
+- bench (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- bench (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- bench (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- bench (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- bench (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- careerhub (light/desktop): deepScroll: 4.4 screens of scroll
+- careerhub (light/desktop): deepScroll: 3.2 screens of scroll
+- careerhub (default/desktop): deepScroll: 4.4 screens of scroll
+- careerhub (default/desktop): deepScroll: 3.2 screens of scroll
+- careerhub (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- careeroffers (bryce/landscape): deepScroll: 3.3 screens of scroll
+- careeroffers (default/landscape): deepScroll: 3 screens of scroll
+- garagelivery (bryce/desktop): deepScroll: 4.1 screens of scroll
+- garagelivery (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery (default/desktop): deepScroll: 12.8 screens of scroll
+- garagelivery (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- garageteam (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garageteam (default/desktop): deepScroll: 3.8 screens of scroll
+- garageteam (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garageteam (bryce/ipadlandscape): tap44: 152x43px
+- garageteam (bryce/ipadlandscape): tap44: 143x43px
+- dataschedule (default/desktop): deepScroll: 3.4 screens of scroll
+- dataschedule (light/desktop): deepScroll: 3.4 screens of scroll
+- dataschedule (light/desktop): contrast: 4.22:1 (needs 4.5:1, 15px)
+- dataschedule (light/desktop): contrast: 4.22:1 (needs 4.5:1, 14.9px, worst gradient stop; median 4.22:1, best 6.45:1)
+- dataschedule (default/ipadlandscape): deepScroll: 3.7 screens of scroll
+- lightingtuner (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner (bryce/ipadlandscape): tap44: 145x41px
+- lightingtuner (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner (bryce/ipadlandscape): tap44: 62x31px
+- cameratuner (default/desktop): deepScroll: 4 screens of scroll
+- cameratuner (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner (default/ipadlandscape): tap44: 342x24px
+- cameratuner (default/ipadlandscape): tap44: 65x31px
+- flybyeditor (default/desktop): deepScroll: 7.1 screens of scroll
+- flybyeditor (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- flybyeditor (bryce/ipadlandscape): tap44: 145x41px
+- flybyeditor (bryce/ipadlandscape): tap44: 342x29px
+- flybyeditor (bryce/ipadlandscape): tap44: 332x29px
+- lightingtunerfly (default/desktop): deepScroll: 3.2 screens of scroll
+- lightingtunerfly (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtunerfly (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtunerfly (default/ipadlandscape): tap44: 140x41px
+- lightingtunerfly (default/ipadlandscape): tap44: 262x24px
+- datastandings (light/desktop): contrast: 4.22:1 (needs 4.5:1, 15px)
+- datastandings (light/desktop): contrast: 4.22:1 (needs 4.5:1, 14.9px, worst gradient stop; median 4.22:1, best 6.45:1)
+- datastandings (default/ipadportrait): truncated: text-overflow: ellipsis
+- datastandings (bryce/landscape): deepScroll: 3.7 screens of scroll
+- datastandings (default/landscape): deepScroll: 3.7 screens of scroll
+- dataresults (light/desktop): contrast: 4.22:1 (needs 4.5:1, 15px)
+- dataresults (light/desktop): contrast: 4.22:1 (needs 4.5:1, 15px)
+- dataresults (default/ipadlandscape): deepScroll: 3.2 screens of scroll
+- dataresults (bryce/ipadlandscape): deepScroll: 3.2 screens of scroll
+- dataresults (bryce/ipadportrait): deepScroll: 3.1 screens of scroll
+- datalive (default/ipadportrait): truncated: text-overflow: ellipsis
+- datalive (default/ipadportrait): truncated: text-overflow: ellipsis
+- datalive (default/ipadportrait): truncated: text-overflow: ellipsis
+- datalive (default/ipadportrait): truncated: text-overflow: ellipsis
+- datalive (default/ipadportrait): truncated: text-overflow: ellipsis
+- resultsseason (default/desktop): deepScroll: 5 screens of scroll
+- resultsseason (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- resultsseason (bryce/desktop): deepScroll: 4.3 screens of scroll
+- resultsseason (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- resultsseason (default/ipadlandscape): deepScroll: 5.6 screens of scroll
+- hudtouch (bryce/desktop): clipped: past body.desktop.in-race (left 145px) (+1 inside)
+- hudtouch (bryce/desktop): clipped: past body.desktop.in-race (right 71px) (+9 inside)
+- hudtouch (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudtouch (bryce/ipadlandscape): clipped: past body.in-race.hud-met-full (left 55px) (+1 inside)
+- hudtouch (bryce/ipadlandscape): clipped: past body.in-race.hud-met-full (right 46px) (+9 inside)
+- hudbuttons (bryce/desktop): clipped: past body.desktop.in-race (left 145px) (+1 inside)
+- hudbuttons (bryce/desktop): clipped: past body.desktop.in-race (right 71px) (+9 inside)
+- hudbuttons (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudbuttons (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudbuttons (bryce/ipadlandscape): clipped: past body.in-race.steer-buttons (left 55px) (+1 inside)
+- garagewheels (default/desktop): deepScroll: 8.4 screens of scroll
+- garagewheels (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagewheels (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagewheels (bryce/ipadlandscape): tap44: 152x43px
+- garagewheels (bryce/ipadlandscape): tap44: 133x43px
+- hudmanual (bryce/desktop): clipped: past body.desktop.in-race (left 145px) (+1 inside)
+- hudmanual (bryce/desktop): clipped: past body.desktop.in-race (right 71px) (+9 inside)
+- hudmanual (bryce/desktop): clipped: past body.desktop.in-race (top 210px) (+1 inside)
+- hudmanual (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmanual (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- audioset-radio (default/desktop): deepScroll: 3.9 screens of scroll
+- audioset-radio (default/ipadlandscape): deepScroll: 4.7 screens of scroll
+- audioset-radio (bryce/ipadlandscape): deepScroll: 4.7 screens of scroll
+- audioset-radio (default/ipadportrait): deepScroll: 3.1 screens of scroll
+- audioset-radio (bryce/landscape): deepScroll: 8.3 screens of scroll
+- audioset-announcer (default/landscape): deepScroll: 3.5 screens of scroll
+- audioset-announcer (bryce/landscape): deepScroll: 3.5 screens of scroll
+- audioset-engine (default/desktop): deepScroll: 4.8 screens of scroll
+- audioset-engine (bryce/desktop): deepScroll: 3.6 screens of scroll
+- audioset-engine (default/ipadlandscape): deepScroll: 6 screens of scroll
+- audioset-engine (bryce/ipadlandscape): deepScroll: 6 screens of scroll
+- audioset-engine (bryce/ipadportrait): deepScroll: 3.2 screens of scroll
+- settingsdriving-aids (default/landscape): deepScroll: 4.3 screens of scroll
+- settingsdriving-aids (bryce/landscape): deepScroll: 4.3 screens of scroll
+- settingsdisplay-hud (default/desktop): deepScroll: 3.2 screens of scroll
+- settingsdisplay-hud (bryce/ipadlandscape): deepScroll: 4.2 screens of scroll
+- settingsdisplay-hud (default/ipadlandscape): deepScroll: 4.1 screens of scroll
+- settingsdisplay-hud (default/landscape): deepScroll: 7.7 screens of scroll
+- settingsdisplay-hud (bryce/landscape): deepScroll: 7.8 screens of scroll
+- settingsdisplay-cockpit (bryce/desktop): deepScroll: 3 screens of scroll
+- settingsdisplay-cockpit (default/ipadlandscape): deepScroll: 3.1 screens of scroll
+- settingsdisplay-cockpit (bryce/ipadlandscape): deepScroll: 4.6 screens of scroll
+- settingsdisplay-cockpit (default/landscape): deepScroll: 5.4 screens of scroll
+- settingsdisplay-cockpit (bryce/landscape): deepScroll: 8.2 screens of scroll
+- advanced-more (bryce/desktop): deepScroll: 3.2 screens of scroll
+- advanced-more (bryce/desktop): contrast: 4.2:1 (needs 4.5:1, 16px rendered (14px x1.14), worst gradient stop; median 4.22:1, best 4.22:1)
+- advanced-more (bryce/desktop): contrast: 4.2:1 (needs 4.5:1, 16px rendered (14px x1.14), worst gradient stop; median 4.22:1, best 4.22:1)
+- advanced-more (bryce/desktop): contrast: 4.2:1 (needs 4.5:1, 16px rendered (14px x1.14), worst gradient stop; median 4.22:1, best 4.22:1)
+- advanced-more (default/desktop): deepScroll: 4.2 screens of scroll
+- settingsappearance-general (default/desktop): deepScroll: 5.2 screens of scroll
+- settingsappearance-general (bryce/desktop): deepScroll: 4.2 screens of scroll
+- settingsappearance-general (default/ipadlandscape): deepScroll: 6.1 screens of scroll
+- settingsappearance-general (bryce/ipadlandscape): deepScroll: 6.4 screens of scroll
+- settingsappearance-general (default/ipadportrait): deepScroll: 4.9 screens of scroll
+- settingsappearance-pausemenu (default/desktop): deepScroll: 6.2 screens of scroll
+- settingsappearance-pausemenu (bryce/desktop): deepScroll: 5 screens of scroll
+- settingsappearance-pausemenu (default/ipadlandscape): deepScroll: 7.3 screens of scroll
+- settingsappearance-pausemenu (bryce/ipadlandscape): deepScroll: 7.6 screens of scroll
+- settingsappearance-pausemenu (default/ipadportrait): deepScroll: 6 screens of scroll
+- settingsappearance-titlescreen (bryce/desktop): deepScroll: 4.4 screens of scroll
+- settingsappearance-titlescreen (default/desktop): deepScroll: 5.5 screens of scroll
+- settingsappearance-titlescreen (default/ipadlandscape): deepScroll: 6.4 screens of scroll
+- settingsappearance-titlescreen (bryce/ipadlandscape): deepScroll: 6.7 screens of scroll
+- settingsappearance-titlescreen (bryce/ipadportrait): deepScroll: 3.9 screens of scroll
+- settingscredits-software (bryce/desktop): tinyTap: 23x31px
+- settingscredits-software (bryce/desktop): overlap: 21% under a "Rapier (rapier3d-compat)"
+- settingscredits-software (bryce/desktop): overlap: 21% under a "Rapier (rapier3d-compat)"
+- settingscredits-software (bryce/desktop): overlap: 21% under a "jsQR"
+- settingscredits-software (bryce/desktop): overlap: 21% under a "Trystero"
+- settingscredits-fonts (bryce/desktop): tinyTap: 19x31px
+- settingscredits-fonts (bryce/desktop): overlap: 21% under a "Barlow Condensed"
+- settingscredits-fonts (bryce/desktop): overlap: 21% under a "Saira"
+- settingscredits-fonts (bryce/desktop): overlap: 21% under a "Lucide icons"
+- settingscredits-fonts (default/desktop): tinyTap: 19x31px
+- settingscredits-assets (bryce/ipadportrait): overlap: 25% under a "credits"
+- settingscredits-assets (default/landscape): overlap: 28% under a "credits"
+- settingscredits-assets (bryce/landscape): overlap: 28% under a "credits"
+- settingscredits-assets (bryce/portrait): overlap: 25% under a "credits"
+- settingscredits-assets (default/portrait): overlap: 25% under a "credits"
+- garagelivery-quick (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-quick (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-quick (default/ipadlandscape): deepScroll: 3.3 screens of scroll
+- garagelivery-quick (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-quick (bryce/ipadlandscape): tap44: 196x43px
+- garagelivery-body (default/desktop): deepScroll: 5.4 screens of scroll
+- garagelivery-body (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-body (bryce/desktop): deepScroll: 3.2 screens of scroll
+- garagelivery-body (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-body (bryce/ipadlandscape): tap44: 61x43px
+- garagelivery-cover (default/desktop): deepScroll: 9.5 screens of scroll
+- garagelivery-cover (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-cover (bryce/desktop): deepScroll: 5.9 screens of scroll
+- garagelivery-cover (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-cover (bryce/ipadlandscape): tap44: 52x43px
+- garagelivery-wings (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-wings (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-wings (default/ipadlandscape): deepScroll: 3.6 screens of scroll
+- garagelivery-wings (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-wings (bryce/ipadlandscape): tap44: 100x43px
+- garagelivery-fin (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-fin (bryce/ipadlandscape): tap44: 98x43px
+- garagelivery-fin (bryce/ipadlandscape): tap44: 71x43px
+- garagelivery-fin (bryce/ipadlandscape): tap44: 58x43px
+- garagelivery-fin (bryce/ipadlandscape): tap44: 85x43px
+- garagelivery-marks (default/desktop): deepScroll: 4.3 screens of scroll
+- garagelivery-marks (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-marks (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-marks (bryce/ipadlandscape): tap44: 63x43px
+- garagelivery-marks (bryce/ipadlandscape): tap44: 74x43px
+- garagelivery-cockpit (default/desktop): deepScroll: 4.5 screens of scroll
+- garagelivery-cockpit (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-cockpit (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-cockpit (bryce/ipadlandscape): tap44: 97x43px
+- garagelivery-cockpit (bryce/ipadlandscape): tap44: 142x43px
+- garagelivery-wheels (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-wheels (bryce/ipadlandscape): tap44: 71x43px
+- garagelivery-wheels (bryce/ipadlandscape): tap44: 104x43px
+- garagelivery-wheels (bryce/ipadlandscape): tap44: 92x43px
+- garagelivery-wheels (bryce/ipadlandscape): tap44: 112x43px
+- garagelivery-running (default/desktop): deepScroll: 6.4 screens of scroll
+- garagelivery-running (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-running (bryce/desktop): deepScroll: 3.4 screens of scroll
+- garagelivery-running (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-running (default/ipadlandscape): deepScroll: 7.9 screens of scroll
+- garagelivery-helmet (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-helmet (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagelivery-helmet (bryce/ipadlandscape): tap44: 75x43px
+- garagelivery-helmet (bryce/ipadlandscape): tap44: 77x43px
+- garagelivery-helmet (bryce/ipadlandscape): tap44: 62x43px
+- metrics-gov (default/ipadlandscape): tap44: 42x38px
+- metrics-gov (default/ipadlandscape): tap44: 42x38px
+- metrics-gov (default/ipadlandscape): tap44: 52x38px
+- metrics-gov (default/ipadlandscape): tap44: 42x38px
+- metrics-gov (default/ipadlandscape): tap44: 30x38px
+- metrics-car (default/ipadlandscape): tap44: 42x38px
+- metrics-car (default/ipadlandscape): tap44: 42x38px
+- metrics-car (default/ipadlandscape): tap44: 52x38px
+- metrics-car (default/ipadlandscape): tap44: 42x38px
+- metrics-car (default/ipadlandscape): tap44: 30x38px
+- metrics-phys (default/ipadlandscape): tap44: 42x38px
+- metrics-phys (default/ipadlandscape): tap44: 42x38px
+- metrics-phys (default/ipadlandscape): tap44: 52x38px
+- metrics-phys (default/ipadlandscape): tap44: 42x38px
+- metrics-phys (default/ipadlandscape): tap44: 30x38px
+- metrics-log (default/ipadlandscape): tap44: 42x38px
+- metrics-log (default/ipadlandscape): tap44: 42x38px
+- metrics-log (default/ipadlandscape): tap44: 52x38px
+- metrics-log (default/ipadlandscape): tap44: 42x38px
+- metrics-log (default/ipadlandscape): tap44: 30x38px
+- lightingtuner-ambient-bounce (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-ambient-bounce (bryce/ipadlandscape): tap44: 145x41px
+- lightingtuner-ambient-bounce (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner-ambient-bounce (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner-ambient-bounce (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner-shadows (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-shadows (bryce/ipadlandscape): tap44: 145x41px
+- lightingtuner-shadows (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner-shadows (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner-shadows (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner-lamps (default/desktop): deepScroll: 6.9 screens of scroll
+- lightingtuner-lamps (default/desktop): contrast: 2.68:1 (needs 4.5:1, 14px, only at the worst gradient stop: 39% of the background; median 8.25:1)
+- lightingtuner-lamps (default/desktop): contrast: 2.68:1 (needs 4.5:1, 14px, only at the worst gradient stop: 39% of the background; median 8.25:1)
+- lightingtuner-lamps (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-lamps (bryce/desktop): deepScroll: 5.4 screens of scroll
+- lightingtuner-night-glow-bloom (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-night-glow-bloom (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-night-glow-bloom (default/ipadlandscape): tap44: 145x41px
+- lightingtuner-night-glow-bloom (default/ipadlandscape): tap44: 53x31px
+- lightingtuner-night-glow-bloom (default/ipadlandscape): tap44: 53x31px
+- lightingtuner-atmosphere (default/desktop): deepScroll: 4.2 screens of scroll
+- lightingtuner-atmosphere (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-atmosphere (bryce/desktop): deepScroll: 3.3 screens of scroll
+- lightingtuner-atmosphere (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-atmosphere (default/ipadlandscape): tap44: 145x41px
+- lightingtuner-road-reflections (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-road-reflections (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-road-reflections (default/ipadlandscape): tap44: 145x41px
+- lightingtuner-road-reflections (default/ipadlandscape): tap44: 53x31px
+- lightingtuner-road-reflections (default/ipadlandscape): tap44: 53x31px
+- lightingtuner-car (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-car (default/desktop): deepScroll: 3.1 screens of scroll
+- lightingtuner-car (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-car (default/ipadlandscape): tap44: 145x41px
+- lightingtuner-car (default/ipadlandscape): tap44: 53x31px
+- lightingtuner-sky-weather (default/desktop): deepScroll: 8.2 screens of scroll
+- lightingtuner-sky-weather (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-sky-weather (default/ipadlandscape): tap44: 145x41px
+- lightingtuner-sky-weather (default/ipadlandscape): tap44: 53x31px
+- lightingtuner-sky-weather (default/ipadlandscape): tap44: 53x31px
+- lightingtuner-image-colour (default/desktop): deepScroll: 9.6 screens of scroll
+- lightingtuner-image-colour (default/desktop): contrast: 2.68:1 (needs 4.5:1, 14px, only at the worst gradient stop: 39% of the background; median 8.25:1)
+- lightingtuner-image-colour (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-image-colour (bryce/desktop): deepScroll: 7.5 screens of scroll
+- lightingtuner-image-colour (bryce/desktop): contrast: 3.24:1 (needs 4.5:1, 16px rendered (14px x1.14), only at the worst gradient stop: 39% of the background; median 9.99:1)
+- lightingtuner-fx (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- lightingtuner-fx (bryce/ipadlandscape): tap44: 145x41px
+- lightingtuner-fx (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner-fx (bryce/ipadlandscape): tap44: 62x31px
+- lightingtuner-fx (bryce/ipadlandscape): tap44: 62x31px
+- cameratuner-chase (default/desktop): deepScroll: 4.6 screens of scroll
+- cameratuner-chase (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-chase (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-chase (default/ipadlandscape): tap44: 342x24px
+- cameratuner-chase (default/ipadlandscape): tap44: 65x31px
+- cameratuner-cockpit (default/desktop): deepScroll: 4 screens of scroll
+- cameratuner-cockpit (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-cockpit (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-cockpit (default/ipadlandscape): tap44: 342x24px
+- cameratuner-cockpit (default/ipadlandscape): tap44: 65x31px
+- cameratuner-tcam (default/desktop): deepScroll: 4 screens of scroll
+- cameratuner-tcam (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-tcam (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-tcam (default/ipadlandscape): tap44: 342x24px
+- cameratuner-tcam (default/ipadlandscape): tap44: 65x31px
+- cameratuner-presets (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-presets (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-presets (default/ipadlandscape): tap44: 65x31px
+- cameratuner-presets (default/ipadlandscape): tap44: 55x31px
+- cameratuner-presets (default/ipadlandscape): tap44: 164x31px
+- cameratuner-comfort (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-comfort (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- cameratuner-comfort (bryce/ipadlandscape): tap44: 65x31px
+- cameratuner-comfort (bryce/ipadlandscape): tap44: 55x31px
+- cameratuner-comfort (bryce/ipadlandscape): tap44: 164x31px
+- garagetune-presets (default/desktop): deepScroll: 5 screens of scroll
+- garagetune-presets (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garagetune-presets (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- garagetune-presets (default/ipadlandscape): deepScroll: 5.9 screens of scroll
+- garagetune-presets (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- garage-camera (default/desktop): deepScroll: 9.2 screens of scroll
+- garage-camera (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- garage-camera (bryce/ipadlandscape): tap44: 36x32px
+- garage-camera (bryce/ipadlandscape): tap44: 54x32px
+- garage-camera (bryce/ipadlandscape): tap44: 42x32px
+- customize-paint (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- customize-paint (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- customize-paint (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- customize-paint (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- customize-paint (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- trackdesigner-library (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-library (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-library (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-library (default/ipadlandscape): tap44: 99x40px
+- trackdesigner-library (default/ipadlandscape): tap44: 130x40px
+- trackdesigner-howto (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-howto (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-howto (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-howto (default/ipadlandscape): tap44: 90x40px
+- trackdesigner-howto (default/ipadlandscape): tap44: 771x40px
+- trackdesigner-scenery (default/ipadlandscape): tap44: 107x40px
+- trackdesigner-scenery (default/ipadlandscape): tap44: 102x40px
+- trackdesigner-scenery (default/ipadlandscape): tap44: 132x40px
+- trackdesigner-scenery (default/ipadlandscape): tap44: 123x40px
+- trackdesigner-scenery (default/ipadlandscape): tap44: 104x40px
+- trackdesigner-delete (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-delete (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-delete (default/ipadlandscape): tap44: 338x40px
+- trackdesigner-delete (default/ipadlandscape): tap44: 99x40px
+- trackdesigner-delete (default/ipadlandscape): tap44: 130x40px
+- trackdesigner-label (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- trackdesigner-label (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- trackdesigner-label (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- trackdesigner-label (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- trackdesigner-label (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio-review (bryce/desktop): contrast: 2.5:1 (needs 3:1, 22.8px rendered (19px x1.2), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio-review (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio-review (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.8px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio-review (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.8px rendered (19px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio-review (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- photostudio-frame (default/desktop): overlap: 100% under button "▲"
+- photostudio-frame (default/desktop): contrast: 3.08:1 (needs 4.5:1, 16px)
+- photostudio-frame (bryce/desktop): overlap: 100% under button "▲"
+- photostudio-frame (bryce/desktop): contrast: 3.08:1 (needs 4.5:1, 16px)
+- photostudio-frame (default/ipadlandscape): overlap: 100% under button "▲"
+- careerhub-hire (default/desktop): deepScroll: 4.6 screens of scroll
+- careerhub-hire (default/desktop): deepScroll: 3.5 screens of scroll
+- careerhub-hire (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- careerhub-hire (bryce/desktop): deepScroll: 3.5 screens of scroll
+- careerhub-hire (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- careeroffers-preview (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- careeroffers-preview (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- careeroffers-preview (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- careeroffers-preview (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- careeroffers-preview (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- daily (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- daily (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- daily (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- daily (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- daily (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.8px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- evening (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- evening (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- evening (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- evening (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- evening (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.8px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- weekly (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- weekly (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- weekly (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- weekly (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- weekly (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.8px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- timetrial (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- timetrial (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- timetrial (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- timetrial (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- timetrial (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.8px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- practice (bryce/desktop): contrast: 4.25:1 (needs 4.5:1, 16.2px rendered (14px x1.15), worst gradient stop; median 4.25:1, best 4.89:1)
+- practice (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- practice (default/desktop): contrast: 4.25:1 (needs 4.5:1, 13.8px, worst gradient stop; median 4.25:1, best 4.89:1)
+- practice (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- practice (default/ipadlandscape): contrast: 3.51:1 (needs 4.5:1, 15.1px rendered (14px x1.08), worst gradient stop; median 4.25:1, best 4.89:1)
+- watch (default/landscape): deepScroll: 4 screens of scroll
+- watch (bryce/landscape): deepScroll: 3.7 screens of scroll
+- phonepad (default/ipadlandscape): contrast: 2.57:1 (needs 3:1, 20px, worst gradient stop; median 2.57:1, best 7.23:1)
+- phonepad (bryce/ipadlandscape): contrast: 2.57:1 (needs 3:1, 20px, worst gradient stop; median 2.57:1, best 7.23:1)
+- phonepad (bryce/ipadportrait): contrast: 2.57:1 (needs 3:1, 20px, worst gradient stop; median 2.57:1, best 7.23:1)
+- phonepad (default/ipadportrait): contrast: 2.57:1 (needs 3:1, 20px, worst gradient stop; median 2.57:1, best 7.23:1)
+- phonepad (default/landscape): contrast: 2.57:1 (needs 3:1, 20px, worst gradient stop; median 2.57:1, best 7.23:1)
+- titlecontinue (default/desktop): clipped: past #overlay (top 23px) (no text: decoration?)
+- titlecontinue (default/desktop): clipped: past #mb-career-sub (top 3px)
+- titlecontinue (default/desktop): clipped: past #mb-career-sub (top 3px)
+- titlecontinue (default/desktop): clipped: past #mb-career-sub (bottom 2px)
+- titlecontinue (default/desktop): clipped: past #mb-career-sub (bottom 2px)
+- pausephoto (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- pausephoto (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausephoto (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (19px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausephoto (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.9px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausephoto (bryce/ipadportrait): contrast: 2.5:1 (needs 4.5:1, 14px rendered (20px x0.7), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausehowto (default/desktop): deepScroll: 9.3 screens of scroll
+- pausehowto (bryce/desktop): deepScroll: 7.4 screens of scroll
+- pausehowto (default/ipadlandscape): deepScroll: 9.9 screens of scroll
+- pausehowto (bryce/ipadlandscape): deepScroll: 10.2 screens of scroll
+- pausehowto (default/ipadportrait): deepScroll: 7.4 screens of scroll
+- pauserestart (default/desktop): contrast: 2.5:1 (needs 4.5:1, 18px, worst gradient stop; median 2.5:1, best 7.03:1)
+- pauserestart (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20.6px rendered (18px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- pauserestart (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pauserestart (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pauserestart (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausequit (default/desktop): contrast: 2.5:1 (needs 4.5:1, 18px, worst gradient stop; median 2.5:1, best 7.03:1)
+- pausequit (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20.6px rendered (18px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausequit (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausequit (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausequit (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausecheckpoints (default/desktop): contrast: 2.5:1 (needs 4.5:1, 18px, worst gradient stop; median 2.5:1, best 7.03:1)
+- pausecheckpoints (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20.6px rendered (18px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausecheckpoints (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausecheckpoints (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausecheckpoints (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausemessages (default/desktop): contrast: 2.5:1 (needs 4.5:1, 18px, worst gradient stop; median 2.5:1, best 7.03:1)
+- pausemessages (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20.6px rendered (18px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausemessages (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausemessages (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pausemessages (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pauseinputs (default/desktop): contrast: 2.5:1 (needs 4.5:1, 18px, worst gradient stop; median 2.5:1, best 7.03:1)
+- pauseinputs (bryce/desktop): contrast: 2.5:1 (needs 3:1, 20.6px rendered (18px x1.14), worst gradient stop; median 2.5:1, best 7.03:1)
+- pauseinputs (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pauseinputs (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 19.6px rendered (18px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- pauseinputs (bryce/ipadportrait): contrast: 2.5:1 (needs 4.5:1, 12.6px rendered (18px x0.7), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectseason (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectseason (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- selectseason (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectseason (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectseason (default/ipadportrait): contrast: 2.5:1 (needs 3:1, 21.8px rendered (20px x1.09), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectclassics (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23px rendered (20px x1.15), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectclassics (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- selectclassics (bryce/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectclassics (default/ipadlandscape): contrast: 2.5:1 (needs 3:1, 21.7px rendered (20px x1.08), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectclassics (bryce/ipadportrait): contrast: 2.5:1 (needs 4.5:1, 14px rendered (20px x0.7), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectcar (default/desktop): deepScroll: 9.3 screens of scroll
+- selectcar (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- selectcar (bryce/desktop): deepScroll: 3.4 screens of scroll
+- selectcar (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- selectcar (bryce/ipadlandscape): tap44: 152x43px
+- careergarage (default/desktop): deepScroll: 16.9 screens of scroll
+- careergarage (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- careergarage (bryce/desktop): deepScroll: 8 screens of scroll
+- careergarage (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- careergarage (bryce/ipadlandscape): tap44: 128x43px
+- careergo (default/desktop): contrast: 2.5:1 (needs 3:1, 20px, worst gradient stop; median 2.5:1, best 7.03:1)
+- careergo (bryce/desktop): contrast: 2.5:1 (needs 3:1, 23.2px rendered (20px x1.16), worst gradient stop; median 2.5:1, best 7.03:1)
+- careergo (bryce/ipadlandscape): tap44: 124x43px
+- careergo (bryce/ipadlandscape): tap44: 124x43px
+- careergo (bryce/ipadlandscape): tap44: 124x43px
+- hudlive (bryce/desktop): clipped: past body.desktop.hud-met-full (left 145px) (+2 inside)
+- hudlive (bryce/desktop): clipped: past body.desktop.hud-met-full (right 71px) (+9 inside)
+- hudlive (default/desktop): clipped: past body.desktop.hud-met-full (left 6px)
+- hudlive (default/ipadlandscape): contrast: 4.35:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudlive (default/ipadlandscape): contrast: 2.78:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-cockpit (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-cockpit (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-cockpit (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-cockpit (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-cockpit (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-shipped-chase (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-chase (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-chase (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-chase (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-chase (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-shipped-hood (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-hood (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-hood (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-hood (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-hood (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-shipped-helmet (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-helmet (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-helmet (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-helmet (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-helmet (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-shipped-tv (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-tv (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-tv (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-tv (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-shipped-tv (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-all-on-cockpit (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-cockpit (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-cockpit (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-cockpit (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-cockpit (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-all-on-chase (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-chase (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-chase (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-chase (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-chase (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-all-on-hood (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-hood (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-hood (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-hood (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-hood (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-all-on-helmet (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-helmet (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-helmet (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-helmet (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-helmet (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
+- hudmock-all-on-tv (bryce/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-tv (bryce/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-tv (default/ipadlandscape): contrast: 4.09:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-tv (default/ipadlandscape): contrast: 2.58:1 (needs 4.5:1, 17.5px rendered (14px x1.25))
+- hudmock-all-on-tv (bryce/ipadportrait): contrast: 4.09:1 (needs 4.5:1, 16px)
