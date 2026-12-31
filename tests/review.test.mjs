@@ -327,4 +327,107 @@ test("#129: form chips come from the data, so a new form (iPad) needs no page ch
   assert.match(shell, /id="mode" class="mode"/);
   const css = fs.readFileSync(path.join(ROOT, "site", "review", "review.css"), "utf8");
   assert.match(css, /\.bottom \.actions \.mode\{flex:0 1 auto;min-width:0/, "the mode toggle shrinks so Next stays on screen");
+  assert.match(css, /\.chips button\{flex:none;/, "filter chips scroll sideways; squeezed, their labels overlap at 852x393");
+});
+
+// ---- the page itself (site/review/review.mjs), run in Node on a small stand-in DOM -------------------------
+// Real browser behaviour is not needed here: which Before the page picks, what it says, and what Flag links.
+
+const SITE = "https://x.github.io/a/";
+const hex = (c) => `${c.repeat(64)}.webp`;
+const img = (c) => `${SITE}assets/${hex(c)}`;
+const comparePage = (d, b) => `<script id="apex-data" type="application/json">${JSON.stringify({ pairs: [
+  { screen: "title", label: "Title", viewport: "landscape", order: 0, img: { default: `../../../assets/${hex(d)}`, bryce: `../../../assets/${hex(b)}` } }] })}</script>`;
+const diffDoc = (snapshot, base, status, before, up = "../../../assets/") => ({ snapshot, base, rows: [
+  { screen: "title", form: "landscape", profile: "bryce", status, ...(before ? { before: up + hex(before) } : {}) }] });
+
+/** Open the review page at `url` over `files` ({site path: text or JSON}). */
+async function openReview(t, url, files) {
+  const els = new Map(), listeners = {}, missing = [];
+  const element = () => { const attrs = {}, on = {}; return {
+    style: {}, dataset: {}, className: "", textContent: "", innerHTML: "", title: "", href: "", hidden: false, disabled: false,
+    setAttribute(k, v) { attrs[k] = String(v); }, getAttribute: (k) => attrs[k] ?? null, removeAttribute(k) { delete attrs[k]; if (k === "href") this.href = ""; },
+    addEventListener: (type, fn) => { on[type] = fn; }, click() { if (!this.disabled) on.click?.({}); }, appendChild() {}, querySelectorAll: () => [] }; };
+  const $ = (id) => { if (!els.has(id)) els.set(id, element()); return els.get(id); };
+  const g = { location: new URL(url), history: { replaceState() {} }, window: {}, Image: class {}, addEventListener() {},
+    document: { getElementById: $, createElement: element, querySelector: element, querySelectorAll: () => [], addEventListener: (type, fn) => { listeners[type] = fn; } },
+    fetch: async (u) => { const k = String(u).slice(SITE.length), v = files[k]; if (v === undefined) missing.push(k);
+      return { ok: v !== undefined, status: v === undefined ? 404 : 200, json: async () => (typeof v === "string" ? JSON.parse(v) : v), text: async () => v }; } };
+  const old = Object.keys(g).map((k) => [k, Object.getOwnPropertyDescriptor(globalThis, k)]);
+  for (const [k, value] of Object.entries(g)) Object.defineProperty(globalThis, k, { value, configurable: true, writable: true });
+  t.after(() => { for (const [k, d] of old) if (d) Object.defineProperty(globalThis, k, d); else delete globalThis[k]; });
+  await import(`${new URL("../site/review/review.mjs", import.meta.url)}?t=${openReview.n = (openReview.n || 0) + 1}`);
+  for (let i = 0; i < 200 && !$("count").textContent && !$("msg").textContent; i++) await new Promise((r) => setTimeout(r, 5));
+  const key = (k, tagName = "BODY") => { let prevented = false;
+    listeners.keydown({ key: k, target: { tagName, closest: (q) => (q.split(",").includes(tagName.toLowerCase()) ? {} : null) }, preventDefault: () => { prevented = true; } }); return prevented; };
+  return { $, key, missing, shown: () => $("img").src, tag: () => $("tag").textContent, flag: () => new URL($("flag").href).searchParams.get("body"),
+    before: () => { $("mode").click(); key("ArrowUp"); } };
+}
+
+const reviewSite = (extra = {}) => ({
+  "history.json": { latest: "C", snapshots: [{ snapshot_id: "C" }, { snapshot_id: "B" }, { snapshot_id: "A" }] },
+  "snapshots/C/compare/index.html": comparePage("1", "c"), "snapshots/B/compare/index.html": comparePage("1", "b"),
+  "snapshots/A/compare/index.html": comparePage("1", "a"), "snapshots/C/changes/changes.json": diffDoc("C", "B", "changed", "b"), ...extra });
+const DEEP = "#screen=title&cell=bryce/landscape";
+
+test("#129 W1: ?base= decides the Before picture, the Changed flag and the Flag link, not the default diff", async (t) => {
+  // The default diff (C vs B) must not stand in for the chosen baseline A.
+  const p = await openReview(t, `${SITE}snapshots/C/review/?base=A${DEEP}`, reviewSite());
+  p.before();
+  assert.equal(p.shown(), img("a"));
+  assert.match(p.tag(), /BASELINE \(A\)/);
+  assert.ok(p.flag().includes(`- Before (A), Bryce: ${img("a")}`), p.flag());
+  assert.ok(!p.flag().includes(img("b")), "no picture of another snapshot in the issue");
+});
+
+test("#129 W1: ?base= reads the diff made against that baseline when there is one", async (t) => {
+  const p = await openReview(t, `${SITE}snapshots/C/review/?base=A${DEEP}`,
+    reviewSite({ "snapshots/C/changes/vs-A/changes.json": diffDoc("C", "A", "unchanged", "a", "../../../../assets/") }));
+  assert.equal(p.$("src").textContent, "changes: snapshot diff");
+  assert.doesNotMatch(p.$("ttl").textContent, /changed/);
+  p.before();
+  assert.equal(p.shown(), img("a"));
+});
+
+test("#129 W1: a chosen baseline that is not on the site shows no Before at all, and says so", async (t) => {
+  const p = await openReview(t, `${SITE}snapshots/C/review/?base=GONE${DEEP}`, reviewSite());
+  assert.equal(p.$("mode").disabled, true, "no Before to switch to");
+  p.before();
+  assert.equal(p.shown(), img("1"), "a tap still shows the other profile of this snapshot");
+  assert.doesNotMatch(p.tag(), /BASELINE|new screen/);
+  assert.match(p.$("src").textContent, /GONE is not on this site/);
+  assert.doesNotMatch(p.flag(), /- Before/);
+});
+
+test("#129 W1: with one kept snapshot, the default diff names the pruned Before", async (t) => {
+  const history = { latest: "C", snapshots: [{ snapshot_id: "C" }] };
+  for (const q of ["", "?base=B", "?base=C"]) {  // none, the diff's own (pruned) base, and the page itself (ignored)
+    const p = await openReview(t, `${SITE}snapshots/C/review/${q}${DEEP}`, reviewSite({ "history.json": history, "snapshots/B/compare/index.html": undefined }));
+    p.before();
+    assert.equal(p.shown(), img("b"), q);
+    assert.match(p.tag(), /\(B\)/, q);
+    assert.ok(p.flag().includes(`- Before (B), Bryce: ${img("b")}`), p.flag());
+    if (!q) assert.deepEqual(p.missing.filter((f) => f !== "snapshots/C/meta.json"), [], "never asks for the pruned snapshot");
+  }
+  const same = await openReview(t, `${SITE}snapshots/C/review/${DEEP}`, reviewSite({ "history.json": history, "snapshots/C/changes/changes.json": diffDoc("C", "B", "unchanged") }));
+  same.before();
+  assert.doesNotMatch(same.tag(), /new screen/, "an unchanged screen without a kept picture is not new");
+});
+
+test("#129 W1: a candidate's Before is the snapshot its diff was made against, not the latest", async (t) => {
+  const p = await openReview(t, `${SITE}candidates/x1/review/${DEEP}`, reviewSite({
+    "candidates/x1/compare/index.html": comparePage("1", "e"), "candidates/x1/changes/changes.json": diffDoc("x1", "B", "changed", "b") }));
+  p.before();
+  assert.equal(p.shown(), img("b"));
+  assert.match(p.tag(), /BASELINE \(B\)/);
+  assert.ok(p.flag().includes(`- Before (B), Bryce: ${img("b")}`), p.flag());
+  assert.ok(p.flag().includes(`- Before (B), Default: ${img("1")}`), p.flag());
+});
+
+test("review page: Space on a focused button presses it; anywhere else it toggles the picture", async (t) => {
+  const p = await openReview(t, `${SITE}snapshots/C/review/${DEEP}`, reviewSite());
+  assert.equal(p.key(" ", "BUTTON"), false, "left to the browser, which presses the button");
+  assert.equal(p.shown(), img("c"));
+  assert.equal(p.key(" "), true);
+  assert.equal(p.shown(), img("1"));
 });

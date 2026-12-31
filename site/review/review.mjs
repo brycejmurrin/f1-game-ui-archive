@@ -19,7 +19,7 @@ try { store = window.localStorage; } catch { store = null; }
 
 const S = {
   meta: {}, all: [], items: [], i: 0, profile: "default", when: "after", mode: "profile",
-  changedOnly: false, form: null, state: {}, source: "none", prevId: null,
+  changedOnly: false, form: null, state: {}, source: "none", prevId: null, chosen: false, noBase: false,
   scale: 1, tx: 0, ty: 0,
 };
 
@@ -36,20 +36,15 @@ async function loadItems(dir, comparePath = "compare/") {
 async function load() {
   S.meta = (await tryJSON(new URL("meta.json", snapDir))) || {};
   S.all = await loadItems(snapDir, (S.meta.compare && S.meta.compare.path) || "compare/");
-  let changes = null;
-  for (const p of C.CHANGES_PATHS) {
-    const u = new URL(p, snapDir);
-    const j = await tryJSON(u);
-    changes = j && C.parseChanges(j, u.href);
-    if (changes) break;
-  }
+  const history = await tryJSON(new URL("history.json", siteRoot));
+  const { prev, prevId, changes, chosen } = await C.selectBaseline({ kind, sid, param: baseParam, meta: S.meta, history, snapDir, readJSON: tryJSON });
+  S.prevId = prevId; S.chosen = chosen;
   let prevItems = null;
-  const prev = C.resolveBaseline({ kind, sid, param: baseParam, meta: S.meta, history: await tryJSON(new URL("history.json", siteRoot)) });
   if (prev) {
-    S.prevId = prev.dir === "candidates" ? `candidates/${prev.id}` : prev.id;
     try { prevItems = await loadItems(new URL(`${prev.dir}/${encodeURIComponent(prev.id)}/`, siteRoot)); }
     catch { prevItems = null; }
   }
+  S.noBase = chosen && !changes && !prevItems;
   S.source = C.annotate(S.all, { changes, prevItems, prevId: S.prevId });
   S.state = C.loadState(store, sid);
   // Default filter: changed only when we actually know what changed and something did.
@@ -116,7 +111,7 @@ function render() {
   for (const b of document.querySelectorAll("[data-form]")) b.setAttribute("aria-pressed", String((b.dataset.form || null) === S.form));
   $("mode").textContent = S.mode === "profile" ? "Default ⇄ Bryce" : "Before ⇄ After";
   $("mode").setAttribute("aria-pressed", String(S.mode === "time"));
-  $("mode").disabled = !S.prevId && !S.all.some((x) => x.before && Object.keys(x.before).length);
+  $("mode").disabled = !S.all.some((x) => x.before && Object.keys(x.before).length);
   if (!it) {
     $("img").removeAttribute("src"); $("tag").hidden = true;
     $("ttl").innerHTML = "<b>Nothing to review</b>";
@@ -132,8 +127,8 @@ function render() {
   const who = { bryce: "Bryce", light: "Light theme" }[pic.profile] || "Default";
   const tag = $("tag"); tag.hidden = false;
   const noBefore = S.mode === "time" && S.when === "before" && pic.when === "after";
-  tag.textContent = pic.when === "before" ? `${who} · ${kind === "candidates" || baseParam ? "BASELINE" : "BEFORE"} (${S.prevId || "previous"})`
-    : `${who}${S.mode === "time" ? (noBefore ? " · AFTER (no before: new screen)" : " · AFTER") : ""}`;
+  tag.textContent = pic.when === "before" ? `${who} · ${kind === "candidates" || S.chosen ? "BASELINE" : "BEFORE"} (${S.prevId || "previous"})`
+    : `${who}${S.mode === "time" ? (noBefore ? it.changed ? " · AFTER (no before: new screen)" : " · AFTER (unchanged)" : " · AFTER") : ""}`;
   const oldFrom = pic.when !== "before" && it.old?.[pic.profile];
   if (oldFrom) tag.textContent += ` · OLD IMAGE from ${oldFrom} (not shot at this build)`;
   tag.className = "tag" + (pic.when === "before" ? " before" : oldFrom ? " old" : "");
@@ -229,6 +224,7 @@ function wireControls() {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === "ArrowRight") go(1);
     else if (e.key === "ArrowLeft") go(-1);
+    else if (e.key === " " && e.target?.closest?.("button")) return; // the browser presses the focused button
     else if (e.key === " " || e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); toggle(); }
     else if (e.key === "m") $("mode").click();
     else if (e.key === "0") resetZoom();
@@ -251,6 +247,6 @@ function wireControls() {
   buildFormChips();
   refilter();
   openFromHash();
-  $("src").textContent = S.source === "changes" ? "changes: snapshot diff" : S.source === "previous" ? `changes: vs ${S.prevId}` : "changes: unknown (all shown)";
+  $("src").textContent = S.noBase ? `baseline ${S.prevId} is not on this site` : S.source === "changes" ? "changes: snapshot diff" : S.source === "previous" ? `changes: vs ${S.prevId}` : "changes: unknown (all shown)";
   render();
 })();

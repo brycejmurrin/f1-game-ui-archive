@@ -21,7 +21,7 @@ button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);
 .badge.flagged{color:var(--flag);border-color:var(--flag)}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:4px 0}
 .chips::-webkit-scrollbar{display:none}
-.chips button{min-height:34px;border-radius:17px;font-size:13px}
+.chips button{flex:none;min-height:34px;border-radius:17px;font-size:13px}
 .chips .sep{flex:none;width:1px;background:var(--line);margin:4px 2px}
 .stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .stage img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transform-origin:50% 50%;will-change:transform;pointer-events:none}
