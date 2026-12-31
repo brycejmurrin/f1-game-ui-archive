@@ -115,9 +115,11 @@ function pruneBranches(src, args) {
  * opts.helpers: helper function names; opts.bodies: helperBodies() of the catalog module (route
  * helpers found there are expanded); opts.view: the screen's view selector (resolves a
  * concatenated getElementById("prefix-" + v) click to the matching view id); opts.args: bound
- * parameter values (inside an expanded helper).
+ * parameter values (inside an expanded helper); opts.memo: a Map shared by calls with the same
+ * door, helpers and bodies, so that a helper many routes reach is expanded once per set of arguments
+ * (loadCatalog passes one: without it this took 14 s of every capture job, #88).
  */
-export function openSteps(openSrc, { door = () => null, helpers = new Set(), bodies = new Map(), view = null, args = {}, depth = 0 } = {}) {
+export function openSteps(openSrc, { door = () => null, helpers = new Set(), bodies = new Map(), view = null, args = {}, depth = 0, memo = new Map() } = {}) {
   const src = pruneBranches(stripNoise(openSrc), args);
   const hits = [];
   const add = (re, fn) => { for (const m of src.matchAll(re)) { const t = fn(m); if (t) for (const [k, x] of [t].flat().entries()) hits.push([m.index, k, x]); } };
@@ -141,7 +143,9 @@ export function openSteps(openSrc, { door = () => null, helpers = new Set(), bod
       const def = bodies.get(h);
       if (def && !HOOK_HELPERS.has(h) && depth < 4) {
         const bound = Object.fromEntries(def.params.slice(1).map((p, i) => [p, callArgs[i] ?? undefined]).filter(([, v]) => v != null));
-        const inner = openSteps(def.body, { door, helpers, bodies, view, args: bound, depth: depth + 1 }).filter((t) => !isHook(t));
+        const id = JSON.stringify([h, view, depth + 1, bound]);
+        if (!memo.has(id)) memo.set(id, openSteps(def.body, { door, helpers, bodies, view, args: bound, depth: depth + 1, memo }).filter((t) => !isHook(t)));
+        const inner = memo.get(id);
         if (inner.length) return inner;
       }
       return callArgs[0] != null ? `${h}(${callArgs[0]})` : h;
@@ -154,7 +158,6 @@ export function openSteps(openSrc, { door = () => null, helpers = new Set(), bod
 
 const isTab = (step) => /-tab-/.test(step || "");
 const lastArgFamily = (step) => { const m = /^(.*)\(([^)]*)\)$/.exec(step) || /^(#.*-tab-)(.*)$/.exec(step); return m ? m[1] : null; };
-const hasUi = (steps) => steps.some((t) => !isHook(t));
 /** The action the player takes along `path`: its last UI step (else its last step). */
 export const triggerOf = (path) => [...path].reverse().find((t) => !isHook(t)) ?? path.at(-1) ?? null;
 
@@ -171,35 +174,45 @@ function edgeFor(from, s, at, derived, kind = null) {
  * (prefix | sibling | branch | path: a pure-UI route from the root | root: no readable route).
  */
 export function deriveEdges(catalog) {
-  const key = (steps) => JSON.stringify(steps);
   const root = catalog.find((s) => s.steps.length === 0) || catalog[0];
-  const firstByPath = new Map();
-  for (const s of catalog) if (!firstByPath.has(key(s.steps))) firstByPath.set(key(s.steps), s);
-  const edges = [];
+  // Every route in one tree, a step per level: a node's `screen` is the first screen whose route ends
+  // there. Routes run to tens of thousands of steps (helpers that call helpers), so each is walked
+  // once here; serialising every prefix instead took a minute of every capture job (#88).
+  const tree = { next: new Map(), screen: null };
   for (const s of catalog) {
+    let node = tree;
+    for (const step of s.steps) {
+      if (!node.next.has(step)) node.next.set(step, { next: new Map(), screen: null });
+      node = node.next.get(step);
+    }
+    node.screen ??= s;
+  }
+  const edges = [];
+  for (const [order, s] of catalog.entries()) {
     if (s === root) continue;
+    const firstUi = s.steps.findIndex((t) => !isHook(t)), lastUi = s.steps.findLastIndex((t) => !isHook(t));
+    const uiBefore = (n) => firstUi >= 0 && firstUi < n;
     // 1. longest strict prefix that is a real parent (not a hook-only prefix with a hook-only rest)
     let parent = null, at = 0;
-    for (let n = s.steps.length - 1; n > 0 && !parent; n--) {
-      const p = firstByPath.get(key(s.steps.slice(0, n)));
-      if (p && p !== s && (hasUi(s.steps.slice(0, n)) || hasUi(s.steps.slice(n)))) { parent = p; at = n; }
+    for (let n = 1, node = tree; n < s.steps.length; n++) {
+      node = node.next.get(s.steps[n - 1]);
+      if (node.screen && (uiBefore(n) || lastUi >= n)) { parent = node.screen; at = n; }
     }
     // 2. unless the prefix parent is the immediate one: same path but for the last step's
     //    argument (or an identical path) -> a tab of the first such sibling in catalog order
     if (!(parent && at === s.steps.length - 1)) {
       const fam = s.steps.length ? lastArgFamily(s.steps.at(-1)) : null;
-      const sib = catalog.slice(0, catalog.indexOf(s)).find((o) => o !== root && o.steps.length === s.steps.length &&
+      const sib = catalog.slice(0, order).find((o) => o !== root && o.steps.length === s.steps.length &&
         o.steps.slice(0, -1).every((t, i) => t === s.steps[i]) &&
-        (key(o.steps) === key(s.steps) || (fam && lastArgFamily(o.steps.at(-1)) === fam)));
+        (o.steps.at(-1) === s.steps.at(-1) || (fam && lastArgFamily(o.steps.at(-1)) === fam)));
       if (sib) { edges.push(edgeFor(sib, s, s.steps.length - 1, "sibling", "tab")); continue; }
     }
     // 1b. no prefix screen: the first screen that shares s's first k steps (holding a UI step)
     //     and adds exactly one (it sits where s branches off)
     if (!parent) {
-      for (let k = s.steps.length - 1; k > 0 && !parent; k--) {
-        if (!hasUi(s.steps.slice(0, k))) continue;
-        const o = catalog.slice(0, catalog.indexOf(s)).find((c) => c.steps.length === k + 1 && c.steps.slice(0, k).every((t, i) => t === s.steps[i]));
-        if (o) { parent = o; at = k; }
+      for (const o of catalog.slice(0, order)) {
+        const k = o.steps.length - 1;
+        if (k > at && k < s.steps.length && uiBefore(k) && o.steps.slice(0, k).every((t, i) => t === s.steps[i])) { parent = o; at = k; }
       }
       if (parent) { edges.push(edgeFor(parent, s, at, "branch")); continue; }
     }
@@ -236,9 +249,10 @@ export async function loadCatalog(f1Game, fs) {
   const moduleSrc = fs.readFileSync(screensFile, "utf8");
   const helpers = helperNames(moduleSrc), bodies = helperBodies(moduleSrc);
   const door = (id) => (Object.hasOwn(doors, id) ? doors[id] : null);
+  const memo = new Map();
   return SCREENS.map((s) => {
     if (s.open == null) throw new Error(`screen ${s.id} has no open() route`);
-    return { id: s.id, name: s.name, root: s.root, steps: openSteps(s.open, { door, helpers, bodies, view: s.view || null }) };
+    return { id: s.id, name: s.name, root: s.root, steps: openSteps(s.open, { door, helpers, bodies, view: s.view || null, memo }) };
   });
 }
 

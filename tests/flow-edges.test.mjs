@@ -74,6 +74,25 @@ test("deriveEdges: prefix parents, sibling tabs, branch points, root fallback; a
   for (const { id } of cat) { let n = id, hops = 0; while (n !== "title") { n = parent.get(n); assert.ok(n && ++hops < cat.length, `${id} reaches title`); } }
 });
 
+test("deriveEdges reads a long route a few times, not once per prefix (#88: a minute of every shoot job)", () => {
+  let reads = 0;
+  const counted = (steps) => new Proxy(steps, { get: (t, k, self) => { if (typeof k === "string" && /^\d+$/.test(k)) reads++; return Reflect.get(t, k, self); } });
+  const N = 1000, hook = Array.from({ length: N }, (_, i) => `apex.step${i}`);
+  const cat = [["title", []], ["long", ["#mb-race", ...hook]], ["longer", ["#mb-race", ...hook, "#sel-go"]], ["fork", ["#mb-race", ...hook.slice(0, -2), "#other", "#end"]]]
+    .map(([id, steps]) => ({ id, steps: counted(steps) }));
+  assert.deepEqual(deriveEdges(cat).map((e) => [e.from, e.to, e.derived]), [["title", "long", "root"], ["long", "longer", "prefix"], ["title", "fork", "root"]]);
+  assert.ok(reads < 50 * N, `${reads} step reads for three routes of ${N} steps`);
+});
+
+test("openSteps expands a helper once per set of arguments, however many routes and helpers reach it", () => {
+  const bodies = helperBodies(`function a(p) { b(p); b(p); }\nfunction b(p) { c(p, "x"); c(p, "x"); c(p, "y"); }\nfunction c(p, tab) { p.click(menuDoor("settings").firstClick); p.click(\`#t-\${tab}\`); }`);
+  let doors = 0;
+  const opts = { door: () => { doors++; return "#mb-settings"; }, helpers: new Set(["a", "b", "c"]), bodies, memo: new Map() };
+  const b = ["x", "x", "y"].flatMap((t) => ["#mb-settings", `#t-${t}`]);
+  for (let i = 0; i < 3; i++) assert.deepEqual(openSteps("async (p) => { a(p); }", opts), [...b, ...b]);
+  assert.equal(doors, 2, "one expansion for c(x), one for c(y)");
+});
+
 test("restrictEdges keeps captured screens connected through uncaptured parents", () => {
   const e = [{ from: "title", to: "settings" }, { from: "settings", to: "controls" }, { from: "controls", to: "advanced" }, { from: "title", to: "garage" }];
   assert.deepEqual(pairs(restrictEdges(e, ["title", "advanced", "settings"])), ["settings>advanced", "title>settings"]);
