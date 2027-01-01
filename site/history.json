@@ -1,18 +1,18 @@
 {
   "count": 1,
-  "latest": "2027-01-01-6152ffbcb1",
+  "latest": "2027-01-01-430117d88b",
   "snapshots": [
     {
-      "snapshot_id": "2027-01-01-6152ffbcb1",
+      "snapshot_id": "2027-01-01-430117d88b",
       "source_repo": "brycejmurrin/f1-game",
       "deploy_branch": "claude/f1-game-project-26h3ng",
-      "sha": "6152ffbcb10802edaa873255ca7796b64d1af20f",
-      "short_sha": "6152ffbcb1",
-      "commit_subject": "Merge pull request #16611 from brycejmurrin/train/20270101T1423-16546-16581-16584-16588-16594-16596-16597-16592",
-      "commit_date_utc": "2027-01-01T14:52:28Z",
-      "commit_date_pt": "Fri Jan 1, 2027, 6:52 AM PT",
-      "captured_at_pt": "Fri Jan 1, 2027, 7:55 AM PT",
-      "captured_at_utc": "2027-01-01T15:55:42.500503Z",
+      "sha": "430117d88b45f64bea049958b01736a6db73882c",
+      "short_sha": "430117d88b",
+      "commit_subject": "Merge pull request #16641 from brycejmurrin/train/20270101T1927-16636-16626",
+      "commit_date_utc": "2027-01-01T19:55:06Z",
+      "commit_date_pt": "Fri Jan 1, 2027, 11:55 AM PT",
+      "captured_at_pt": "Fri Jan 1, 2027, 12:53 PM PT",
+      "captured_at_utc": "2027-01-01T20:53:56.668283Z",
       "date_label": "Jan 1, 2027 PT",
       "backend": "three WebGL2",
       "backend_detail": "three WebGL2 (headless Chromium, software GL; in-repo capture)",
@@ -56,24 +56,24 @@
         "identical_pairs": 3,
         "bryce_shaped_pairs": 0,
         "total_screenshots": 1840,
-        "shot_screenshots": 1893,
+        "shot_screenshots": 1894,
         "reused_pairs": 0,
         "skipped_cells": 0,
-        "stale_cells": 15,
+        "stale_cells": 14,
         "not_captured_cells": 0,
         "flow_nodes": 187,
         "flow_edges": 289,
         "extra_screens": 23,
-        "extra_screen_cells": 225,
+        "extra_screen_cells": 226,
         "extra_screens_broken": 0,
         "dom_cells": 1908,
-        "lint_total": 1960,
-        "lint_new": 129,
+        "lint_total": 1961,
+        "lint_new": 13,
         "lint_errors": 348
       },
       "capture": {
         "tool": "scripts/capture/capture.mjs (f1-game tools/ui/layout-audit.mjs --gallery at this SHA)",
-        "seconds": 571,
+        "seconds": 645,
         "cells": [
           {
             "profile": "default",
@@ -139,24 +139,38 @@
         "skipped": [],
         "stale": [
           {
-            "screen": "cameratuner",
+            "screen": "photostudio",
             "profile": "bryce",
             "form": "desktop",
-            "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (no answer in 180s)",
-            "from": "2027-01-01-c474589009"
+            "reason": "page.evaluate: Error: awaitSoftPresent timeout after 30000 ms",
+            "from": "2027-01-01-6152ffbcb1"
           },
           {
-            "screen": "hudbuttons",
-            "profile": "bryce",
-            "form": "desktop",
-            "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)",
-            "from": "2027-01-01-221668febd"
-          },
-          {
-            "screen": "hudlive",
+            "screen": "racehud-lights",
             "profile": "bryce",
             "form": "desktop",
             "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)",
+            "from": "2027-01-01-6152ffbcb1"
+          },
+          {
+            "screen": "cameratuner-cockpit",
+            "profile": "bryce",
+            "form": "ipadportrait",
+            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+            "from": "2027-01-01-c474589009"
+          },
+          {
+            "screen": "cameratuner-cockpit",
+            "profile": "default",
+            "form": "ipadportrait",
+            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+            "from": "2027-01-01-c474589009"
+          },
+          {
+            "screen": "cameratuner-chase",
+            "profile": "default",
+            "form": "ipadportrait",
+            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
             "from": "2027-01-01-c474589009"
           },
           {
@@ -167,7 +181,7 @@
             "from": "2027-01-01-c474589009"
           },
           {
-            "screen": "cameratuner-chase",
+            "screen": "cameratuner-tcam",
             "profile": "default",
             "form": "ipadportrait",
             "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
@@ -181,23 +195,30 @@
             "from": "2027-01-01-c474589009"
           },
           {
-            "screen": "cameratuner-tcam",
-            "profile": "default",
-            "form": "ipadportrait",
-            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-            "from": "2027-01-01-c474589009"
-          },
-          {
-            "screen": "cameratuner-cockpit",
-            "profile": "default",
-            "form": "ipadportrait",
-            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-            "from": "2027-01-01-c474589009"
-          },
-          {
             "screen": "cameratuner-cockpit",
             "profile": "bryce",
-            "form": "ipadportrait",
+            "form": "portrait",
+            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+            "from": "2027-01-01-c474589009"
+          },
+          {
+            "screen": "cameratuner-cockpit",
+            "profile": "default",
+            "form": "portrait",
+            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+            "from": "2027-01-01-c474589009"
+          },
+          {
+            "screen": "cameratuner-tcam",
+            "profile": "bryce",
+            "form": "portrait",
+            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+            "from": "2027-01-01-c474589009"
+          },
+          {
+            "screen": "cameratuner-tcam",
+            "profile": "default",
+            "form": "portrait",
             "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
             "from": "2027-01-01-c474589009"
           },
@@ -211,34 +232,6 @@
           {
             "screen": "cameratuner-chase",
             "profile": "default",
-            "form": "portrait",
-            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-            "from": "2027-01-01-c474589009"
-          },
-          {
-            "screen": "cameratuner-tcam",
-            "profile": "bryce",
-            "form": "portrait",
-            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-            "from": "2027-01-01-c474589009"
-          },
-          {
-            "screen": "cameratuner-tcam",
-            "profile": "default",
-            "form": "portrait",
-            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-            "from": "2027-01-01-c474589009"
-          },
-          {
-            "screen": "cameratuner-cockpit",
-            "profile": "default",
-            "form": "portrait",
-            "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-            "from": "2027-01-01-c474589009"
-          },
-          {
-            "screen": "cameratuner-cockpit",
-            "profile": "bryce",
             "form": "portrait",
             "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
             "from": "2027-01-01-c474589009"
@@ -641,61 +634,61 @@
           "reused": 0,
           "fallback": {}
         },
-        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/53155712288",
+        "run_url": "https://github.com/brycejmurrin/f1-game-ui-archive/actions/runs/53192098171",
         "extra_screens": {
           "config": "config/extra-screens.json",
           "recipes": 23,
           "attempted": [
-            "pausecheckpoints",
-            "pausehowto",
-            "careergo",
-            "daily",
-            "steerphone",
-            "practice",
-            "timetrial",
-            "watch",
-            "titlecontinue",
-            "weekly",
             "learn",
-            "careergarage",
+            "phonepad",
+            "steerphone",
             "pausephoto",
             "selectcar",
+            "careergarage",
+            "pausemessages",
+            "timetrial",
+            "pausecheckpoints",
             "pauseinputs",
-            "phonepad",
-            "pauserestart",
-            "selectseason",
-            "pausequit",
-            "hudlive",
             "evening",
+            "hudlive",
+            "pausequit",
+            "titlecontinue",
+            "weekly",
             "selectclassics",
-            "pausemessages"
+            "daily",
+            "watch",
+            "pausehowto",
+            "selectseason",
+            "practice",
+            "careergo",
+            "pauserestart"
           ],
           "shot": [
-            "pausecheckpoints",
-            "careergo",
-            "pausehowto",
-            "daily",
-            "steerphone",
-            "practice",
-            "watch",
-            "titlecontinue",
-            "timetrial",
-            "weekly",
             "learn",
-            "careergarage",
+            "steerphone",
             "pausephoto",
             "selectcar",
-            "pauseinputs",
-            "pauserestart",
-            "selectseason",
-            "pausequit",
-            "hudlive",
-            "evening",
-            "selectclassics",
+            "careergarage",
             "pausemessages",
+            "pausecheckpoints",
+            "timetrial",
+            "pauseinputs",
+            "evening",
+            "hudlive",
+            "pausequit",
+            "titlecontinue",
+            "weekly",
+            "selectclassics",
+            "daily",
+            "watch",
+            "selectseason",
+            "pausehowto",
+            "practice",
+            "careergo",
+            "pauserestart",
             "phonepad"
           ],
-          "shot_cells": 225,
+          "shot_cells": 226,
           "broken": [],
           "not_applicable": [
             {
@@ -724,25 +717,25 @@
             },
             {
               "screen": "steerphone",
+              "profile": "default",
+              "form": "ipadportrait",
+              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
+            },
+            {
+              "screen": "steerphone",
               "profile": "bryce",
               "form": "ipadportrait",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "default",
-              "form": "ipadportrait",
-              "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
-            },
-            {
-              "screen": "steerphone",
-              "profile": "default",
+              "profile": "bryce",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
             {
               "screen": "steerphone",
-              "profile": "bryce",
+              "profile": "default",
               "form": "landscape",
               "reason": "n/a: steerphone needs a fine pointer (not shown in this cell)"
             },
@@ -766,40 +759,40 @@
           "report_after": 3,
           "cells": [
             {
-              "screen": "cameratuner",
+              "screen": "photostudio",
               "profile": "bryce",
               "form": "desktop",
               "state": "carried",
-              "from": "2027-01-01-c474589009",
-              "reason": "watchdog: readiness reveal + freeze_scene (awaitPresent) (no answer in 180s)",
+              "from": "2027-01-01-6152ffbcb1",
+              "reason": "page.evaluate: Error: awaitSoftPresent timeout after 30000 ms",
               "in_a_row": 1
             },
             {
-              "screen": "hudbuttons",
+              "screen": "racehud-lights",
               "profile": "bryce",
               "form": "desktop",
               "state": "carried",
-              "from": "2027-01-01-221668febd",
+              "from": "2027-01-01-6152ffbcb1",
               "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)",
+              "in_a_row": 1
+            },
+            {
+              "screen": "cameratuner-cockpit",
+              "profile": "bryce",
+              "form": "ipadportrait",
+              "state": "carried",
+              "from": "2027-01-01-c474589009",
+              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
               "in_a_row": 2
             },
             {
-              "screen": "hudlive",
-              "profile": "bryce",
-              "form": "desktop",
-              "state": "carried",
-              "from": "2027-01-01-c474589009",
-              "reason": "watchdog: evaluate(fn passRotateGate) (job deadline)",
-              "in_a_row": 1
-            },
-            {
-              "screen": "cameratuner-chase",
-              "profile": "bryce",
+              "screen": "cameratuner-cockpit",
+              "profile": "default",
               "form": "ipadportrait",
               "state": "carried",
               "from": "2027-01-01-c474589009",
               "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
+              "in_a_row": 2
             },
             {
               "screen": "cameratuner-chase",
@@ -808,16 +801,16 @@
               "state": "carried",
               "from": "2027-01-01-c474589009",
               "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
+              "in_a_row": 2
             },
             {
-              "screen": "cameratuner-tcam",
+              "screen": "cameratuner-chase",
               "profile": "bryce",
               "form": "ipadportrait",
               "state": "carried",
               "from": "2027-01-01-c474589009",
               "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
+              "in_a_row": 2
             },
             {
               "screen": "cameratuner-tcam",
@@ -826,25 +819,52 @@
               "state": "carried",
               "from": "2027-01-01-c474589009",
               "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
+              "in_a_row": 2
             },
             {
-              "screen": "cameratuner-cockpit",
-              "profile": "default",
-              "form": "ipadportrait",
-              "state": "carried",
-              "from": "2027-01-01-c474589009",
-              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
-            },
-            {
-              "screen": "cameratuner-cockpit",
+              "screen": "cameratuner-tcam",
               "profile": "bryce",
               "form": "ipadportrait",
               "state": "carried",
               "from": "2027-01-01-c474589009",
               "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
+              "in_a_row": 2
+            },
+            {
+              "screen": "cameratuner-cockpit",
+              "profile": "bryce",
+              "form": "portrait",
+              "state": "carried",
+              "from": "2027-01-01-c474589009",
+              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+              "in_a_row": 2
+            },
+            {
+              "screen": "cameratuner-cockpit",
+              "profile": "default",
+              "form": "portrait",
+              "state": "carried",
+              "from": "2027-01-01-c474589009",
+              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+              "in_a_row": 2
+            },
+            {
+              "screen": "cameratuner-tcam",
+              "profile": "bryce",
+              "form": "portrait",
+              "state": "carried",
+              "from": "2027-01-01-c474589009",
+              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+              "in_a_row": 2
+            },
+            {
+              "screen": "cameratuner-tcam",
+              "profile": "default",
+              "form": "portrait",
+              "state": "carried",
+              "from": "2027-01-01-c474589009",
+              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
+              "in_a_row": 2
             },
             {
               "screen": "cameratuner-chase",
@@ -853,7 +873,7 @@
               "state": "carried",
               "from": "2027-01-01-c474589009",
               "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
+              "in_a_row": 2
             },
             {
               "screen": "cameratuner-chase",
@@ -862,65 +882,29 @@
               "state": "carried",
               "from": "2027-01-01-c474589009",
               "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
-            },
-            {
-              "screen": "cameratuner-tcam",
-              "profile": "bryce",
-              "form": "portrait",
-              "state": "carried",
-              "from": "2027-01-01-c474589009",
-              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
-            },
-            {
-              "screen": "cameratuner-tcam",
-              "profile": "default",
-              "form": "portrait",
-              "state": "carried",
-              "from": "2027-01-01-c474589009",
-              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
-            },
-            {
-              "screen": "cameratuner-cockpit",
-              "profile": "default",
-              "form": "portrait",
-              "state": "carried",
-              "from": "2027-01-01-c474589009",
-              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
-            },
-            {
-              "screen": "cameratuner-cockpit",
-              "profile": "bryce",
-              "form": "portrait",
-              "state": "carried",
-              "from": "2027-01-01-c474589009",
-              "reason": "page.waitForFunction: Timeout 15000ms exceeded.",
-              "in_a_row": 1
+              "in_a_row": 2
             }
           ]
         }
       },
       "paths": {
-        "meta": "snapshots/2027-01-01-6152ffbcb1/meta.json",
-        "compare": "snapshots/2027-01-01-6152ffbcb1/compare/",
-        "review": "snapshots/2027-01-01-6152ffbcb1/review/",
-        "flow_map_html": "snapshots/2027-01-01-6152ffbcb1/flow-map/ui-flow-map.html",
-        "flow_map_png": "snapshots/2027-01-01-6152ffbcb1/flow-map/ui-flow-map.png",
-        "flow_map_webp": "snapshots/2027-01-01-6152ffbcb1/flow-map/ui-flow-map.webp",
-        "changes": "snapshots/2027-01-01-6152ffbcb1/changes/"
+        "meta": "snapshots/2027-01-01-430117d88b/meta.json",
+        "compare": "snapshots/2027-01-01-430117d88b/compare/",
+        "review": "snapshots/2027-01-01-430117d88b/review/",
+        "flow_map_html": "snapshots/2027-01-01-430117d88b/flow-map/ui-flow-map.html",
+        "flow_map_png": "snapshots/2027-01-01-430117d88b/flow-map/ui-flow-map.png",
+        "flow_map_webp": "snapshots/2027-01-01-430117d88b/flow-map/ui-flow-map.webp",
+        "changes": "snapshots/2027-01-01-430117d88b/changes/"
       },
       "changes": {
         "path": "changes/",
-        "base": "2027-01-01-c474589009",
-        "screens_changed": 106,
-        "changed": 609,
-        "unchanged": 1111,
+        "base": "2027-01-01-6152ffbcb1",
+        "screens_changed": 96,
+        "changed": 455,
+        "unchanged": 1280,
         "added": 0,
         "removed": 0,
-        "unstable": 120
+        "unstable": 105
       }
     }
   ]
